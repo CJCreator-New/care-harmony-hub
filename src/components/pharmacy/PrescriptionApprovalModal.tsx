@@ -12,7 +12,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { ShieldCheck, AlertTriangle, Pill, CheckCircle2, AlertOctagon, Loader2 } from 'lucide-react';
+import {
+  ShieldCheck,
+  AlertTriangle,
+  Pill,
+  CheckCircle2,
+  AlertOctagon,
+  Loader2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { OrderSafetyPanel } from '@/components/prescriptions/OrderSafetyPanel';
 import {
@@ -40,7 +47,10 @@ export interface PrescriptionApprovalModalProps {
 }
 
 const isUnreadableName = (name: unknown) =>
-  typeof name !== 'string' || !name.trim() || name.startsWith('__ENCRYPTED__') || name === '[Encrypted]';
+  typeof name !== 'string' ||
+  !name.trim() ||
+  name.startsWith('__ENCRYPTED__') ||
+  name === '[Encrypted]';
 
 /**
  * Pharmacist verification (ADR-0004) with the fail-closed order-safety engine.
@@ -83,7 +93,11 @@ export function PrescriptionApprovalModal({
   }, [safetyContext.context, unreadableCount]);
 
   const items = useMemo(
-    () => toOrderItems(rawItems.filter((i) => !isUnreadableName(i?.medication_name)), 'item'),
+    () =>
+      toOrderItems(
+        rawItems.filter((i) => !isUnreadableName(i?.medication_name)),
+        'item'
+      ),
     [rawItems]
   );
   // Unreadable-only prescriptions still need the incomplete-screening finding.
@@ -91,7 +105,15 @@ export function PrescriptionApprovalModal({
     () =>
       items.length > 0 || unreadableCount === 0
         ? items
-        : [{ clientItemId: 'unreadable', drugName: 'Unreadable medication', doseMg: Number.NaN, route: 'UNSPECIFIED' as const, frequency: 'unspecified' }],
+        : [
+            {
+              clientItemId: 'unreadable',
+              drugName: 'Unreadable medication',
+              doseMg: Number.NaN,
+              route: 'UNSPECIFIED' as const,
+              frequency: 'unspecified',
+            },
+          ],
     [items, unreadableCount]
   );
 
@@ -140,7 +162,9 @@ export function PrescriptionApprovalModal({
       });
       setGeneralNotes('');
     } catch (err) {
-      toast.error(`Safety verification failed: ${err instanceof Error ? err.message : String(err)}`);
+      toast.error(
+        `Safety verification failed: ${err instanceof Error ? err.message : String(err)}`
+      );
     } finally {
       setIsSigning(false);
     }
@@ -153,7 +177,7 @@ export function PrescriptionApprovalModal({
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-primary">
-            <ShieldCheck className="h-5 w-5 text-blue-600" />
+            <ShieldCheck className="h-5 w-5 text-info" />
             Pharmacist Clinical Verification & DUR Review
           </DialogTitle>
           <DialogDescription>
@@ -174,7 +198,9 @@ export function PrescriptionApprovalModal({
               </div>
               <div>
                 <span className="text-muted-foreground text-xs">MRN:</span>
-                <p className="font-mono text-xs font-semibold">{prescription.patient?.mrn || 'N/A'}</p>
+                <p className="font-mono text-xs font-semibold">
+                  {prescription.patient?.mrn || 'N/A'}
+                </p>
               </div>
               <div>
                 <span className="text-muted-foreground text-xs">Prescriber:</span>
@@ -191,14 +217,12 @@ export function PrescriptionApprovalModal({
                     <span className="text-xs font-semibold text-destructive">Unavailable</span>
                   ) : allergyList.length > 0 ? (
                     allergyList.map((allergy: string) => (
-                      <Badge key={allergy} variant="destructive" className="text-[10px] py-0 px-1.5">
+                      <Badge key={allergy} variant="destructive" className="text-xs py-0 px-1.5">
                         {allergy}
                       </Badge>
                     ))
                   ) : allergyUnknown ? (
-                    <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      Not recorded
-                    </span>
+                    <span className="text-xs font-semibold text-warning ">Not recorded</span>
                   ) : (
                     <span className="text-xs text-muted-foreground italic">No known allergies</span>
                   )}
@@ -222,7 +246,9 @@ export function PrescriptionApprovalModal({
                     <Pill className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                     <div>
                       <span className="font-medium text-foreground">
-                        {isUnreadableName(item?.medication_name) ? 'Unreadable (decryption failed)' : item.medication_name}
+                        {isUnreadableName(item?.medication_name)
+                          ? 'Unreadable (decryption failed)'
+                          : item.medication_name}
                       </span>
                       <span className="text-xs text-muted-foreground ml-2">
                         {item.dosage} • {item.frequency} • {item.duration}
@@ -248,26 +274,26 @@ export function PrescriptionApprovalModal({
                 <Badge variant="outline">Checking…</Badge>
               ) : safety.status === 'error' || safety.hasHardStop ? (
                 <Badge variant="destructive">
-                  <AlertOctagon className="h-3 w-3 mr-1" aria-hidden="true" />
+                  <AlertOctagon className="h-3 w-3" aria-hidden="true" />
                   Blocked
                 </Badge>
               ) : safety.findings.some((f) => f.requiresPhysicianOverride) ? (
                 <Badge variant="secondary">
-                  <AlertTriangle className="h-3 w-3 mr-1" aria-hidden="true" />
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                   Verification required
                 </Badge>
               ) : (
                 <Badge variant="outline">
-                  <CheckCircle2 className="h-3 w-3 mr-1" aria-hidden="true" />
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   No blocking findings
                 </Badge>
               )}
             </div>
 
             {withoutPrescriberOverride > 0 && (
-              <p className="mb-2 text-xs font-medium text-amber-800 dark:text-amber-300">
-                {withoutPrescriberOverride} finding(s) have no prescriber override on record. Contact
-                the prescriber before verifying, and record the outcome in the note.
+              <p className="mb-2 text-xs font-medium text-warning ">
+                {withoutPrescriberOverride} finding(s) have no prescriber override on record.
+                Contact the prescriber before verifying, and record the outcome in the note.
               </p>
             )}
 
@@ -293,18 +319,22 @@ export function PrescriptionApprovalModal({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading || isSigning}>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isLoading || isSigning}
+          >
             Cancel
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={isLoading || isSigning || !safety.canProceed}
-            className="bg-blue-600 hover:bg-blue-700 text-white"
+            className="bg-info hover:bg-info/90 text-info-foreground"
           >
             {isLoading || isSigning ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden="true" />
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             )}
             Approve & Release to Dispense
           </Button>

@@ -2,16 +2,16 @@ import React, { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { 
-  GitBranch, 
-  Play, 
-  Settings2, 
-  Bell, 
-  Plus, 
-  Trash2, 
-  Save, 
-  RefreshCcw, 
-  CheckCircle2, 
+import {
+  GitBranch,
+  Play,
+  Settings2,
+  Bell,
+  Plus,
+  Trash2,
+  Save,
+  RefreshCcw,
+  CheckCircle2,
   AlertCircle,
   Clock,
   ArrowRight,
@@ -20,20 +20,27 @@ import {
   Zap,
   Layers,
   Activity,
-  Loader2
+  Loader2,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardFooter,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -77,7 +84,7 @@ export function WorkflowOrchestrationPanel() {
     description: '',
     trigger: 'patient_checkin',
     action: 'send_notification',
-    is_active: true
+    is_active: true,
   });
 
   const { data: rules = [], isLoading } = useQuery({
@@ -94,7 +101,7 @@ export function WorkflowOrchestrationPanel() {
           action: 'send_notification',
           is_active: true,
           hospital_id: hospitalId!,
-          last_triggered: undefined
+          last_triggered: undefined,
         },
         {
           id: '2',
@@ -105,16 +112,16 @@ export function WorkflowOrchestrationPanel() {
           action: 'trigger_edge_function',
           is_active: true,
           hospital_id: hospitalId!,
-          last_triggered: undefined
-        }
+          last_triggered: undefined,
+        },
       ] as WorkflowRule[];
     },
-    enabled: !!hospitalId
+    enabled: !!hospitalId,
   });
 
   const createRuleMutation = useMutation({
     mutationFn: async (rule: Partial<WorkflowRule>) => {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       return { ...rule, id: Math.random().toString(36).substr(2, 9) };
     },
     onSuccess: () => {
@@ -122,20 +129,20 @@ export function WorkflowOrchestrationPanel() {
       toast.success('Workflow rule created');
       setIsCreating(false);
       setNameError(false);
-    }
+    },
   });
 
   const toggleRuleMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: boolean }) => {
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       return { id, status };
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(['workflow-rules', hospitalId], (old: WorkflowRule[] = []) => 
-        old.map(r => r.id === data.id ? { ...r, is_active: data.status } : r)
+      queryClient.setQueryData(['workflow-rules', hospitalId], (old: WorkflowRule[] = []) =>
+        old.map((r) => (r.id === data.id ? { ...r, is_active: data.status } : r))
       );
       toast.success(data.status ? 'Rule activated' : 'Rule deactivated');
-    }
+    },
   });
 
   if (isLoading) {
@@ -151,13 +158,15 @@ export function WorkflowOrchestrationPanel() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-muted/30 p-4 rounded-xl border border-border/50">
         <div>
           <h2 className="text-xl font-bold tracking-tight">Workflow Automation Engine</h2>
-          <p className="text-sm text-muted-foreground font-medium">Define smart triggers and automated actions to streamline hospital operations.</p>
+          <p className="text-sm text-muted-foreground font-medium">
+            Define smart triggers and automated actions to streamline hospital operations.
+          </p>
         </div>
-        <Button 
-          onClick={() => setIsCreating(true)} 
+        <Button
+          onClick={() => setIsCreating(true)}
           className="bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20"
         >
-          <Plus className="h-4 w-4 mr-2" />
+          <Plus className="h-4 w-4" />
           Create New Rule
         </Button>
       </div>
@@ -165,16 +174,23 @@ export function WorkflowOrchestrationPanel() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">
           {rules.map((rule) => (
-            <Card key={rule.id} className={cn(
-              "group overflow-hidden transition-all duration-300 hover:shadow-md border-border/50",
-              !rule.is_active && "opacity-75 bg-muted/20"
-            )}>
+            <Card
+              key={rule.id}
+              className={cn(
+                'group overflow-hidden transition-all duration-300 hover:shadow-md border-border/50',
+                !rule.is_active && 'opacity-75 bg-muted/20'
+              )}
+            >
               <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0 bg-muted/10">
                 <div className="flex items-center gap-3">
-                  <div className={cn(
-                    "p-2 rounded-lg transition-colors",
-                    rule.is_active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                  )}>
+                  <div
+                    className={cn(
+                      'p-2 rounded-lg transition-colors',
+                      rule.is_active
+                        ? 'bg-primary/10 text-primary'
+                        : 'bg-muted text-muted-foreground'
+                    )}
+                  >
                     <GitBranch className="h-5 w-5" />
                   </div>
                   <div>
@@ -186,10 +202,14 @@ export function WorkflowOrchestrationPanel() {
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="flex flex-col items-end gap-1">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground tracking-widest">Status</span>
-                    <Switch 
-                      checked={rule.is_active} 
-                      onCheckedChange={(checked) => toggleRuleMutation.mutate({ id: rule.id, status: checked })} 
+                    <span className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
+                      Status
+                    </span>
+                    <Switch
+                      checked={rule.is_active}
+                      onCheckedChange={(checked) =>
+                        toggleRuleMutation.mutate({ id: rule.id, status: checked })
+                      }
                     />
                   </div>
                 </div>
@@ -198,23 +218,27 @@ export function WorkflowOrchestrationPanel() {
                 <p className="text-sm font-medium text-foreground/80 mb-4">{rule.description}</p>
                 <div className="flex items-center gap-4 text-xs font-bold uppercase tracking-tight">
                   <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-md border border-border/50 shadow-sm">
-                    <Zap className="h-3 w-3 text-amber-500" />
-                    <span>Trigger: {triggers.find(t => t.id === rule.trigger)?.name}</span>
+                    <Zap className="h-3 w-3 text-warning" />
+                    <span>Trigger: {triggers.find((t) => t.id === rule.trigger)?.name}</span>
                   </div>
                   <ArrowRight className="h-4 w-4 text-muted-foreground/50" />
                   <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-md border border-border/50 shadow-sm">
-                    <Play className="h-3 w-3 text-green-500" />
-                    <span>Action: {actions.find(a => a.id === rule.action)?.name}</span>
+                    <Play className="h-3 w-3 text-success" />
+                    <span>Action: {actions.find((a) => a.id === rule.action)?.name}</span>
                   </div>
                 </div>
               </CardContent>
               <CardFooter className="bg-muted/5 border-t py-2 px-4 flex justify-between items-center">
-                <div className="flex items-center gap-2 text-[10px] font-bold text-muted-foreground uppercase">
+                <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase">
                   <Clock className="h-3 w-3" />
-                  Last triggered: {rule.last_triggered ? new Date(rule.last_triggered).toLocaleString() : 'Never'}
+                  Last triggered:{' '}
+                  {rule.last_triggered ? new Date(rule.last_triggered).toLocaleString() : 'Never'}
                 </div>
-                <Badge variant="outline" className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0">
-                  <Settings2 className="h-2.5 w-2.5 mr-1" />
+                <Badge
+                  variant="outline"
+                  className="text-xs font-black uppercase tracking-widest px-1.5 py-0"
+                >
+                  <Settings2 className="h-2.5 w-2.5" />
                   Manage Conditions
                 </Badge>
               </CardFooter>
@@ -237,11 +261,13 @@ export function WorkflowOrchestrationPanel() {
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-muted-foreground">Active Rules</span>
-                <span className="text-lg font-black tabular-nums text-primary">{rules.filter(r => r.is_active).length}</span>
+                <span className="text-lg font-black tabular-nums text-primary">
+                  {rules.filter((r) => r.is_active).length}
+                </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-sm font-bold text-muted-foreground">Error Rate</span>
-                <span className="text-lg font-black tabular-nums text-green-600">0.02%</span>
+                <span className="text-lg font-black tabular-nums text-success">0.02%</span>
               </div>
             </CardContent>
           </Card>
@@ -253,50 +279,63 @@ export function WorkflowOrchestrationPanel() {
           <Card className="w-full max-w-xl shadow-2xl border-primary/20 animate-in zoom-in-95 duration-200">
             <CardHeader className="bg-muted/30">
               <CardTitle className="text-lg font-bold">New Automation Rule</CardTitle>
-              <CardDescription>Configure common triggers and corresponding actions.</CardDescription>
+              <CardDescription>
+                Configure common triggers and corresponding actions.
+              </CardDescription>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
               <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">Rule Name</label>
-                <Input 
-                  placeholder="e.g. Critical Lab Alert" 
-                  value={newRule.name} 
-                  onChange={(e) => { setNewRule({...newRule, name: e.target.value}); setNameError(false); }}
+                <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
+                  Rule Name
+                </label>
+                <Input
+                  placeholder="e.g. Critical Lab Alert"
+                  value={newRule.name}
+                  onChange={(e) => {
+                    setNewRule({ ...newRule, name: e.target.value });
+                    setNameError(false);
+                  }}
                   className={`font-medium ${nameError ? 'border-destructive' : ''}`}
                 />
-                {nameError && (
-                  <p className="text-xs text-destructive">Rule name is required.</p>
-                )}
+                {nameError && <p className="text-xs text-destructive">Rule name is required.</p>}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">Trigger</label>
-                  <Select 
-                    value={newRule.trigger} 
-                    onValueChange={(v) => setNewRule({...newRule, trigger: v})}
+                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
+                    Trigger
+                  </label>
+                  <Select
+                    value={newRule.trigger}
+                    onValueChange={(v) => setNewRule({ ...newRule, trigger: v })}
                   >
                     <SelectTrigger className="font-medium">
                       <SelectValue placeholder="Select Trigger" />
                     </SelectTrigger>
                     <SelectContent>
-                      {triggers.map(t => (
-                        <SelectItem key={t.id} value={t.id} className="font-medium">{t.name}</SelectItem>
+                      {triggers.map((t) => (
+                        <SelectItem key={t.id} value={t.id} className="font-medium">
+                          {t.name}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">Action</label>
-                  <Select 
-                    value={newRule.action} 
-                    onValueChange={(v) => setNewRule({...newRule, action: v})}
+                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
+                    Action
+                  </label>
+                  <Select
+                    value={newRule.action}
+                    onValueChange={(v) => setNewRule({ ...newRule, action: v })}
                   >
                     <SelectTrigger className="font-medium">
                       <SelectValue placeholder="Select Action" />
                     </SelectTrigger>
                     <SelectContent>
-                      {actions.map(a => (
-                        <SelectItem key={a.id} value={a.id} className="font-medium">{a.name}</SelectItem>
+                      {actions.map((a) => (
+                        <SelectItem key={a.id} value={a.id} className="font-medium">
+                          {a.name}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -304,16 +343,28 @@ export function WorkflowOrchestrationPanel() {
               </div>
             </CardContent>
             <CardFooter className="flex justify-end gap-3 bg-muted/30">
-              <Button variant="ghost" onClick={() => { setIsCreating(false); setNameError(false); }} className="font-bold">Cancel</Button>
-              <Button 
+              <Button
+                variant="ghost"
                 onClick={() => {
-                  if (!newRule.name?.trim()) { setNameError(true); return; }
+                  setIsCreating(false);
+                  setNameError(false);
+                }}
+                className="font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  if (!newRule.name?.trim()) {
+                    setNameError(true);
+                    return;
+                  }
                   createRuleMutation.mutate(newRule);
                 }}
                 disabled={createRuleMutation.isPending}
                 className="font-bold bg-primary px-8"
               >
-                <Save className="h-4 w-4 mr-2" />
+                <Save className="h-4 w-4" />
                 Create Rule
               </Button>
             </CardFooter>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 
 type Theme = 'dark' | 'light' | 'system';
 
@@ -8,8 +8,25 @@ interface ThemeContextType {
   resolvedTheme: 'dark' | 'light';
 }
 
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+// The default covers components rendered on their own, such as in tests: light, and switching does nothing.
+const ThemeContext = createContext<ThemeContextType>({
+  theme: 'system',
+  setTheme: () => undefined,
+  resolvedTheme: 'light',
+});
 
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+const mediaQuery = () =>
+  typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null;
+
+const subscribeToSystem = (onChange: () => void) => {
+  const query = mediaQuery();
+  query?.addEventListener?.('change', onChange);
+  return () => query?.removeEventListener?.('change', onChange);
+};
+const systemPrefersDark = () => mediaQuery()?.matches ?? false;
+
+/** `index.html` applies the same class before first paint; this keeps it in step afterwards. */
 export function ThemeProvider({
   children,
   defaultTheme = 'system',
@@ -22,66 +39,29 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(
     () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
   );
+  const systemIsDark = useSyncExternalStore(subscribeToSystem, systemPrefersDark);
+  const resolvedTheme = theme === 'system' ? (systemIsDark ? 'dark' : 'light') : theme;
 
-  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('light');
-
-  useEffect(() => {
-    const root = window.document.documentElement;
-
+  useLayoutEffect(() => {
+    const root = document.documentElement;
     root.classList.remove('light', 'dark');
-
-    let resolved: 'dark' | 'light';
-    if (theme === 'system') {
-      resolved = window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light';
-    } else {
-      resolved = theme;
-    }
-
-    root.classList.add(resolved);
-    setResolvedTheme(resolved);
-  }, [theme]);
-
-  // Listen for system theme changes
-  useEffect(() => {
-    if (theme !== 'system') return;
-
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (e: MediaQueryListEvent) => {
-      const root = window.document.documentElement;
-      root.classList.remove('light', 'dark');
-      const resolved = e.matches ? 'dark' : 'light';
-      root.classList.add(resolved);
-      setResolvedTheme(resolved);
-    };
-
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [theme]);
-
-  const value = {
-    theme,
-    setTheme: (newTheme: Theme) => {
-      localStorage.setItem(storageKey, newTheme);
-      setTheme(newTheme);
-    },
-    resolvedTheme,
-  };
+    root.classList.add(resolvedTheme);
+  }, [resolvedTheme]);
 
   return (
-    <ThemeContext.Provider value={value}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        setTheme: (next) => {
+          localStorage.setItem(storageKey, next);
+          setTheme(next);
+        },
+        resolvedTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
 }
 
-export const useTheme = () => {
-  const context = useContext(ThemeContext);
-
-  if (context === undefined) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-
-  return context;
-};
+export const useTheme = () => useContext(ThemeContext);

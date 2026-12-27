@@ -60,17 +60,11 @@ export default function NotificationsPage() {
   const skeletonKeys = ['notif-1', 'notif-2', 'notif-3', 'notif-4', 'notif-5'];
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'urgent'>('all');
-  const {
-    notifications,
-    unreadCount,
-    isLoading,
-    markAsRead,
-    markAllAsRead,
-    isMarkingRead,
-  } = useInAppNotifications();
+  const { notifications, unreadCount, isLoading, markAsRead, markAllAsRead, isMarkingRead } =
+    useInAppNotifications();
 
-  const filteredNotifications = notifications.filter(notification => {
-    const matchesSearch = 
+  const filteredNotifications = notifications.filter((notification) => {
+    const matchesSearch =
       notification.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       notification.message.toLowerCase().includes(searchQuery.toLowerCase());
 
@@ -78,7 +72,9 @@ export default function NotificationsPage() {
       return matchesSearch && !notification.is_read;
     }
     if (activeTab === 'urgent') {
-      return matchesSearch && (notification.priority === 'urgent' || notification.priority === 'high');
+      return (
+        matchesSearch && (notification.priority === 'urgent' || notification.priority === 'high')
+      );
     }
     return matchesSearch;
   });
@@ -92,7 +88,9 @@ export default function NotificationsPage() {
     }
   };
 
-  const urgentCount = notifications.filter(n => n.priority === 'urgent' || n.priority === 'high').length;
+  const urgentCount = notifications.filter(
+    (n) => n.priority === 'urgent' || n.priority === 'high'
+  ).length;
 
   return (
     <DashboardLayout>
@@ -106,12 +104,8 @@ export default function NotificationsPage() {
             </p>
           </div>
           {unreadCount > 0 && (
-            <Button
-              variant="outline"
-              onClick={() => markAllAsRead()}
-              disabled={isMarkingRead}
-            >
-              <CheckCheck className="w-4 h-4 mr-2" />
+            <Button variant="outline" onClick={() => markAllAsRead()} disabled={isMarkingRead}>
+              <CheckCheck className="w-4 h-4" />
               Mark all as read
             </Button>
           )}
@@ -215,7 +209,7 @@ export default function NotificationsPage() {
                 <Bell className="w-12 h-12 mb-4 opacity-50" />
                 <p className="text-lg font-medium">No notifications found</p>
                 <p className="text-sm">
-                  {searchQuery ? 'Try adjusting your search' : 'You\'re all caught up!'}
+                  {searchQuery ? 'Try adjusting your search' : "You're all caught up!"}
                 </p>
               </div>
             ) : (
@@ -226,24 +220,28 @@ export default function NotificationsPage() {
                     <div
                       key={notification.id}
                       className={cn(
-                        "flex gap-4 p-4 rounded-lg border border-border transition-colors cursor-pointer hover:bg-accent/50",
-                        !notification.is_read && "bg-primary/5 border-primary/20"
+                        'flex gap-4 p-4 rounded-lg border border-border transition-colors cursor-pointer hover:bg-accent/50',
+                        !notification.is_read && 'bg-primary/5 border-primary/20'
                       )}
                       onClick={() => handleNotificationClick(notification)}
                     >
-                      <div className={cn(
-                        "flex items-center justify-center w-12 h-12 rounded-full shrink-0",
-                        priorityColors[notification.priority]
-                      )}>
+                      <div
+                        className={cn(
+                          'flex items-center justify-center w-12 h-12 rounded-full shrink-0',
+                          priorityColors[notification.priority]
+                        )}
+                      >
                         <Icon className="w-6 h-6" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <p className={cn(
-                              "text-sm font-medium",
-                              !notification.is_read && "font-semibold"
-                            )}>
+                            <p
+                              className={cn(
+                                'text-sm font-medium',
+                                !notification.is_read && 'font-semibold'
+                              )}
+                            >
                               {notification.title}
                             </p>
                             {!notification.is_read && (
@@ -255,8 +253,10 @@ export default function NotificationsPage() {
                               {typeLabels[notification.type]}
                             </Badge>
                             {notification.priority !== 'normal' && (
-                              <Badge 
-                                variant={notification.priority === 'urgent' ? 'destructive' : 'secondary'}
+                              <Badge
+                                variant={
+                                  notification.priority === 'urgent' ? 'destructive' : 'secondary'
+                                }
                                 className="text-xs"
                               >
                                 {notification.priority}
@@ -264,12 +264,12 @@ export default function NotificationsPage() {
                             )}
                           </div>
                         </div>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          {notification.message}
-                        </p>
+                        <p className="text-sm text-muted-foreground mt-1">{notification.message}</p>
                         <div className="flex items-center gap-4 mt-2">
                           <span className="text-xs text-muted-foreground">
-                            {formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}
+                            {formatDistanceToNow(new Date(notification.created_at), {
+                              addSuffix: true,
+                            })}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             {format(new Date(notification.created_at), 'MMM d, yyyy h:mm a')}

@@ -33,18 +33,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Pagination,
-} from '@/components/ui/pagination';
+import { Pagination } from '@/components/ui/pagination';
 import { Badge } from '@/components/ui/badge';
-import {
-  AlertCircle,
-  Download,
-  RefreshCw,
-  Filter,
-  ChevronDown,
-  Search,
-} from 'lucide-react';
+import { AlertCircle, Download, RefreshCw, Filter, ChevronDown, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -60,10 +51,7 @@ export interface AuditLogViewerProps {
  * Main Audit Log Viewer Component
  * Displays activity logs in a paginated, filterable table
  */
-export function AuditLogViewer({
-  pageSize = 50,
-  showUserAgent = false,
-}: AuditLogViewerProps) {
+export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLogViewerProps) {
   // FUNC-17: usePermissions() has no `hasPermission`; calling it crashed the page.
   const { can } = usePermissions();
   const { hospital, profile } = useAuth();
@@ -84,10 +72,7 @@ export function AuditLogViewer({
   const [endDate, setEndDate] = useState<string>('');
 
   // Query data
-  const { data, isLoading, error, refetch } = useActivityLogsPaginated(
-    filters,
-    hasAuditPermission
-  );
+  const { data, isLoading, error, refetch } = useActivityLogsPaginated(filters, hasAuditPermission);
 
   const { data: filterOptions, isLoading: isLoadingFilters } =
     useActivityLogFilterOptions(hasAuditPermission);
@@ -95,21 +80,21 @@ export function AuditLogViewer({
   // Action types for badge coloring
   const getActionColor = (action: string): string => {
     if (action.includes('create') || action.includes('insert')) {
-      return 'bg-green-100 text-green-800';
+      return 'bg-success-subtle text-success';
     }
     if (action.includes('delete') || action.includes('remove')) {
-      return 'bg-red-100 text-red-800';
+      return 'bg-destructive-subtle text-destructive';
     }
     if (action.includes('update')) {
-      return 'bg-blue-100 text-blue-800';
+      return 'bg-info-subtle text-info';
     }
     if (action.includes('view') || action.includes('read')) {
-      return 'bg-gray-100 text-gray-800';
+      return 'bg-muted text-foreground';
     }
     if (action.includes('approval') || action.includes('review')) {
-      return 'bg-purple-100 text-purple-800';
+      return 'bg-primary-subtle text-primary';
     }
-    return 'bg-slate-100 text-slate-800';
+    return 'bg-muted text-foreground';
   };
 
   // Handle filter changes
@@ -179,16 +164,11 @@ export function AuditLogViewer({
         filename: `audit_logs_${hospital?.id}_${format(new Date(), 'yyyy-MM-dd_HHmmss')}.csv`,
       });
 
-      toast.success(
-        `Exported ${data.logs.length} audit log entries`,
-        {
-          duration: 5000,
-        }
-      );
+      toast.success(`Exported ${data.logs.length} audit log entries`, {
+        duration: 5000,
+      });
     } catch (err) {
-      toast.error(
-        `Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`
-      );
+      toast.error(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
@@ -238,7 +218,7 @@ export function AuditLogViewer({
 
   if (!hasAuditPermission) {
     return (
-      <div className="flex items-center justify-center min-h-screen gap-3 text-amber-600">
+      <div className="flex items-center justify-center min-h-screen gap-3 text-warning">
         <AlertCircle className="h-5 w-5" />
         <span>You do not have permission to view audit logs.</span>
       </div>
@@ -251,18 +231,13 @@ export function AuditLogViewer({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
-          <p className="text-slate-600 mt-1">
+          <p className="text-muted-foreground mt-1">
             Activity log for compliance and security auditing
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isLoading}
-          >
-            <RefreshCw className="h-4 w-4 mr-2" />
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isLoading}>
+            <RefreshCw className="h-4 w-4" />
             Refresh
           </Button>
           <Button
@@ -270,7 +245,7 @@ export function AuditLogViewer({
             onClick={handleExport}
             disabled={isLoading || !data?.logs || data.logs.length === 0}
           >
-            <Download className="h-4 w-4 mr-2" />
+            <Download className="h-4 w-4" />
             Export CSV
           </Button>
         </div>
@@ -291,26 +266,20 @@ export function AuditLogViewer({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Search */}
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Search
-              </label>
+              <label className="text-sm font-medium text-foreground">Search</label>
               <div className="relative mt-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Action, entity..."
                   className="pl-10"
-                  onChange={(e) =>
-                    handleFilterChange('searchQuery', e.target.value)
-                  }
+                  onChange={(e) => handleFilterChange('searchQuery', e.target.value)}
                 />
               </div>
             </div>
 
             {/* Action Type */}
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Action
-              </label>
+              <label className="text-sm font-medium text-foreground">Action</label>
               <Select
                 onValueChange={(value) =>
                   handleFilterChange('actionType', value === ALL_OPTION ? undefined : value)
@@ -338,9 +307,7 @@ export function AuditLogViewer({
 
             {/* Entity Type */}
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Entity
-              </label>
+              <label className="text-sm font-medium text-foreground">Entity</label>
               <Select
                 onValueChange={(value) =>
                   handleFilterChange('entityType', value === ALL_OPTION ? undefined : value)
@@ -368,9 +335,7 @@ export function AuditLogViewer({
 
             {/* User */}
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                User
-              </label>
+              <label className="text-sm font-medium text-foreground">User</label>
               <Select
                 onValueChange={(value) =>
                   handleFilterChange('userId', value === ALL_OPTION ? undefined : value)
@@ -398,9 +363,7 @@ export function AuditLogViewer({
 
             {/* Sort */}
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Sort
-              </label>
+              <label className="text-sm font-medium text-foreground">Sort</label>
               <Select
                 defaultValue="created_at-desc"
                 onValueChange={(value) => {
@@ -413,15 +376,9 @@ export function AuditLogViewer({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="created_at-desc">
-                    Newest First
-                  </SelectItem>
-                  <SelectItem value="created_at-asc">
-                    Oldest First
-                  </SelectItem>
-                  <SelectItem value="action_type-asc">
-                    Action (A-Z)
-                  </SelectItem>
+                  <SelectItem value="created_at-desc">Newest First</SelectItem>
+                  <SelectItem value="created_at-asc">Oldest First</SelectItem>
+                  <SelectItem value="action_type-asc">Action (A-Z)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -430,28 +387,20 @@ export function AuditLogViewer({
           {/* Date Range */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                Start Date
-              </label>
+              <label className="text-sm font-medium text-foreground">Start Date</label>
               <Input
                 type="date"
                 value={startDate}
-                onChange={(e) =>
-                  handleDateRangeChange(e.target.value, endDate)
-                }
+                onChange={(e) => handleDateRangeChange(e.target.value, endDate)}
                 className="mt-1"
               />
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-700">
-                End Date
-              </label>
+              <label className="text-sm font-medium text-foreground">End Date</label>
               <Input
                 type="date"
                 value={endDate}
-                onChange={(e) =>
-                  handleDateRangeChange(startDate, e.target.value)
-                }
+                onChange={(e) => handleDateRangeChange(startDate, e.target.value)}
                 className="mt-1"
               />
             </div>
@@ -460,24 +409,19 @@ export function AuditLogViewer({
       </Card>
 
       {/* Results Summary */}
-      <div className="flex items-center justify-between text-sm text-slate-600">
+      <div className="flex items-center justify-between text-sm text-muted-foreground">
         <div>
           {isLoading ? (
             <Skeleton className="h-4 w-40" />
           ) : (
             <span>
-              Showing{' '}
-              <span className="font-medium">
-                {data?.logs.length ?? 0}
-              </span>{' '}
-              of{' '}
-              <span className="font-medium">{data?.total ?? 0}</span>{' '}
-              entries
+              Showing <span className="font-medium">{data?.logs.length ?? 0}</span> of{' '}
+              <span className="font-medium">{data?.total ?? 0}</span> entries
             </span>
           )}
         </div>
         {error && (
-          <div className="text-red-600 flex items-center gap-2">
+          <div className="text-destructive flex items-center gap-2">
             <AlertCircle className="h-4 w-4" />
             Failed to load logs
           </div>
@@ -490,7 +434,7 @@ export function AuditLogViewer({
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-slate-50 hover:bg-slate-50">
+                <TableRow className="bg-muted hover:bg-muted">
                   <TableHead className="w-36">Timestamp</TableHead>
                   <TableHead>User</TableHead>
                   <TableHead>Action</TableHead>
@@ -510,55 +454,42 @@ export function AuditLogViewer({
                   ))
                 ) : currentPageData.length === 0 ? (
                   <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center py-8 text-slate-500"
-                    >
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       No audit logs found
                     </TableCell>
                   </TableRow>
                 ) : (
                   currentPageData.map((log) => (
-                    <TableRow key={log.id} className="hover:bg-slate-50">
-                      <TableCell className="text-xs font-mono text-slate-600 whitespace-nowrap">
-                        {format(
-                          new Date(log.created_at),
-                          'MMM dd, yyyy HH:mm:ss'
-                        )}
+                    <TableRow key={log.id} className="hover:bg-muted">
+                      <TableCell className="text-xs font-mono text-muted-foreground whitespace-nowrap">
+                        {format(new Date(log.created_at), 'MMM dd, yyyy HH:mm:ss')}
                       </TableCell>
                       <TableCell>
                         <div className="text-sm font-medium">
                           {log.user?.first_name} {log.user?.last_name}
                         </div>
-                        <div className="text-xs text-slate-500">
-                          {log.user?.email}
-                        </div>
+                        <div className="text-xs text-muted-foreground">{log.user?.email}</div>
                       </TableCell>
                       <TableCell>
-                        <Badge className={getActionColor(log.action_type)}>
-                          {log.action_type}
-                        </Badge>
+                        <Badge className={getActionColor(log.action_type)}>{log.action_type}</Badge>
                       </TableCell>
                       <TableCell>
                         <div className="text-sm">
-                          <span className="font-medium">
-                            {log.entity_type}
-                          </span>
+                          <span className="font-medium">{log.entity_type}</span>
                           {log.entity_id && (
-                            <div className="text-xs text-slate-500 font-mono">
+                            <div className="text-xs text-muted-foreground font-mono">
                               {log.entity_id.substring(0, 8)}...
                             </div>
                           )}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="text-xs max-w-xs truncate text-slate-600">
-                          {JSON.stringify(log.details)
-                            .substring(0, 100)}
+                        <div className="text-xs max-w-xs truncate text-muted-foreground">
+                          {JSON.stringify(log.details).substring(0, 100)}
                         </div>
                       </TableCell>
                       {showUserAgent && (
-                        <TableCell className="text-xs text-slate-500 font-mono">
+                        <TableCell className="text-xs text-muted-foreground font-mono">
                           {log.ip_address}
                         </TableCell>
                       )}
@@ -587,11 +518,10 @@ export function AuditLogViewer({
       )}
 
       {/* Footer Summary */}
-      <div className="text-xs text-slate-500 text-center">
+      <div className="text-xs text-muted-foreground text-center">
         {data && (
           <p>
-            Page {data.currentPage} of {data.pageCount} •{' '}
-            {data.total} total entries
+            Page {data.currentPage} of {data.pageCount} • {data.total} total entries
           </p>
         )}
       </div>

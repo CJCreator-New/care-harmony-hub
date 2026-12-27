@@ -298,7 +298,7 @@ export function EditPatientModal({ open, onOpenChange, patient }: EditPatientMod
                 Cancel
               </Button>
               <Button type="submit" disabled={!canEditDemographics || updatePatient.isPending}>
-                {updatePatient.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {updatePatient.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Changes
               </Button>
             </div>

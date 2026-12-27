@@ -30,14 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Plus,
-  Clock,
-  CalendarDays,
-  Video,
-  Trash2,
-  RefreshCw,
-} from 'lucide-react';
+import { Plus, Clock, CalendarDays, Video, Trash2, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   useDoctorAvailability,
@@ -75,7 +68,8 @@ export default function SchedulingPage() {
 
   const { hospital, roles, profile } = useAuth();
   const isDoctor = roles.includes('doctor');
-  const canManageScheduling = roles.includes('admin') || roles.includes('doctor') || roles.includes('receptionist');
+  const canManageScheduling =
+    roles.includes('admin') || roles.includes('doctor') || roles.includes('receptionist');
   const doctorId = isDoctor ? profile?.id : selectedDoctorId;
 
   // Fetch all doctors
@@ -88,20 +82,25 @@ export default function SchedulingPage() {
         .select('user_id')
         .eq('hospital_id', hospital.id)
         .eq('role', 'doctor');
-      
+
       if (!roles || roles.length === 0) return [];
-      
+
       const { data } = await supabase
         .from('profiles')
         .select('id, first_name, last_name')
         .eq('hospital_id', hospital.id)
-        .in('user_id', roles.map(r => r.user_id));
+        .in(
+          'user_id',
+          roles.map((r) => r.user_id)
+        );
       return (data || []) as Array<{ id: string; first_name: string; last_name: string }>;
     },
     enabled: !!hospital?.id,
   });
 
-  const { data: availability, isLoading: availabilityLoading } = useDoctorAvailability(doctorId || undefined);
+  const { data: availability, isLoading: availabilityLoading } = useDoctorAvailability(
+    doctorId || undefined
+  );
   const { data: timeSlots, isLoading: slotsLoading } = useTimeSlots(
     format(selectedDate, 'yyyy-MM-dd'),
     doctorId || undefined
@@ -158,7 +157,7 @@ export default function SchedulingPage() {
                 <SelectValue placeholder="Select a doctor" />
               </SelectTrigger>
               <SelectContent>
-              {doctors?.map((d) => (
+                {doctors?.map((d) => (
                   <SelectItem key={d.id} value={d.id}>
                     Dr. {d.first_name} {d.last_name}
                   </SelectItem>
@@ -218,12 +217,14 @@ export default function SchedulingPage() {
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>Weekly Availability</CardTitle>
-                  <CardDescription>Set recurring availability for each day of the week</CardDescription>
+                  <CardDescription>
+                    Set recurring availability for each day of the week
+                  </CardDescription>
                 </div>
                 <Dialog open={isAddAvailabilityOpen} onOpenChange={setIsAddAvailabilityOpen}>
                   <DialogTrigger asChild>
                     <Button disabled={!doctorId || !canManageScheduling}>
-                      <Plus className="mr-2 h-4 w-4" />
+                      <Plus className="h-4 w-4" />
                       Add Availability
                     </Button>
                   </DialogTrigger>
@@ -255,34 +256,37 @@ export default function SchedulingPage() {
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label>Start Time</Label>
-                            <Input
-                              type="time"
-                              value={newAvailability.start_time}
-                              disabled={!canManageScheduling}
-                              onChange={(e) =>
-                                setNewAvailability({ ...newAvailability, start_time: e.target.value })
-                              }
+                          <Input
+                            type="time"
+                            value={newAvailability.start_time}
+                            disabled={!canManageScheduling}
+                            onChange={(e) =>
+                              setNewAvailability({ ...newAvailability, start_time: e.target.value })
+                            }
                           />
                         </div>
                         <div className="space-y-2">
                           <Label>End Time</Label>
-                            <Input
-                              type="time"
-                              value={newAvailability.end_time}
-                              disabled={!canManageScheduling}
-                              onChange={(e) =>
-                                setNewAvailability({ ...newAvailability, end_time: e.target.value })
-                              }
+                          <Input
+                            type="time"
+                            value={newAvailability.end_time}
+                            disabled={!canManageScheduling}
+                            onChange={(e) =>
+                              setNewAvailability({ ...newAvailability, end_time: e.target.value })
+                            }
                           />
                         </div>
                       </div>
                       <div className="space-y-2">
                         <Label>Slot Duration (minutes)</Label>
-                          <Select
-                            disabled={!canManageScheduling}
-                            value={String(newAvailability.slot_duration_minutes)}
+                        <Select
+                          disabled={!canManageScheduling}
+                          value={String(newAvailability.slot_duration_minutes)}
                           onValueChange={(v) =>
-                            setNewAvailability({ ...newAvailability, slot_duration_minutes: parseInt(v) })
+                            setNewAvailability({
+                              ...newAvailability,
+                              slot_duration_minutes: parseInt(v),
+                            })
                           }
                         >
                           <SelectTrigger>
@@ -309,7 +313,11 @@ export default function SchedulingPage() {
                           }
                         />
                       </div>
-                      <Button onClick={handleAddAvailability} className="w-full" disabled={!canManageScheduling || createAvailability.isPending}>
+                      <Button
+                        onClick={handleAddAvailability}
+                        className="w-full"
+                        disabled={!canManageScheduling || createAvailability.isPending}
+                      >
                         {createAvailability.isPending ? 'Adding...' : 'Add Availability'}
                       </Button>
                     </div>
@@ -351,7 +359,9 @@ export default function SchedulingPage() {
                     ) : (
                       availability?.map((avail) => (
                         <TableRow key={avail.id}>
-                          <TableCell className="font-medium">{getDayName(avail.day_of_week)}</TableCell>
+                          <TableCell className="font-medium">
+                            {getDayName(avail.day_of_week)}
+                          </TableCell>
                           <TableCell>
                             {avail.start_time.slice(0, 5)} - {avail.end_time.slice(0, 5)}
                           </TableCell>
@@ -403,7 +413,9 @@ export default function SchedulingPage() {
                     onClick={handleGenerateSlots}
                     disabled={!doctorId || !canManageScheduling || generateSlots.isPending}
                   >
-                    <RefreshCw className={`mr-2 h-4 w-4 ${generateSlots.isPending ? 'animate-spin' : ''}`} />
+                    <RefreshCw
+                      className={`mr-2 h-4 w-4 ${generateSlots.isPending ? 'animate-spin' : ''}`}
+                    />
                     Generate Slots
                   </Button>
                 </CardContent>
@@ -413,7 +425,8 @@ export default function SchedulingPage() {
                 <CardHeader>
                   <CardTitle>Time Slots for {format(selectedDate, 'MMMM d, yyyy')}</CardTitle>
                   <CardDescription>
-                    {timeSlots?.length || 0} slots • {availableSlots} available • {bookedSlots} booked
+                    {timeSlots?.length || 0} slots • {availableSlots} available • {bookedSlots}{' '}
+                    booked
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -441,12 +454,8 @@ export default function SchedulingPage() {
                           }`}
                         >
                           <div className="font-medium">{slot.start_time.slice(0, 5)}</div>
-                          <div className="text-xs">
-                            {slot.is_booked ? 'Booked' : 'Available'}
-                          </div>
-                          {slot.is_telemedicine && (
-                            <Video className="h-3 w-3 mx-auto mt-1" />
-                          )}
+                          <div className="text-xs">{slot.is_booked ? 'Booked' : 'Available'}</div>
+                          {slot.is_telemedicine && <Video className="h-3 w-3 mx-auto mt-1" />}
                         </div>
                       ))}
                     </div>

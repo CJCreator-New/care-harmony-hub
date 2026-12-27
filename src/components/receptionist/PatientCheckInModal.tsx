@@ -295,7 +295,7 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
                           }}
                           className="text-xs"
                         >
-                          <Zap className="h-3 w-3 mr-1" />
+                          <Zap className="h-3 w-3" />
                           Express
                         </Button>
                       )}
@@ -426,11 +426,11 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
         {/* ID Scanning Options */}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" size="sm" className="text-xs">
-            <User className="h-3 w-3 mr-1" />
+            <User className="h-3 w-3" />
             Scan Driver's License
           </Button>
           <Button variant="outline" size="sm" className="text-xs">
-            <CreditCard className="h-3 w-3 mr-1" />
+            <CreditCard className="h-3 w-3" />
             Scan Insurance Card
           </Button>
         </div>
@@ -450,9 +450,9 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
       <Separator />
 
       {/* Infection Screening & Isolation Protocol */}
-      <div className="space-y-3 p-3 rounded-lg border border-amber-200 bg-amber-50/50 dark:border-amber-900/50 dark:bg-amber-950/20">
-        <h4 className="font-medium flex items-center gap-2 text-amber-800 dark:text-amber-400">
-          <AlertTriangle className="h-4 w-4 text-amber-600" />
+      <div className="space-y-3 p-3 rounded-lg border border-warning-border bg-warning-subtle  ">
+        <h4 className="font-medium flex items-center gap-2 text-warning ">
+          <AlertTriangle className="h-4 w-4 text-warning" />
           Infection Screening & Isolation Protocol
         </h4>
         <div className="flex items-start gap-2">
@@ -733,7 +733,7 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
                 {step === 'insurance' && <Button onClick={handleVerifyInsurance}>Continue</Button>}
                 {step === 'copay' && (
                   <Button onClick={handleCompleteCheckIn} disabled={isPending}>
-                    {isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                     Complete Check-In
                   </Button>
                 )}

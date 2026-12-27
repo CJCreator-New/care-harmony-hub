@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -22,11 +23,14 @@ export function DataError({ resource, onRetry, className }: DataErrorProps) {
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive',
-        className,
+        'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-destructive-border bg-destructive-subtle p-4 text-sm',
+        className
       )}
     >
-      <p>Could not load {resource}.</p>
+      <p className="flex min-w-0 items-start gap-2">
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+        <span>Could not load {resource}.</span>
+      </p>
       {onRetry && (
         <Button type="button" size="sm" variant="outline" onClick={onRetry}>
           Retry
@@ -87,7 +91,9 @@ interface StatValueProps {
  */
 export function StatValue({ isLoading, isError, value, resource }: StatValueProps) {
   if (isLoading) {
-    return <Skeleton role="status" aria-label={`Loading ${resource ?? 'value'}`} className="h-8 w-16" />;
+    return (
+      <Skeleton role="status" aria-label={`Loading ${resource ?? 'value'}`} className="h-8 w-16" />
+    );
   }
   if (isError) {
     return (

@@ -373,7 +373,7 @@ export function InitiateDischargeModal({
                   <ShieldAlert className="h-3.5 w-3.5 text-destructive" />
                   Discharge Against Medical Advice (AMA)
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Bypasses regular sequential clearance when a mentally competent patient refuses
                   further hospitalization against clinical recommendation.
                 </p>
@@ -447,17 +447,17 @@ export function InitiateDischargeModal({
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Submitting...
               </>
             ) : isAMA ? (
               <>
-                <AlertTriangle className="h-4 w-4 mr-1.5" />
+                <AlertTriangle className="h-4 w-4" />
                 Execute AMA Discharge
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Initiate Discharge to Pharmacy
               </>
             )}

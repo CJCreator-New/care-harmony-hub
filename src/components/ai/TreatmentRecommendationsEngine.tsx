@@ -3,7 +3,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
@@ -18,7 +24,7 @@ import {
   Target,
   Zap,
   Shield,
-  TrendingUp
+  TrendingUp,
 } from 'lucide-react';
 import { useAI, AIUnavailableError } from '@/hooks/useAI';
 import { useToast } from '@/hooks/use-toast';
@@ -70,9 +76,9 @@ export default function TreatmentRecommendationsEngine() {
       bloodPressure: '',
       heartRate: 0,
       temperature: 0,
-      oxygenSaturation: 0
+      oxygenSaturation: 0,
     },
-    labResults: {}
+    labResults: {},
   });
 
   const [diagnoses, setDiagnoses] = useState<string[]>([]);
@@ -83,9 +89,9 @@ export default function TreatmentRecommendationsEngine() {
   const handleGenerateRecommendations = async () => {
     if (!diagnoses.length) {
       toast({
-        title: "Missing Information",
-        description: "Please enter at least one diagnosis to generate treatment recommendations.",
-        variant: "destructive"
+        title: 'Missing Information',
+        description: 'Please enter at least one diagnosis to generate treatment recommendations.',
+        variant: 'destructive',
       });
       return;
     }
@@ -100,7 +106,7 @@ export default function TreatmentRecommendationsEngine() {
       if (result.success && result.recommendations) {
         setRecommendations(result.recommendations);
         toast({
-          title: "Recommendations Generated",
+          title: 'Recommendations Generated',
           description: `Generated ${result.recommendations.length} treatment recommendations.`,
         });
       } else {
@@ -109,14 +115,17 @@ export default function TreatmentRecommendationsEngine() {
     } catch (error) {
       console.error('Treatment recommendation error:', error);
       toast({
-        title: "Generation Failed",
-        description: error instanceof AIUnavailableError ? error.message : "Failed to generate treatment recommendations. Please try again.",
-        variant: "destructive"
+        title: 'Generation Failed',
+        description:
+          error instanceof AIUnavailableError
+            ? error.message
+            : 'Failed to generate treatment recommendations. Please try again.',
+        variant: 'destructive',
       });
     }
   };
 
-  const filteredRecommendations = recommendations.filter(rec => {
+  const filteredRecommendations = recommendations.filter((rec) => {
     const categoryMatch = selectedCategory === 'all' || rec.category === selectedCategory;
     const priorityMatch = selectedPriority === 'all' || rec.priority === selectedPriority;
     return categoryMatch && priorityMatch;
@@ -124,30 +133,44 @@ export default function TreatmentRecommendationsEngine() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'high': return 'destructive';
-      case 'medium': return 'default';
-      case 'low': return 'secondary';
-      default: return 'default';
+      case 'high':
+        return 'destructive';
+      case 'medium':
+        return 'default';
+      case 'low':
+        return 'secondary';
+      default:
+        return 'default';
     }
   };
 
   const getEvidenceColor = (level: string) => {
     switch (level) {
-      case 'A': return 'text-green-600';
-      case 'B': return 'text-blue-600';
-      case 'C': return 'text-yellow-600';
-      case 'D': return 'text-red-600';
-      default: return 'text-gray-600';
+      case 'A':
+        return 'text-success';
+      case 'B':
+        return 'text-info';
+      case 'C':
+        return 'text-warning';
+      case 'D':
+        return 'text-destructive';
+      default:
+        return 'text-muted-foreground';
     }
   };
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
-      case 'pharmacological': return <Pill className="h-4 w-4" />;
-      case 'non-pharmacological': return <Activity className="h-4 w-4" />;
-      case 'lifestyle': return <Target className="h-4 w-4" />;
-      case 'monitoring': return <TrendingUp className="h-4 w-4" />;
-      default: return <CheckCircle className="h-4 w-4" />;
+      case 'pharmacological':
+        return <Pill className="h-4 w-4" />;
+      case 'non-pharmacological':
+        return <Activity className="h-4 w-4" />;
+      case 'lifestyle':
+        return <Target className="h-4 w-4" />;
+      case 'monitoring':
+        return <TrendingUp className="h-4 w-4" />;
+      default:
+        return <CheckCircle className="h-4 w-4" />;
     }
   };
 
@@ -157,11 +180,12 @@ export default function TreatmentRecommendationsEngine() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Pill className="h-6 w-6 text-blue-600" />
+            <Pill className="h-6 w-6 text-info" />
             Evidence-Based Treatment Recommendations
           </CardTitle>
           <CardDescription>
-            AI-powered treatment planning with clinical guidelines and evidence-based recommendations
+            AI-powered treatment planning with clinical guidelines and evidence-based
+            recommendations
           </CardDescription>
         </CardHeader>
       </Card>
@@ -179,13 +203,18 @@ export default function TreatmentRecommendationsEngine() {
                 type="number"
                 className="w-full mt-1 px-3 py-2 border rounded-md"
                 value={patientData.age || ''}
-                onChange={(e) => setPatientData(prev => ({ ...prev, age: parseInt(e.target.value) || 0 }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({ ...prev, age: parseInt(e.target.value) || 0 }))
+                }
                 placeholder="Enter age"
               />
             </div>
             <div>
               <label className="text-sm font-medium">Gender</label>
-              <Select value={patientData.gender} onValueChange={(value) => setPatientData(prev => ({ ...prev, gender: value }))}>
+              <Select
+                value={patientData.gender}
+                onValueChange={(value) => setPatientData((prev) => ({ ...prev, gender: value }))}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select gender" />
                 </SelectTrigger>
@@ -202,7 +231,9 @@ export default function TreatmentRecommendationsEngine() {
                 type="number"
                 className="w-full mt-1 px-3 py-2 border rounded-md"
                 value={patientData.weight || ''}
-                onChange={(e) => setPatientData(prev => ({ ...prev, weight: parseInt(e.target.value) || 0 }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({ ...prev, weight: parseInt(e.target.value) || 0 }))
+                }
                 placeholder="Enter weight"
               />
             </div>
@@ -212,10 +243,12 @@ export default function TreatmentRecommendationsEngine() {
                 type="text"
                 className="w-full mt-1 px-3 py-2 border rounded-md"
                 value={patientData.vitals.bloodPressure}
-                onChange={(e) => setPatientData(prev => ({
-                  ...prev,
-                  vitals: { ...prev.vitals, bloodPressure: e.target.value }
-                }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({
+                    ...prev,
+                    vitals: { ...prev.vitals, bloodPressure: e.target.value },
+                  }))
+                }
                 placeholder="120/80"
               />
             </div>
@@ -227,7 +260,7 @@ export default function TreatmentRecommendationsEngine() {
               className="mt-1"
               rows={4}
               value={diagnoses.join('\n')}
-              onChange={(e) => setDiagnoses(e.target.value.split('\n').filter(d => d.trim()))}
+              onChange={(e) => setDiagnoses(e.target.value.split('\n').filter((d) => d.trim()))}
               placeholder="Enter diagnosed conditions..."
             />
           </div>
@@ -239,10 +272,12 @@ export default function TreatmentRecommendationsEngine() {
                 className="mt-1"
                 rows={3}
                 value={patientData.medications.join('\n')}
-                onChange={(e) => setPatientData(prev => ({
-                  ...prev,
-                  medications: e.target.value.split('\n').filter(m => m.trim())
-                }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({
+                    ...prev,
+                    medications: e.target.value.split('\n').filter((m) => m.trim()),
+                  }))
+                }
                 placeholder="List current medications..."
               />
             </div>
@@ -252,10 +287,12 @@ export default function TreatmentRecommendationsEngine() {
                 className="mt-1"
                 rows={3}
                 value={patientData.allergies.join('\n')}
-                onChange={(e) => setPatientData(prev => ({
-                  ...prev,
-                  allergies: e.target.value.split('\n').filter(a => a.trim())
-                }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({
+                    ...prev,
+                    allergies: e.target.value.split('\n').filter((a) => a.trim()),
+                  }))
+                }
                 placeholder="List allergies..."
               />
             </div>
@@ -268,12 +305,12 @@ export default function TreatmentRecommendationsEngine() {
           >
             {isLoading ? (
               <>
-                <Activity className="h-4 w-4 mr-2 animate-spin" />
+                <Activity className="h-4 w-4 animate-spin" />
                 Generating Recommendations...
               </>
             ) : (
               <>
-                <Zap className="h-4 w-4 mr-2" />
+                <Zap className="h-4 w-4" />
                 Generate Treatment Recommendations
               </>
             )}
@@ -328,7 +365,7 @@ export default function TreatmentRecommendationsEngine() {
 
               <TabsContent value="list" className="space-y-4">
                 {filteredRecommendations.map((rec, idx) => (
-                  <Card key={`rec-${idx}`} className="border-l-4 border-l-blue-500">
+                  <Card key={`rec-${idx}`} className="border-l-4 border-l-info">
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between">
                         <div className="flex items-center gap-2">
@@ -339,7 +376,10 @@ export default function TreatmentRecommendationsEngine() {
                               <Badge variant={getPriorityColor(rec.priority)}>
                                 {rec.priority.toUpperCase()} PRIORITY
                               </Badge>
-                              <Badge variant="outline" className={getEvidenceColor(rec.evidenceLevel)}>
+                              <Badge
+                                variant="outline"
+                                className={getEvidenceColor(rec.evidenceLevel)}
+                              >
                                 Level {rec.evidenceLevel} Evidence
                               </Badge>
                               <span className="text-sm">Confidence: {rec.confidence}%</span>
@@ -362,7 +402,8 @@ export default function TreatmentRecommendationsEngine() {
                             Duration & Follow-up
                           </h4>
                           <p className="text-sm text-muted-foreground">
-                            <strong>Duration:</strong> {rec.duration}<br />
+                            <strong>Duration:</strong> {rec.duration}
+                            <br />
                             <strong>Follow-up:</strong> {rec.followUp}
                           </p>
                         </div>
@@ -416,32 +457,39 @@ export default function TreatmentRecommendationsEngine() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <Card>
                     <CardContent className="pt-6">
-                      <div className="text-2xl font-bold text-red-600">
-                        {filteredRecommendations.filter(r => r.priority === 'high').length}
+                      <div className="text-2xl font-bold text-destructive">
+                        {filteredRecommendations.filter((r) => r.priority === 'high').length}
                       </div>
                       <p className="text-xs text-muted-foreground">High Priority</p>
                     </CardContent>
                   </Card>
                   <Card>
                     <CardContent className="pt-6">
-                      <div className="text-2xl font-bold text-blue-600">
-                        {filteredRecommendations.filter(r => r.category === 'pharmacological').length}
+                      <div className="text-2xl font-bold text-info">
+                        {
+                          filteredRecommendations.filter((r) => r.category === 'pharmacological')
+                            .length
+                        }
                       </div>
                       <p className="text-xs text-muted-foreground">Pharmacological</p>
                     </CardContent>
                   </Card>
                   <Card>
                     <CardContent className="pt-6">
-                      <div className="text-2xl font-bold text-green-600">
-                        {filteredRecommendations.filter(r => r.evidenceLevel === 'A').length}
+                      <div className="text-2xl font-bold text-success">
+                        {filteredRecommendations.filter((r) => r.evidenceLevel === 'A').length}
                       </div>
                       <p className="text-xs text-muted-foreground">Level A Evidence</p>
                     </CardContent>
                   </Card>
                   <Card>
                     <CardContent className="pt-6">
-                      <div className="text-2xl font-bold text-purple-600">
-                        {Math.round(filteredRecommendations.reduce((acc, r) => acc + r.confidence, 0) / filteredRecommendations.length)}%
+                      <div className="text-2xl font-bold text-primary">
+                        {Math.round(
+                          filteredRecommendations.reduce((acc, r) => acc + r.confidence, 0) /
+                            filteredRecommendations.length
+                        )}
+                        %
                       </div>
                       <p className="text-xs text-muted-foreground">Avg Confidence</p>
                     </CardContent>
@@ -454,22 +502,28 @@ export default function TreatmentRecommendationsEngine() {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
-                      {['pharmacological', 'non-pharmacological', 'lifestyle', 'monitoring'].map(category => {
-                        const count = filteredRecommendations.filter(r => r.category === category).length;
-                        const percentage = Math.round((count / filteredRecommendations.length) * 100);
-                        return (
-                          <div key={category} className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              {getCategoryIcon(category)}
-                              <span className="capitalize">{category}</span>
+                      {['pharmacological', 'non-pharmacological', 'lifestyle', 'monitoring'].map(
+                        (category) => {
+                          const count = filteredRecommendations.filter(
+                            (r) => r.category === category
+                          ).length;
+                          const percentage = Math.round(
+                            (count / filteredRecommendations.length) * 100
+                          );
+                          return (
+                            <div key={category} className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                {getCategoryIcon(category)}
+                                <span className="capitalize">{category}</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Progress value={percentage} className="w-20" />
+                                <span className="text-sm text-muted-foreground w-12">{count}</span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <Progress value={percentage} className="w-20" />
-                              <span className="text-sm text-muted-foreground w-12">{count}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        }
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -484,8 +538,9 @@ export default function TreatmentRecommendationsEngine() {
         <Shield className="h-4 w-4" />
         <AlertTitle>Clinical Decision Support Tool</AlertTitle>
         <AlertDescription>
-          These recommendations are generated using AI and should be reviewed and validated by qualified healthcare professionals.
-          Individual patient factors, clinical judgment, and the latest medical evidence should always take precedence.
+          These recommendations are generated using AI and should be reviewed and validated by
+          qualified healthcare professionals. Individual patient factors, clinical judgment, and the
+          latest medical evidence should always take precedence.
         </AlertDescription>
       </Alert>
     </div>

@@ -179,7 +179,7 @@ export function DicomViewerModal({ open, onOpenChange, order }: DicomViewerModal
                 invert ? 'bg-amber-600 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'
               }`}
             >
-              <Sun className="h-3 w-3 mr-1" />
+              <Sun className="h-3 w-3" />
               Invert
             </Button>
             <Button
@@ -192,7 +192,7 @@ export function DicomViewerModal({ open, onOpenChange, order }: DicomViewerModal
                   : 'bg-slate-900 border-slate-700 text-slate-300'
               }`}
             >
-              <Ruler className="h-3 w-3 mr-1" />
+              <Ruler className="h-3 w-3" />
               Caliper
             </Button>
             <Button
@@ -201,7 +201,7 @@ export function DicomViewerModal({ open, onOpenChange, order }: DicomViewerModal
               onClick={handleReset}
               className="h-6 px-2 text-[10px] text-slate-400 hover:text-white"
             >
-              <RotateCcw className="h-3 w-3 mr-1" />
+              <RotateCcw className="h-3 w-3" />
               Reset
             </Button>
           </div>

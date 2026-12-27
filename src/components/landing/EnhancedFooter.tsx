@@ -83,7 +83,7 @@ export function EnhancedFooter() {
                   key={social.label}
                   href={social.href}
                   aria-label={social.label}
-                  className="flex items-center justify-center w-9 h-9 rounded-lg bg-sidebar-accent hover:bg-sidebar-primary transition-colors"
+                  className="flex items-center justify-center w-9 h-9 rounded-lg bg-sidebar-active hover:bg-sidebar-primary transition-colors"
                 >
                   <social.icon className="w-4 h-4" />
                 </SafeLink>

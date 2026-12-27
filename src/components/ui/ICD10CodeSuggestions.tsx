@@ -293,10 +293,7 @@ export const ICD10CodeSuggestions: React.FC<ICD10CodeSuggestionsProps> = ({
                     key={code.code}
                     type="button"
                     aria-label={`Remove ICD-10 code ${code.code}`}
-                    className={cn(
-                      badgeVariants({ variant: 'default' }),
-                      'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                    )}
+                    className={cn(badgeVariants({ variant: 'default' }), 'cursor-pointer ')}
                     onClick={() => handleCodeToggle(code)}
                   >
                     {code.code} - {code.description.slice(0, 30)}...

@@ -1,30 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { ChevronDown } from 'lucide-react';
+
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import {
-  ChevronDown,
-  ChevronRight,
-} from 'lucide-react';
-import { UserRole } from '@/types/auth';
-import { decideRouteAccess, resolveActingRole } from '@/modules/rbac';
-import { routeManifest, type AppRouteManifestGroup, type AppRouteManifestItem } from '@/config/routeManifest';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Badge } from '@/components/ui/badge';
+import { routeManifest } from '@/config/routeManifest';
+import { useAuth } from '@/contexts/AuthContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { cn } from '@/lib/utils';
+import { resolveActingRole } from '@/modules/rbac';
+import type { UserRole } from '@/types/auth';
+import { isActiveHref, visibleNavigation } from './navigation';
 
 interface GroupedSidebarProps {
   userRole: UserRole | null;
@@ -33,157 +27,109 @@ interface GroupedSidebarProps {
   className?: string;
 }
 
-export function GroupedSidebar({ userRole, testRole, collapsed = false, className }: GroupedSidebarProps) {
-  const location = useLocation();
+const groupOf = (pathname: string) =>
+  routeManifest.find((group) => group.items.some((item) => isActiveHref(item.href, pathname)))
+    ?.label;
+
+// The current page is marked by a bar, weight and a raised fill, so it does not rely on colour.
+const ITEM =
+  'relative flex items-center rounded-lg text-sm text-sidebar-foreground transition-colors duration-press hover:bg-accent hover:text-foreground focus-visible:-outline-offset-2';
+const ITEM_ACTIVE =
+  'bg-sidebar-active font-semibold text-sidebar-active-foreground shadow-sm hover:bg-sidebar-active before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary';
+
+export function GroupedSidebar({ testRole, collapsed = false, className }: GroupedSidebarProps) {
+  const { pathname } = useLocation();
   const { primaryRole } = useAuth();
   const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    routeManifest.forEach(group => {
-      const hasActiveItem = group.items.some(item =>
-        window.location.pathname === item.href ||
-        window.location.pathname.startsWith(item.href + '/')
-      );
-      initial[group.label] = group.defaultExpanded || hasActiveItem || false;
-    });
-    return initial;
-  });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      routeManifest.map((group) => [
+        group.label,
+        Boolean(group.defaultExpanded) || group.label === groupOf(pathname),
+      ])
+    )
+  );
 
-  // Auto-expand the group that contains the currently active route
+  // Arriving on a page always reveals it in the menu.
   useEffect(() => {
-    routeManifest.forEach(group => {
-      const hasActiveItem = group.items.some(item =>
-        location.pathname === item.href ||
-        location.pathname.startsWith(item.href + '/')
-      );
-      if (hasActiveItem) {
-        setExpandedGroups(prev => ({ ...prev, [group.label]: true }));
-      }
-    });
-  }, [location.pathname]);
-
-  const toggleGroup = (groupLabel: string) => {
-    setExpandedGroups(prev => ({
-      ...prev,
-      [groupLabel]: !prev[groupLabel]
-    }));
-  };
+    const active = groupOf(pathname);
+    if (active)
+      setExpanded((previous) => (previous[active] ? previous : { ...previous, [active]: true }));
+  }, [pathname]);
 
   // Same acting role as the route guard: test role, else primary role (see @/modules/rbac).
-  const actingRole = resolveActingRole({
-    primaryRole,
-    testRole: testRole ?? null,
-  });
+  const actingRole = resolveActingRole({ primaryRole, testRole: testRole ?? null });
+  const groups = visibleNavigation(actingRole, (flag) => !flagsLoading && isEnabled(flag as never));
 
-  const hasAccessToGroup = (group: AppRouteManifestGroup) => {
-    return group.items.some((item) => hasAccessToItem(item));
-  };
-
-  // Visibility is the guard's own decision for the item's href, so a visible item always opens.
-  const hasAccessToItem = (item: AppRouteManifestItem) => {
-    return decideRouteAccess(item.href, actingRole).allowed &&
-      (!item.featureFlag || (!flagsLoading && isEnabled(item.featureFlag as any)));
-  };
-
-  const allNavHrefs = routeManifest.flatMap(g => g.items.map(i => i.href));
-
-  const isActive = (href: string) => {
-    if (location.pathname === href) return true;
-    if (!location.pathname.startsWith(href + '/')) return false;
-    // Don't highlight parent when a more-specific sibling nav item matches exactly
-    return !allNavHrefs.some(
-      other => other !== href && other.startsWith(href + '/') && location.pathname === other
+  if (groups.length === 0) {
+    return (
+      <div className="px-3 py-6 text-sm">
+        <p className="font-medium text-foreground">No pages for this role yet</p>
+        <p className="mt-1 text-muted-foreground">
+          Ask your administrator to check your role and permissions.
+        </p>
+      </div>
     );
-  };
+  }
 
-  // ── Collapsed mode: flat icon-only list with tooltips ──────────────────────
   if (collapsed) {
-    const collapsedGroups = routeManifest
-      .filter(hasAccessToGroup)
-      .map((group) => ({
-        ...group,
-        items: group.items.filter(hasAccessToItem),
-      }))
-      .filter((group) => group.items.length > 0);
-
     return (
       <TooltipProvider delayDuration={150}>
-        <nav className={cn('flex flex-col items-center gap-1', className)} aria-label="Main navigation">
-          {collapsedGroups.map((group, idx) => {
-            const isLast = idx === collapsedGroups.length - 1;
-            const groupActive = group.items.some((item) => isActive(item.href));
-            const firstItem = group.items[0];
-            const sep = !isLast && (
-              <hr className="w-6 border-sidebar-border my-0.5" aria-hidden="true" />
-            );
+        <nav
+          className={cn('flex flex-col items-center gap-1', className)}
+          aria-label="Main navigation"
+        >
+          {groups.map((group) => {
+            const single = group.items.length === 1 ? group.items[0] : null;
+            const active = group.items.some((item) => isActiveHref(item.href, pathname));
+            const Icon = single?.icon ?? group.icon;
+            const styles = cn(ITEM, 'size-10 justify-center', active && ITEM_ACTIVE);
 
-            if (group.items.length === 1) {
+            if (single) {
               return (
-                <React.Fragment key={group.label}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      {/* A11Y-05: the link itself carries the button styling, so there is one tab stop. */}
-                      <Button
-                        asChild
-                        variant="ghost"
-                        className={cn(
-                          'w-10 h-10 p-0 bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground border-0 shadow-none',
-                          isActive(firstItem.href) && 'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_0_0_12px_hsl(var(--sidebar-ring)/0.15)]'
-                        )}
-                        size="icon"
-                        aria-current={isActive(firstItem.href) ? 'page' : undefined}
-                      >
-                        <Link to={firstItem.href} aria-label={firstItem.label}>
-                          <firstItem.icon className="h-4 w-4" />
-                        </Link>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="font-medium">
-                      {firstItem.label}
-                    </TooltipContent>
-                  </Tooltip>
-                  {sep}
-                </React.Fragment>
+                <Tooltip key={group.label}>
+                  <TooltipTrigger asChild>
+                    <Link
+                      to={single.href}
+                      aria-label={single.label}
+                      aria-current={active ? 'page' : undefined}
+                      className={styles}
+                    >
+                      <Icon className="size-[1.125rem]" aria-hidden="true" />
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{single.label}</TooltipContent>
+                </Tooltip>
               );
             }
 
             return (
-              <React.Fragment key={group.label}>
-                <DropdownMenu>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          className={cn(
-                            'relative w-10 h-10 p-0 bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground border-0 shadow-none',
-                            groupActive && 'bg-sidebar-accent text-sidebar-accent-foreground'
-                          )}
-                          size="icon"
-                          aria-label={`${group.label} menu`}
-                        >
-                          <group.icon className="h-4 w-4" />
-                          <span className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-current opacity-60" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="font-medium">
-                      {group.label}
-                    </TooltipContent>
-                  </Tooltip>
-                  <DropdownMenuContent side="right" align="start" className="w-56">
-                    {group.items.map((item) => (
-                      <DropdownMenuItem key={item.href} asChild>
-                        <Link to={item.href} className="flex items-center gap-2">
-                          <item.icon className="h-4 w-4" />
-                          <span>{item.label}</span>
-                        </Link>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                {sep}
-              </React.Fragment>
+              <DropdownMenu key={group.label}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button type="button" aria-label={`${group.label} menu`} className={styles}>
+                        <Icon className="size-[1.125rem]" aria-hidden="true" />
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{group.label}</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent side="right" align="start" className="w-60">
+                  <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+                  {group.items.map((item) => (
+                    <DropdownMenuItem key={item.href} asChild>
+                      <Link
+                        to={item.href}
+                        aria-current={isActiveHref(item.href, pathname) ? 'page' : undefined}
+                      >
+                        <item.icon aria-hidden="true" />
+                        {item.label}
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             );
           })}
         </nav>
@@ -191,85 +137,47 @@ export function GroupedSidebar({ userRole, testRole, collapsed = false, classNam
     );
   }
 
-  const accessibleGroups = routeManifest
-    .filter(hasAccessToGroup)
-    .map((group) => {
-      const accessibleItems = group.items.filter(hasAccessToItem);
-      if (accessibleItems.length === 0) return null;
-
-      const isExpanded = expandedGroups[group.label];
-
-      return (
+  return (
+    <nav className={cn('space-y-4', className)} aria-label="Main navigation">
+      {groups.map((group) => (
         <Collapsible
           key={group.label}
-          open={isExpanded}
-          onOpenChange={() => toggleGroup(group.label)}
+          open={expanded[group.label]}
+          onOpenChange={(open) => setExpanded((previous) => ({ ...previous, [group.label]: open }))}
         >
-          <CollapsibleTrigger asChild>
-            <Button
-              variant="ghost"
-              className="w-full justify-between h-auto p-3 bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground border-0 shadow-none"
-            >
-              <div className="flex items-center gap-3">
-                <group.icon className="h-4 w-4 text-sidebar-foreground" />
-                  <span className="font-sans font-semibold text-[0.65rem] tracking-[0.1em] uppercase text-sidebar-foreground/50">{group.label}</span>
-              </div>
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4 text-sidebar-foreground" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-sidebar-foreground" />
-              )}
-            </Button>
+          <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground transition-colors duration-press hover:text-foreground focus-visible:-outline-offset-2">
+            {group.label}
+            <ChevronDown
+              className="size-3.5 -rotate-90 transition-transform duration-press group-data-[state=open]:rotate-0"
+              aria-hidden="true"
+            />
           </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-1 pl-4">
-            {accessibleItems.map((item) => (
-              // A11Y-05: one element per item (the link is styled as a button), so one tab stop per item.
-              <Button
-                key={item.href}
-                asChild
-                variant="ghost"
-                className={cn(
-                  "w-full justify-start h-auto p-2 text-sm text-sidebar-foreground bg-transparent hover:bg-sidebar-accent hover:text-sidebar-accent-foreground border-0 border-l-[3px] border-l-transparent rounded-l-none shadow-none",
-                  // Active page: a 3px accent bar, bold label and a tinted fill. Shape and weight carry the state, not colour alone.
-                  isActive(item.href) && "bg-sidebar-accent text-sidebar-accent-foreground font-semibold border-l-[hsl(var(--sidebar-ring))] shadow-[inset_0_0_16px_hsl(var(--sidebar-ring)/0.12)]"
-                )}
-                size="sm"
-                title={item.label}
-                aria-current={isActive(item.href) ? 'page' : undefined}
-              >
-                <Link to={item.href}>
-                  <item.icon className="h-4 w-4 mr-3" />
-                  <span className="truncate">{item.label}</span>
-                  {item.badge && (
-                    <Badge variant="secondary" className="ml-auto text-xs">
-                      {item.badge}
-                    </Badge>
-                  )}
-                </Link>
-              </Button>
-            ))}
+          <CollapsibleContent>
+            <ul className="mt-0.5 space-y-0.5">
+              {group.items.map((item) => {
+                const active = isActiveHref(item.href, pathname);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      to={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        ITEM,
+                        'min-h-9 gap-3 px-3 py-1.5 touch:min-h-11',
+                        active && ITEM_ACTIVE
+                      )}
+                    >
+                      <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 break-words">{item.label}</span>
+                      {item.badge && <Badge variant="secondary">{item.badge}</Badge>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </CollapsibleContent>
         </Collapsible>
-      );
-    })
-    .filter(Boolean); // Remove null entries
-
-  if (accessibleGroups.length === 0) {
-    return (
-      <div className="text-center py-8 px-4">
-        <p className="text-sm text-sidebar-foreground/60">
-          No navigation items available for your role.
-        </p>
-        <p className="text-xs text-sidebar-foreground/40 mt-2">
-          Please contact your administrator if you believe this is an error.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <nav className={cn("space-y-2", className)} aria-label="Main navigation">
-      {accessibleGroups}
+      ))}
     </nav>
   );
 }

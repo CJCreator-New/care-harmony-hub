@@ -105,7 +105,7 @@ export function SpecimenCollectionModal({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-primary">
-            <TestTube2 className="h-5 w-5 text-blue-600" />
+            <TestTube2 className="h-5 w-5 text-info" />
             Specimen Accessioning & Collection
           </DialogTitle>
           <DialogDescription>
@@ -207,8 +207,8 @@ export function SpecimenCollectionModal({
           </div>
 
           {/* Mandatory Integrity Verification (A3) */}
-          <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 space-y-2 dark:border-blue-900/40 dark:bg-blue-950/20">
-            <span className="font-semibold text-xs text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+          <div className="rounded-lg border border-info-border bg-info-subtle p-3 space-y-2  ">
+            <span className="font-semibold text-xs text-info flex items-center gap-1.5">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Pre-Analytical Quality & Integrity Gate
             </span>
@@ -219,10 +219,7 @@ export function SpecimenCollectionModal({
                   checked={volumeVerified}
                   onCheckedChange={(checked) => setVolumeVerified(checked === true)}
                 />
-                <label
-                  htmlFor="volumeCheck"
-                  className="text-xs cursor-pointer text-blue-950 dark:text-blue-200"
-                >
+                <label htmlFor="volumeCheck" className="text-xs cursor-pointer text-info ">
                   Specimen volume meets minimum analytical filling threshold (No QNS)
                 </label>
               </div>
@@ -232,10 +229,7 @@ export function SpecimenCollectionModal({
                   checked={integrityVerified}
                   onCheckedChange={(checked) => setIntegrityVerified(checked === true)}
                 />
-                <label
-                  htmlFor="integrityCheck"
-                  className="text-xs cursor-pointer text-blue-950 dark:text-blue-200"
-                >
+                <label htmlFor="integrityCheck" className="text-xs cursor-pointer text-info ">
                   Visual inspection confirmed: No visible clotting, excessive hemolysis, or labeling
                   discrepancy
                 </label>
@@ -251,12 +245,12 @@ export function SpecimenCollectionModal({
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !canSubmit}
-            className="bg-blue-600 hover:bg-blue-700 text-white"
+            className="bg-info hover:bg-info/90 text-info-foreground"
           >
             {isLoading ? (
-              <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <CheckCircle2 className="h-4 w-4 mr-1.5" />
+              <CheckCircle2 className="h-4 w-4" />
             )}
             Confirm Specimen Intake
           </Button>

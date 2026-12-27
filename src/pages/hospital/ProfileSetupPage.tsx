@@ -8,13 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Building2,
   Clock,
@@ -47,7 +41,7 @@ export default function ProfileSetupPage() {
   const navigate = useNavigate();
   const { hospital } = useAuth();
   const { toast } = useToast();
-  
+
   const [isLoading, setIsLoading] = useState(false);
   const [departments, setDepartments] = useState<Department[]>(defaultDepartments);
   const [workingHours, setWorkingHours] = useState({
@@ -71,18 +65,16 @@ export default function ProfileSetupPage() {
   ];
 
   const toggleDepartment = (id: string) => {
-    setDepartments(prev =>
-      prev.map(dept =>
-        dept.id === id ? { ...dept, enabled: !dept.enabled } : dept
-      )
+    setDepartments((prev) =>
+      prev.map((dept) => (dept.id === id ? { ...dept, enabled: !dept.enabled } : dept))
     );
   };
 
   const toggleWorkingDay = (day: string) => {
-    setWorkingHours(prev => ({
+    setWorkingHours((prev) => ({
       ...prev,
       workingDays: prev.workingDays.includes(day)
-        ? prev.workingDays.filter(d => d !== day)
+        ? prev.workingDays.filter((d) => d !== day)
         : [...prev.workingDays, day],
     }));
   };
@@ -100,21 +92,21 @@ export default function ProfileSetupPage() {
     setIsLoading(true);
     try {
       const settings = {
-        departments: departments.filter(d => d.enabled).map(d => d.id),
+        departments: departments.filter((d) => d.enabled).map((d) => d.id),
         workingHours: {
           open: workingHours.openTime,
           close: workingHours.closeTime,
           days: workingHours.workingDays,
         },
-        specializations: additionalInfo.specializations.split(',').map(s => s.trim()).filter(Boolean),
+        specializations: additionalInfo.specializations
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         description: additionalInfo.description,
         setupCompleted: true,
       };
 
-      const { error } = await supabase
-        .from('hospitals')
-        .update({ settings })
-        .eq('id', hospital.id);
+      const { error } = await supabase.from('hospitals').update({ settings }).eq('id', hospital.id);
 
       if (error) throw error;
 
@@ -150,8 +142,8 @@ export default function ProfileSetupPage() {
           </div>
           <h1 className="text-3xl font-bold">Configure Your Hospital</h1>
           <p className="text-muted-foreground">
-            Set up your hospital's departments, working hours, and other details.
-            You can always change these later in settings.
+            Set up your hospital's departments, working hours, and other details. You can always
+            change these later in settings.
           </p>
         </div>
 
@@ -162,9 +154,7 @@ export default function ProfileSetupPage() {
               <Users className="h-5 w-5 text-primary" />
               Departments
             </CardTitle>
-            <CardDescription>
-              Select the departments available in your hospital
-            </CardDescription>
+            <CardDescription>Select the departments available in your hospital</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -178,11 +168,7 @@ export default function ProfileSetupPage() {
                       : 'border-border hover:border-muted-foreground/50'
                   }`}
                 >
-                  <div
-                    className={`p-2 rounded-lg ${
-                      dept.enabled ? 'bg-primary/10' : 'bg-muted'
-                    }`}
-                  >
+                  <div className={`p-2 rounded-lg ${dept.enabled ? 'bg-primary/10' : 'bg-muted'}`}>
                     <dept.icon
                       className={`h-5 w-5 ${
                         dept.enabled ? 'text-primary' : 'text-muted-foreground'
@@ -196,9 +182,7 @@ export default function ProfileSetupPage() {
                   >
                     {dept.name}
                   </span>
-                  {dept.enabled && (
-                    <CheckCircle2 className="h-5 w-5 text-primary ml-auto" />
-                  )}
+                  {dept.enabled && <CheckCircle2 className="h-5 w-5 text-primary ml-auto" />}
                 </button>
               ))}
             </div>
@@ -212,9 +196,7 @@ export default function ProfileSetupPage() {
               <Clock className="h-5 w-5 text-primary" />
               Working Hours
             </CardTitle>
-            <CardDescription>
-              Set your hospital's operating hours
-            </CardDescription>
+            <CardDescription>Set your hospital's operating hours</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
@@ -225,7 +207,7 @@ export default function ProfileSetupPage() {
                   type="time"
                   value={workingHours.openTime}
                   onChange={(e) =>
-                    setWorkingHours(prev => ({ ...prev, openTime: e.target.value }))
+                    setWorkingHours((prev) => ({ ...prev, openTime: e.target.value }))
                   }
                 />
               </div>
@@ -236,7 +218,7 @@ export default function ProfileSetupPage() {
                   type="time"
                   value={workingHours.closeTime}
                   onChange={(e) =>
-                    setWorkingHours(prev => ({ ...prev, closeTime: e.target.value }))
+                    setWorkingHours((prev) => ({ ...prev, closeTime: e.target.value }))
                   }
                 />
               </div>
@@ -270,9 +252,7 @@ export default function ProfileSetupPage() {
               <Building2 className="h-5 w-5 text-primary" />
               Additional Information
             </CardTitle>
-            <CardDescription>
-              Optional details about your hospital
-            </CardDescription>
+            <CardDescription>Optional details about your hospital</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -282,7 +262,7 @@ export default function ProfileSetupPage() {
                 placeholder="e.g., Cardiology, Pediatrics, Orthopedics (comma separated)"
                 value={additionalInfo.specializations}
                 onChange={(e) =>
-                  setAdditionalInfo(prev => ({ ...prev, specializations: e.target.value }))
+                  setAdditionalInfo((prev) => ({ ...prev, specializations: e.target.value }))
                 }
               />
             </div>
@@ -294,7 +274,7 @@ export default function ProfileSetupPage() {
                 rows={3}
                 value={additionalInfo.description}
                 onChange={(e) =>
-                  setAdditionalInfo(prev => ({ ...prev, description: e.target.value }))
+                  setAdditionalInfo((prev) => ({ ...prev, description: e.target.value }))
                 }
               />
             </div>
@@ -309,13 +289,13 @@ export default function ProfileSetupPage() {
           <Button onClick={handleSubmit} disabled={isLoading}>
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Saving...
               </>
             ) : (
               <>
                 Complete Setup
-                <ArrowRight className="h-4 w-4 ml-2" />
+                <ArrowRight className="h-4 w-4" />
               </>
             )}
           </Button>

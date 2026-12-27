@@ -7,7 +7,11 @@ export function HeroDashboardMockup() {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: prefersReducedMotion ? 20 : 40, rotateX: prefersReducedMotion ? 0 : 10 }}
+      initial={{
+        opacity: 0,
+        y: prefersReducedMotion ? 20 : 40,
+        rotateX: prefersReducedMotion ? 0 : 10,
+      }}
       animate={{ opacity: 1, y: 0, rotateX: 0 }}
       transition={{ duration: prefersReducedMotion ? 0.3 : 0.8, delay: 0.3 }}
       className="relative perspective-1000"
@@ -65,7 +69,7 @@ export function HeroDashboardMockup() {
               >
                 <stat.icon className={`w-4 h-4 ${stat.color} mb-1`} />
                 <div className="text-lg font-bold">{stat.value}</div>
-                <div className="text-[10px] text-muted-foreground">{stat.label}</div>
+                <div className="text-xs text-muted-foreground">{stat.label}</div>
               </motion.div>
             ))}
           </div>
@@ -76,15 +80,30 @@ export function HeroDashboardMockup() {
             <div className="col-span-2 p-3 rounded-lg bg-muted/30 border border-border/50">
               <div className="flex items-center justify-between mb-3">
                 <div className="text-xs font-semibold">Patient Queue</div>
-                <div className="text-[10px] text-success flex items-center gap-1">
+                <div className="text-xs text-success flex items-center gap-1">
                   <TrendingUp className="w-3 h-3" /> Live
                 </div>
               </div>
               <div className="space-y-2">
                 {[
-                  { name: 'Amit Sharma', token: 'Q-001', status: 'In Progress', statusColor: 'bg-info' },
-                  { name: 'Priya Patel', token: 'Q-002', status: 'Waiting', statusColor: 'bg-warning' },
-                  { name: 'Rajesh Kumar', token: 'Q-003', status: 'Waiting', statusColor: 'bg-warning' },
+                  {
+                    name: 'Amit Sharma',
+                    token: 'Q-001',
+                    status: 'In Progress',
+                    statusColor: 'bg-info',
+                  },
+                  {
+                    name: 'Priya Patel',
+                    token: 'Q-002',
+                    status: 'Waiting',
+                    statusColor: 'bg-warning',
+                  },
+                  {
+                    name: 'Rajesh Kumar',
+                    token: 'Q-003',
+                    status: 'Waiting',
+                    statusColor: 'bg-warning',
+                  },
                 ].map((patient, i) => (
                   <motion.div
                     key={patient.token}
@@ -94,15 +113,20 @@ export function HeroDashboardMockup() {
                     className="flex items-center justify-between p-2 rounded-md bg-background/50"
                   >
                     <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-[8px] font-bold">
-                        {patient.name.split(' ').map(n => n[0]).join('')}
+                      <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold">
+                        {patient.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')}
                       </div>
                       <div>
-                        <div className="text-[10px] font-medium">{patient.name}</div>
-                        <div className="text-[8px] text-muted-foreground">{patient.token}</div>
+                        <div className="text-xs font-medium">{patient.name}</div>
+                        <div className="text-xs text-muted-foreground">{patient.token}</div>
                       </div>
                     </div>
-                    <div className={`px-2 py-0.5 rounded text-[8px] text-white ${patient.statusColor}`}>
+                    <div
+                      className={`px-2 py-0.5 rounded text-xs text-white ${patient.statusColor}`}
+                    >
                       {patient.status}
                     </div>
                   </motion.div>
@@ -128,8 +152,8 @@ export function HeroDashboardMockup() {
                   >
                     <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5" />
                     <div>
-                      <div className="text-[10px]">{activity.text}</div>
-                      <div className="text-[8px] text-muted-foreground">{activity.time}</div>
+                      <div className="text-xs">{activity.text}</div>
+                      <div className="text-xs text-muted-foreground">{activity.time}</div>
                     </div>
                   </motion.div>
                 ))}
@@ -158,8 +182,14 @@ export function HeroDashboardMockup() {
       )}
       {prefersReducedMotion && (
         <>
-          <div className="absolute -top-4 -right-4 w-16 h-16 rounded-xl bg-gradient-to-br from-primary/20 to-info/20 border border-primary/20 backdrop-blur-sm" aria-hidden="true" />
-          <div className="absolute -bottom-4 -left-4 w-12 h-12 rounded-lg bg-gradient-to-br from-success/20 to-primary/20 border border-success/20 backdrop-blur-sm" aria-hidden="true" />
+          <div
+            className="absolute -top-4 -right-4 w-16 h-16 rounded-xl bg-gradient-to-br from-primary/20 to-info/20 border border-primary/20 backdrop-blur-sm"
+            aria-hidden="true"
+          />
+          <div
+            className="absolute -bottom-4 -left-4 w-12 h-12 rounded-lg bg-gradient-to-br from-success/20 to-primary/20 border border-success/20 backdrop-blur-sm"
+            aria-hidden="true"
+          />
         </>
       )}
     </motion.div>

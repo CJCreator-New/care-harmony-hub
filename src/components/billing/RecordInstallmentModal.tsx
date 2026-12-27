@@ -121,11 +121,11 @@ export function RecordInstallmentModal({ open, onOpenChange, plan }: RecordInsta
             <Button
               type="submit"
               disabled={recordPayment.isPending || parsedAmount <= 0}
-              className="bg-green-600 hover:bg-green-700 text-white"
+              className="bg-success hover:bg-success/90 text-success-foreground"
             >
               {recordPayment.isPending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Recording...
                 </>
               ) : (

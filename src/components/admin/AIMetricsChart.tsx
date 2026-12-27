@@ -10,7 +10,18 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle, TrendingUp, Zap, DollarSign, RefreshCw } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+} from 'recharts';
 
 interface AIMetricsChartProps {
   hospitalId?: string;
@@ -31,7 +42,7 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
   // Transform metrics for charting
   const chartData = useMemo(() => {
     return metrics
-      .map(m => ({
+      .map((m) => ({
         timestamp: new Date(m.measured_at).toLocaleTimeString(),
         calls: m.ai_calls_count,
         tokens: Math.floor(m.ai_tokens_used / 100), // Scale for visibility
@@ -45,15 +56,15 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
   const summary = useMemo(() => {
     if (!stats) return null;
     return {
-      avgCostPerCall: stats.total_calls_today > 0 
-        ? (stats.total_cost_today / stats.total_calls_today).toFixed(4)
-        : '0.0000',
-      avgCostPerToken: stats.total_tokens_today > 0
-        ? (stats.total_cost_today / stats.total_tokens_today).toFixed(6)
-        : '0.000000',
-      percentOfBudget: (
-        (stats.total_cost_today / stats.cost_alert_threshold * 100)
-      ).toFixed(1),
+      avgCostPerCall:
+        stats.total_calls_today > 0
+          ? (stats.total_cost_today / stats.total_calls_today).toFixed(4)
+          : '0.0000',
+      avgCostPerToken:
+        stats.total_tokens_today > 0
+          ? (stats.total_cost_today / stats.total_tokens_today).toFixed(6)
+          : '0.000000',
+      percentOfBudget: ((stats.total_cost_today / stats.cost_alert_threshold) * 100).toFixed(1),
     };
   }, [stats]);
 
@@ -66,7 +77,8 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
-            ⚠️ AI usage cost alert: ${stats.total_cost_today.toFixed(2)} exceeds threshold of ${stats.cost_alert_threshold.toFixed(2)}
+            ⚠️ AI usage cost alert: ${stats.total_cost_today.toFixed(2)} exceeds threshold of $
+            {stats.cost_alert_threshold.toFixed(2)}
           </AlertDescription>
         </Alert>
       )}
@@ -76,7 +88,9 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
         {/* Total Calls Card */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Calls Today</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Total Calls Today
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats?.total_calls_today || 0}</div>
@@ -92,7 +106,9 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
             <CardTitle className="text-sm font-medium text-muted-foreground">Tokens Used</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.total_tokens_today.toLocaleString() || 0}</div>
+            <div className="text-2xl font-bold">
+              {stats?.total_tokens_today.toLocaleString() || 0}
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
               Avg: ${summary?.avgCostPerToken} per token
             </p>
@@ -100,7 +116,9 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
         </Card>
 
         {/* Total Cost Card */}
-        <Card className={stats?.cost_alert ? 'border-red-300 bg-red-50' : ''}>
+        <Card
+          className={stats?.cost_alert ? 'border-destructive-border bg-destructive-subtle' : ''}
+        >
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Cost</CardTitle>
           </CardHeader>
@@ -118,7 +136,9 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
         {/* Response Time Card */}
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Avg Response Time</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Avg Response Time
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats?.average_response_time_ms || 0}ms</div>
@@ -214,20 +234,15 @@ export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
       )}
 
       {/* Refresh Button */}
-      <Button
-        onClick={refetch}
-        disabled={isLoading}
-        variant="outline"
-        size="sm"
-        className="w-full"
-      >
-        <RefreshCw className="h-4 w-4 mr-2" />
+      <Button onClick={refetch} disabled={isLoading} variant="outline" size="sm" className="w-full">
+        <RefreshCw className="h-4 w-4" />
         {isLoading ? 'Refreshing...' : 'Refresh Metrics'}
       </Button>
 
       {/* Configuration Notice */}
       <div className="text-xs text-muted-foreground p-3 bg-muted rounded">
-        📊 AI metrics are tracked automatically when AI features are used. Cost threshold can be configured via environment variable: VITE_AI_COST_ALERT_THRESHOLD
+        📊 AI metrics are tracked automatically when AI features are used. Cost threshold can be
+        configured via environment variable: VITE_AI_COST_ALERT_THRESHOLD
       </div>
     </div>
   );

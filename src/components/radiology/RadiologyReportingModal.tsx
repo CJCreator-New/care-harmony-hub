@@ -228,7 +228,7 @@ export function RadiologyReportingModal({
               <p className="font-semibold text-foreground">{order.test_name}</p>
               <Badge
                 variant={isAlreadyFinalized ? 'default' : 'secondary'}
-                className="text-[10px] uppercase mt-0.5"
+                className="text-xs uppercase mt-0.5"
               >
                 {isAlreadyFinalized
                   ? 'Report Finalized & Locked'
@@ -288,7 +288,7 @@ export function RadiologyReportingModal({
               <Label className="font-bold text-xs text-primary">
                 5. Impression (Diagnostic Conclusion) *
               </Label>
-              <span className="text-[11px] text-muted-foreground">Numbered clinical summary</span>
+              <span className="text-xs text-muted-foreground">Numbered clinical summary</span>
             </div>
             <Textarea
               rows={3}
@@ -324,10 +324,10 @@ export function RadiologyReportingModal({
                     onValueChange={setCriticalCode}
                     disabled={isAlreadyFinalized}
                   >
-                    <SelectTrigger className="bg-white dark:bg-slate-900 border-destructive/40 text-xs">
+                    <SelectTrigger className="bg-card border-destructive/40 text-xs">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="z-[200]">
+                    <SelectContent className="z-popover">
                       {CRITICAL_RADIOLOGY_FINDINGS.map((cf) => (
                         <SelectItem key={cf.code} value={cf.code}>
                           {cf.name} ({cf.recommendedAction})
@@ -338,14 +338,14 @@ export function RadiologyReportingModal({
                 </div>
 
                 {/* Closed-Loop Read-Back Documentation */}
-                <div className="p-2.5 bg-white dark:bg-slate-950 border border-destructive/40 rounded-md space-y-2">
+                <div className="p-2.5 bg-card border border-destructive/40 rounded-md space-y-2">
                   <p className="font-bold text-foreground flex items-center gap-1.5">
                     <PhoneCall className="h-3.5 w-3.5 text-destructive" />
                     Closed-Loop Verbal Read-Back Documentation (Mandatory SLA: 30 Mins)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Ordering Physician Spoken To *</Label>
+                      <Label className="text-xs">Ordering Physician Spoken To *</Label>
                       <Input
                         className="h-8 text-xs"
                         placeholder="Dr. Name"
@@ -355,7 +355,7 @@ export function RadiologyReportingModal({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[11px]">Direct Phone Number Called *</Label>
+                      <Label className="text-xs">Direct Phone Number Called *</Label>
                       <Input
                         className="h-8 text-xs"
                         placeholder="Ext / Mobile (e.g. +91 98765 43210)"
@@ -371,7 +371,7 @@ export function RadiologyReportingModal({
                       onCheckedChange={(c) => setReadBackConfirmed(!!c)}
                       disabled={isAlreadyFinalized}
                     />
-                    <span className="text-[11px] font-medium text-foreground">
+                    <span className="text-xs font-medium text-foreground">
                       Physician repeated verbal read-back of the critical finding and acknowledged
                       immediate clinical action.
                     </span>
@@ -384,13 +384,16 @@ export function RadiologyReportingModal({
           {/* Radiologist Credential Signature */}
           <div className="p-3 bg-muted/40 rounded-lg border flex justify-between items-center text-xs">
             <div>
-              <p className="text-muted-foreground uppercase text-[10px] font-bold">
+              <p className="text-muted-foreground uppercase text-xs font-bold">
                 Reporting Radiologist
               </p>
               <p className="font-semibold text-foreground mt-0.5">{radiologistName}</p>
             </div>
             {isAlreadyFinalized && (
-              <Badge variant="default" className="bg-green-600 text-white flex items-center gap-1">
+              <Badge
+                variant="default"
+                className="bg-success text-success-foreground flex items-center gap-1"
+              >
                 <Lock className="h-3 w-3" /> Digitally Signed
               </Badge>
             )}
@@ -417,11 +420,11 @@ export function RadiologyReportingModal({
                 type="button"
                 onClick={handleFinalizeReport}
                 disabled={submitFinalReport.isPending || !impression.trim() || !findings.trim()}
-                className="bg-primary text-white"
+                className="bg-primary text-primary-foreground"
               >
                 {submitFinalReport.isPending ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Signing Report...
                   </>
                 ) : (

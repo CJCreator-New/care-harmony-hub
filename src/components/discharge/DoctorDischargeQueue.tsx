@@ -94,7 +94,7 @@ export function DoctorDischargeQueue() {
               </CardDescription>
             </div>
             <Button onClick={() => setInitiateModalOpen(true)} className="h-9 font-semibold">
-              <Plus className="h-4 w-4 mr-1.5" />
+              <Plus className="h-4 w-4" />
               New Discharge Order
             </Button>
           </div>

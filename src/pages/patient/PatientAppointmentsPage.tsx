@@ -20,8 +20,8 @@ const statusColors: Record<string, string> = {
   cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
   no_show: 'bg-muted text-muted-foreground border-muted',
   // receptionist review states
-  needs_review: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-  pending_approval: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
+  needs_review: 'bg-warning/10 text-warning border-warning',
+  pending_approval: 'bg-warning/10 text-warning border-warning',
 };
 
 const requestStatusColors: Record<string, string> = {
@@ -34,21 +34,24 @@ const requestStatusColors: Record<string, string> = {
 export default function PatientAppointmentsPage() {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const { appointments = [], loading: isLoading } = usePatientAppointments();
-  const { appointmentRequests: requests = [], isLoading: requestsLoading } = usePatientAppointmentRequests();
+  const { appointmentRequests: requests = [], isLoading: requestsLoading } =
+    usePatientAppointmentRequests();
   const skeletonKeys = ['apt-1', 'apt-2', 'apt-3'];
-  
+
   const today = startOfDay(new Date());
   const upcomingAppointments = appointments.filter(
-    (apt) => isAfter(parseISO(apt.scheduled_date), today) || 
-             format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') === format(today, 'yyyy-MM-dd')
+    (apt) =>
+      isAfter(parseISO(apt.scheduled_date), today) ||
+      format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') === format(today, 'yyyy-MM-dd')
   );
   const pastAppointments = appointments.filter(
-    (apt) => isBefore(parseISO(apt.scheduled_date), today) &&
-             format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') !== format(today, 'yyyy-MM-dd')
+    (apt) =>
+      isBefore(parseISO(apt.scheduled_date), today) &&
+      format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') !== format(today, 'yyyy-MM-dd')
   );
   const pendingRequests = requests.filter((r) => r.status === 'pending');
 
-  const AppointmentCard = ({ appointment }: { appointment: typeof appointments[0] }) => (
+  const AppointmentCard = ({ appointment }: { appointment: (typeof appointments)[0] }) => (
     <Card className="hover:shadow-md transition-shadow">
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-4">
@@ -99,22 +102,16 @@ export default function PatientAppointmentsPage() {
             <p className="text-muted-foreground">View and manage your scheduled visits</p>
           </div>
           <Button onClick={() => setIsRequestModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             Request Appointment
           </Button>
         </div>
 
         <Tabs defaultValue="upcoming" className="w-full">
           <TabsList>
-            <TabsTrigger value="upcoming">
-              Upcoming ({upcomingAppointments.length})
-            </TabsTrigger>
-            <TabsTrigger value="requests">
-              Requests ({pendingRequests.length})
-            </TabsTrigger>
-            <TabsTrigger value="past">
-              Past ({pastAppointments.length})
-            </TabsTrigger>
+            <TabsTrigger value="upcoming">Upcoming ({upcomingAppointments.length})</TabsTrigger>
+            <TabsTrigger value="requests">Requests ({pendingRequests.length})</TabsTrigger>
+            <TabsTrigger value="past">Past ({pastAppointments.length})</TabsTrigger>
           </TabsList>
 
           <TabsContent value="upcoming" className="mt-4">
@@ -192,7 +189,9 @@ export default function PatientAppointmentsPage() {
                             )}
                           </div>
                         </div>
-                        <Badge className={requestStatusColors[req.status] || requestStatusColors.pending}>
+                        <Badge
+                          className={requestStatusColors[req.status] || requestStatusColors.pending}
+                        >
                           {req.status}
                         </Badge>
                       </div>
@@ -230,10 +229,7 @@ export default function PatientAppointmentsPage() {
           </TabsContent>
         </Tabs>
 
-        <RequestAppointmentModal
-          open={isRequestModalOpen}
-          onOpenChange={setIsRequestModalOpen}
-        />
+        <RequestAppointmentModal open={isRequestModalOpen} onOpenChange={setIsRequestModalOpen} />
 
         {/* Listen for incoming telemedicine calls on each upcoming appointment channel */}
         {upcomingAppointments.map((apt) => (

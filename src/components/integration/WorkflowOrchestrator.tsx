@@ -5,8 +5,21 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,7 +41,7 @@ import {
   RotateCcw,
   UserCheck,
   Timer,
-  BarChart3
+  BarChart3,
 } from 'lucide-react';
 import { useWorkflowAutomation, WorkflowTask, WorkflowRule } from '@/hooks/useWorkflowAutomation';
 import { useCrossRoleCommunication } from '@/hooks/useCrossRoleCommunication';
@@ -45,10 +58,10 @@ const WORKFLOW_TYPES = [
 ];
 
 const TASK_PRIORITIES = [
-  { value: 'low', label: 'Low', color: 'bg-blue-100 text-blue-800' },
-  { value: 'medium', label: 'Medium', color: 'bg-yellow-100 text-yellow-800' },
-  { value: 'high', label: 'High', color: 'bg-orange-100 text-orange-800' },
-  { value: 'urgent', label: 'Urgent', color: 'bg-red-100 text-red-800' },
+  { value: 'low', label: 'Low', color: 'bg-info-subtle text-info' },
+  { value: 'medium', label: 'Medium', color: 'bg-warning-subtle text-warning' },
+  { value: 'high', label: 'High', color: 'bg-warning-subtle text-warning' },
+  { value: 'urgent', label: 'Urgent', color: 'bg-destructive-subtle text-destructive' },
 ];
 
 export function WorkflowOrchestrator() {
@@ -73,12 +86,8 @@ export function WorkflowOrchestrator() {
     isUpdatingTask,
   } = useWorkflowAutomation();
 
-  const {
-    sendMessage,
-    sendBulkNotification,
-    getUrgentMessages,
-    unreadCount,
-  } = useCrossRoleCommunication();
+  const { sendMessage, sendBulkNotification, getUrgentMessages, unreadCount } =
+    useCrossRoleCommunication();
 
   const { data: metrics } = getWorkflowMetrics();
   const { data: overdueTasks } = getOverdueTasks();
@@ -86,11 +95,12 @@ export function WorkflowOrchestrator() {
   const urgentMessages = getUrgentMessages();
 
   // Filter tasks based on selected filters
-  const filteredTasks = myTasks?.filter(task => {
-    if (filterPriority !== 'all' && task.priority !== filterPriority) return false;
-    if (filterStatus !== 'all' && task.status !== filterStatus) return false;
-    return true;
-  }) || [];
+  const filteredTasks =
+    myTasks?.filter((task) => {
+      if (filterPriority !== 'all' && task.priority !== filterPriority) return false;
+      if (filterStatus !== 'all' && task.status !== filterStatus) return false;
+      return true;
+    }) || [];
 
   const handleTaskStatusUpdate = () => {
     if (!selectedTask || !taskStatus) return;
@@ -119,16 +129,21 @@ export function WorkflowOrchestrator() {
   };
 
   const getTaskPriorityColor = (priority: string) => {
-    return TASK_PRIORITIES.find(p => p.value === priority)?.color || 'bg-gray-100 text-gray-800';
+    return TASK_PRIORITIES.find((p) => p.value === priority)?.color || 'bg-muted text-foreground';
   };
 
   const getTaskStatusColor = (status: string) => {
     switch (status) {
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
-      case 'in_progress': return 'bg-blue-100 text-blue-800';
-      case 'completed': return 'bg-green-100 text-green-800';
-      case 'cancelled': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'pending':
+        return 'bg-warning-subtle text-warning';
+      case 'in_progress':
+        return 'bg-info-subtle text-info';
+      case 'completed':
+        return 'bg-success-subtle text-success';
+      case 'cancelled':
+        return 'bg-destructive-subtle text-destructive';
+      default:
+        return 'bg-muted text-foreground';
     }
   };
 
@@ -163,13 +178,13 @@ export function WorkflowOrchestrator() {
         <div className="flex gap-2">
           {urgentMessages.length > 0 && (
             <Badge variant="destructive" className="px-3 py-1">
-              <AlertTriangle className="h-4 w-4 mr-1" />
+              <AlertTriangle className="h-4 w-4" />
               {urgentMessages.length} Urgent Messages
             </Badge>
           )}
           {(unreadCount ?? 0) > 0 && (
             <Badge variant="secondary" className="px-3 py-1">
-              <MessageSquare className="h-4 w-4 mr-1" />
+              <MessageSquare className="h-4 w-4" />
               {unreadCount ?? 0} Unread
             </Badge>
           )}
@@ -186,7 +201,7 @@ export function WorkflowOrchestrator() {
                   <p className="text-sm font-medium text-muted-foreground">Total Tasks</p>
                   <p className="text-2xl font-bold">{metrics.total_tasks}</p>
                 </div>
-                <Workflow className="h-8 w-8 text-blue-500" />
+                <Workflow className="h-8 w-8 text-info" />
               </div>
             </CardContent>
           </Card>
@@ -198,7 +213,7 @@ export function WorkflowOrchestrator() {
                   <p className="text-sm font-medium text-muted-foreground">Completion Rate</p>
                   <p className="text-2xl font-bold">{getCompletionRate()}%</p>
                 </div>
-                <CheckCircle className="h-8 w-8 text-green-500" />
+                <CheckCircle className="h-8 w-8 text-success" />
               </div>
               <Progress value={getCompletionRate()} className="mt-2" />
             </CardContent>
@@ -211,7 +226,7 @@ export function WorkflowOrchestrator() {
                   <p className="text-sm font-medium text-muted-foreground">Pending Tasks</p>
                   <p className="text-2xl font-bold">{metrics.pending_tasks}</p>
                 </div>
-                <Clock className="h-8 w-8 text-yellow-500" />
+                <Clock className="h-8 w-8 text-warning" />
               </div>
             </CardContent>
           </Card>
@@ -221,9 +236,9 @@ export function WorkflowOrchestrator() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-muted-foreground">Overdue Tasks</p>
-                  <p className="text-2xl font-bold text-red-600">{metrics.overdue_tasks}</p>
+                  <p className="text-2xl font-bold text-destructive">{metrics.overdue_tasks}</p>
                 </div>
-                <AlertTriangle className="h-8 w-8 text-red-500" />
+                <AlertTriangle className="h-8 w-8 text-destructive" />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {getOverdueRate()}% of total tasks
@@ -235,10 +250,10 @@ export function WorkflowOrchestrator() {
 
       {/* Overdue Tasks Alert */}
       {overdueTasks && overdueTasks.length > 0 && (
-        <Alert className="border-red-200">
+        <Alert className="border-destructive-border">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle className="text-red-800">Overdue Tasks Alert</AlertTitle>
-          <AlertDescription className="text-red-700">
+          <AlertTitle className="text-destructive">Overdue Tasks Alert</AlertTitle>
+          <AlertDescription className="text-destructive">
             {overdueTasks.length} tasks are overdue. Please review and reassign as needed.
           </AlertDescription>
         </Alert>
@@ -268,7 +283,7 @@ export function WorkflowOrchestrator() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Priorities</SelectItem>
-                      {TASK_PRIORITIES.map(priority => (
+                      {TASK_PRIORITIES.map((priority) => (
                         <SelectItem key={priority.value} value={priority.value}>
                           {priority.label}
                         </SelectItem>
@@ -299,9 +314,7 @@ export function WorkflowOrchestrator() {
           <Card>
             <CardHeader>
               <CardTitle>My Tasks ({filteredTasks.length})</CardTitle>
-              <CardDescription>
-                Tasks assigned to you across all workflows
-              </CardDescription>
+              <CardDescription>Tasks assigned to you across all workflows</CardDescription>
             </CardHeader>
             <CardContent>
               <ScrollArea className="h-96">
@@ -310,7 +323,7 @@ export function WorkflowOrchestrator() {
                     <div
                       key={task.id}
                       className={`p-4 border rounded-lg cursor-pointer hover:bg-muted/50 ${
-                        isTaskOverdue(task) ? 'border-red-200 bg-red-50' : ''
+                        isTaskOverdue(task) ? 'border-destructive-border bg-destructive-subtle' : ''
                       }`}
                       onClick={() => setSelectedTask(task)}
                     >
@@ -365,9 +378,7 @@ export function WorkflowOrchestrator() {
           <Card>
             <CardHeader>
               <CardTitle>Workflow Automation Rules</CardTitle>
-              <CardDescription>
-                Automated task creation and routing rules
-              </CardDescription>
+              <CardDescription>Automated task creation and routing rules</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -384,8 +395,12 @@ export function WorkflowOrchestrator() {
                     </div>
 
                     <div className="text-sm">
-                      <p><strong>Trigger:</strong> {rule.trigger_event}</p>
-                      <p><strong>Actions:</strong> {rule.actions.length} configured</p>
+                      <p>
+                        <strong>Trigger:</strong> {rule.trigger_event}
+                      </p>
+                      <p>
+                        <strong>Actions:</strong> {rule.actions.length} configured
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -415,36 +430,47 @@ export function WorkflowOrchestrator() {
                 <Button
                   variant="outline"
                   className="h-24 flex-col gap-2"
-                  onClick={() => handleBulkNotification(['doctor', 'nurse'], 'Urgent: All hands on deck for emergency case')}
+                  onClick={() =>
+                    handleBulkNotification(
+                      ['doctor', 'nurse'],
+                      'Urgent: All hands on deck for emergency case'
+                    )
+                  }
                 >
-                  <AlertTriangle className="h-6 w-6 text-red-500" />
+                  <AlertTriangle className="h-6 w-6 text-destructive" />
                   <span>Emergency Broadcast</span>
                 </Button>
 
                 <Button
                   variant="outline"
                   className="h-24 flex-col gap-2"
-                  onClick={() => handleBulkNotification(['pharmacist'], 'New medication order requires review')}
+                  onClick={() =>
+                    handleBulkNotification(['pharmacist'], 'New medication order requires review')
+                  }
                 >
-                  <Activity className="h-6 w-6 text-blue-500" />
+                  <Activity className="h-6 w-6 text-info" />
                   <span>Pharmacy Alert</span>
                 </Button>
 
                 <Button
                   variant="outline"
                   className="h-24 flex-col gap-2"
-                  onClick={() => handleBulkNotification(['lab_technician'], 'Priority lab results pending')}
+                  onClick={() =>
+                    handleBulkNotification(['lab_technician'], 'Priority lab results pending')
+                  }
                 >
-                  <Activity className="h-6 w-6 text-green-500" />
+                  <Activity className="h-6 w-6 text-success" />
                   <span>Lab Notification</span>
                 </Button>
 
                 <Button
                   variant="outline"
                   className="h-24 flex-col gap-2"
-                  onClick={() => handleBulkNotification(['receptionist'], 'Patient check-in queue backup')}
+                  onClick={() =>
+                    handleBulkNotification(['receptionist'], 'Patient check-in queue backup')
+                  }
                 >
-                  <Users className="h-6 w-6 text-orange-500" />
+                  <Users className="h-6 w-6 text-warning" />
                   <span>Front Desk Alert</span>
                 </Button>
               </div>
@@ -486,7 +512,10 @@ export function WorkflowOrchestrator() {
                           </span>
                         </div>
                       </div>
-                      <Progress value={(performance.satisfaction_score / 5) * 100} className="h-2" />
+                      <Progress
+                        value={(performance.satisfaction_score / 5) * 100}
+                        className="h-2"
+                      />
                     </div>
                   ))}
                 </div>
@@ -510,17 +539,13 @@ export function WorkflowOrchestrator() {
           <DialogContent className="max-w-2xl">
             <DialogHeader>
               <DialogTitle>{selectedTask.title}</DialogTitle>
-              <DialogDescription>
-                Task details and status update
-              </DialogDescription>
+              <DialogDescription>Task details and status update</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
               <div>
                 <Label>Description</Label>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {selectedTask.description}
-                </p>
+                <p className="text-sm text-muted-foreground mt-1">{selectedTask.description}</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -543,7 +568,9 @@ export function WorkflowOrchestrator() {
                 <p className="text-sm mt-1">
                   {format(new Date(selectedTask.due_date), 'PPP p')}
                   {isTaskOverdue(selectedTask) && (
-                    <Badge variant="destructive" className="ml-2">OVERDUE</Badge>
+                    <Badge variant="destructive" className="ml-2">
+                      OVERDUE
+                    </Badge>
                   )}
                 </p>
               </div>
@@ -579,10 +606,7 @@ export function WorkflowOrchestrator() {
                   <Button variant="outline" onClick={() => setSelectedTask(null)}>
                     Cancel
                   </Button>
-                  <Button
-                    onClick={handleTaskStatusUpdate}
-                    disabled={isUpdatingTask || !taskStatus}
-                  >
+                  <Button onClick={handleTaskStatusUpdate} disabled={isUpdatingTask || !taskStatus}>
                     {isUpdatingTask ? 'Updating...' : 'Update Task'}
                   </Button>
                 </div>

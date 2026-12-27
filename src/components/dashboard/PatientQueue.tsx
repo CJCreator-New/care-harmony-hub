@@ -89,7 +89,7 @@ export function PatientQueue() {
         <Button variant="outline" size="sm" asChild>
           <Link to="/queue">
             View All
-            <ArrowRight className="w-4 h-4 ml-1" />
+            <ArrowRight className="w-4 h-4" />
           </Link>
         </Button>
       </div>
@@ -148,7 +148,7 @@ export function PatientQueue() {
                     <AlertTriangle className="w-4 h-4 text-destructive animate-pulse" />
                   )}
                   {entry.emergency_bypass && (
-                    <Badge variant="destructive" className="text-[10px]">
+                    <Badge variant="destructive" className="text-xs">
                       Bypass — pinned
                     </Badge>
                   )}
@@ -173,7 +173,7 @@ export function PatientQueue() {
                     onClick={() => claimPatient.mutate(entry.id)}
                     disabled={claimPatient.isPending}
                   >
-                    <Play className="w-3.5 h-3.5 mr-1" />
+                    <Play className="w-3.5 h-3.5" />
                     Claim
                   </Button>
                 )}

@@ -258,7 +258,7 @@ export default function AdminRoleSetupPage() {
                 <p className="font-medium">You're signed in as Admin</p>
                 <p className="text-sm text-white/70">Full system access and management</p>
               </div>
-              <CheckCircle2 className="w-5 h-5 ml-auto text-green-300" />
+              <CheckCircle2 className="w-5 h-5 ml-auto text-success" />
             </div>
           </div>
 
@@ -327,7 +327,7 @@ export default function AdminRoleSetupPage() {
                   </CardDescription>
                 </div>
                 <Button onClick={() => setIsAddDialogOpen(true)}>
-                  <UserPlus className="h-4 w-4 mr-2" />
+                  <UserPlus className="h-4 w-4" />
                   Add Staff
                 </Button>
               </div>
@@ -379,12 +379,12 @@ export default function AdminRoleSetupPage() {
             <Button className="flex-1" onClick={handleSendInvitations} disabled={isSendingInvites}>
               {isSendingInvites ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Sending Invitations...
                 </>
               ) : (
                 <>
-                  <Mail className="h-4 w-4 mr-2" />
+                  <Mail className="h-4 w-4" />
                   Send Invitations & Continue
                 </>
               )}
@@ -472,7 +472,7 @@ export default function AdminRoleSetupPage() {
               Cancel
             </Button>
             <Button onClick={handleAddStaff}>
-              <UserPlus className="h-4 w-4 mr-2" />
+              <UserPlus className="h-4 w-4" />
               Add Staff Member
             </Button>
           </DialogFooter>

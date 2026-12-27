@@ -10,18 +10,18 @@ import { PrescriptionQueue } from './PrescriptionQueue';
 import { ClinicalServices } from './ClinicalServices';
 import { RefillRequests } from './RefillRequests';
 import { WorkflowTasks } from './WorkflowTasks';
-import { 
-  Pill, 
-  Settings, 
-  ClipboardList, 
-  BarChart3, 
-  Zap, 
+import {
+  Pill,
+  Settings,
+  ClipboardList,
+  BarChart3,
+  Zap,
   AlertCircle,
   Activity,
   Package,
   Clock,
   CheckCircle2,
-  RefreshCcw
+  RefreshCcw,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { InventoryDashboard } from './InventoryDashboard';
@@ -54,9 +54,7 @@ export default function PharmacistDashboard() {
   const activeConsultationCount = (consultations ?? []).filter(
     (c) => c.status !== 'completed' && c.status !== 'cancelled'
   ).length;
-  const inventoryAlertCount = (stockAlerts ?? []).filter(
-    (a) => a.status !== 'resolved'
-  ).length;
+  const inventoryAlertCount = (stockAlerts ?? []).filter((a) => a.status !== 'resolved').length;
 
   const anyError = statsError || consultationsError || inventoryError;
   const retryAll = () => {
@@ -67,7 +65,14 @@ export default function PharmacistDashboard() {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'refills' || tab === 'queue' || tab === 'tasks' || tab === 'clinical' || tab === 'inventory' || tab === 'analytics') {
+    if (
+      tab === 'refills' ||
+      tab === 'queue' ||
+      tab === 'tasks' ||
+      tab === 'clinical' ||
+      tab === 'inventory' ||
+      tab === 'analytics'
+    ) {
       setActiveTab(tab);
     }
   }, [searchParams]);
@@ -81,7 +86,7 @@ export default function PharmacistDashboard() {
       value: stats?.pending ?? 0,
       loading: statsLoading,
       error: statsError,
-      icon: <Clock className="h-4 w-4 text-yellow-500" />,
+      icon: <Clock className="h-4 w-4 text-warning" />,
       description: 'Waiting for dispensing',
       okTrend: stats?.pending ? `${stats.pending} awaiting` : 'Up to date',
     },
@@ -91,7 +96,7 @@ export default function PharmacistDashboard() {
       value: stats?.dispensed ?? 0,
       loading: statsLoading,
       error: statsError,
-      icon: <CheckCircle2 className="h-4 w-4 text-green-500" />,
+      icon: <CheckCircle2 className="h-4 w-4 text-success" />,
       description: 'Completed orders',
       okTrend: stats?.dispensed ? `${stats.dispensed} total today` : 'None today',
     },
@@ -101,7 +106,7 @@ export default function PharmacistDashboard() {
       value: activeConsultationCount,
       loading: consultationsLoading,
       error: consultationsError,
-      icon: <Zap className="h-4 w-4 text-blue-500" />,
+      icon: <Zap className="h-4 w-4 text-info" />,
       description: 'Requiring pharmacy review',
       okTrend: activeConsultationCount > 0 ? `${activeConsultationCount} open` : 'None pending',
     },
@@ -111,7 +116,7 @@ export default function PharmacistDashboard() {
       value: inventoryAlertCount,
       loading: inventoryLoading,
       error: inventoryError,
-      icon: <AlertCircle className="h-4 w-4 text-red-500" />,
+      icon: <AlertCircle className="h-4 w-4 text-destructive" />,
       description: 'Items below threshold',
       okTrend: inventoryAlertCount > 0 ? `${inventoryAlertCount} unresolved` : 'Stock levels OK',
     },
@@ -125,14 +130,14 @@ export default function PharmacistDashboard() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Pharmacist Command Center</h1>
-          <p className="text-muted-foreground">Manage prescriptions, inventory, and clinical pharmacy services.</p>
+          <p className="text-muted-foreground">
+            Manage prescriptions, inventory, and clinical pharmacy services.
+          </p>
         </div>
       </div>
 
       {/* Metrics Section */}
-      {anyError && (
-        <DataError resource="pharmacy figures" onRetry={retryAll} />
-      )}
+      {anyError && <DataError resource="pharmacy figures" onRetry={retryAll} />}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {metrics.map((metric) => (
           <Card key={metric.title}>
@@ -150,13 +155,13 @@ export default function PharmacistDashboard() {
                     />
                   </div>
                 </div>
-                <div className="p-2 bg-muted rounded-full">
-                  {metric.icon}
-                </div>
+                <div className="p-2 bg-muted rounded-full">{metric.icon}</div>
               </div>
               <div className="mt-4 flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">{metric.description}</span>
-                <span className={cn('font-medium', metric.error ? 'text-destructive' : 'text-green-600')}>
+                <span
+                  className={cn('font-medium', metric.error ? 'text-destructive' : 'text-success')}
+                >
                   {metric.trend}
                 </span>
               </div>
@@ -167,37 +172,40 @@ export default function PharmacistDashboard() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <div className="overflow-x-auto">
-        <TabsList className="grid min-w-[980px] w-full grid-cols-6">
-          <TabsTrigger value="queue" className="flex gap-2">
-            <ClipboardList className="h-4 w-4" />
-            Prescription Queue
-            {(stats?.pending || 0) > 0 && (
-              <Badge variant="destructive" className="ml-2 h-5 w-5 p-0 flex items-center justify-center rounded-full text-[10px]">
-                {stats?.pending}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="tasks" className="flex gap-2">
-            <Zap className="h-4 w-4" />
-            Workflow Tasks
-          </TabsTrigger>
-          <TabsTrigger value="refills" className="flex gap-2">
-            <RefreshCcw className="h-4 w-4" />
-            Refill Requests
-          </TabsTrigger>
-          <TabsTrigger value="clinical" className="flex gap-2">
-            <Activity className="h-4 w-4" />
-            Clinical Services
-          </TabsTrigger>
-          <TabsTrigger value="inventory" className="flex gap-2">
-            <Package className="h-4 w-4" />
-            Inventory & Stock
-          </TabsTrigger>
-          <TabsTrigger value="analytics" className="flex gap-2">
-            <BarChart3 className="h-4 w-4" />
-            Pharmacy Insights
-          </TabsTrigger>
-        </TabsList>
+          <TabsList className="grid min-w-[980px] w-full grid-cols-6">
+            <TabsTrigger value="queue" className="flex gap-2">
+              <ClipboardList className="h-4 w-4" />
+              Prescription Queue
+              {(stats?.pending || 0) > 0 && (
+                <Badge
+                  variant="destructive"
+                  className="ml-2 h-5 w-5 p-0 flex items-center justify-center rounded-full text-xs"
+                >
+                  {stats?.pending}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="tasks" className="flex gap-2">
+              <Zap className="h-4 w-4" />
+              Workflow Tasks
+            </TabsTrigger>
+            <TabsTrigger value="refills" className="flex gap-2">
+              <RefreshCcw className="h-4 w-4" />
+              Refill Requests
+            </TabsTrigger>
+            <TabsTrigger value="clinical" className="flex gap-2">
+              <Activity className="h-4 w-4" />
+              Clinical Services
+            </TabsTrigger>
+            <TabsTrigger value="inventory" className="flex gap-2">
+              <Package className="h-4 w-4" />
+              Inventory & Stock
+            </TabsTrigger>
+            <TabsTrigger value="analytics" className="flex gap-2">
+              <BarChart3 className="h-4 w-4" />
+              Pharmacy Insights
+            </TabsTrigger>
+          </TabsList>
         </div>
 
         <TabsContent value="queue" className="space-y-4">
@@ -224,7 +232,9 @@ export default function PharmacistDashboard() {
           <Card>
             <CardHeader>
               <CardTitle>Pharmacy Analytics</CardTitle>
-              <CardDescription>Performance metrics and medication utilization trends</CardDescription>
+              <CardDescription>
+                Performance metrics and medication utilization trends
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

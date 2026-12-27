@@ -194,33 +194,33 @@ export function ReceptionistDashboard() {
         <div className="flex flex-wrap items-center gap-3 mb-8">
           {/* Primary patient flow */}
           <Button onClick={() => setCheckInOpen(true)}>
-            <LogIn className="h-4 w-4 mr-2" />
+            <LogIn className="h-4 w-4" />
             Check-In Patient
           </Button>
           <Button variant="outline" onClick={() => setCheckOutOpen(true)}>
-            <LogOut className="h-4 w-4 mr-2" />
+            <LogOut className="h-4 w-4" />
             Check-Out Patient
           </Button>
           <Button variant="outline" onClick={() => setWalkInOpen(true)}>
-            <UserPlus className="h-4 w-4 mr-2" />
+            <UserPlus className="h-4 w-4" />
             Walk-In Registration
           </Button>
           <Separator orientation="vertical" className="h-9 hidden sm:block" />
           {/* Utilities */}
           <Button variant="ghost" asChild>
             <Link to="/receptionist/smart-scheduler">
-              <Sparkles className="h-4 w-4 mr-2" />
+              <Sparkles className="h-4 w-4" />
               Smart Scheduler
             </Link>
           </Button>
           <Button variant="ghost" asChild>
             <Link to="/appointments">
-              <Calendar className="h-4 w-4 mr-2" />
+              <Calendar className="h-4 w-4" />
               New Appointment
             </Link>
           </Button>
           <Button variant="ghost" onClick={() => setKioskMode(true)}>
-            <Monitor className="h-4 w-4 mr-2" />
+            <Monitor className="h-4 w-4" />
             Kiosk Mode
           </Button>
         </div>
@@ -319,10 +319,8 @@ export function ReceptionistDashboard() {
                           onClick={() => autoApprove.mutate(pendingRequests.map((r) => r.id))}
                           disabled={autoApprove.isPending}
                         >
-                          {autoApprove.isPending && (
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          )}
-                          <Sparkles className="h-4 w-4 mr-2" />
+                          {autoApprove.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                          <Sparkles className="h-4 w-4" />
                           Auto-Approve Eligible
                         </Button>
                       </div>
@@ -356,17 +354,17 @@ export function ReceptionistDashboard() {
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                     {request.verification_tier === 'tier1' && (
-                                      <Badge variant="warning" className="text-[10px]">
+                                      <Badge variant="warning" className="text-xs">
                                         Portal — ID check required
                                       </Badge>
                                     )}
                                     {request.status === 'pending_confirmation' && (
-                                      <Badge variant="outline" className="text-[10px]">
+                                      <Badge variant="outline" className="text-xs">
                                         Pending front-desk review
                                       </Badge>
                                     )}
                                     {request.matched_patient_id && (
-                                      <Badge variant="destructive" className="text-[10px]">
+                                      <Badge variant="destructive" className="text-xs">
                                         Possible duplicate (phone match) — verify MRN
                                       </Badge>
                                     )}
@@ -546,30 +544,30 @@ export function ReceptionistDashboard() {
                       variant="outline"
                       onClick={() => setWalkInOpen(true)}
                     >
-                      <UserPlus className="h-4 w-4 mr-2" />
+                      <UserPlus className="h-4 w-4" />
                       Walk-in Registration
                     </Button>
                     <Button className="w-full justify-start" variant="outline" asChild>
                       <Link to="/appointments">
-                        <Calendar className="h-4 w-4 mr-2" />
+                        <Calendar className="h-4 w-4" />
                         Schedule Appointment
                       </Link>
                     </Button>
                     <Button className="w-full justify-start" variant="outline" asChild>
                       <Link to="/billing">
-                        <CreditCard className="h-4 w-4 mr-2" />
+                        <CreditCard className="h-4 w-4" />
                         Generate Invoice
                       </Link>
                     </Button>
                     <Button className="w-full justify-start" variant="outline" asChild>
                       <Link to="/queue">
-                        <Users className="h-4 w-4 mr-2" />
+                        <Users className="h-4 w-4" />
                         Manage Queue
                       </Link>
                     </Button>
                     <Button className="w-full justify-start" variant="outline" asChild>
                       <Link to="/patients">
-                        <FileText className="h-4 w-4 mr-2" />
+                        <FileText className="h-4 w-4" />
                         Register New Patient
                       </Link>
                     </Button>

@@ -25,14 +25,14 @@ import { sanitizeHtml } from '@/utils/sanitize';
 
 /**
  * Phase 2B: Forensic Timeline Component
- * 
+ *
  * Read-only forensic amendment chain viewer showing:
  * - Event time (UTC)
  * - Action type (CREATE, APPROVE, AMEND, etc.)
  * - Actor (role, email)
  * - Changes (before/after state for measurable fields)
  * - Change reason & justification
- * 
+ *
  * Features:
  * - Role-based visibility (doctor sees own amendments, admin sees all)
  * - Expandable details for each amendment
@@ -52,13 +52,13 @@ interface ExpandedRows {
 }
 
 const actionTypeColors: Record<string, string> = {
-  CREATE: 'bg-green-100 text-green-800',
-  APPROVE: 'bg-blue-100 text-blue-800',
-  REJECT: 'bg-red-100 text-red-800',
-  DISPENSE: 'bg-purple-100 text-purple-800',
-  AMEND: 'bg-yellow-100 text-yellow-800',
-  REVERSAL: 'bg-red-100 text-red-800',
-  VERIFY: 'bg-blue-100 text-blue-800',
+  CREATE: 'bg-success-subtle text-success',
+  APPROVE: 'bg-info-subtle text-info',
+  REJECT: 'bg-destructive-subtle text-destructive',
+  DISPENSE: 'bg-primary-subtle text-primary',
+  AMEND: 'bg-warning-subtle text-warning',
+  REVERSAL: 'bg-destructive-subtle text-destructive',
+  VERIFY: 'bg-info-subtle text-info',
 };
 
 const actionTypeLabels: Record<string, string> = {
@@ -72,20 +72,19 @@ const actionTypeLabels: Record<string, string> = {
   PENDING: 'Pending',
 };
 
-export function ForensicTimeline({
-  prescriptionId,
-  showOwnOnly = false,
-}: ForensicTimelineProps) {
+export function ForensicTimeline({ prescriptionId, showOwnOnly = false }: ForensicTimelineProps) {
   const { profile, session } = useAuth();
-  const { data: amendmentChain = [], isLoading, error } = usePrescriptionAmendmentChain(
-    prescriptionId
-  );
+  const {
+    data: amendmentChain = [],
+    isLoading,
+    error,
+  } = usePrescriptionAmendmentChain(prescriptionId);
 
   const [expandedRows, setExpandedRows] = useState<ExpandedRows>({});
   const [roleFilter, setRoleFilter] = useState<string>('all');
 
   // Filter by role if applicable
-  const filteredChain = amendmentChain.filter(record => {
+  const filteredChain = amendmentChain.filter((record) => {
     if (roleFilter !== 'all' && record.actor_role !== roleFilter) {
       return false;
     }
@@ -97,7 +96,7 @@ export function ForensicTimeline({
 
   // Toggle row expansion
   const toggleExpand = (auditId: string) => {
-    setExpandedRows(prev => ({
+    setExpandedRows((prev) => ({
       ...prev,
       [auditId]: !prev[auditId],
     }));
@@ -119,7 +118,7 @@ export function ForensicTimeline({
       'Amendment Justification',
     ];
 
-    const rows = filteredChain.map(record => [
+    const rows = filteredChain.map((record) => [
       record.sequence_number,
       record.event_time,
       record.action_type,
@@ -136,9 +135,9 @@ export function ForensicTimeline({
     // Create CSV content
     const csvContent = [
       headers.join(','),
-      ...rows.map(row =>
+      ...rows.map((row) =>
         row
-          .map(cell => {
+          .map((cell) => {
             // Escape quotes and wrap in quotes if contains comma
             const cellStr = String(cell || '');
             return cellStr.includes(',') ? `"${cellStr.replace(/"/g, '""')}"` : cellStr;
@@ -149,10 +148,7 @@ export function ForensicTimeline({
 
     // Download
     const element = document.createElement('a');
-    element.setAttribute(
-      'href',
-      `data:text/csv;charset=utf-8,${encodeURIComponent(csvContent)}`
-    );
+    element.setAttribute('href', `data:text/csv;charset=utf-8,${encodeURIComponent(csvContent)}`);
     element.setAttribute(
       'download',
       `prescription_${prescriptionId.slice(0, 8)}_audit_trail_${format(new Date(), 'yyyy-MM-dd_HHmmss')}.csv`
@@ -164,15 +160,15 @@ export function ForensicTimeline({
   };
 
   // Get unique roles for filter
-  const uniqueRoles = Array.from(new Set(amendmentChain.map(r => r.actor_role))).sort();
+  const uniqueRoles = Array.from(new Set(amendmentChain.map((r) => r.actor_role))).sort();
 
   return (
-    <div className="space-y-4 p-4 bg-white rounded-lg border">
+    <div className="space-y-4 p-4 bg-card rounded-lg border">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="font-semibold text-lg">Amendment Timeline</h3>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-muted-foreground">
             Immutable forensic chain for Rx {prescriptionId.slice(0, 8)}
           </p>
         </div>
@@ -190,14 +186,14 @@ export function ForensicTimeline({
 
       {/* Filters */}
       <div className="flex gap-2 items-center">
-        <label className="text-sm font-medium text-gray-700">Filter by Role:</label>
+        <label className="text-sm font-medium text-foreground">Filter by Role:</label>
         <Select value={roleFilter} onValueChange={setRoleFilter}>
           <SelectTrigger className="w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Roles</SelectItem>
-            {uniqueRoles.map(role => (
+            {uniqueRoles.map((role) => (
               <SelectItem key={role} value={role}>
                 {role.charAt(0).toUpperCase() + role.slice(1)}
               </SelectItem>
@@ -209,7 +205,7 @@ export function ForensicTimeline({
       {/* Loading State */}
       {isLoading && (
         <div className="space-y-3">
-          {[1, 2, 3].map(i => (
+          {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />
           ))}
         </div>
@@ -217,11 +213,11 @@ export function ForensicTimeline({
 
       {/* Error State */}
       {error && (
-        <div className="flex gap-2 p-3 bg-red-50 rounded-lg border border-red-200">
-          <AlertCircle className="w-5 h-5 text-red-700 flex-shrink-0 mt-0.5" />
+        <div className="flex gap-2 p-3 bg-destructive-subtle rounded-lg border border-destructive-border">
+          <AlertCircle className="w-5 h-5 text-destructive flex-shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-medium text-red-900">Failed to load amendment chain</p>
-            <p className="text-xs text-red-800">{String(error)}</p>
+            <p className="text-sm font-medium text-destructive">Failed to load amendment chain</p>
+            <p className="text-xs text-destructive">{String(error)}</p>
           </div>
         </div>
       )}
@@ -229,7 +225,7 @@ export function ForensicTimeline({
       {/* Empty State */}
       {!isLoading && !error && filteredChain.length === 0 && (
         <div className="text-center py-8">
-          <p className="text-gray-600">No amendments found for this prescription</p>
+          <p className="text-muted-foreground">No amendments found for this prescription</p>
         </div>
       )}
 
@@ -237,7 +233,7 @@ export function ForensicTimeline({
       {!isLoading && !error && filteredChain.length > 0 && (
         <div className="overflow-x-auto border rounded-lg">
           <Table>
-            <TableHeader className="bg-gray-50">
+            <TableHeader className="bg-muted">
               <TableRow>
                 <TableHead className="w-12"></TableHead>
                 <TableHead className="w-24">Seq.</TableHead>
@@ -250,10 +246,10 @@ export function ForensicTimeline({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredChain.map(record => (
+              {filteredChain.map((record) => (
                 <React.Fragment key={record.audit_id}>
                   {/* Main Row */}
-                  <TableRow className="hover:bg-gray-50 cursor-pointer">
+                  <TableRow className="hover:bg-muted cursor-pointer">
                     <TableCell>
                       <button
                         onClick={() => toggleExpand(record.audit_id)}
@@ -266,7 +262,7 @@ export function ForensicTimeline({
                         )}
                       </button>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-gray-600">
+                    <TableCell className="font-mono text-xs text-muted-foreground">
                       {record.sequence_number}
                     </TableCell>
                     <TableCell className="text-sm whitespace-nowrap">
@@ -275,15 +271,13 @@ export function ForensicTimeline({
                     <TableCell>
                       <Badge
                         className={`${
-                          actionTypeColors[record.action_type] || 'bg-gray-100 text-gray-800'
+                          actionTypeColors[record.action_type] || 'bg-muted text-foreground'
                         }`}
                       >
                         {actionTypeLabels[record.action_type] || record.action_type}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-sm capitalize">
-                      {record.actor_role}
-                    </TableCell>
+                    <TableCell className="text-sm capitalize">{record.actor_role}</TableCell>
                     <TableCell className="text-sm">
                       <div>
                         <p className="font-medium">{sanitizeHtml(record.actor_email)}</p>
@@ -296,7 +290,7 @@ export function ForensicTimeline({
                           {record.dosage_after}
                         </div>
                       ) : (
-                        <span className="text-gray-500">-</span>
+                        <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right text-xs max-w-xs">
@@ -306,24 +300,24 @@ export function ForensicTimeline({
 
                   {/* Expanded Details Row */}
                   {expandedRows[record.audit_id] && (
-                    <TableRow className="bg-gray-50 border-l-4 border-l-blue-500">
+                    <TableRow className="bg-muted border-l-4 border-l-info">
                       <TableCell colSpan={8} className="p-4">
                         <div className="space-y-3">
                           {/* Dosage Change Details */}
                           {record.dosage_before && record.dosage_after && (
                             <div>
-                              <p className="text-xs font-semibold text-gray-700 uppercase mb-1">
+                              <p className="text-xs font-semibold text-foreground uppercase mb-1">
                                 Dosage Amendment
                               </p>
                               <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
-                                  <span className="text-gray-600">Before:</span>{' '}
+                                  <span className="text-muted-foreground">Before:</span>{' '}
                                   <span className="font-mono font-semibold">
                                     {record.dosage_before}
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-gray-600">After:</span>{' '}
+                                  <span className="text-muted-foreground">After:</span>{' '}
                                   <span className="font-mono font-semibold">
                                     {record.dosage_after}
                                   </span>
@@ -335,18 +329,18 @@ export function ForensicTimeline({
                           {/* Quantity Change Details */}
                           {record.quantity_before && record.quantity_after && (
                             <div>
-                              <p className="text-xs font-semibold text-gray-700 uppercase mb-1">
+                              <p className="text-xs font-semibold text-foreground uppercase mb-1">
                                 Quantity Amendment
                               </p>
                               <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
-                                  <span className="text-gray-600">Before:</span>{' '}
+                                  <span className="text-muted-foreground">Before:</span>{' '}
                                   <span className="font-mono font-semibold">
                                     {record.quantity_before} units
                                   </span>
                                 </div>
                                 <div>
-                                  <span className="text-gray-600">After:</span>{' '}
+                                  <span className="text-muted-foreground">After:</span>{' '}
                                   <span className="font-mono font-semibold">
                                     {record.quantity_after} units
                                   </span>
@@ -358,17 +352,17 @@ export function ForensicTimeline({
                           {/* Clinical Justification */}
                           {record.amendment_justification && (
                             <div>
-                              <p className="text-xs font-semibold text-gray-700 uppercase mb-1">
+                              <p className="text-xs font-semibold text-foreground uppercase mb-1">
                                 Clinical Justification
                               </p>
-                              <p className="text-sm text-gray-700 bg-white p-2 rounded border border-gray-200">
+                              <p className="text-sm text-foreground bg-card p-2 rounded border border-border">
                                 {sanitizeHtml(record.amendment_justification)}
                               </p>
                             </div>
                           )}
 
                           {/* Audit ID */}
-                          <div className="pt-2 border-t text-xs text-gray-500">
+                          <div className="pt-2 border-t text-xs text-muted-foreground">
                             Audit ID: <span className="font-mono">{record.audit_id}</span>
                           </div>
                         </div>
@@ -383,7 +377,7 @@ export function ForensicTimeline({
       )}
 
       {/* Footer Info */}
-      <div className="text-xs text-gray-600 pt-2 border-t">
+      <div className="text-xs text-muted-foreground pt-2 border-t">
         <p>
           Showing {filteredChain.length} of {amendmentChain.length} record
           {amendmentChain.length !== 1 ? 's' : ''}. All entries are immutable and cryptographically

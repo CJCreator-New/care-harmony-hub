@@ -185,7 +185,7 @@ export function MedicationAdministrationModal({
         <DialogHeader>
           <div className="flex items-center justify-between pr-6">
             <DialogTitle className="flex items-center gap-2 text-primary">
-              <Syringe className="h-5 w-5 text-emerald-600" />
+              <Syringe className="h-5 w-5 text-success" />
               <span>Inpatient Medication Administration (eMAR)</span>
             </DialogTitle>
             {isHighAlert ? (
@@ -281,7 +281,7 @@ export function MedicationAdministrationModal({
               className={`rounded-lg border p-3 space-y-2 text-xs ${
                 isPreconditionBreached
                   ? 'border-destructive bg-destructive/10'
-                  : 'border-blue-500/30 bg-blue-500/10'
+                  : 'border-info bg-info/10'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -291,7 +291,7 @@ export function MedicationAdministrationModal({
                 </span>
                 <Badge
                   variant={isPreconditionBreached ? 'destructive' : 'outline'}
-                  className="text-[10px]"
+                  className="text-xs"
                 >
                   Safe Minimum: &gt;= {preconditionRule.minAllowed} {preconditionRule.unit}
                 </Badge>
@@ -346,7 +346,7 @@ export function MedicationAdministrationModal({
           {/* 5 Rights Checklist Matrix */}
           <div className="space-y-2 rounded-lg border p-3.5 bg-card shadow-sm">
             <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <ShieldCheck className="h-4 w-4 text-success" />
               The 5 Rights of Medication Administration
             </h4>
 
@@ -354,9 +354,7 @@ export function MedicationAdministrationModal({
               <div
                 onClick={() => handleToggleRight('rightPatient')}
                 className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightPatient
-                    ? 'bg-emerald-500/10 border-emerald-500/30'
-                    : 'bg-muted/20'
+                  fiveRights.rightPatient ? 'bg-success/10 border-success' : 'bg-muted/20'
                 }`}
               >
                 <Checkbox checked={fiveRights.rightPatient} />
@@ -368,7 +366,7 @@ export function MedicationAdministrationModal({
               <div
                 onClick={() => handleToggleRight('rightDrug')}
                 className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightDrug ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-muted/20'
+                  fiveRights.rightDrug ? 'bg-success/10 border-success' : 'bg-muted/20'
                 }`}
               >
                 <Checkbox checked={fiveRights.rightDrug} />
@@ -380,7 +378,7 @@ export function MedicationAdministrationModal({
               <div
                 onClick={() => handleToggleRight('rightDose')}
                 className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightDose ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-muted/20'
+                  fiveRights.rightDose ? 'bg-success/10 border-success' : 'bg-muted/20'
                 }`}
               >
                 <Checkbox checked={fiveRights.rightDose} />
@@ -392,7 +390,7 @@ export function MedicationAdministrationModal({
               <div
                 onClick={() => handleToggleRight('rightRoute')}
                 className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightRoute ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-muted/20'
+                  fiveRights.rightRoute ? 'bg-success/10 border-success' : 'bg-muted/20'
                 }`}
               >
                 <Checkbox checked={fiveRights.rightRoute} />
@@ -404,7 +402,7 @@ export function MedicationAdministrationModal({
               <div
                 onClick={() => handleToggleRight('rightTime')}
                 className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors sm:col-span-2 ${
-                  fiveRights.rightTime ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-muted/20'
+                  fiveRights.rightTime ? 'bg-success/10 border-success' : 'bg-muted/20'
                 }`}
               >
                 <Checkbox checked={fiveRights.rightTime} />
@@ -480,18 +478,18 @@ export function MedicationAdministrationModal({
           </Button>
           <Button
             type="button"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="bg-success hover:bg-success/90 text-success-foreground"
             onClick={handleSubmit}
             disabled={isLoading || !canSubmit}
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Recording...
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Sign & Administer Dose
               </>
             )}

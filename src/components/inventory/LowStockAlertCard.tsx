@@ -9,21 +9,31 @@ export const LowStockAlertCard = () => {
 
   const getAlertColor = (type: string) => {
     switch (type) {
-      case 'out_of_stock': return 'bg-red-500/10 text-red-500 border-red-500/20';
-      case 'low_stock': return 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20';
-      case 'expiring_soon': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
-      case 'expired': return 'bg-red-500/10 text-red-500 border-red-500/20';
-      default: return 'bg-gray-500/10 text-gray-500';
+      case 'out_of_stock':
+        return 'bg-destructive/10 text-destructive border-destructive';
+      case 'low_stock':
+        return 'bg-warning/10 text-warning border-warning';
+      case 'expiring_soon':
+        return 'bg-warning/10 text-warning border-warning';
+      case 'expired':
+        return 'bg-destructive/10 text-destructive border-destructive';
+      default:
+        return 'bg-muted-foreground text-muted-foreground';
     }
   };
 
   const getAlertIcon = (type: string) => {
     switch (type) {
-      case 'out_of_stock': return <Package className="w-4 h-4" />;
-      case 'low_stock': return <AlertTriangle className="w-4 h-4" />;
-      case 'expiring_soon': return <Clock className="w-4 h-4" />;
-      case 'expired': return <AlertTriangle className="w-4 h-4" />;
-      default: return <AlertTriangle className="w-4 h-4" />;
+      case 'out_of_stock':
+        return <Package className="w-4 h-4" />;
+      case 'low_stock':
+        return <AlertTriangle className="w-4 h-4" />;
+      case 'expiring_soon':
+        return <Clock className="w-4 h-4" />;
+      case 'expired':
+        return <AlertTriangle className="w-4 h-4" />;
+      default:
+        return <AlertTriangle className="w-4 h-4" />;
     }
   };
 
@@ -32,23 +42,21 @@ export const LowStockAlertCard = () => {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Check className="w-5 h-5 text-green-500" />
+            <Check className="w-5 h-5 text-success" />
             Inventory Status
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground text-center py-4">
-            All inventory levels are healthy
-          </p>
+          <p className="text-muted-foreground text-center py-4">All inventory levels are healthy</p>
         </CardContent>
       </Card>
     );
   }
 
   return (
-    <Card className="border-yellow-500/20">
+    <Card className="border-warning">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-yellow-600">
+        <CardTitle className="flex items-center gap-2 text-warning">
           <AlertTriangle className="w-5 h-5" />
           Stock Alerts ({activeAlerts.length})
         </CardTitle>
@@ -56,8 +64,8 @@ export const LowStockAlertCard = () => {
       <CardContent>
         <div className="space-y-3 max-h-[300px] overflow-y-auto">
           {activeAlerts.slice(0, 10).map((alert) => (
-            <div 
-              key={alert.id} 
+            <div
+              key={alert.id}
               className={`flex items-center justify-between p-3 rounded-lg border ${getAlertColor(alert.alert_type)}`}
             >
               <div className="flex items-center gap-3">
@@ -73,11 +81,7 @@ export const LowStockAlertCard = () => {
                 <Badge variant="outline" className="text-xs">
                   {alert.alert_type.replace('_', ' ')}
                 </Badge>
-                <Button 
-                  size="sm" 
-                  variant="ghost"
-                  onClick={() => acknowledgeAlert.mutate(alert.id)}
-                >
+                <Button size="sm" variant="ghost" onClick={() => acknowledgeAlert.mutate(alert.id)}>
                   <Check className="w-4 h-4" />
                 </Button>
               </div>

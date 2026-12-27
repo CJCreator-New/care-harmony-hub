@@ -76,7 +76,7 @@ export function BarcodeVerificationModal({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-primary">
-            <Scan className="h-5 w-5 text-blue-600" />
+            <Scan className="h-5 w-5 text-info" />
             <span>BCMA: Patient Wristband Barcode Scan</span>
           </DialogTitle>
           <DialogDescription>
@@ -117,7 +117,7 @@ export function BarcodeVerificationModal({
                 variant="ghost"
                 size="sm"
                 onClick={handleSimulateScan}
-                className="h-6 text-[11px] text-primary hover:text-primary underline px-1"
+                className="h-6 text-xs text-primary hover:text-primary underline px-1"
               >
                 Simulate Scanner Scan
               </Button>
@@ -146,8 +146,8 @@ export function BarcodeVerificationModal({
 
           {/* Scan Results */}
           {hasScanned && isMatched && (
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 flex items-start gap-2.5 text-xs text-emerald-800 dark:text-emerald-300">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div className="rounded-lg border border-success bg-success/10 p-3 flex items-start gap-2.5 text-xs text-success ">
+              <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <strong className="block font-bold">
                   POSITIVE PATIENT IDENTIFICATION CONFIRMED
@@ -177,11 +177,11 @@ export function BarcodeVerificationModal({
           </Button>
           <Button
             type="button"
-            className="bg-blue-600 hover:bg-blue-700 text-white"
+            className="bg-info hover:bg-info/90 text-info-foreground"
             onClick={handleConfirm}
             disabled={!isMatched}
           >
-            <UserCheck className="h-4 w-4 mr-1.5" />
+            <UserCheck className="h-4 w-4" />
             Proceed to 5 Rights Checklist
           </Button>
         </DialogFooter>

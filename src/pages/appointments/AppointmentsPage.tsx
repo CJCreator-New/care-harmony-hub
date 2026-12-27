@@ -192,7 +192,7 @@ export default function AppointmentsPage() {
             </p>
           </div>
           <Button onClick={() => setIsScheduleModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             Schedule Appointment
           </Button>
         </div>
@@ -467,9 +467,9 @@ export default function AppointmentsPage() {
               </div>
 
               {getRecentAmendment(selectedAppointment.id) && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-800">
+                <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg flex gap-2">
+                  <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-warning">
                     Appointment was recently rescheduled or cancelled
                   </p>
                 </div>

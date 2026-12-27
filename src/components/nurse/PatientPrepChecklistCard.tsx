@@ -15,7 +15,7 @@ import {
   Loader2,
   Clock,
   Star,
-  Shield
+  Shield,
 } from 'lucide-react';
 import {
   usePatientChecklist,
@@ -113,7 +113,10 @@ export function PatientPrepChecklistCard({
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       toast.error(`Failed to start checklist: ${errorMessage}`);
-      console.error('Error creating checklist:', sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error'));
+      console.error(
+        'Error creating checklist:',
+        sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error')
+      );
     }
   };
 
@@ -128,7 +131,7 @@ export function PatientPrepChecklistCard({
         id: existingChecklist!.id,
         allergies_verified: true,
       });
-      setChecklist(prev => ({ ...prev, allergies_verified: true }));
+      setChecklist((prev) => ({ ...prev, allergies_verified: true }));
       setShowAllergiesModal(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Update failed';
@@ -142,7 +145,7 @@ export function PatientPrepChecklistCard({
         id: existingChecklist!.id,
         medications_reviewed: true,
       });
-      setChecklist(prev => ({ ...prev, medications_reviewed: true }));
+      setChecklist((prev) => ({ ...prev, medications_reviewed: true }));
       setShowMedicationsModal(false);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Update failed';
@@ -152,32 +155,47 @@ export function PatientPrepChecklistCard({
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'emergency': return 'bg-red-100 text-red-800 border-red-200';
-      case 'urgent': return 'bg-orange-100 text-orange-800 border-orange-200';
-      case 'high': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-      case 'normal': return 'bg-blue-100 text-blue-800 border-blue-200';
-      case 'low': return 'bg-gray-100 text-gray-800 border-gray-200';
-      default: return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'emergency':
+        return 'bg-destructive-subtle text-destructive border-destructive-border';
+      case 'urgent':
+        return 'bg-warning-subtle text-warning border-warning-border';
+      case 'high':
+        return 'bg-warning-subtle text-warning border-warning-border';
+      case 'normal':
+        return 'bg-info-subtle text-info border-info-border';
+      case 'low':
+        return 'bg-muted text-foreground border-border';
+      default:
+        return 'bg-info-subtle text-info border-info-border';
     }
   };
 
   const getPriorityIcon = (priority: string) => {
     switch (priority) {
       case 'emergency':
-      case 'urgent': return <AlertTriangle className="h-3 w-3" />;
-      case 'high': return <Star className="h-3 w-3" />;
-      default: return <Clock className="h-3 w-3" />;
+      case 'urgent':
+        return <AlertTriangle className="h-3 w-3" />;
+      case 'high':
+        return <Star className="h-3 w-3" />;
+      default:
+        return <Clock className="h-3 w-3" />;
     }
   };
 
   const getESIColor = (level: number) => {
     switch (level) {
-      case 1: return 'bg-red-500';
-      case 2: return 'bg-orange-500';
-      case 3: return 'bg-yellow-500';
-      case 4: return 'bg-green-500';
-      case 5: return 'bg-blue-500';
-      default: return 'bg-gray-500';
+      case 1:
+        return 'bg-destructive';
+      case 2:
+        return 'bg-warning';
+      case 3:
+        return 'bg-warning';
+      case 4:
+        return 'bg-success';
+      case 5:
+        return 'bg-info';
+      default:
+        return 'bg-muted-foreground';
     }
   };
 
@@ -200,7 +218,10 @@ export function PatientPrepChecklistCard({
       setChecklist(checklist);
       const errorMessage = error instanceof Error ? error.message : 'Update failed';
       toast.error(`Failed to update checklist: ${errorMessage}`);
-      console.error('Error updating checklist:', sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error'));
+      console.error(
+        'Error updating checklist:',
+        sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error')
+      );
     }
   };
 
@@ -214,15 +235,15 @@ export function PatientPrepChecklistCard({
         completed_at: new Date().toISOString(),
       });
 
-      const queueEntry = queue.find(q => q.patient_id === patientId);
-      
+      const queueEntry = queue.find((q) => q.patient_id === patientId);
+
       if (queueEntry) {
         await updateQueueEntry.mutateAsync({
           id: queueEntry.id,
           notes: `${queueEntry.notes || ''} [Ready for doctor - prep completed]`.trim(),
         });
       }
-      
+
       await triggerWorkflow({
         type: WORKFLOW_EVENT_TYPES.PATIENT_READY_FOR_DOCTOR,
         patientId,
@@ -240,7 +261,10 @@ export function PatientPrepChecklistCard({
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       toast.error(`Failed to mark patient as ready: ${errorMessage}`);
-      console.error('Error marking patient ready:', sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error'));
+      console.error(
+        'Error marking patient ready:',
+        sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error')
+      );
     }
   };
 
@@ -270,8 +294,12 @@ export function PatientPrepChecklistCard({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Button onClick={handleCreateChecklist} disabled={createChecklist.isPending} className="w-full">
-            {createChecklist.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+          <Button
+            onClick={handleCreateChecklist}
+            disabled={createChecklist.isPending}
+            className="w-full"
+          >
+            {createChecklist.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Start Pre-Consultation Checklist
           </Button>
         </CardContent>
@@ -288,7 +316,7 @@ export function PatientPrepChecklistCard({
               <FileCheck className="h-4 w-4" />
               Pre-Consultation Checklist
               {(priority === 'emergency' || priority === 'urgent') && (
-                <Shield className="h-4 w-4 text-red-500" />
+                <Shield className="h-4 w-4 text-destructive" />
               )}
             </CardTitle>
             <div className="flex items-center gap-2">
@@ -315,14 +343,14 @@ export function PatientPrepChecklistCard({
         <CardContent className="space-y-4">
           {/* Priority Alert */}
           {(priority === 'emergency' || priority === 'urgent') && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-              <div className="flex items-center gap-2 text-red-800">
+            <div className="p-3 bg-destructive-subtle border border-destructive-border rounded-lg">
+              <div className="flex items-center gap-2 text-destructive">
                 <AlertTriangle className="h-4 w-4" />
                 <span className="font-medium">
                   {priority === 'emergency' ? 'EMERGENCY PRIORITY' : 'URGENT PRIORITY'}
                 </span>
               </div>
-              <p className="text-sm text-red-700 mt-1">
+              <p className="text-sm text-destructive mt-1">
                 Complete preparation immediately. Patient requires expedited care.
               </p>
             </div>
@@ -382,9 +410,11 @@ export function PatientPrepChecklistCard({
                   disabled={checklist.ready_for_doctor}
                 />
                 <Label htmlFor="triage" className="flex items-center gap-2 cursor-pointer">
-                  <Shield className="h-4 w-4 text-red-500" />
+                  <Shield className="h-4 w-4 text-destructive" />
                   Triage Assessment Complete
-                  <Badge variant="destructive" className="text-xs">Required</Badge>
+                  <Badge variant="destructive" className="text-xs">
+                    Required
+                  </Badge>
                 </Label>
               </div>
             )}
@@ -403,10 +433,17 @@ export function PatientPrepChecklistCard({
                 }}
                 disabled={checklist.ready_for_doctor}
               />
-              <Label htmlFor="med_reconciliation" className="flex items-center gap-2 cursor-pointer">
+              <Label
+                htmlFor="med_reconciliation"
+                className="flex items-center gap-2 cursor-pointer"
+              >
                 <Pill className="h-4 w-4 text-primary" />
                 Medication Reconciliation
-                {priority !== 'low' && <Badge variant="outline" className="text-xs">Priority</Badge>}
+                {priority !== 'low' && (
+                  <Badge variant="outline" className="text-xs">
+                    Priority
+                  </Badge>
+                )}
               </Label>
             </div>
 
@@ -427,7 +464,9 @@ export function PatientPrepChecklistCard({
                 <MessageSquare className="h-4 w-4 text-info" />
                 Chief Complaint Recorded
                 {(priority === 'emergency' || priority === 'urgent') && (
-                  <Badge variant="destructive" className="text-xs">Critical</Badge>
+                  <Badge variant="destructive" className="text-xs">
+                    Critical
+                  </Badge>
                 )}
               </Label>
             </div>
@@ -436,7 +475,9 @@ export function PatientPrepChecklistCard({
               <Checkbox
                 id="consent"
                 checked={checklist.consent_obtained}
-                onCheckedChange={(checked) => handleCheckItem('consent_obtained', checked as boolean)}
+                onCheckedChange={(checked) =>
+                  handleCheckItem('consent_obtained', checked as boolean)
+                }
                 disabled={checklist.ready_for_doctor}
               />
               <Label htmlFor="consent" className="flex items-center gap-2 cursor-pointer">
@@ -452,8 +493,8 @@ export function PatientPrepChecklistCard({
               className="w-full"
               disabled={updateChecklist.isPending}
             >
-              {updateChecklist.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              <CheckCircle2 className="h-4 w-4 mr-2" />
+              {updateChecklist.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              <CheckCircle2 className="h-4 w-4" />
               Mark Ready for Doctor
             </Button>
           )}

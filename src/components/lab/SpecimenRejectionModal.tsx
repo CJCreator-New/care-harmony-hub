@@ -181,7 +181,7 @@ export function SpecimenRejectionModal({
           </div>
 
           {/* Automated Redraw Dispatch Option */}
-          <div className="rounded-lg border p-3 bg-amber-500/10 border-amber-500/20 space-y-3">
+          <div className="rounded-lg border p-3 bg-warning/10 border-warning space-y-3">
             <div className="flex items-start space-x-2">
               <Checkbox
                 id="dispatch-redraw"
@@ -194,10 +194,10 @@ export function SpecimenRejectionModal({
                   htmlFor="dispatch-redraw"
                   className="text-xs font-bold text-foreground cursor-pointer flex items-center gap-1.5"
                 >
-                  <RefreshCw className="h-3.5 w-3.5 text-amber-600" />
+                  <RefreshCw className="h-3.5 w-3.5 text-warning" />
                   Auto-Dispatch Priority Redraw Order
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Creates an immediate replacement collection order and broadcasts an urgent redraw
                   notification to the nursing unit.
                 </p>
@@ -205,7 +205,7 @@ export function SpecimenRejectionModal({
             </div>
 
             {dispatchRedraw && (
-              <div className="flex items-center gap-2 pt-1 border-t border-amber-500/20 text-xs">
+              <div className="flex items-center gap-2 pt-1 border-t border-warning text-xs">
                 <span className="font-medium text-muted-foreground">Redraw Priority:</span>
                 <div className="flex gap-1.5">
                   {(['urgent', 'high', 'normal'] as const).map((p) => (
@@ -215,7 +215,7 @@ export function SpecimenRejectionModal({
                       size="sm"
                       variant={redrawPriority === p ? 'default' : 'outline'}
                       onClick={() => setRedrawPriority(p)}
-                      className="h-6 text-[11px] uppercase py-0 px-2"
+                      className="h-6 text-xs uppercase py-0 px-2"
                     >
                       {p}
                     </Button>
@@ -238,12 +238,12 @@ export function SpecimenRejectionModal({
           <Button type="button" variant="destructive" onClick={handleSubmit} disabled={isLoading}>
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Processing...
               </>
             ) : (
               <>
-                <AlertTriangle className="h-4 w-4 mr-1.5" />
+                <AlertTriangle className="h-4 w-4" />
                 Reject Specimen
               </>
             )}

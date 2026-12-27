@@ -5,14 +5,33 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAI, AIUnavailableError } from '@/hooks/useAI';
 import { usePatients } from '@/lib/hooks/patients';
 import { useAppointments } from '@/lib/hooks/appointments';
-import { AlertTriangle, TrendingUp, Users, Bed, Stethoscope, Clock, BarChart3, Target, Zap, Activity, Calendar, Settings } from 'lucide-react';
+import {
+  AlertTriangle,
+  TrendingUp,
+  Users,
+  Bed,
+  Stethoscope,
+  Clock,
+  BarChart3,
+  Target,
+  Zap,
+  Activity,
+  Calendar,
+  Settings,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ResourceOptimization {
@@ -81,41 +100,41 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
       optimalOccupancy: 85,
       recommendedCapacity: 120,
       utilizationRate: 82.3,
-      costSavings: 45000
+      costSavings: 45000,
     },
     staffing: {
       nurses: {
         current: 24,
         recommended: 22,
         optimal: 20,
-        costImpact: -15000
+        costImpact: -15000,
       },
       physicians: {
         current: 8,
         recommended: 9,
         optimal: 8,
-        costImpact: 0
+        costImpact: 0,
       },
       support: {
         current: 15,
         recommended: 18,
         optimal: 16,
-        costImpact: 8000
-      }
+        costImpact: 8000,
+      },
     },
     equipment: {
       utilization: {
-        'ventilators': 65,
-        'monitors': 78,
-        'infusion_pumps': 82,
-        'defibrillators': 45
+        ventilators: 65,
+        monitors: 78,
+        infusion_pumps: 82,
+        defibrillators: 45,
       },
       recommendations: [
         'Redistribute 3 ventilators to ICU from general wards',
         'Schedule preventive maintenance for 2 cardiac monitors',
-        'Procure 5 additional infusion pumps for peak hours'
+        'Procure 5 additional infusion pumps for peak hours',
       ],
-      efficiency: 71.5
+      efficiency: 71.5,
     },
     scheduling: {
       optimizationScore: 87.3,
@@ -123,9 +142,9 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
       recommendations: [
         'Shift 2 nurses from night shift to afternoon bottleneck',
         'Schedule elective procedures during low-demand hours',
-        'Implement appointment clustering for similar procedures'
-      ]
-    }
+        'Implement appointment clustering for similar procedures',
+      ],
+    },
   };
 
   const mockMetrics: OptimizationMetrics = {
@@ -133,7 +152,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
     resourceWaste: 21.5,
     costSavings: 125000,
     patientSatisfaction: 4.2,
-    waitTimeReduction: 35
+    waitTimeReduction: 35,
   };
 
   useEffect(() => {
@@ -153,21 +172,25 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
       setOptimization(mockOptimization);
       toast.success('Resource optimization analysis completed');
     } catch (error) {
-      toast.error(error instanceof AIUnavailableError ? error.message : 'Failed to generate optimization analysis');
+      toast.error(
+        error instanceof AIUnavailableError
+          ? error.message
+          : 'Failed to generate optimization analysis'
+      );
       console.error('Optimization error:', error);
     }
   };
 
   const getEfficiencyColor = (efficiency: number) => {
-    if (efficiency >= 85) return 'text-green-600';
-    if (efficiency >= 70) return 'text-yellow-600';
-    return 'text-red-600';
+    if (efficiency >= 85) return 'text-success';
+    if (efficiency >= 70) return 'text-warning';
+    return 'text-destructive';
   };
 
   const getUtilizationColor = (utilization: number) => {
-    if (utilization >= 80) return 'text-green-600';
-    if (utilization >= 60) return 'text-yellow-600';
-    return 'text-red-600';
+    if (utilization >= 80) return 'text-success';
+    if (utilization >= 60) return 'text-warning';
+    return 'text-destructive';
   };
 
   // Access is decided by the route policy in @/modules/rbac (admin, doctor), not here.
@@ -236,11 +259,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                   </Select>
                 </div>
                 <div className="flex items-end">
-                  <Button
-                    onClick={handleOptimizeResources}
-                    disabled={isLoading}
-                    className="w-full"
-                  >
+                  <Button onClick={handleOptimizeResources} disabled={isLoading} className="w-full">
                     {isLoading ? 'Analyzing...' : 'Optimize Resources'}
                   </Button>
                 </div>
@@ -254,8 +273,12 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium text-muted-foreground">Overall Efficiency</p>
-                      <p className={`text-2xl font-bold ${getEfficiencyColor(metrics.overallEfficiency)}`}>
+                      <p className="text-sm font-medium text-muted-foreground">
+                        Overall Efficiency
+                      </p>
+                      <p
+                        className={`text-2xl font-bold ${getEfficiencyColor(metrics.overallEfficiency)}`}
+                      >
                         {metrics.overallEfficiency.toFixed(1)}%
                       </p>
                     </div>
@@ -269,7 +292,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Resource Waste</p>
-                      <p className="text-2xl font-bold text-red-600">
+                      <p className="text-2xl font-bold text-destructive">
                         {metrics.resourceWaste.toFixed(1)}%
                       </p>
                     </div>
@@ -283,7 +306,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Annual Savings</p>
-                      <p className="text-2xl font-bold text-green-600">
+                      <p className="text-2xl font-bold text-success">
                         ${metrics.costSavings.toLocaleString()}
                       </p>
                     </div>
@@ -296,10 +319,10 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium text-muted-foreground">Wait Time Reduction</p>
-                      <p className="text-2xl font-bold text-blue-600">
-                        {metrics.waitTimeReduction}%
+                      <p className="text-sm font-medium text-muted-foreground">
+                        Wait Time Reduction
                       </p>
+                      <p className="text-2xl font-bold text-info">{metrics.waitTimeReduction}%</p>
                     </div>
                     <Clock className="h-8 w-8 text-muted-foreground" />
                   </div>
@@ -324,7 +347,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                       <div className="space-y-2">
                         <div className="flex justify-between text-sm">
                           <span>Optimization Score</span>
-                          <span className="font-semibold text-green-600">
+                          <span className="font-semibold text-success">
                             {optimization.scheduling.optimizationScore.toFixed(1)}%
                           </span>
                         </div>
@@ -334,7 +357,9 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                         <p className="text-sm text-muted-foreground mb-2">Bottleneck Hours:</p>
                         <div className="flex flex-wrap gap-2">
                           {optimization.scheduling.bottleneckHours.map((hour, idx) => (
-                            <Badge key={`bottleneck-${idx}`} variant="destructive">{hour}</Badge>
+                            <Badge key={`bottleneck-${idx}`} variant="destructive">
+                              {hour}
+                            </Badge>
                           ))}
                         </div>
                       </div>
@@ -345,7 +370,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                       <ul className="space-y-2">
                         {optimization.scheduling.recommendations.slice(0, 3).map((rec, idx) => (
                           <li key={`rec-${idx}`} className="flex items-start gap-2 text-sm">
-                            <div className="w-2 h-2 bg-blue-500 rounded-full mt-2" />
+                            <div className="w-2 h-2 bg-info rounded-full mt-2" />
                             {rec}
                           </li>
                         ))}
@@ -378,24 +403,33 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
 
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Optimal Occupancy</span>
-                      <span className="font-semibold text-green-600">{optimization.beds.optimalOccupancy}%</span>
+                      <span className="font-semibold text-success">
+                        {optimization.beds.optimalOccupancy}%
+                      </span>
                     </div>
-                    <Progress value={optimization.beds.optimalOccupancy} className="bg-green-100" />
+                    <Progress
+                      value={optimization.beds.optimalOccupancy}
+                      className="bg-success-subtle"
+                    />
 
                     <div className="pt-4 border-t">
                       <div className="flex justify-between text-sm">
                         <span>Recommended Capacity</span>
-                        <span className="font-semibold">{optimization.beds.recommendedCapacity} beds</span>
+                        <span className="font-semibold">
+                          {optimization.beds.recommendedCapacity} beds
+                        </span>
                       </div>
                       <div className="flex justify-between text-sm mt-2">
                         <span>Utilization Rate</span>
-                        <span className={`font-semibold ${getUtilizationColor(optimization.beds.utilizationRate)}`}>
+                        <span
+                          className={`font-semibold ${getUtilizationColor(optimization.beds.utilizationRate)}`}
+                        >
                           {optimization.beds.utilizationRate.toFixed(1)}%
                         </span>
                       </div>
                       <div className="flex justify-between text-sm mt-2">
                         <span>Annual Cost Savings</span>
-                        <span className="font-semibold text-green-600">
+                        <span className="font-semibold text-success">
                           ${optimization.beds.costSavings.toLocaleString()}
                         </span>
                       </div>
@@ -410,22 +444,23 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
-                    <div className="p-3 bg-blue-50 rounded-lg">
-                      <p className="text-sm font-medium text-blue-800">Capacity Optimization</p>
-                      <p className="text-sm text-blue-600">
+                    <div className="p-3 bg-info-subtle rounded-lg">
+                      <p className="text-sm font-medium text-info">Capacity Optimization</p>
+                      <p className="text-sm text-info">
                         Increase bed capacity by 15% during peak hours to reduce patient wait times
                       </p>
                     </div>
-                    <div className="p-3 bg-green-50 rounded-lg">
-                      <p className="text-sm font-medium text-green-800">Discharge Planning</p>
-                      <p className="text-sm text-green-600">
+                    <div className="p-3 bg-success-subtle rounded-lg">
+                      <p className="text-sm font-medium text-success">Discharge Planning</p>
+                      <p className="text-sm text-success">
                         Implement early discharge protocols to free up beds for incoming patients
                       </p>
                     </div>
-                    <div className="p-3 bg-yellow-50 rounded-lg">
-                      <p className="text-sm font-medium text-yellow-800">Transfer Optimization</p>
-                      <p className="text-sm text-yellow-600">
-                        Optimize inter-departmental transfers to balance bed utilization across wards
+                    <div className="p-3 bg-warning-subtle rounded-lg">
+                      <p className="text-sm font-medium text-warning">Transfer Optimization</p>
+                      <p className="text-sm text-warning">
+                        Optimize inter-departmental transfers to balance bed utilization across
+                        wards
                       </p>
                     </div>
                   </div>
@@ -453,16 +488,22 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Recommended</span>
-                      <span className="font-semibold text-blue-600">{optimization.staffing.nurses.recommended}</span>
+                      <span className="font-semibold text-info">
+                        {optimization.staffing.nurses.recommended}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Optimal</span>
-                      <span className="font-semibold text-green-600">{optimization.staffing.nurses.optimal}</span>
+                      <span className="font-semibold text-success">
+                        {optimization.staffing.nurses.optimal}
+                      </span>
                     </div>
                     <div className="pt-2 border-t">
                       <div className="flex justify-between text-sm">
                         <span>Cost Impact</span>
-                        <span className={`font-semibold ${optimization.staffing.nurses.costImpact < 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        <span
+                          className={`font-semibold ${optimization.staffing.nurses.costImpact < 0 ? 'text-success' : 'text-destructive'}`}
+                        >
                           ${optimization.staffing.nurses.costImpact.toLocaleString()}
                         </span>
                       </div>
@@ -482,20 +523,28 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex justify-between">
                       <span className="text-sm">Current</span>
-                      <span className="font-semibold">{optimization.staffing.physicians.current}</span>
+                      <span className="font-semibold">
+                        {optimization.staffing.physicians.current}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Recommended</span>
-                      <span className="font-semibold text-blue-600">{optimization.staffing.physicians.recommended}</span>
+                      <span className="font-semibold text-info">
+                        {optimization.staffing.physicians.recommended}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Optimal</span>
-                      <span className="font-semibold text-green-600">{optimization.staffing.physicians.optimal}</span>
+                      <span className="font-semibold text-success">
+                        {optimization.staffing.physicians.optimal}
+                      </span>
                     </div>
                     <div className="pt-2 border-t">
                       <div className="flex justify-between text-sm">
                         <span>Cost Impact</span>
-                        <span className={`font-semibold ${optimization.staffing.physicians.costImpact < 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        <span
+                          className={`font-semibold ${optimization.staffing.physicians.costImpact < 0 ? 'text-success' : 'text-destructive'}`}
+                        >
                           ${optimization.staffing.physicians.costImpact.toLocaleString()}
                         </span>
                       </div>
@@ -519,16 +568,22 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Recommended</span>
-                      <span className="font-semibold text-blue-600">{optimization.staffing.support.recommended}</span>
+                      <span className="font-semibold text-info">
+                        {optimization.staffing.support.recommended}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm">Optimal</span>
-                      <span className="font-semibold text-green-600">{optimization.staffing.support.optimal}</span>
+                      <span className="font-semibold text-success">
+                        {optimization.staffing.support.optimal}
+                      </span>
                     </div>
                     <div className="pt-2 border-t">
                       <div className="flex justify-between text-sm">
                         <span>Cost Impact</span>
-                        <span className={`font-semibold ${optimization.staffing.support.costImpact < 0 ? 'text-green-600' : 'text-red-600'}`}>
+                        <span
+                          className={`font-semibold ${optimization.staffing.support.costImpact < 0 ? 'text-success' : 'text-destructive'}`}
+                        >
                           ${optimization.staffing.support.costImpact.toLocaleString()}
                         </span>
                       </div>
@@ -552,17 +607,19 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {Object.entries(optimization.equipment.utilization).map(([equipment, utilization], idx) => (
-                      <div key={`equip-${idx}`} className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="capitalize">{equipment.replace('_', ' ')}</span>
-                          <span className={`font-semibold ${getUtilizationColor(utilization)}`}>
-                            {utilization.toFixed(1)}%
-                          </span>
+                    {Object.entries(optimization.equipment.utilization).map(
+                      ([equipment, utilization], idx) => (
+                        <div key={`equip-${idx}`} className="space-y-2">
+                          <div className="flex justify-between text-sm">
+                            <span className="capitalize">{equipment.replace('_', ' ')}</span>
+                            <span className={`font-semibold ${getUtilizationColor(utilization)}`}>
+                              {utilization.toFixed(1)}%
+                            </span>
+                          </div>
+                          <Progress value={utilization} />
                         </div>
-                        <Progress value={utilization} />
-                      </div>
-                    ))}
+                      )
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -570,15 +627,15 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Equipment Optimization</CardTitle>
-                  <CardDescription>
-                    AI recommendations for equipment utilization
-                  </CardDescription>
+                  <CardDescription>AI recommendations for equipment utilization</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
                     <div className="flex justify-between items-center mb-4">
                       <span className="text-sm font-medium">Overall Efficiency</span>
-                      <span className={`font-semibold ${getEfficiencyColor(optimization.equipment.efficiency)}`}>
+                      <span
+                        className={`font-semibold ${getEfficiencyColor(optimization.equipment.efficiency)}`}
+                      >
                         {optimization.equipment.efficiency.toFixed(1)}%
                       </span>
                     </div>
@@ -589,7 +646,7 @@ export const ResourceUtilizationOptimizationEngine: React.FC = () => {
                       <ul className="space-y-2">
                         {optimization.equipment.recommendations.map((rec, idx) => (
                           <li key={`equip-rec-${idx}`} className="flex items-start gap-2 text-sm">
-                            <div className="w-2 h-2 bg-purple-500 rounded-full mt-2" />
+                            <div className="w-2 h-2 bg-primary rounded-full mt-2" />
                             {rec}
                           </li>
                         ))}

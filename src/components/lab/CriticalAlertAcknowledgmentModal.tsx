@@ -84,7 +84,7 @@ export function CriticalAlertAcknowledgmentModal({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-destructive">
-            <ShieldCheck className="h-5 w-5 text-emerald-600" />
+            <ShieldCheck className="h-5 w-5 text-success" />
             <span>Closed-Loop Critical Value Read-Back</span>
           </DialogTitle>
           <DialogDescription>
@@ -172,7 +172,7 @@ export function CriticalAlertAcknowledgmentModal({
           </div>
 
           {/* Read-back confirmation checkbox */}
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-2">
+          <div className="rounded-lg border border-success bg-success/10 p-3 space-y-2">
             <div className="flex items-start space-x-2">
               <Checkbox
                 id="read-back-check"
@@ -185,10 +185,10 @@ export function CriticalAlertAcknowledgmentModal({
                   htmlFor="read-back-check"
                   className="text-xs font-bold text-foreground cursor-pointer flex items-center gap-1.5"
                 >
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-success" />
                   Mandatory Verbal Read-Back Confirmed
                 </label>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   I certify that the clinician stated and verified: (1) Patient Name & Identifier,
                   (2) Test Name, and (3) Exact numeric panic values and units.
                 </p>
@@ -223,18 +223,18 @@ export function CriticalAlertAcknowledgmentModal({
           </Button>
           <Button
             type="button"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="bg-success hover:bg-success/90 text-success-foreground"
             onClick={handleSubmit}
             disabled={isLoading || !verbalReadBackConfirmed || !clinicianName.trim()}
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Recording...
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Confirm Verbal Read-Back & Close SLA
               </>
             )}

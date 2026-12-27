@@ -17,7 +17,7 @@ export function SmartChecklist({ patientId, patientCondition }: SmartChecklistPr
     <div className="space-y-4">
       {protocols.map((protocol) => {
         const compliance = getComplianceRate(protocol.id);
-        const allRequired = protocol.tasks.filter(t => t.required).every(t => t.completed);
+        const allRequired = protocol.tasks.filter((t) => t.required).every((t) => t.completed);
 
         return (
           <Card key={protocol.id}>
@@ -29,9 +29,9 @@ export function SmartChecklist({ patientId, patientCondition }: SmartChecklistPr
                     {Math.round(compliance)}% Complete
                   </Badge>
                   {allRequired ? (
-                    <CheckCircle className="h-5 w-5 text-green-500" />
+                    <CheckCircle className="h-5 w-5 text-success" />
                   ) : (
-                    <AlertTriangle className="h-5 w-5 text-yellow-500" />
+                    <AlertTriangle className="h-5 w-5 text-warning" />
                   )}
                 </div>
               </div>
@@ -40,7 +40,10 @@ export function SmartChecklist({ patientId, patientCondition }: SmartChecklistPr
             <CardContent>
               <div className="space-y-3">
                 {protocol.tasks.map((task) => (
-                  <div key={task.id} className="flex items-start gap-3 p-2 rounded hover:bg-muted/50">
+                  <div
+                    key={task.id}
+                    className="flex items-start gap-3 p-2 rounded hover:bg-muted/50"
+                  >
                     <Checkbox
                       checked={task.completed}
                       onCheckedChange={(checked) =>

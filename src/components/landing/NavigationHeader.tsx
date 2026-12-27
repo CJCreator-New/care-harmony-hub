@@ -164,7 +164,7 @@ export function NavigationHeader() {
         {/* Desktop CTA */}
         <div className="hidden lg:flex items-center gap-3">
           {user ? (
-            <Button variant="hero" asChild>
+            <Button variant="default" asChild>
               <Link to="/dashboard">Go to Dashboard</Link>
             </Button>
           ) : (
@@ -172,9 +172,9 @@ export function NavigationHeader() {
               <Button variant="ghost" asChild>
                 <Link to="/hospital/login">Sign In</Link>
               </Button>
-              <Button variant="hero" asChild>
+              <Button variant="default" asChild>
                 <Link to="/hospital/signup">
-                  <Stethoscope className="w-4 h-4 mr-2" />
+                  <Stethoscope className="w-4 h-4" />
                   Book a Demo
                 </Link>
               </Button>
@@ -203,7 +203,7 @@ export function NavigationHeader() {
                 <div className="flex flex-col gap-2">
                   <div className="text-sm font-medium text-muted-foreground mb-2 px-2 flex items-center justify-between">
                     <span>Clinical Quick Actions</span>
-                    <Badge variant="outline" className="text-[10px] py-0">
+                    <Badge variant="outline" className="text-xs py-0">
                       Hospital Admin
                     </Badge>
                   </div>
@@ -214,37 +214,37 @@ export function NavigationHeader() {
                       className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-primary/5 hover:bg-primary/10 border border-primary/10 transition-colors group"
                     >
                       <ClipboardCheck className="w-5 h-5 text-primary group-hover:scale-110 transition-transform" />
-                      <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      <span className="text-xs font-semibold uppercase tracking-wider">
                         Check-in
                       </span>
                     </Link>
                     <Link
                       to="/doctor"
                       onClick={() => setMobileOpen(false)}
-                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-blue-500/5 hover:bg-blue-500/10 border border-blue-500/10 transition-colors group"
+                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-info/5 hover:bg-info/90 border border-info transition-colors group"
                     >
-                      <PlusCircle className="w-5 h-5 text-blue-500 group-hover:scale-110 transition-transform" />
-                      <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      <PlusCircle className="w-5 h-5 text-info group-hover:scale-110 transition-transform" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
                         New Order
                       </span>
                     </Link>
                     <Link
                       to="/lab"
                       onClick={() => setMobileOpen(false)}
-                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-purple-500/5 hover:bg-purple-500/10 border border-purple-500/10 transition-colors group"
+                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-primary/5 hover:bg-primary-hover border border-primary transition-colors group"
                     >
-                      <FlaskConical className="w-5 h-5 text-purple-500 group-hover:scale-110 transition-transform" />
-                      <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      <FlaskConical className="w-5 h-5 text-primary group-hover:scale-110 transition-transform" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
                         Order Lab
                       </span>
                     </Link>
                     <Link
                       to="/records"
                       onClick={() => setMobileOpen(false)}
-                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-green-500/5 hover:bg-green-500/10 border border-green-500/10 transition-colors group"
+                      className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-success/5 hover:bg-success/90 border border-success transition-colors group"
                     >
-                      <History className="w-5 h-5 text-green-500 group-hover:scale-110 transition-transform" />
-                      <span className="text-[10px] font-semibold uppercase tracking-wider">
+                      <History className="w-5 h-5 text-success group-hover:scale-110 transition-transform" />
+                      <span className="text-xs font-semibold uppercase tracking-wider">
                         History
                       </span>
                     </Link>
@@ -301,7 +301,7 @@ export function NavigationHeader() {
 
               <div className="flex flex-col gap-3 mt-4">
                 {user ? (
-                  <Button variant="hero" asChild className="w-full">
+                  <Button variant="default" asChild className="w-full">
                     <Link to="/dashboard" onClick={() => setMobileOpen(false)}>
                       Go to Dashboard
                     </Link>
@@ -313,7 +313,7 @@ export function NavigationHeader() {
                         Sign In
                       </Link>
                     </Button>
-                    <Button variant="hero" asChild className="w-full">
+                    <Button variant="default" asChild className="w-full">
                       <Link to="/hospital/signup" onClick={() => setMobileOpen(false)}>
                         Book a Demo
                       </Link>

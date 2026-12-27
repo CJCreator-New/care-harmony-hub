@@ -1,10 +1,32 @@
 import { useState, useEffect } from 'react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addDays, startOfWeek, endOfWeek } from 'date-fns';
+import {
+  format,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  isSameMonth,
+  isSameDay,
+  addDays,
+  startOfWeek,
+  endOfWeek,
+} from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Calendar, Clock, Users, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useAppointments, useUpdateAppointment } from '@/lib/hooks/appointments';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
@@ -34,7 +56,10 @@ interface AppointmentCalendarViewProps {
   onAppointmentClick?: (appointment: Appointment) => void;
 }
 
-export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }: AppointmentCalendarViewProps) {
+export function AppointmentCalendarView({
+  onNewAppointment,
+  onAppointmentClick,
+}: AppointmentCalendarViewProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<'month' | 'week' | 'day'>('month');
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
@@ -61,9 +86,7 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
   // Extract unique doctors from appointments
   const doctors = Array.from(
     new Map(
-      appointments
-        .filter(apt => apt.doctor)
-        .map(apt => [apt.doctor!.id, apt.doctor!])
+      appointments.filter((apt) => apt.doctor).map((apt) => [apt.doctor!.id, apt.doctor!])
     ).values()
   );
 
@@ -75,16 +98,17 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
   const calendarDays = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
 
   const getAppointmentsForDate = (date: Date) => {
-    return appointments.filter(apt =>
-      isSameDay(new Date(apt.scheduled_date), date) && apt.status === 'scheduled'
+    return appointments.filter(
+      (apt) => isSameDay(new Date(apt.scheduled_date), date) && apt.status === 'scheduled'
     );
   };
 
   const getAppointmentsForDoctor = (doctorId: string, date: Date) => {
-    return appointments.filter(apt =>
-      apt.doctor_id === doctorId &&
-      isSameDay(new Date(apt.scheduled_date), date) &&
-      apt.status === 'scheduled'
+    return appointments.filter(
+      (apt) =>
+        apt.doctor_id === doctorId &&
+        isSameDay(new Date(apt.scheduled_date), date) &&
+        apt.status === 'scheduled'
     );
   };
 
@@ -101,19 +125,32 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
     if (!draggedAppointment) return;
 
     // Here you would implement the rescheduling logic
-    console.log('Rescheduling appointment:', draggedAppointment.id, 'to:', format(date, 'yyyy-MM-dd'), 'with doctor:', doctorId);
+    console.log(
+      'Rescheduling appointment:',
+      draggedAppointment.id,
+      'to:',
+      format(date, 'yyyy-MM-dd'),
+      'with doctor:',
+      doctorId
+    );
     setDraggedAppointment(null);
   };
 
   const navigateMonth = (direction: 'prev' | 'next') => {
-    setCurrentDate(prev => {
+    setCurrentDate((prev) => {
       const newDate = new Date(prev);
       newDate.setMonth(newDate.getMonth() + (direction === 'next' ? 1 : -1));
       return newDate;
     });
   };
 
-  const AppointmentCard = ({ appointment, compact = false }: { appointment: Appointment; compact?: boolean }) => (
+  const AppointmentCard = ({
+    appointment,
+    compact = false,
+  }: {
+    appointment: Appointment;
+    compact?: boolean;
+  }) => (
     <div
       className={`p-2 bg-primary/10 border border-primary/20 rounded text-xs cursor-pointer hover:bg-primary/20 transition-colors ${
         compact ? 'mb-1' : 'mb-2'
@@ -139,14 +176,14 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
   const renderMonthView = () => (
     <div className="grid grid-cols-7 gap-1">
       {/* Header */}
-      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
         <div key={day} className="p-2 text-center font-medium text-sm text-muted-foreground">
           {day}
         </div>
       ))}
 
       {/* Days */}
-      {calendarDays.map(day => {
+      {calendarDays.map((day) => {
         const dayAppointments = getAppointmentsForDate(day);
         const isCurrentMonth = isSameMonth(day, currentDate);
         const isToday = isSameDay(day, new Date());
@@ -163,11 +200,13 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
             }}
             onDragOver={(e) => e.preventDefault()}
           >
-            <div className={`text-sm font-medium mb-1 ${isCurrentMonth ? '' : 'text-muted-foreground'}`}>
+            <div
+              className={`text-sm font-medium mb-1 ${isCurrentMonth ? '' : 'text-muted-foreground'}`}
+            >
               {format(day, 'd')}
             </div>
             <div className="space-y-1">
-              {dayAppointments.slice(0, 3).map(apt => (
+              {dayAppointments.slice(0, 3).map((apt) => (
                 <AppointmentCard key={apt.id} appointment={apt} compact />
               ))}
               {dayAppointments.length > 3 && (
@@ -188,16 +227,14 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
 
     return (
       <div className="space-y-4">
-        {doctors.map(doctor => (
+        {doctors.map((doctor) => (
           <Card key={doctor.id}>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm">
-                Dr. {doctor.last_name}
-              </CardTitle>
+              <CardTitle className="text-sm">Dr. {doctor.last_name}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-7 gap-2">
-                {weekDays.map(day => {
+                {weekDays.map((day) => {
                   const dayAppointments = getAppointmentsForDoctor(doctor.id, day);
                   const isToday = isSameDay(day, new Date());
 
@@ -213,11 +250,9 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
                       }}
                       onDragOver={(e) => e.preventDefault()}
                     >
-                      <div className="text-xs font-medium mb-1">
-                        {format(day, 'EEE d')}
-                      </div>
+                      <div className="text-xs font-medium mb-1">{format(day, 'EEE d')}</div>
                       <div className="space-y-1">
-                        {dayAppointments.map(apt => (
+                        {dayAppointments.map((apt) => (
                           <AppointmentCard key={apt.id} appointment={apt} compact />
                         ))}
                       </div>
@@ -240,9 +275,7 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
           <Button variant="outline" size="icon" onClick={() => navigateMonth('prev')}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <h2 className="text-xl font-semibold">
-            {format(currentDate, 'MMMM yyyy')}
-          </h2>
+          <h2 className="text-xl font-semibold">{format(currentDate, 'MMMM yyyy')}</h2>
           <Button variant="outline" size="icon" onClick={() => navigateMonth('next')}>
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -261,7 +294,7 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
           </Select>
 
           <Button onClick={onNewAppointment}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="h-4 w-4" />
             New Appointment
           </Button>
         </div>
@@ -282,8 +315,13 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium">Patient</label>
-                  <p>{selectedAppointment.patient?.first_name} {selectedAppointment.patient?.last_name}</p>
-                  <p className="text-sm text-muted-foreground">MRN: {selectedAppointment.patient?.mrn}</p>
+                  <p>
+                    {selectedAppointment.patient?.first_name}{' '}
+                    {selectedAppointment.patient?.last_name}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    MRN: {selectedAppointment.patient?.mrn}
+                  </p>
                 </div>
                 <div>
                   <label className="text-sm font-medium">Doctor</label>
@@ -307,7 +345,9 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setCancelOpen(true)}>Cancel appointment</Button>
+                <Button variant="outline" onClick={() => setCancelOpen(true)}>
+                  Cancel appointment
+                </Button>
               </div>
               <ConfirmDestructiveAction
                 open={cancelOpen}
@@ -315,9 +355,11 @@ export function AppointmentCalendarView({ onNewAppointment, onAppointmentClick }
                 title="Cancel this appointment?"
                 description={
                   <p>
-                    {selectedAppointment.patient?.first_name} {selectedAppointment.patient?.last_name}'s
-                    appointment on {format(new Date(selectedAppointment.scheduled_date), 'PPP')} at{' '}
-                    {selectedAppointment.scheduled_time} will be cancelled. The reason is saved in the audit history.
+                    {selectedAppointment.patient?.first_name}{' '}
+                    {selectedAppointment.patient?.last_name}'s appointment on{' '}
+                    {format(new Date(selectedAppointment.scheduled_date), 'PPP')} at{' '}
+                    {selectedAppointment.scheduled_time} will be cancelled. The reason is saved in
+                    the audit history.
                   </p>
                 }
                 confirmLabel="Cancel appointment"

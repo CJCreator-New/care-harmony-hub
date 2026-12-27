@@ -4,13 +4,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Filter, 
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Filter,
   Search,
   User,
   Calendar,
@@ -21,10 +27,16 @@ import {
   Activity,
   FileText,
   RefreshCw,
-  ArrowUpDown
+  ArrowUpDown,
 } from 'lucide-react';
 import { formatDistanceToNow, format } from 'date-fns';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
@@ -35,15 +47,15 @@ interface NurseTaskPanelProps {
 }
 
 export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelProps) {
-  const { 
-    tasks, 
-    loading, 
-    createTask, 
-    updateTaskStatus, 
-    deleteTask, 
-    filterTasks, 
+  const {
+    tasks,
+    loading,
+    createTask,
+    updateTaskStatus,
+    deleteTask,
+    filterTasks,
     getTaskStats,
-    refetch 
+    refetch,
   } = useNurseTasks(patientId);
 
   const [statusFilter, setStatusFilter] = useState<NurseTask['status'] | 'all'>('all');
@@ -69,27 +81,38 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'urgent': return 'destructive';
-      case 'high': return 'warning';
-      case 'medium': return 'default';
-      default: return 'secondary';
+      case 'urgent':
+        return 'destructive';
+      case 'high':
+        return 'warning';
+      case 'medium':
+        return 'default';
+      default:
+        return 'secondary';
     }
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'completed': return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-      case 'in_progress': return <Play className="h-4 w-4 text-blue-500" />;
-      default: return <Clock className="h-4 w-4 text-orange-500" />;
+      case 'completed':
+        return <CheckCircle2 className="h-4 w-4 text-success" />;
+      case 'in_progress':
+        return <Play className="h-4 w-4 text-info" />;
+      default:
+        return <Clock className="h-4 w-4 text-warning" />;
     }
   };
 
   const getTaskTypeIcon = (type?: string) => {
     switch (type) {
-      case 'medication': return <Pill className="h-4 w-4" />;
-      case 'vital_check': return <Activity className="h-4 w-4" />;
-      case 'documentation': return <FileText className="h-4 w-4" />;
-      default: return <CheckCircle2 className="h-4 w-4" />;
+      case 'medication':
+        return <Pill className="h-4 w-4" />;
+      case 'vital_check':
+        return <Activity className="h-4 w-4" />;
+      case 'documentation':
+        return <FileText className="h-4 w-4" />;
+      default:
+        return <CheckCircle2 className="h-4 w-4" />;
     }
   };
 
@@ -115,7 +138,9 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
       setIsCreateOpen(false);
       toast.success('Task created');
     } catch (error: any) {
-      toast.error(error?.message ? `Failed to create task: ${error.message}` : 'Failed to create task');
+      toast.error(
+        error?.message ? `Failed to create task: ${error.message}` : 'Failed to create task'
+      );
     }
   };
 
@@ -134,12 +159,8 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
               My Tasks
             </span>
             <div className="flex gap-2">
-              {stats.urgent > 0 && (
-                <Badge variant="destructive">{stats.urgent} urgent</Badge>
-              )}
-              {stats.overdue > 0 && (
-                <Badge variant="warning">{stats.overdue} overdue</Badge>
-              )}
+              {stats.urgent > 0 && <Badge variant="destructive">{stats.urgent} urgent</Badge>}
+              {stats.overdue > 0 && <Badge variant="warning">{stats.overdue} overdue</Badge>}
             </div>
           </CardTitle>
         </CardHeader>
@@ -166,9 +187,7 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{task.title}</p>
                     {task.patient_name && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        {task.patient_name}
-                      </p>
+                      <p className="text-xs text-muted-foreground truncate">{task.patient_name}</p>
                     )}
                   </div>
                   <Badge variant={getPriorityColor(task.priority)} className="text-xs">
@@ -203,7 +222,7 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
               <DialogTrigger asChild>
                 <Button size="sm">
-                  <Plus className="h-4 w-4 mr-1" />
+                  <Plus className="h-4 w-4" />
                   New Task
                 </Button>
               </DialogTrigger>
@@ -233,7 +252,9 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
                       <Label>Priority</Label>
                       <Select
                         value={newTask.priority}
-                        onValueChange={(v) => setNewTask({ ...newTask, priority: v as NurseTask['priority'] })}
+                        onValueChange={(v) =>
+                          setNewTask({ ...newTask, priority: v as NurseTask['priority'] })
+                        }
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -250,7 +271,9 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
                       <Label>Type</Label>
                       <Select
                         value={newTask.task_type}
-                        onValueChange={(v) => setNewTask({ ...newTask, task_type: v as NurseTask['task_type'] })}
+                        onValueChange={(v) =>
+                          setNewTask({ ...newTask, task_type: v as NurseTask['task_type'] })
+                        }
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -299,7 +322,11 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
             <p className="text-xs text-muted-foreground">Completed</p>
           </div>
           <div className="text-center p-2 bg-muted rounded">
-            <p className={`text-lg font-bold ${stats.overdue > 0 ? 'text-destructive' : 'text-foreground'}`}>{stats.overdue}</p>
+            <p
+              className={`text-lg font-bold ${stats.overdue > 0 ? 'text-destructive' : 'text-foreground'}`}
+            >
+              {stats.overdue}
+            </p>
             <p className="text-xs text-muted-foreground">Overdue</p>
           </div>
         </div>
@@ -401,7 +428,9 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
                       </span>
                     )}
                     {task.due_date && (
-                      <span className={`flex items-center gap-1 ${isOverdue(task.due_date) && task.status !== 'completed' ? 'text-destructive font-medium' : ''}`}>
+                      <span
+                        className={`flex items-center gap-1 ${isOverdue(task.due_date) && task.status !== 'completed' ? 'text-destructive font-medium' : ''}`}
+                      >
                         <Calendar className="h-3 w-3" />
                         Due {formatDistanceToNow(new Date(task.due_date), { addSuffix: true })}
                       </span>
@@ -416,16 +445,13 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
                         variant="outline"
                         onClick={() => updateTaskStatus(task.id, 'in_progress')}
                       >
-                        <Play className="h-3 w-3 mr-1" />
+                        <Play className="h-3 w-3" />
                         Start
                       </Button>
                     )}
                     {task.status === 'in_progress' && (
-                      <Button
-                        size="sm"
-                        onClick={() => updateTaskStatus(task.id, 'completed')}
-                      >
-                        <CheckCircle2 className="h-3 w-3 mr-1" />
+                      <Button size="sm" onClick={() => updateTaskStatus(task.id, 'completed')}>
+                        <CheckCircle2 className="h-3 w-3" />
                         Complete
                       </Button>
                     )}

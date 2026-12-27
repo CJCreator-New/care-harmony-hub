@@ -7,7 +7,15 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
-import { Loader2, Brain, AlertTriangle, CheckCircle, Stethoscope, BookOpen, TrendingUp } from 'lucide-react';
+import {
+  Loader2,
+  Brain,
+  AlertTriangle,
+  CheckCircle,
+  Stethoscope,
+  BookOpen,
+  TrendingUp,
+} from 'lucide-react';
 
 interface DiagnosisResult {
   diagnosis: string;
@@ -129,7 +137,9 @@ Alleviating Factors: ${input.symptoms.alleviatingFactors.join(', ')}
 Aggravating Factors: ${input.symptoms.aggravatingFactors.join(', ')}
 
 Vital Signs:
-${Object.entries(input.vitals).map(([key, value]) => `- ${key}: ${value}`).join('\n')}
+${Object.entries(input.vitals)
+  .map(([key, value]) => `- ${key}: ${value}`)
+  .join('\n')}
 
 Physical Exam Findings:
 ${input.physicalExam.join(', ')}
@@ -150,21 +160,25 @@ Please provide a comprehensive differential diagnosis with:
       const enhancedDiagnosis = await enhanceDiagnosisResponse(response.response, input);
       setDiagnosis(enhancedDiagnosis);
       setActiveTab('results');
-
     } catch (err) {
       console.error('Diagnosis failed:', err);
     }
   }, [input, diagnosePatient]);
 
-  const enhanceDiagnosisResponse = async (aiResponse: string, patientInput: DiagnosisInput): Promise<DiagnosisResult> => {
+  const enhanceDiagnosisResponse = async (
+    aiResponse: string,
+    patientInput: DiagnosisInput
+  ): Promise<DiagnosisResult> => {
     // Parse AI response and enhance with additional processing
     // This is a simplified version - in production, use more sophisticated parsing
 
-    const lines = aiResponse.split('\n').filter(line => line.trim());
+    const lines = aiResponse.split('\n').filter((line) => line.trim());
 
     // Extract primary diagnosis
     const primaryMatch = aiResponse.match(/(?:Primary|Main|Leading) diagnosis:?\s*([^.\n]+)/i);
-    const primaryDiagnosis = primaryMatch ? primaryMatch[1].trim() : 'Unable to determine primary diagnosis';
+    const primaryDiagnosis = primaryMatch
+      ? primaryMatch[1].trim()
+      : 'Unable to determine primary diagnosis';
 
     // Extract confidence
     const confidenceMatch = aiResponse.match(/confidence:?\s*(\d+(?:\.\d+)?)%?/i);
@@ -191,9 +205,15 @@ Please provide a comprehensive differential diagnosis with:
 
     // Determine urgency
     let urgency: 'routine' | 'urgent' | 'emergent' = 'routine';
-    if (aiResponse.toLowerCase().includes('emergent') || aiResponse.toLowerCase().includes('immediate')) {
+    if (
+      aiResponse.toLowerCase().includes('emergent') ||
+      aiResponse.toLowerCase().includes('immediate')
+    ) {
       urgency = 'emergent';
-    } else if (aiResponse.toLowerCase().includes('urgent') || aiResponse.toLowerCase().includes('prompt')) {
+    } else if (
+      aiResponse.toLowerCase().includes('urgent') ||
+      aiResponse.toLowerCase().includes('prompt')
+    ) {
       urgency = 'urgent';
     }
 
@@ -217,7 +237,7 @@ Please provide a comprehensive differential diagnosis with:
       /due to:?\s*([^.\n]+)/gi,
     ];
 
-    patterns.forEach(pattern => {
+    patterns.forEach((pattern) => {
       const matches = response.matchAll(pattern);
       for (const match of matches) {
         reasoning.push(match[1].trim());
@@ -235,7 +255,7 @@ Please provide a comprehensive differential diagnosis with:
       /based on:?\s*([^.\n]+)/gi,
     ];
 
-    patterns.forEach(pattern => {
+    patterns.forEach((pattern) => {
       const matches = response.matchAll(pattern);
       for (const match of matches) {
         evidence.push(match[1].trim());
@@ -254,29 +274,37 @@ Please provide a comprehensive differential diagnosis with:
       /(?:guidelines?|literature)/gi,
     ];
 
-    patterns.forEach(pattern => {
+    patterns.forEach((pattern) => {
       const matches = response.matchAll(pattern);
       for (const match of matches) {
         literature.push(match[0]);
       }
     });
 
-    return literature.length > 0 ? literature : ['Consult current medical literature for latest evidence'];
+    return literature.length > 0
+      ? literature
+      : ['Consult current medical literature for latest evidence'];
   };
 
   const getUrgencyColor = (urgency: string) => {
     switch (urgency) {
-      case 'emergent': return 'destructive';
-      case 'urgent': return 'secondary';
-      default: return 'default';
+      case 'emergent':
+        return 'destructive';
+      case 'urgent':
+        return 'secondary';
+      default:
+        return 'default';
     }
   };
 
   const getUrgencyIcon = (urgency: string) => {
     switch (urgency) {
-      case 'emergent': return <AlertTriangle className="h-4 w-4" />;
-      case 'urgent': return <TrendingUp className="h-4 w-4" />;
-      default: return <CheckCircle className="h-4 w-4" />;
+      case 'emergent':
+        return <AlertTriangle className="h-4 w-4" />;
+      case 'urgent':
+        return <TrendingUp className="h-4 w-4" />;
+      default:
+        return <CheckCircle className="h-4 w-4" />;
     }
   };
 
@@ -285,18 +313,21 @@ Please provide a comprehensive differential diagnosis with:
       {/* Header */}
       <div className="text-center space-y-4">
         <h1 className="text-4xl font-bold flex items-center justify-center gap-3">
-          <Stethoscope className="h-10 w-10 text-blue-600" />
+          <Stethoscope className="h-10 w-10 text-info" />
           Differential Diagnosis Engine
         </h1>
         <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
-          AI-powered differential diagnosis with evidence-based reasoning and medical literature validation
+          AI-powered differential diagnosis with evidence-based reasoning and medical literature
+          validation
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="input">Patient Assessment</TabsTrigger>
-          <TabsTrigger value="results" disabled={!diagnosis}>Diagnosis Results</TabsTrigger>
+          <TabsTrigger value="results" disabled={!diagnosis}>
+            Diagnosis Results
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="input" className="space-y-6">
@@ -313,10 +344,12 @@ Please provide a comprehensive differential diagnosis with:
                   <input
                     type="number"
                     value={input.history.age || ''}
-                    onChange={(e) => setInput(prev => ({
-                      ...prev,
-                      history: { ...prev.history, age: parseInt(e.target.value) || 0 }
-                    }))}
+                    onChange={(e) =>
+                      setInput((prev) => ({
+                        ...prev,
+                        history: { ...prev.history, age: parseInt(e.target.value) || 0 },
+                      }))
+                    }
                     className="w-full mt-1 px-3 py-2 border rounded-md"
                     placeholder="Enter age"
                   />
@@ -325,10 +358,12 @@ Please provide a comprehensive differential diagnosis with:
                   <label className="text-sm font-medium">Gender</label>
                   <select
                     value={input.history.gender}
-                    onChange={(e) => setInput(prev => ({
-                      ...prev,
-                      history: { ...prev.history, gender: e.target.value }
-                    }))}
+                    onChange={(e) =>
+                      setInput((prev) => ({
+                        ...prev,
+                        history: { ...prev.history, gender: e.target.value },
+                      }))
+                    }
                     className="w-full mt-1 px-3 py-2 border rounded-md"
                   >
                     <option value="">Select gender</option>
@@ -352,10 +387,12 @@ Please provide a comprehensive differential diagnosis with:
                 <label className="text-sm font-medium">Chief Complaint</label>
                 <textarea
                   value={input.symptoms.chiefComplaint}
-                  onChange={(e) => setInput(prev => ({
-                    ...prev,
-                    symptoms: { ...prev.symptoms, chiefComplaint: e.target.value }
-                  }))}
+                  onChange={(e) =>
+                    setInput((prev) => ({
+                      ...prev,
+                      symptoms: { ...prev.symptoms, chiefComplaint: e.target.value },
+                    }))
+                  }
                   className="w-full mt-1 px-3 py-2 border rounded-md"
                   placeholder="Describe the patient's main complaint..."
                   rows={3}
@@ -367,10 +404,12 @@ Please provide a comprehensive differential diagnosis with:
                   <label className="text-sm font-medium">Duration</label>
                   <input
                     value={input.symptoms.duration}
-                    onChange={(e) => setInput(prev => ({
-                      ...prev,
-                      symptoms: { ...prev.symptoms, duration: e.target.value }
-                    }))}
+                    onChange={(e) =>
+                      setInput((prev) => ({
+                        ...prev,
+                        symptoms: { ...prev.symptoms, duration: e.target.value },
+                      }))
+                    }
                     className="w-full mt-1 px-3 py-2 border rounded-md"
                     placeholder="e.g., 3 days"
                   />
@@ -379,10 +418,12 @@ Please provide a comprehensive differential diagnosis with:
                   <label className="text-sm font-medium">Severity</label>
                   <select
                     value={input.symptoms.severity}
-                    onChange={(e) => setInput(prev => ({
-                      ...prev,
-                      symptoms: { ...prev.symptoms, severity: e.target.value as any }
-                    }))}
+                    onChange={(e) =>
+                      setInput((prev) => ({
+                        ...prev,
+                        symptoms: { ...prev.symptoms, severity: e.target.value as any },
+                      }))
+                    }
                     className="w-full mt-1 px-3 py-2 border rounded-md"
                   >
                     <option value="mild">Mild</option>
@@ -394,10 +435,12 @@ Please provide a comprehensive differential diagnosis with:
                   <label className="text-sm font-medium">Onset</label>
                   <select
                     value={input.symptoms.onset}
-                    onChange={(e) => setInput(prev => ({
-                      ...prev,
-                      symptoms: { ...prev.symptoms, onset: e.target.value as any }
-                    }))}
+                    onChange={(e) =>
+                      setInput((prev) => ({
+                        ...prev,
+                        symptoms: { ...prev.symptoms, onset: e.target.value as any },
+                      }))
+                    }
                     className="w-full mt-1 px-3 py-2 border rounded-md"
                   >
                     <option value="sudden">Sudden</option>
@@ -418,12 +461,12 @@ Please provide a comprehensive differential diagnosis with:
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin" />
                   Analyzing Clinical Data...
                 </>
               ) : (
                 <>
-                  <Brain className="mr-2 h-5 w-5" />
+                  <Brain className="h-5 w-5" />
                   Generate Differential Diagnosis
                 </>
               )}
@@ -444,9 +487,7 @@ Please provide a comprehensive differential diagnosis with:
                       <span className="ml-1 capitalize">{diagnosis.urgency}</span>
                     </Badge>
                   </CardTitle>
-                  <CardDescription>
-                    AI-generated diagnosis with confidence scoring
-                  </CardDescription>
+                  <CardDescription>AI-generated diagnosis with confidence scoring</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
@@ -455,7 +496,9 @@ Please provide a comprehensive differential diagnosis with:
                       <div className="flex items-center gap-2 mt-2">
                         <span className="text-sm text-muted-foreground">Confidence:</span>
                         <Progress value={diagnosis.confidence * 100} className="flex-1" />
-                        <span className="text-sm font-medium">{Math.round(diagnosis.confidence * 100)}%</span>
+                        <span className="text-sm font-medium">
+                          {Math.round(diagnosis.confidence * 100)}%
+                        </span>
                       </div>
                     </div>
 
@@ -482,7 +525,10 @@ Please provide a comprehensive differential diagnosis with:
                 <CardContent>
                   <div className="space-y-3">
                     {diagnosis.differentials.map((diff, idx) => (
-                      <div key={`diff-${idx}`} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div
+                        key={`diff-${idx}`}
+                        className="flex items-center justify-between p-3 border rounded-lg"
+                      >
                         <div className="flex-1">
                           <h4 className="font-medium">{diff.condition}</h4>
                           <p className="text-sm text-muted-foreground">{diff.reasoning}</p>
@@ -506,7 +552,7 @@ Please provide a comprehensive differential diagnosis with:
                   <div className="space-y-3">
                     {diagnosis.recommendations.map((rec, idx) => (
                       <div key={`rec-${idx}`} className="flex items-start gap-3">
-                        <CheckCircle className="h-5 w-5 text-green-600 mt-0.5" />
+                        <CheckCircle className="h-5 w-5 text-success mt-0.5" />
                         <span>{rec}</span>
                       </div>
                     ))}
@@ -527,7 +573,9 @@ Please provide a comprehensive differential diagnosis with:
                   <CardContent>
                     <div className="space-y-2">
                       {diagnosis.literature.map((ref, idx) => (
-                        <Badge key={`lit-${idx}`} variant="secondary">{ref}</Badge>
+                        <Badge key={`lit-${idx}`} variant="secondary">
+                          {ref}
+                        </Badge>
                       ))}
                     </div>
                   </CardContent>

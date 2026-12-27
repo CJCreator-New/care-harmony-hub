@@ -103,43 +103,46 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       const correlationId = getCorrelationId();
       return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-          <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-6 text-center">
+        <div className="min-h-screen flex items-center justify-center bg-muted px-4">
+          <div className="max-w-md w-full bg-card rounded-lg shadow-lg p-6 text-center">
             <div className="flex justify-center mb-4">
-              <AlertTriangle className="h-12 w-12 text-red-500" />
+              <AlertTriangle className="h-12 w-12 text-destructive" />
             </div>
-            
-            <h1 className="text-xl font-semibold text-gray-900 mb-2">
-              Something went wrong
-            </h1>
-            
-            <p className="text-gray-600 mb-6">
-              We're sorry, but something unexpected happened. Please try refreshing the page or contact support if the problem persists.
+
+            <h1 className="text-xl font-semibold text-foreground mb-2">Something went wrong</h1>
+
+            <p className="text-muted-foreground mb-6">
+              We're sorry, but something unexpected happened. Please try refreshing the page or
+              contact support if the problem persists.
             </p>
 
             {correlationId && (
-              <div className="mb-6 p-3 bg-blue-50 rounded-lg">
-                <p className="text-xs text-blue-600 font-semibold mb-1">Support Reference ID</p>
-                <p className="text-xs text-blue-700 font-mono break-all">{correlationId}</p>
+              <div className="mb-6 p-3 bg-info-subtle rounded-lg">
+                <p className="text-xs text-info font-semibold mb-1">Support Reference ID</p>
+                <p className="text-xs text-info font-mono break-all">{correlationId}</p>
               </div>
             )}
 
-            {import.meta.env.DEV && this.state.error && !window.location.pathname.startsWith('/patient') && (
-              <div className="mb-6 p-4 bg-red-50 rounded-lg text-left">
-                <h3 className="font-medium text-red-800 mb-2">Error Details (Development)</h3>
-                <p className="text-sm text-red-700 font-mono break-all">
-                  {this.state.error.message}
-                </p>
-                {this.state.errorInfo?.componentStack && (
-                  <details className="mt-2">
-                    <summary className="text-sm text-red-700 cursor-pointer">Component Stack</summary>
-                    <pre className="text-xs text-red-600 mt-1 whitespace-pre-wrap">
-                      {this.state.errorInfo.componentStack}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            )}
+            {import.meta.env.DEV &&
+              this.state.error &&
+              !window.location.pathname.startsWith('/patient') && (
+                <div className="mb-6 p-4 bg-destructive-subtle rounded-lg text-left">
+                  <h3 className="font-medium text-destructive mb-2">Error Details (Development)</h3>
+                  <p className="text-sm text-destructive font-mono break-all">
+                    {this.state.error.message}
+                  </p>
+                  {this.state.errorInfo?.componentStack && (
+                    <details className="mt-2">
+                      <summary className="text-sm text-destructive cursor-pointer">
+                        Component Stack
+                      </summary>
+                      <pre className="text-xs text-destructive mt-1 whitespace-pre-wrap">
+                        {this.state.errorInfo.componentStack}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
 
             <div className="flex gap-3 justify-center">
               <Button onClick={this.handleReset} variant="outline">
@@ -157,9 +160,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       // key forces a full child remount after every reset, preventing stale error state
-      <React.Fragment key={this.state.resetKey}>
-        {this.props.children}
-      </React.Fragment>
+      <React.Fragment key={this.state.resetKey}>{this.props.children}</React.Fragment>
     );
   }
 }

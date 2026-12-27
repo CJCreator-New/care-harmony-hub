@@ -375,13 +375,13 @@ export function RecordVitalsModal({
             parseInt(vitals.blood_pressure_systolic) > 140 ||
             parseInt(vitals.oxygen_saturation) < 95 ||
             parseInt(vitals.pain_level) > 7) && (
-            <Card className="border-orange-200 bg-orange-50">
+            <Card className="border-warning-border bg-warning-subtle">
               <CardContent className="pt-4">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="h-5 w-5 text-orange-600 mt-0.5" />
+                  <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
                   <div className="space-y-2">
-                    <h4 className="font-medium text-orange-800">Clinical Alerts</h4>
-                    <ul className="text-sm text-orange-700 space-y-1">
+                    <h4 className="font-medium text-warning">Clinical Alerts</h4>
+                    <ul className="text-sm text-warning space-y-1">
                       {parseFloat(vitals.temperature) > 38.0 && (
                         <li>• Temperature elevated - consider documenting associated symptoms</li>
                       )}
@@ -438,11 +438,7 @@ export function RecordVitalsModal({
                     }}
                   >
                     <SelectTrigger
-                      className={
-                        patientSelectionError
-                          ? 'border-destructive focus-visible:ring-destructive'
-                          : undefined
-                      }
+                      className={patientSelectionError ? 'border-destructive ' : undefined}
                     >
                       <SelectValue placeholder="Select a patient..." />
                     </SelectTrigger>
@@ -518,7 +514,7 @@ export function RecordVitalsModal({
           <Card>
             <CardContent className="pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <Thermometer className="h-5 w-5 text-orange-500" />
+                <Thermometer className="h-5 w-5 text-warning" />
                 <h3 className="font-medium">Temperature & Respiratory</h3>
               </div>
               <div className="grid grid-cols-3 gap-4">
@@ -564,7 +560,7 @@ export function RecordVitalsModal({
           <Card>
             <CardContent className="pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <Scale className="h-5 w-5 text-blue-500" />
+                <Scale className="h-5 w-5 text-info" />
                 <h3 className="font-medium">Anthropometrics</h3>
               </div>
               <div className="grid grid-cols-3 gap-4">
@@ -610,7 +606,7 @@ export function RecordVitalsModal({
           <Card>
             <CardContent className="pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <AlertCircle className="h-5 w-5 text-yellow-500" />
+                <AlertCircle className="h-5 w-5 text-warning" />
                 <h3 className="font-medium">Pain Assessment</h3>
               </div>
               <div className="space-y-2">
@@ -633,7 +629,7 @@ export function RecordVitalsModal({
           <Card>
             <CardContent className="pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <Users className="h-5 w-5 text-blue-500" />
+                <Users className="h-5 w-5 text-info" />
                 <h3 className="font-medium">Patient Information</h3>
               </div>
               <div className="space-y-4">
@@ -690,7 +686,7 @@ export function RecordVitalsModal({
           <Card>
             <CardContent className="pt-4">
               <div className="flex items-center gap-2 mb-4">
-                <FileText className="h-5 w-5 text-green-500" />
+                <FileText className="h-5 w-5 text-success" />
                 <h3 className="font-medium">Nurse Notes</h3>
               </div>
 
@@ -825,7 +821,7 @@ export function RecordVitalsModal({
                       onChange={(e) => handleChange('mark_critical', e.target.checked)}
                       className="rounded"
                     />
-                    <Label htmlFor="mark_critical" className="text-sm text-orange-700">
+                    <Label htmlFor="mark_critical" className="text-sm text-warning">
                       Mark as critical for doctor review
                     </Label>
                   </div>
@@ -837,7 +833,7 @@ export function RecordVitalsModal({
                       onChange={(e) => handleChange('requires_followup', e.target.checked)}
                       className="rounded"
                     />
-                    <Label htmlFor="requires_followup" className="text-sm text-blue-700">
+                    <Label htmlFor="requires_followup" className="text-sm text-info">
                       Requires follow-up documentation
                     </Label>
                   </div>
@@ -859,7 +855,7 @@ export function RecordVitalsModal({
                         toast.info('Voice-to-text feature coming soon');
                       }}
                     >
-                      <Mic className="h-3 w-3 mr-1" />
+                      <Mic className="h-3 w-3" />
                       Voice
                     </Button>
                     <span className="text-xs text-muted-foreground">

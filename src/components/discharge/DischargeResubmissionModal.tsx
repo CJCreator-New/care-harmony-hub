@@ -70,7 +70,7 @@ export function DischargeResubmissionModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-amber-600">
+          <DialogTitle className="flex items-center gap-2 text-warning">
             <RotateCcw className="h-5 w-5" />
             <span>Remediate Returned Discharge Order</span>
           </DialogTitle>
@@ -140,15 +140,16 @@ export function DischargeResubmissionModal({
                   className="text-destructive hover:bg-destructive/10"
                   disabled={isLoading}
                 >
-                  <XCircle className="h-4 w-4 mr-1.5" />
+                  <XCircle className="h-4 w-4" />
                   Cancel Workflow Completely
                 </Button>
               }
               title="Cancel this discharge workflow?"
               description={
                 <p>
-                  The discharge order for {patient ? `${patient.first_name} ${patient.last_name}` : 'this patient'} will
-                  be cancelled and cannot be resubmitted. The rationale is saved in the audit history.
+                  The discharge order for{' '}
+                  {patient ? `${patient.first_name} ${patient.last_name}` : 'this patient'} will be
+                  cancelled and cannot be resubmitted. The rationale is saved in the audit history.
                 </p>
               }
               confirmLabel="Confirm cancellation"
@@ -168,18 +169,18 @@ export function DischargeResubmissionModal({
               </Button>
               <Button
                 type="button"
-                className="bg-amber-600 hover:bg-amber-700 text-white"
+                className="bg-warning hover:bg-warning/90 text-warning-foreground"
                 onClick={handleConfirmResubmit}
                 disabled={isLoading || remediationNotes.trim().length < 5}
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Resubmitting...
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                    <CheckCircle2 className="h-4 w-4" />
                     Resubmit to Pharmacy
                   </>
                 )}

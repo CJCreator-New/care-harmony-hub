@@ -3,7 +3,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,7 +23,7 @@ import {
   AlertTriangle,
   FileText,
   Calendar,
-  BarChart3
+  BarChart3,
 } from 'lucide-react';
 import { TestExecutionResult, TestStatus } from '../../../types/testing';
 import { useTesting } from '../../../contexts/TestingContext';
@@ -71,15 +77,15 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
   const parsePlaywrightResults = (jsonContent: string): TestExecutionResult[] => {
     try {
       const report: PlaywrightReport = JSON.parse(jsonContent);
-      return report.results.map(result => ({
+      return report.results.map((result) => ({
         id: `exec_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         testCaseId: result.test, // This would need to be mapped to actual test case IDs
         runAt: new Date(),
-        status: result.status === 'passed' ? 'Passed' :
-                result.status === 'failed' ? 'Failed' : 'N/A',
+        status:
+          result.status === 'passed' ? 'Passed' : result.status === 'failed' ? 'Failed' : 'N/A',
         duration: result.duration,
         errorMessage: result.error,
-        logs: `Browser: ${result.browser || 'Unknown'}\nProject: ${result.project || 'Unknown'}`
+        logs: `Browser: ${result.browser || 'Unknown'}\nProject: ${result.project || 'Unknown'}`,
       }));
     } catch (error) {
       console.error('Error parsing Playwright results:', error);
@@ -108,7 +114,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         runAt: new Date(),
         status: hasFailure ? 'Failed' : 'Passed',
         duration,
-        errorMessage: hasFailure ? failureMatch[1] : undefined
+        errorMessage: hasFailure ? failureMatch[1] : undefined,
       });
     }
 
@@ -131,7 +137,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
     }
 
     // Add results to context
-    results.forEach(result => addExecutionResult(result));
+    results.forEach((result) => addExecutionResult(result));
 
     if (onExecutionComplete) {
       onExecutionComplete(results);
@@ -147,11 +153,11 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
       exportedAt: new Date().toISOString(),
       totalExecutions: executionResults.length,
       summary: {
-        passed: executionResults.filter(r => r.status === 'Passed').length,
-        failed: executionResults.filter(r => r.status === 'Failed').length,
-        blocked: executionResults.filter(r => r.status === 'Blocked').length,
-        notStarted: executionResults.filter(r => r.status === 'Not Started').length,
-      }
+        passed: executionResults.filter((r) => r.status === 'Passed').length,
+        failed: executionResults.filter((r) => r.status === 'Failed').length,
+        blocked: executionResults.filter((r) => r.status === 'Blocked').length,
+        notStarted: executionResults.filter((r) => r.status === 'Not Started').length,
+      },
     };
 
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
@@ -168,38 +174,41 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
   const getStatusIcon = (status: TestStatus) => {
     switch (status) {
       case 'Passed':
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
+        return <CheckCircle className="h-4 w-4 text-success" />;
       case 'Failed':
-        return <XCircle className="h-4 w-4 text-red-500" />;
+        return <XCircle className="h-4 w-4 text-destructive" />;
       case 'Blocked':
-        return <AlertTriangle className="h-4 w-4 text-orange-500" />;
+        return <AlertTriangle className="h-4 w-4 text-warning" />;
       default:
-        return <Clock className="h-4 w-4 text-gray-500" />;
+        return <Clock className="h-4 w-4 text-muted-foreground" />;
     }
   };
 
   const getStatusColor = (status: TestStatus) => {
     switch (status) {
       case 'Passed':
-        return 'bg-green-100 text-green-800';
+        return 'bg-success-subtle text-success';
       case 'Failed':
-        return 'bg-red-100 text-red-800';
+        return 'bg-destructive-subtle text-destructive';
       case 'Blocked':
-        return 'bg-orange-100 text-orange-800';
+        return 'bg-warning-subtle text-warning';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-muted text-foreground';
     }
   };
 
   // Group executions by date
-  const groupedExecutions = executionResults.reduce((groups, execution) => {
-    const date = execution.runAt.toDateString();
-    if (!groups[date]) {
-      groups[date] = [];
-    }
-    groups[date].push(execution);
-    return groups;
-  }, {} as Record<string, TestExecutionResult[]>);
+  const groupedExecutions = executionResults.reduce(
+    (groups, execution) => {
+      const date = execution.runAt.toDateString();
+      if (!groups[date]) {
+        groups[date] = [];
+      }
+      groups[date].push(execution);
+      return groups;
+    },
+    {} as Record<string, TestExecutionResult[]>
+  );
 
   return (
     <div className="space-y-4">
@@ -217,7 +226,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
               <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline">
-                    <Upload className="h-4 w-4 mr-2" />
+                    <Upload className="h-4 w-4" />
                     Import Results
                   </Button>
                 </DialogTrigger>
@@ -231,7 +240,9 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
                       <select
                         id="format"
                         value={importFormat}
-                        onChange={(e) => setImportFormat(e.target.value as 'json' | 'junit' | 'manual')}
+                        onChange={(e) =>
+                          setImportFormat(e.target.value as 'json' | 'junit' | 'manual')
+                        }
                         className="w-full mt-1 p-2 border rounded"
                       >
                         <option value="json">Playwright JSON Report</option>
@@ -245,7 +256,13 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
                       <Input
                         id="file"
                         type="file"
-                        accept={importFormat === 'json' ? '.json' : importFormat === 'junit' ? '.xml' : '*'}
+                        accept={
+                          importFormat === 'json'
+                            ? '.json'
+                            : importFormat === 'junit'
+                              ? '.xml'
+                              : '*'
+                        }
                         onChange={handleFileUpload}
                         ref={fileInputRef}
                         className="mt-1"
@@ -262,8 +279,8 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
                           importFormat === 'json'
                             ? 'Paste Playwright JSON report content...'
                             : importFormat === 'junit'
-                            ? 'Paste JUnit XML content...'
-                            : 'Enter manual test results...'
+                              ? 'Paste JUnit XML content...'
+                              : 'Enter manual test results...'
                         }
                         rows={10}
                         className="mt-1 font-mono text-sm"
@@ -282,8 +299,12 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
                 </DialogContent>
               </Dialog>
 
-              <Button variant="outline" onClick={exportResults} disabled={executionResults.length === 0}>
-                <Download className="h-4 w-4 mr-2" />
+              <Button
+                variant="outline"
+                onClick={exportResults}
+                disabled={executionResults.length === 0}
+              >
+                <Download className="h-4 w-4" />
                 Export Results
               </Button>
             </div>
@@ -296,7 +317,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-500" />
+              <BarChart3 className="h-5 w-5 text-info" />
               <div>
                 <div className="text-2xl font-bold">{executionResults.length}</div>
                 <div className="text-sm text-muted-foreground">Total Executions</div>
@@ -307,10 +328,10 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-green-500" />
+              <CheckCircle className="h-5 w-5 text-success" />
               <div>
-                <div className="text-2xl font-bold text-green-600">
-                  {executionResults.filter(r => r.status === 'Passed').length}
+                <div className="text-2xl font-bold text-success">
+                  {executionResults.filter((r) => r.status === 'Passed').length}
                 </div>
                 <div className="text-sm text-muted-foreground">Passed</div>
               </div>
@@ -320,10 +341,10 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-red-500" />
+              <XCircle className="h-5 w-5 text-destructive" />
               <div>
-                <div className="text-2xl font-bold text-red-600">
-                  {executionResults.filter(r => r.status === 'Failed').length}
+                <div className="text-2xl font-bold text-destructive">
+                  {executionResults.filter((r) => r.status === 'Failed').length}
                 </div>
                 <div className="text-sm text-muted-foreground">Failed</div>
               </div>
@@ -333,12 +354,16 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2">
-              <Clock className="h-5 w-5 text-gray-500" />
+              <Clock className="h-5 w-5 text-muted-foreground" />
               <div>
                 <div className="text-2xl font-bold">
                   {executionResults.length > 0
-                    ? Math.round(executionResults.reduce((sum, r) => sum + (r.duration || 0), 0) / executionResults.length)
-                    : 0}ms
+                    ? Math.round(
+                        executionResults.reduce((sum, r) => sum + (r.duration || 0), 0) /
+                          executionResults.length
+                      )
+                    : 0}
+                  ms
                 </div>
                 <div className="text-sm text-muted-foreground">Avg Duration</div>
               </div>

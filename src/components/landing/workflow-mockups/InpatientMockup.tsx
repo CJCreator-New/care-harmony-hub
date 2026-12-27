@@ -32,12 +32,11 @@ export function InpatientMockup() {
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-sm font-bold text-foreground">Ward A - General</h3>
-          <p className="text-[10px] text-muted-foreground">Floor 2 · 6 Beds</p>
+          <p className="text-xs text-muted-foreground">Floor 2 · 6 Beds</p>
         </div>
         <div className="flex gap-1">
-          <Badge variant="outline" className="text-[9px] px-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-success mr-1" />
-            2 Available
+          <Badge variant="outline" className="text-xs px-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-success mr-1" />2 Available
           </Badge>
         </div>
       </div>
@@ -46,34 +45,34 @@ export function InpatientMockup() {
       <div className="grid grid-cols-4 gap-1.5 mb-3">
         <Card className="p-1.5 text-center">
           <p className="text-sm font-bold text-foreground">24</p>
-          <p className="text-[8px] text-muted-foreground">Occupied</p>
+          <p className="text-xs text-muted-foreground">Occupied</p>
         </Card>
         <Card className="p-1.5 text-center">
           <p className="text-sm font-bold text-success">6</p>
-          <p className="text-[8px] text-muted-foreground">Available</p>
+          <p className="text-xs text-muted-foreground">Available</p>
         </Card>
         <Card className="p-1.5 text-center">
           <p className="text-sm font-bold text-warning">4</p>
-          <p className="text-[8px] text-muted-foreground">Discharges</p>
+          <p className="text-xs text-muted-foreground">Discharges</p>
         </Card>
         <Card className="p-1.5 text-center">
           <p className="text-sm font-bold text-destructive">2</p>
-          <p className="text-[8px] text-muted-foreground">Critical</p>
+          <p className="text-xs text-muted-foreground">Critical</p>
         </Card>
       </div>
 
       {/* Bed Grid */}
       <div className="flex-1 grid grid-cols-2 gap-2 overflow-hidden">
         {beds.map((bed) => (
-          <Card 
-            key={bed.room} 
+          <Card
+            key={bed.room}
             className={`p-2 border ${statusStyles[bed.status as keyof typeof statusStyles]}`}
           >
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-bold text-foreground">{bed.room}</span>
-              <Badge 
-                variant="outline" 
-                className={`text-[7px] px-1 py-0 h-3.5 ${statusLabels[bed.status as keyof typeof statusLabels].color} text-white border-0`}
+              <span className="text-xs font-bold text-foreground">{bed.room}</span>
+              <Badge
+                variant="outline"
+                className={`text-xs px-1 py-0 h-3.5 ${statusLabels[bed.status as keyof typeof statusLabels].color} text-white border-0`}
               >
                 {statusLabels[bed.status as keyof typeof statusLabels].text}
               </Badge>
@@ -81,18 +80,18 @@ export function InpatientMockup() {
             {bed.patient ? (
               <div className="flex items-center gap-1">
                 <User className="w-3 h-3 text-muted-foreground" />
-                <span className="text-[9px] text-foreground truncate">{bed.patient}</span>
+                <span className="text-xs text-foreground truncate">{bed.patient}</span>
               </div>
             ) : (
               <div className="flex items-center gap-1">
                 <Bed className="w-3 h-3 text-muted-foreground" />
-                <span className="text-[9px] text-muted-foreground">Empty</span>
+                <span className="text-xs text-muted-foreground">Empty</span>
               </div>
             )}
             {bed.days > 0 && (
               <div className="flex items-center gap-1 mt-1">
                 <Calendar className="w-2.5 h-2.5 text-muted-foreground" />
-                <span className="text-[8px] text-muted-foreground">{bed.days} days</span>
+                <span className="text-xs text-muted-foreground">{bed.days} days</span>
                 {bed.status === 'critical' && (
                   <AlertCircle className="w-2.5 h-2.5 text-destructive ml-auto" />
                 )}

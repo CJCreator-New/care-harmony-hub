@@ -136,7 +136,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Date of Birth
                     </p>
                     <p>
@@ -149,7 +149,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <BadgeInfo className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Gender
                     </p>
                     <p className="capitalize">{patient?.gender || 'N/A'}</p>
@@ -158,7 +158,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <Phone className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Phone
                     </p>
                     <p>{patient?.phone || 'N/A'}</p>
@@ -167,7 +167,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Email
                     </p>
                     <p>{patient?.email || 'N/A'}</p>
@@ -176,7 +176,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <Clock className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Age
                     </p>
                     <p>
@@ -191,7 +191,7 @@ export default function PatientProfilePage() {
                 <div className="flex items-center gap-3">
                   <Droplets className="h-4 w-4 text-muted-foreground" />
                   <div className="text-sm">
-                    <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                    <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                       Blood Type
                     </p>
                     <p>{patient?.blood_type || 'N/A'}</p>
@@ -201,7 +201,7 @@ export default function PatientProfilePage() {
                   <div className="flex items-start gap-3 pt-2 border-t">
                     <AlertTriangle className="h-4 w-4 text-destructive mt-0.5" />
                     <div className="text-sm">
-                      <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                      <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                         Emergency Contact
                       </p>
                       <p className="font-medium">{patient.emergency_contact_name || 'N/A'}</p>
@@ -368,13 +368,13 @@ export default function PatientProfilePage() {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
-                        <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                        <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                           Provider
                         </p>
                         <p className="text-sm font-medium">{patient.insurance_provider}</p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                        <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                           Policy Number
                         </p>
                         <p className="text-sm font-medium font-mono">
@@ -382,7 +382,7 @@ export default function PatientProfilePage() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider">
+                        <p className="text-muted-foreground text-xs uppercase font-bold tracking-wider">
                           Group Number
                         </p>
                         <p className="text-sm font-medium font-mono">

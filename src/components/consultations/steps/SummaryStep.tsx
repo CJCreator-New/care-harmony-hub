@@ -1,20 +1,13 @@
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import {
-  FileText,
-  Calendar,
-  Send,
-  Pill,
-  FlaskConical,
-  Stethoscope,
-} from "lucide-react";
-import { Consultation } from "@/hooks/useConsultations";
-import { VitalsTrendChart } from "@/components/consultations/VitalsTrendChart";
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { FileText, Calendar, Send, Pill, FlaskConical, Stethoscope } from 'lucide-react';
+import { Consultation } from '@/hooks/useConsultations';
+import { VitalsTrendChart } from '@/components/consultations/VitalsTrendChart';
 
 interface SummaryStepProps {
   data: Record<string, any>;
@@ -24,8 +17,8 @@ interface SummaryStepProps {
 
 export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) {
   const sanitizeClinicalText = (value: unknown) => {
-    if (typeof value !== "string") return "";
-    return value.startsWith("__ENCRYPTED__") ? "" : value;
+    if (typeof value !== 'string') return '';
+    return value.startsWith('__ENCRYPTED__') ? '' : value;
   };
 
   const hasPrescriptions = (data.prescriptions?.length || 0) > 0;
@@ -53,7 +46,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
           <div>
             <h4 className="text-sm font-medium mb-1">Chief Complaint</h4>
             <p className="text-sm text-muted-foreground">
-              {sanitizeClinicalText(data.chief_complaint) || "Not documented"}
+              {sanitizeClinicalText(data.chief_complaint) || 'Not documented'}
             </p>
           </div>
 
@@ -129,7 +122,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
           placeholder="Additional clinical notes and observations..."
           className="min-h-24"
           value={sanitizeClinicalText(data.clinical_notes)}
-          onChange={(e) => onUpdate("clinical_notes", e.target.value)}
+          onChange={(e) => onUpdate('clinical_notes', e.target.value)}
         />
       </div>
 
@@ -144,15 +137,19 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
         <CardContent className="space-y-4">
           {/* Subjective */}
           <div className="space-y-2">
-            <Label htmlFor="soap_subjective" className="text-sm font-medium text-blue-700">
+            <Label htmlFor="soap_subjective" className="text-sm font-medium text-info">
               S - Subjective (Patient's Report)
             </Label>
             <Textarea
               id="soap_subjective"
               placeholder="Patient's chief complaint, history of present illness, relevant medical history..."
               className="min-h-20"
-              value={sanitizeClinicalText(data.soap_subjective) || sanitizeClinicalText(data.chief_complaint) || ""}
-              onChange={(e) => onUpdate("soap_subjective", e.target.value)}
+              value={
+                sanitizeClinicalText(data.soap_subjective) ||
+                sanitizeClinicalText(data.chief_complaint) ||
+                ''
+              }
+              onChange={(e) => onUpdate('soap_subjective', e.target.value)}
             />
           </div>
 
@@ -160,7 +157,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
 
           {/* Objective */}
           <div className="space-y-2">
-            <Label htmlFor="soap_objective" className="text-sm font-medium text-green-700">
+            <Label htmlFor="soap_objective" className="text-sm font-medium text-success">
               O - Objective (Clinical Findings)
             </Label>
             <Textarea
@@ -168,7 +165,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
               placeholder="Physical examination findings, vital signs, lab results, imaging..."
               className="min-h-20"
               value={sanitizeClinicalText(data.soap_objective)}
-              onChange={(e) => onUpdate("soap_objective", e.target.value)}
+              onChange={(e) => onUpdate('soap_objective', e.target.value)}
             />
           </div>
 
@@ -176,7 +173,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
 
           {/* Assessment */}
           <div className="space-y-2">
-            <Label htmlFor="soap_assessment" className="text-sm font-medium text-orange-700">
+            <Label htmlFor="soap_assessment" className="text-sm font-medium text-warning">
               A - Assessment (Diagnosis)
             </Label>
             <Textarea
@@ -184,7 +181,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
               placeholder="Clinical impression, differential diagnosis, diagnostic reasoning..."
               className="min-h-20"
               value={sanitizeClinicalText(data.soap_assessment)}
-              onChange={(e) => onUpdate("soap_assessment", e.target.value)}
+              onChange={(e) => onUpdate('soap_assessment', e.target.value)}
             />
           </div>
 
@@ -192,7 +189,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
 
           {/* Plan */}
           <div className="space-y-2">
-            <Label htmlFor="soap_plan" className="text-sm font-medium text-purple-700">
+            <Label htmlFor="soap_plan" className="text-sm font-medium text-primary">
               P - Plan (Management)
             </Label>
             <Textarea
@@ -200,7 +197,7 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
               placeholder="Treatment plan, medications, follow-up, patient education..."
               className="min-h-20"
               value={sanitizeClinicalText(data.soap_plan)}
-              onChange={(e) => onUpdate("soap_plan", e.target.value)}
+              onChange={(e) => onUpdate('soap_plan', e.target.value)}
             />
           </div>
         </CardContent>
@@ -224,8 +221,8 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
               <Input
                 id="follow_up_date"
                 type="date"
-                value={data.follow_up_date || ""}
-                onChange={(e) => onUpdate("follow_up_date", e.target.value)}
+                value={data.follow_up_date || ''}
+                onChange={(e) => onUpdate('follow_up_date', e.target.value)}
               />
             </div>
           </div>
@@ -234,8 +231,8 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
             <Textarea
               id="follow_up_notes"
               placeholder="Instructions for follow-up..."
-              value={data.follow_up_notes || ""}
-              onChange={(e) => onUpdate("follow_up_notes", e.target.value)}
+              value={data.follow_up_notes || ''}
+              onChange={(e) => onUpdate('follow_up_notes', e.target.value)}
             />
           </div>
         </CardContent>
@@ -255,8 +252,8 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
             <Textarea
               id="handoff_notes"
               placeholder="Notes for pharmacy, lab, or billing..."
-              value={data.handoff_notes || ""}
-              onChange={(e) => onUpdate("handoff_notes", e.target.value)}
+              value={data.handoff_notes || ''}
+              onChange={(e) => onUpdate('handoff_notes', e.target.value)}
             />
           </div>
 
@@ -270,18 +267,15 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
                   id="pharmacy_notified"
                   checked={data.pharmacy_notified || false}
                   disabled={!hasPrescriptions}
-                  onCheckedChange={(checked) =>
-                    onUpdate("pharmacy_notified", checked)
-                  }
+                  onCheckedChange={(checked) => onUpdate('pharmacy_notified', checked)}
                 />
-                <label
-                  htmlFor="pharmacy_notified"
-                  className="text-sm cursor-pointer"
-                >
+                <label htmlFor="pharmacy_notified" className="text-sm cursor-pointer">
                   Notify Pharmacy (for prescriptions)
                 </label>
                 {!hasPrescriptions && (
-                  <span className="text-xs text-muted-foreground">Add a prescription to enable this.</span>
+                  <span className="text-xs text-muted-foreground">
+                    Add a prescription to enable this.
+                  </span>
                 )}
               </div>
               <div className="flex items-center space-x-2">
@@ -289,27 +283,24 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
                   id="lab_notified"
                   checked={data.lab_notified || false}
                   disabled={!hasLabOrders}
-                  onCheckedChange={(checked) => onUpdate("lab_notified", checked)}
+                  onCheckedChange={(checked) => onUpdate('lab_notified', checked)}
                 />
                 <label htmlFor="lab_notified" className="text-sm cursor-pointer">
                   Notify Laboratory (for lab orders)
                 </label>
                 {!hasLabOrders && (
-                  <span className="text-xs text-muted-foreground">Add a lab order to enable this.</span>
+                  <span className="text-xs text-muted-foreground">
+                    Add a lab order to enable this.
+                  </span>
                 )}
               </div>
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="billing_notified"
                   checked={data.billing_notified || false}
-                  onCheckedChange={(checked) =>
-                    onUpdate("billing_notified", checked)
-                  }
+                  onCheckedChange={(checked) => onUpdate('billing_notified', checked)}
                 />
-                <label
-                  htmlFor="billing_notified"
-                  className="text-sm cursor-pointer"
-                >
+                <label htmlFor="billing_notified" className="text-sm cursor-pointer">
                   Notify Billing Department
                 </label>
               </div>

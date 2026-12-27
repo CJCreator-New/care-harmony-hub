@@ -25,7 +25,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
     super(props);
     this.state = {
       hasError: false,
-      retryCount: 0
+      retryCount: 0,
     };
   }
 
@@ -33,12 +33,15 @@ export class DashboardErrorBoundary extends Component<Props, State> {
     return {
       hasError: true,
       error,
-      retryCount: 0
+      retryCount: 0,
     };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error(`DashboardErrorBoundary caught an error${this.props.roleName ? ` in ${this.props.roleName} dashboard` : ''}:`, sanitizeLogMessage(error.message));
+    console.error(
+      `DashboardErrorBoundary caught an error${this.props.roleName ? ` in ${this.props.roleName} dashboard` : ''}:`,
+      sanitizeLogMessage(error.message)
+    );
 
     // Log detailed error info in development
     if (import.meta.env.DEV) {
@@ -74,7 +77,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
         hasError: false,
         error: undefined,
         errorInfo: undefined,
-        retryCount: retryCount + 1
+        retryCount: retryCount + 1,
       });
     }
   };
@@ -108,7 +111,8 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                 {this.props.roleName ? `${this.props.roleName} Dashboard Error` : 'Dashboard Error'}
               </CardTitle>
               <CardDescription>
-                Something went wrong while loading the dashboard. This might be due to a temporary issue.
+                Something went wrong while loading the dashboard. This might be due to a temporary
+                issue.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -123,16 +127,16 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               <div className="flex flex-col sm:flex-row gap-3 justify-center">
                 {canRetry && (
                   <Button onClick={this.handleRetry} variant="default">
-                    <RefreshCw className="h-4 w-4 mr-2" />
+                    <RefreshCw className="h-4 w-4" />
                     Try Again
                   </Button>
                 )}
                 <Button onClick={this.handleReload} variant="outline">
-                  <RefreshCw className="h-4 w-4 mr-2" />
+                  <RefreshCw className="h-4 w-4" />
                   Reload Page
                 </Button>
                 <Button onClick={this.handleGoHome} variant="outline">
-                  <Home className="h-4 w-4 mr-2" />
+                  <Home className="h-4 w-4" />
                   Go Home
                 </Button>
               </div>
@@ -160,7 +164,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
 // Specialized error boundary for role switching
 export const RoleSwitchErrorBoundary: React.FC<{ children: ReactNode; currentRole?: string }> = ({
   children,
-  currentRole
+  currentRole,
 }) => (
   <DashboardErrorBoundary
     roleName={currentRole}
@@ -171,7 +175,8 @@ export const RoleSwitchErrorBoundary: React.FC<{ children: ReactNode; currentRol
             <AlertTriangle className="h-8 w-8 text-destructive mx-auto mb-2" />
             <CardTitle>Dashboard Loading Error</CardTitle>
             <CardDescription>
-              Unable to load the {currentRole} dashboard. This may be due to a temporary network issue.
+              Unable to load the {currentRole} dashboard. This may be due to a temporary network
+              issue.
             </CardDescription>
           </CardHeader>
           <CardContent>

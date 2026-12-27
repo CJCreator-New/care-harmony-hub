@@ -19,7 +19,12 @@ import { useActivityLog } from '@/hooks/useActivityLog';
 import { useDataMasking } from '@/hooks/useDataProtection';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { evaluateVitalSigns, fromVitalsRecord, hasNews2Parameters, type VitalSignsEvaluationResult } from '@/modules/vital-signs';
+import {
+  evaluateVitalSigns,
+  fromVitalsRecord,
+  hasNews2Parameters,
+  type VitalSignsEvaluationResult,
+} from '@/modules/vital-signs';
 
 interface PatientSidebarProps {
   patient?: {
@@ -145,16 +150,18 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
                   variant={
                     vitalEval.news2.riskLevel === 'high'
                       ? 'destructive'
-                      : (vitalEval.news2.riskLevel === 'medium' || vitalEval.news2.riskLevel === 'low_medium')
+                      : vitalEval.news2.riskLevel === 'medium' ||
+                          vitalEval.news2.riskLevel === 'low_medium'
                         ? 'secondary'
                         : 'outline'
                   }
                   className={
                     vitalEval.news2.riskLevel === 'high'
-                      ? 'bg-red-600 text-white font-bold animate-pulse'
-                      : (vitalEval.news2.riskLevel === 'medium' || vitalEval.news2.riskLevel === 'low_medium')
-                        ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300'
+                      ? 'bg-destructive text-destructive-foreground font-bold animate-pulse'
+                      : vitalEval.news2.riskLevel === 'medium' ||
+                          vitalEval.news2.riskLevel === 'low_medium'
+                        ? 'bg-warning-subtle text-warning border-warning-border  '
+                        : 'bg-success-subtle text-success border-success-border  '
                   }
                 >
                   Score: {vitalEval.news2.totalScore} ({vitalEval.news2.riskLevel.toUpperCase()})
@@ -164,10 +171,16 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
               {(vitalEval.news2.totalScore >= 5 || vitalEval.news2.hasRedFlag) && (
                 <div
                   role={vitalEval.news2.riskLevel === 'high' ? 'alert' : 'status'}
-                  className="p-2 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-800 dark:text-red-300 flex items-start gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 mt-0.5 text-red-600 shrink-0" aria-hidden="true" />
+                  className="p-2 rounded bg-destructive-subtle border border-destructive-border text-xs text-destructive flex items-start gap-1.5"
+                >
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 mt-0.5 text-destructive shrink-0"
+                    aria-hidden="true"
+                  />
                   <div>
-                    <span className="font-semibold">NEWS2 {vitalEval.news2.totalScore} response: </span>
+                    <span className="font-semibold">
+                      NEWS2 {vitalEval.news2.totalScore} response:{' '}
+                    </span>
                     {vitalEval.news2.clinicalResponse}
                   </div>
                 </div>
@@ -178,9 +191,9 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
                   {vitalEval.criticalAlert.criticalFlags.map((flag, idx) => (
                     <div
                       key={idx}
-                      className="p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1"
+                      className="p-1.5 rounded bg-warning-subtle border border-warning-border text-xs text-warning flex items-center gap-1"
                     >
-                      <AlertCircle className="h-3 w-3 text-amber-600 shrink-0" />
+                      <AlertCircle className="h-3 w-3 text-warning shrink-0" />
                       <span>{flag}</span>
                     </div>
                   ))}
@@ -321,19 +334,19 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
           <h4 className="text-sm font-medium text-foreground">Active Tasks</h4>
           {taskSummary ? (
             <div className="grid grid-cols-3 gap-2">
-              <div className="flex flex-col items-center p-2 bg-orange-50 rounded-md">
-                <AlertCircle className="h-4 w-4 text-orange-600 mb-1" />
-                <span className="text-xs font-medium text-orange-700">{taskSummary.pending}</span>
+              <div className="flex flex-col items-center p-2 bg-warning-subtle rounded-md">
+                <AlertCircle className="h-4 w-4 text-warning mb-1" />
+                <span className="text-xs font-medium text-warning">{taskSummary.pending}</span>
                 <span className="text-xs text-muted-foreground">Pending</span>
               </div>
-              <div className="flex flex-col items-center p-2 bg-blue-50 rounded-md">
-                <Clock className="h-4 w-4 text-blue-600 mb-1" />
-                <span className="text-xs font-medium text-blue-700">{taskSummary.in_progress}</span>
+              <div className="flex flex-col items-center p-2 bg-info-subtle rounded-md">
+                <Clock className="h-4 w-4 text-info mb-1" />
+                <span className="text-xs font-medium text-info">{taskSummary.in_progress}</span>
                 <span className="text-xs text-muted-foreground">In Progress</span>
               </div>
-              <div className="flex flex-col items-center p-2 bg-green-50 rounded-md">
-                <CheckCircle2 className="h-4 w-4 text-green-600 mb-1" />
-                <span className="text-xs font-medium text-green-700">{taskSummary.completed}</span>
+              <div className="flex flex-col items-center p-2 bg-success-subtle rounded-md">
+                <CheckCircle2 className="h-4 w-4 text-success mb-1" />
+                <span className="text-xs font-medium text-success">{taskSummary.completed}</span>
                 <span className="text-xs text-muted-foreground">Completed</span>
               </div>
             </div>

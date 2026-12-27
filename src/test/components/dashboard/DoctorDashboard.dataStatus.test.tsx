@@ -76,12 +76,14 @@ function setQueries({
   } as unknown as ReturnType<typeof useActiveQueue>);
 }
 
-/** The value <h3> sits in the same card as the metric title. */
+/** The value is the <dd> that follows the metric's <dt>. */
 function statValue(title: string) {
-  const card = screen.getByText(title).parentElement;
-  const h3 = card?.querySelector('h3');
-  if (!h3) throw new Error(`no value for ${title}`);
-  return h3 as HTMLElement;
+  const value = screen
+    .getByText(title)
+    .closest('dt')
+    ?.parentElement?.querySelector('dd [data-numeric]');
+  if (!value) throw new Error(`no value for ${title}`);
+  return value as HTMLElement;
 }
 
 describe('DoctorDashboard data states', () => {

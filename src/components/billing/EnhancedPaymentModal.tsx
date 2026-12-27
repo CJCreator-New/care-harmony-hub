@@ -178,7 +178,7 @@ export function EnhancedPaymentModal({
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase font-bold text-muted-foreground">Balance Due</p>
+            <p className="text-xs uppercase font-bold text-muted-foreground">Balance Due</p>
             <p className="text-lg font-bold text-destructive">{formatCurrency(balance)}</p>
           </div>
         </div>
@@ -196,7 +196,7 @@ export function EnhancedPaymentModal({
               onClick={handleAddTender}
               className="text-xs h-7"
             >
-              <Plus className="h-3 w-3 mr-1" />
+              <Plus className="h-3 w-3" />
               Split Tender
             </Button>
           </div>
@@ -233,7 +233,7 @@ export function EnhancedPaymentModal({
                         <SelectTrigger className="h-9 text-xs">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="z-[200]">
+                        <SelectContent className="z-popover">
                           <SelectItem value="cash">Cash</SelectItem>
                           <SelectItem value="card">Debit / Credit Card</SelectItem>
                           <SelectItem value="upi">UPI / QR / Digital</SelectItem>
@@ -301,13 +301,13 @@ export function EnhancedPaymentModal({
             </span>
           </div>
           {summary.changeDue > 0 && (
-            <div className="flex justify-between text-amber-600 dark:text-amber-400 font-bold border-t pt-1">
+            <div className="flex justify-between text-warning font-bold border-t pt-1">
               <span>Change to Return to Patient</span>
               <span>{formatCurrency(summary.changeDue)}</span>
             </div>
           )}
           {summary.isFullySettled && (
-            <div className="flex items-center gap-1.5 text-green-600 dark:text-green-400 font-semibold border-t pt-1">
+            <div className="flex items-center gap-1.5 text-success font-semibold border-t pt-1">
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Full Settlement Achieved</span>
             </div>
@@ -328,11 +328,11 @@ export function EnhancedPaymentModal({
           <Button
             onClick={handleProcessPayment}
             disabled={isProcessing || summary.hasErrors || summary.totalTendered <= 0}
-            className="bg-green-600 hover:bg-green-700 text-white"
+            className="bg-success hover:bg-success/90 text-success-foreground"
           >
             {isProcessing ? (
               <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Settling Payments...
               </>
             ) : (

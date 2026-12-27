@@ -356,7 +356,7 @@ export default function NurseMedicationsPage() {
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-blue-500/10 text-blue-600">
+                <div className="p-3 rounded-full bg-info/10 text-info">
                   <Clock className="h-6 w-6" />
                 </div>
                 <div>
@@ -370,7 +370,7 @@ export default function NurseMedicationsPage() {
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-emerald-500/10 text-emerald-600">
+                <div className="p-3 rounded-full bg-success/10 text-success">
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
                 <div>
@@ -384,7 +384,7 @@ export default function NurseMedicationsPage() {
           <Card>
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-amber-500/10 text-amber-600">
+                <div className="p-3 rounded-full bg-warning/10 text-warning">
                   <XCircle className="h-6 w-6" />
                 </div>
                 <div>
@@ -427,7 +427,7 @@ export default function NurseMedicationsPage() {
                 <select
                   value={selectedPatientFilter}
                   onChange={(e) => setSelectedPatientFilter(e.target.value)}
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm "
                 >
                   <option value="all">All Inpatients</option>
                   {patientsList.map((p) => (
@@ -501,7 +501,7 @@ export default function NurseMedicationsPage() {
                             >
                               <TableCell className="font-medium text-xs">
                                 <div>{patientName}</div>
-                                <span className="text-[11px] text-muted-foreground font-mono">
+                                <span className="text-xs text-muted-foreground font-mono">
                                   MRN: {item.patient?.mrn || 'N/A'}
                                 </span>
                               </TableCell>
@@ -511,15 +511,13 @@ export default function NurseMedicationsPage() {
                                   {isHigh && (
                                     <Badge
                                       variant="destructive"
-                                      className="text-[9px] px-1 py-0 uppercase"
+                                      className="text-xs px-1 py-0 uppercase"
                                     >
                                       High Alert
                                     </Badge>
                                   )}
                                 </div>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {item.dosage}
-                                </span>
+                                <span className="text-xs text-muted-foreground">{item.dosage}</span>
                               </TableCell>
                               <TableCell className="text-xs">
                                 <div>{item.frequency}</div>
@@ -538,7 +536,7 @@ export default function NurseMedicationsPage() {
                                         : undefined
                                     }
                                     onClick={() => handleStartAdministrationFlow(item)}
-                                    className="h-8 text-xs font-semibold gap-1 bg-blue-600 hover:bg-blue-700 text-white"
+                                    className="h-8 text-xs font-semibold gap-1 bg-info hover:bg-info/90 text-info-foreground"
                                   >
                                     <Scan className="h-3.5 w-3.5" />
                                     Scan & Give
@@ -549,7 +547,7 @@ export default function NurseMedicationsPage() {
                                     onClick={() => handleOpenWithholdingModal(item)}
                                     className="h-8 text-xs text-destructive hover:bg-destructive/10"
                                   >
-                                    <XCircle className="h-3.5 w-3.5 mr-1" />
+                                    <XCircle className="h-3.5 w-3.5" />
                                     Hold
                                   </Button>
                                 </div>
@@ -570,7 +568,7 @@ export default function NurseMedicationsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <Pill className="h-4 w-4 text-indigo-600" />
+                  <Pill className="h-4 w-4 text-info" />
                   Active Inpatient PRN (As-Needed) Orders
                 </CardTitle>
               </CardHeader>
@@ -609,7 +607,7 @@ export default function NurseMedicationsPage() {
                             >
                               <TableCell className="font-medium text-xs">
                                 <div>{patientName}</div>
-                                <span className="text-[11px] text-muted-foreground font-mono">
+                                <span className="text-xs text-muted-foreground font-mono">
                                   MRN: {item.patient?.mrn || 'N/A'}
                                 </span>
                               </TableCell>
@@ -619,15 +617,13 @@ export default function NurseMedicationsPage() {
                                   {isHigh && (
                                     <Badge
                                       variant="destructive"
-                                      className="text-[9px] px-1 py-0 uppercase"
+                                      className="text-xs px-1 py-0 uppercase"
                                     >
                                       High Alert
                                     </Badge>
                                   )}
                                 </div>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {item.dosage}
-                                </span>
+                                <span className="text-xs text-muted-foreground">{item.dosage}</span>
                               </TableCell>
                               <TableCell className="text-xs text-muted-foreground">
                                 {item.instructions || item.frequency}
@@ -636,7 +632,7 @@ export default function NurseMedicationsPage() {
                                 <Button
                                   size="sm"
                                   onClick={() => handleOpenPRNModal(item)}
-                                  className="h-8 text-xs font-semibold gap-1 bg-indigo-600 hover:bg-indigo-700 text-white"
+                                  className="h-8 text-xs font-semibold gap-1 bg-info hover:bg-info/90 text-info-foreground"
                                 >
                                   <Syringe className="h-3.5 w-3.5" />
                                   Give PRN Dose
@@ -658,7 +654,7 @@ export default function NurseMedicationsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   eMAR Administration Audit Trail & Closed-Loop Outcomes
                 </CardTitle>
               </CardHeader>
@@ -714,7 +710,7 @@ export default function NurseMedicationsPage() {
                                   }
                                   className={
                                     admin.status === 'administered'
-                                      ? 'text-emerald-700 bg-emerald-50 border-emerald-300 capitalize'
+                                      ? 'text-success bg-success-subtle border-success-border capitalize'
                                       : 'capitalize'
                                   }
                                 >
@@ -730,16 +726,16 @@ export default function NurseMedicationsPage() {
                                     size="sm"
                                     variant="outline"
                                     onClick={() => handleOpenOutcomeModal(admin)}
-                                    className="h-7 text-[11px] text-indigo-700 border-indigo-300 hover:bg-indigo-50"
+                                    className="h-7 text-xs text-info border-info-border hover:bg-info-subtle"
                                   >
-                                    <HeartPulse className="h-3 w-3 mr-1 text-indigo-600" />
+                                    <HeartPulse className="h-3 w-3 text-info" />
                                     Reassess
                                   </Button>
                                 )}
                                 {isPRN && hasOutcome && (
                                   <Badge
                                     variant="outline"
-                                    className="text-[10px] text-emerald-700 bg-emerald-50"
+                                    className="text-xs text-success bg-success-subtle"
                                   >
                                     Reassessed
                                   </Badge>

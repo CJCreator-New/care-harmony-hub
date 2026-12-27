@@ -111,12 +111,12 @@ export default function ConsultationsPage() {
   const getStatusBadge = (status: string) => {
     const colors: Record<string, string> = {
       pending: 'bg-muted text-muted-foreground',
-      patient_overview: 'bg-blue-100 text-blue-800',
-      clinical_assessment: 'bg-yellow-100 text-yellow-800',
-      treatment_planning: 'bg-purple-100 text-purple-800',
-      final_review: 'bg-orange-100 text-orange-800',
-      handoff: 'bg-green-100 text-green-800',
-      completed: 'bg-green-500 text-white',
+      patient_overview: 'bg-info-subtle text-info',
+      clinical_assessment: 'bg-warning-subtle text-warning',
+      treatment_planning: 'bg-primary-subtle text-primary',
+      final_review: 'bg-warning-subtle text-warning',
+      handoff: 'bg-success-subtle text-success',
+      completed: 'bg-success text-success-foreground',
     };
     return <Badge className={colors[status] || 'bg-muted'}>{getStatusLabel(status)}</Badge>;
   };
@@ -134,7 +134,7 @@ export default function ConsultationsPage() {
           </div>
           {canStartConsultation && (
             <Button onClick={() => setIsStartModalOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Start Consultation
             </Button>
           )}
@@ -270,7 +270,7 @@ export default function ConsultationsPage() {
                         <div className="flex items-center gap-2">
                           {getStatusBadge(consultation.status)}
                           {isStaleConsultation(consultation) && (
-                            <Badge className="bg-amber-100 text-amber-800">Overdue</Badge>
+                            <Badge className="bg-warning-subtle text-warning">Overdue</Badge>
                           )}
                         </div>
                       </TableCell>

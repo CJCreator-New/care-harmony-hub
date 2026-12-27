@@ -4,8 +4,20 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -14,16 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { 
-  Video, 
-  Calendar, 
-  Clock, 
-  User,
-  Phone,
-  Search,
-  Plus,
-  Play,
-} from 'lucide-react';
+import { Video, Calendar, Clock, User, Phone, Search, Plus, Play } from 'lucide-react';
 import { VideoCallModal } from '@/components/telemedicine/VideoCallModal';
 import { useAppointments } from '@/lib/hooks/appointments';
 import { usePatients } from '@/lib/hooks/patients';
@@ -39,24 +42,29 @@ export default function TelemedicinePage() {
 
   const { data: appointments, isLoading } = useAppointments();
   const { data: patientsData } = usePatients();
-  const patients = Array.isArray(patientsData) ? patientsData : (patientsData as any)?.patients || [];
+  const patients = Array.isArray(patientsData)
+    ? patientsData
+    : (patientsData as any)?.patients || [];
 
   // Filter for telemedicine appointments
-  const telemedicineAppointments = appointments?.filter(
-    (apt) =>
-      apt.appointment_type?.toLowerCase().includes('telemedicine') ||
-      apt.appointment_type?.toLowerCase().includes('video') ||
-      apt.appointment_type?.toLowerCase().includes('virtual')
-  ) || [];
+  const telemedicineAppointments =
+    appointments?.filter(
+      (apt) =>
+        apt.appointment_type?.toLowerCase().includes('telemedicine') ||
+        apt.appointment_type?.toLowerCase().includes('video') ||
+        apt.appointment_type?.toLowerCase().includes('virtual')
+    ) || [];
 
-  const todayAppointments = telemedicineAppointments.filter(
-    (apt) => isToday(parseISO(apt.scheduled_date))
+  const todayAppointments = telemedicineAppointments.filter((apt) =>
+    isToday(parseISO(apt.scheduled_date))
   );
 
   const filteredAppointments = telemedicineAppointments.filter((apt) => {
     const patientName = `${apt.patient?.first_name} ${apt.patient?.last_name}`.toLowerCase();
-    return patientName.includes(searchTerm.toLowerCase()) ||
-           apt.patient?.mrn?.toLowerCase().includes(searchTerm.toLowerCase());
+    return (
+      patientName.includes(searchTerm.toLowerCase()) ||
+      apt.patient?.mrn?.toLowerCase().includes(searchTerm.toLowerCase())
+    );
   });
 
   const handleStartCall = (appointment: any) => {
@@ -87,7 +95,7 @@ export default function TelemedicinePage() {
       case 'checked_in':
         return <Badge variant="default">Ready</Badge>;
       case 'in_progress':
-        return <Badge className="bg-green-500">In Progress</Badge>;
+        return <Badge className="bg-success">In Progress</Badge>;
       case 'completed':
         return <Badge variant="outline">Completed</Badge>;
       case 'cancelled':
@@ -107,12 +115,10 @@ export default function TelemedicinePage() {
               <Video className="h-6 w-6 text-primary" />
               Telemedicine
             </h1>
-            <p className="text-muted-foreground">
-              Conduct virtual consultations with patients
-            </p>
+            <p className="text-muted-foreground">Conduct virtual consultations with patients</p>
           </div>
           <Button onClick={handleStartNewCall}>
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             Start New Call
           </Button>
         </div>
@@ -136,7 +142,7 @@ export default function TelemedicinePage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {telemedicineAppointments.filter(a => a.status === 'scheduled').length}
+                {telemedicineAppointments.filter((a) => a.status === 'scheduled').length}
               </div>
               <p className="text-xs text-muted-foreground">Scheduled sessions</p>
             </CardContent>
@@ -144,11 +150,11 @@ export default function TelemedicinePage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Ready to Join</CardTitle>
-              <Phone className="h-4 w-4 text-green-500" />
+              <Phone className="h-4 w-4 text-success" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-green-600">
-                {telemedicineAppointments.filter(a => a.status === 'checked_in').length}
+              <div className="text-2xl font-bold text-success">
+                {telemedicineAppointments.filter((a) => a.status === 'checked_in').length}
               </div>
               <p className="text-xs text-muted-foreground">Patients waiting</p>
             </CardContent>
@@ -160,7 +166,7 @@ export default function TelemedicinePage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {todayAppointments.filter(a => a.status === 'completed').length}
+                {todayAppointments.filter((a) => a.status === 'completed').length}
               </div>
               <p className="text-xs text-muted-foreground">Sessions finished</p>
             </CardContent>
@@ -182,9 +188,7 @@ export default function TelemedicinePage() {
         <Card>
           <CardHeader>
             <CardTitle>Telemedicine Sessions</CardTitle>
-            <CardDescription>
-              Virtual consultation appointments
-            </CardDescription>
+            <CardDescription>Virtual consultation appointments</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -215,7 +219,7 @@ export default function TelemedicinePage() {
                         Schedule a telemedicine appointment to get started
                       </p>
                       <Button className="mt-4" onClick={handleStartNewCall}>
-                        <Plus className="h-4 w-4 mr-2" />
+                        <Plus className="h-4 w-4" />
                         Schedule Test Session
                       </Button>
                     </TableCell>
@@ -227,7 +231,8 @@ export default function TelemedicinePage() {
                         <div>
                           <p className="font-medium">
                             {appointment.patient
-                              ? `${appointment.patient.first_name} ${appointment.patient.last_name}`.trim() || 'Unknown Patient'
+                              ? `${appointment.patient.first_name} ${appointment.patient.last_name}`.trim() ||
+                                'Unknown Patient'
                               : 'Unknown Patient'}
                           </p>
                           <p className="text-sm text-muted-foreground">
@@ -255,9 +260,11 @@ export default function TelemedicinePage() {
                         <Button
                           size="sm"
                           onClick={() => handleStartCall(appointment)}
-                          disabled={appointment.status === 'completed' || appointment.status === 'cancelled'}
+                          disabled={
+                            appointment.status === 'completed' || appointment.status === 'cancelled'
+                          }
                         >
-                          <Play className="h-4 w-4 mr-2" />
+                          <Play className="h-4 w-4" />
                           Join Call
                         </Button>
                       </TableCell>
@@ -300,8 +307,11 @@ export default function TelemedicinePage() {
             <Button variant="outline" onClick={() => setIsPatientPickerOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleConfirmPatientPick} title={!pickerPatientId ? 'Please select a patient first' : 'Start the video call'}>
-              <Video className="h-4 w-4 mr-2" />
+            <Button
+              onClick={handleConfirmPatientPick}
+              title={!pickerPatientId ? 'Please select a patient first' : 'Start the video call'}
+            >
+              <Video className="h-4 w-4" />
               Start Call
             </Button>
           </DialogFooter>

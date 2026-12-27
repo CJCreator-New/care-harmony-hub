@@ -147,7 +147,7 @@ export function NursingDischargeChecklistModal({
         <DialogHeader>
           <div className="flex items-center justify-between pr-6">
             <DialogTitle className="flex items-center gap-2 text-primary">
-              <ShieldCheck className="h-5 w-5 text-emerald-600" />
+              <ShieldCheck className="h-5 w-5 text-success" />
               <span>Nursing Final Discharge Safety Checklist</span>
             </DialogTitle>
             <Badge variant="outline">Final Stage (4 / 4)</Badge>
@@ -177,14 +177,14 @@ export function NursingDischargeChecklistModal({
               <span className="text-muted-foreground block">Pharmacy Clearance</span>
               <Badge
                 variant="outline"
-                className="text-emerald-700 bg-emerald-50 border-emerald-300"
+                className="text-success bg-success-subtle border-success-border"
               >
                 Cleared
               </Badge>
             </div>
             <div>
               <span className="text-muted-foreground block">Billing Clearance</span>
-              <Badge variant="outline" className="text-blue-700 bg-blue-50 border-blue-300">
+              <Badge variant="outline" className="text-info bg-info-subtle border-info-border">
                 Settled
               </Badge>
             </div>
@@ -195,7 +195,7 @@ export function NursingDischargeChecklistModal({
               {/* Mandatory Checklist Items */}
               <div className="space-y-2.5 rounded-lg border p-4 bg-muted/10">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   Mandatory Clinical Exit Verification (All Required)
                 </h4>
 
@@ -252,8 +252,8 @@ export function NursingDischargeChecklistModal({
                       normotensive, SpO2 &gt;= 95% on room air, alert and oriented.
                     </label>
                     <div className="flex items-center gap-2 pt-0.5">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <HeartPulse className="h-3 w-3 text-red-500" />
+                      <span className="text-xs text-muted-foreground flex items-center gap-1">
+                        <HeartPulse className="h-3 w-3 text-destructive" />
                         Discharge NEWS2 Score:
                       </span>
                       <Input
@@ -264,7 +264,7 @@ export function NursingDischargeChecklistModal({
                         onChange={(e) => setDischargeNEWS2(e.target.value)}
                         className="h-6 w-16 text-xs text-center font-mono font-bold"
                       />
-                      <span className="text-[10px] text-muted-foreground">(Must be &lt;= 4)</span>
+                      <span className="text-xs text-muted-foreground">(Must be &lt;= 4)</span>
                     </div>
                   </div>
                 </div>
@@ -400,7 +400,7 @@ export function NursingDischargeChecklistModal({
                 onClick={() => setShowDeteriorationForm(true)}
                 disabled={isLoading}
               >
-                <AlertTriangle className="h-4 w-4 mr-1.5" />
+                <AlertTriangle className="h-4 w-4" />
                 Clinical Deterioration (Return to Doctor)
               </Button>
               <div className="flex gap-2">
@@ -414,18 +414,18 @@ export function NursingDischargeChecklistModal({
                 </Button>
                 <Button
                   type="button"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="bg-success hover:bg-success/90 text-success-foreground"
                   onClick={() => setFinalizeOpen(true)}
                   disabled={isLoading || !allGatesPassed}
                 >
                   {isLoading ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Finalizing...
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                      <CheckCircle2 className="h-4 w-4" />
                       Complete Physical Discharge
                     </>
                   )}
@@ -450,12 +450,12 @@ export function NursingDischargeChecklistModal({
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Aborting Discharge...
                   </>
                 ) : (
                   <>
-                    <AlertTriangle className="h-4 w-4 mr-1.5" />
+                    <AlertTriangle className="h-4 w-4" />
                     Confirm Clinical Rollback to Doctor
                   </>
                 )}
@@ -469,8 +469,9 @@ export function NursingDischargeChecklistModal({
           title="Complete the physical discharge?"
           description={
             <p>
-              {patient ? `${patient.first_name} ${patient.last_name}` : 'The patient'} will be marked as discharged and
-              the bed released for cleaning. This cannot be undone from this screen.
+              {patient ? `${patient.first_name} ${patient.last_name}` : 'The patient'} will be
+              marked as discharged and the bed released for cleaning. This cannot be undone from
+              this screen.
             </p>
           }
           confirmLabel="Complete physical discharge"

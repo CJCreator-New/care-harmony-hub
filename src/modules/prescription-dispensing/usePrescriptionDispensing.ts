@@ -268,23 +268,23 @@ export function usePrescriptionDispensing(
       switch (s) {
         case 'initiated':
         case 'pending_approval':
-          return 'bg-yellow-50 border-yellow-200';
+          return 'bg-warning-subtle border-warning-border';
         case 'pending_clarification':
-          return 'bg-orange-50 border-orange-200';
+          return 'bg-warning-subtle border-warning-border';
         case 'approved':
-          return 'bg-blue-50 border-blue-200';
+          return 'bg-info-subtle border-info-border';
         case 'partially_dispensed':
-          return 'bg-amber-50 border-amber-200';
+          return 'bg-warning-subtle border-warning-border';
         case 'dispensed':
-          return 'bg-green-50 border-green-200';
+          return 'bg-success-subtle border-success-border';
         case 'completed':
-          return 'bg-green-100 border-green-300';
+          return 'bg-success-subtle border-success-border';
         case 'rejected':
-          return 'bg-red-50 border-red-200';
+          return 'bg-destructive-subtle border-destructive-border';
         case 'cancelled':
-          return 'bg-gray-100 border-gray-300';
+          return 'bg-muted border-border';
         default:
-          return 'bg-gray-50 border-gray-200';
+          return 'bg-muted border-border';
       }
     },
     [workflow?.status]
@@ -295,25 +295,25 @@ export function usePrescriptionDispensing(
       const s = status || workflow?.status;
       switch (s) {
         case 'initiated':
-          return 'bg-gray-100 text-gray-800';
+          return 'bg-muted text-foreground';
         case 'pending_approval':
-          return 'bg-yellow-100 text-yellow-800';
+          return 'bg-warning-subtle text-warning';
         case 'pending_clarification':
-          return 'bg-orange-100 text-orange-800';
+          return 'bg-warning-subtle text-warning';
         case 'approved':
-          return 'bg-blue-100 text-blue-800';
+          return 'bg-info-subtle text-info';
         case 'partially_dispensed':
-          return 'bg-amber-100 text-amber-800';
+          return 'bg-warning-subtle text-warning';
         case 'dispensed':
-          return 'bg-green-100 text-green-800';
+          return 'bg-success-subtle text-success';
         case 'completed':
-          return 'bg-green-200 text-green-900';
+          return 'bg-success-subtle text-success';
         case 'rejected':
-          return 'bg-red-100 text-red-800';
+          return 'bg-destructive-subtle text-destructive';
         case 'cancelled':
-          return 'bg-gray-200 text-gray-800';
+          return 'bg-accent text-foreground';
         default:
-          return 'bg-gray-100 text-gray-800';
+          return 'bg-muted text-foreground';
       }
     },
     [workflow?.status]

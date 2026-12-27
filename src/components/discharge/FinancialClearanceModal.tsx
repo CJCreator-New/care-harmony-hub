@@ -144,7 +144,7 @@ export function FinancialClearanceModal({
         <DialogHeader>
           <div className="flex items-center justify-between pr-6">
             <DialogTitle className="flex items-center gap-2 text-primary">
-              <Receipt className="h-5 w-5 text-blue-600" />
+              <Receipt className="h-5 w-5 text-info" />
               <span>Billing Discharge Clearance & Financial Audit</span>
             </DialogTitle>
             <Badge variant="outline">Stage 3 / 4</Badge>
@@ -255,7 +255,7 @@ export function FinancialClearanceModal({
                   <span className="text-muted-foreground">
                     Insurance Adjudication ({insuranceCoveragePercent}%):
                   </span>
-                  <span className="font-mono text-emerald-700 font-semibold">
+                  <span className="font-mono text-success font-semibold">
                     -${insuranceCoveredAmount.toFixed(2)}
                   </span>
                 </div>
@@ -380,7 +380,7 @@ export function FinancialClearanceModal({
                 onClick={() => setShowRejectForm(true)}
                 disabled={isLoading}
               >
-                <XCircle className="h-4 w-4 mr-1.5" />
+                <XCircle className="h-4 w-4" />
                 Return to Pharmacy
               </Button>
               <div className="flex gap-2">
@@ -394,18 +394,18 @@ export function FinancialClearanceModal({
                 </Button>
                 <Button
                   type="button"
-                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  className="bg-info hover:bg-info/90 text-info-foreground"
                   onClick={handleConfirmApprove}
                   disabled={isLoading || settlementStatus === 'billing_hold'}
                 >
                   {isLoading ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Clearing...
                     </>
                   ) : (
                     <>
-                      <ShieldCheck className="h-4 w-4 mr-1.5" />
+                      <ShieldCheck className="h-4 w-4" />
                       Clear Financials & Send to Nursing
                     </>
                   )}
@@ -430,12 +430,12 @@ export function FinancialClearanceModal({
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Returning...
                   </>
                 ) : (
                   <>
-                    <XCircle className="h-4 w-4 mr-1.5" />
+                    <XCircle className="h-4 w-4" />
                     Confirm Return to Pharmacy
                   </>
                 )}

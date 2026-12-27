@@ -17,15 +17,20 @@ interface MobileConsultationProps {
 
 export function MobileConsultation({ patientId, consultationId }: MobileConsultationProps) {
   // In-memory draft: survives an inactivity sign-out until the note is saved or queued.
-  const { value: notes, setValue: setNotes, clearDraft } = useDraftState(`mobile-consultation:${consultationId}`, '');
+  const {
+    value: notes,
+    setValue: setNotes,
+    clearDraft,
+  } = useDraftState(`mobile-consultation:${consultationId}`, '');
   const [isSaving, setIsSaving] = useState(false);
-  const { isSupported, isListening, transcript, startListening, stopListening, resetTranscript } = useVoiceTranscription();
+  const { isSupported, isListening, transcript, startListening, stopListening, resetTranscript } =
+    useVoiceTranscription();
   const { isOnline, pendingActionCount, queueAction } = useOfflineSync();
 
   const handleVoiceToggle = () => {
     if (isListening) {
       stopListening();
-      setNotes(prev => prev + ' ' + transcript);
+      setNotes((prev) => prev + ' ' + transcript);
       resetTranscript();
     } else {
       startListening();
@@ -37,14 +42,20 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
     try {
       if (isOnline) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { error } = await (supabase.from('consultations') as any).update({
-          clinical_notes: notes,
-        }).eq('id', consultationId);
+        const { error } = await (supabase.from('consultations') as any)
+          .update({
+            clinical_notes: notes,
+          })
+          .eq('id', consultationId);
         if (error) throw error;
         clearDraft();
         toast.success('Consultation notes saved successfully');
       } else {
-        queueAction('update', 'consultations', { id: consultationId, patient_id: patientId, clinical_notes: notes });
+        queueAction('update', 'consultations', {
+          id: consultationId,
+          patient_id: patientId,
+          clinical_notes: notes,
+        });
         clearDraft();
         toast.success('Consultation notes queued for sync');
       }
@@ -61,13 +72,11 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
       {/* Status Bar */}
       <div className="flex items-center justify-between">
         <Badge variant={isOnline ? 'default' : 'secondary'}>
-          {isOnline ? <Wifi className="h-3 w-3 mr-1" /> : <WifiOff className="h-3 w-3 mr-1" />}
+          {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
           {isOnline ? 'Online' : 'Offline'}
         </Badge>
         {pendingActionCount > 0 && (
-          <Badge variant="outline">
-            {pendingActionCount} pending sync
-          </Badge>
+          <Badge variant="outline">{pendingActionCount} pending sync</Badge>
         )}
       </div>
 
@@ -82,7 +91,7 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
                 variant={isListening ? 'destructive' : 'default'}
                 onClick={handleVoiceToggle}
               >
-                {isListening ? <MicOff className="h-4 w-4 mr-2" /> : <Mic className="h-4 w-4 mr-2" />}
+                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                 {isListening ? 'Stop' : 'Voice Input'}
               </Button>
             )}
@@ -107,9 +116,13 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
           <div className="flex gap-2">
             <Button onClick={handleSave} disabled={isSaving || !notes.trim()} className="flex-1">
               {isSaving ? (
-                <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saving...</>
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Saving...
+                </>
               ) : (
-                <><Save className="h-4 w-4 mr-2" /> Save Notes</>
+                <>
+                  <Save className="h-4 w-4" /> Save Notes
+                </>
               )}
             </Button>
           </div>
@@ -123,22 +136,46 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nChief Complaint: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nChief Complaint: ')}
+            >
               Chief Complaint
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nHistory: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nHistory: ')}
+            >
               History
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nExamination: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nExamination: ')}
+            >
               Examination
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nDiagnosis: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nDiagnosis: ')}
+            >
               Diagnosis
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nPlan: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nPlan: ')}
+            >
               Plan
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setNotes(prev => prev + '\n\nFollow-up: ')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setNotes((prev) => prev + '\n\nFollow-up: ')}
+            >
               Follow-up
             </Button>
           </div>

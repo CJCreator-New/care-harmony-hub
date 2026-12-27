@@ -1,18 +1,27 @@
-// ===================================================================
-// TIER 4.4: Critical Lab Alert Banner & Card Components
-// ===================================================================
-// Purpose: Prominent alert for critical values with escalation chain
-// File: src/components/labs/CriticalLabAlertBanner.tsx
-// ===================================================================
+import { useId, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  Clock,
+  OctagonAlert,
+  TriangleAlert,
+} from 'lucide-react';
 
-import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { AlertTriangle, AlertCircle, CheckCircle2, Clock, X, ChevronDown } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { CriticalLabAlert } from '@/hooks/useCriticalLabAlerts';
+import type { CriticalLabAlert } from '@/hooks/useCriticalLabAlerts';
+import { cn } from '@/lib/utils';
 
 interface CriticalLabAlertBannerProps {
   alert: CriticalLabAlert;
@@ -21,6 +30,20 @@ interface CriticalLabAlertBannerProps {
   isLoading?: boolean;
 }
 
+const SEVERITY_LABEL: Record<string, string> = {
+  critical_high: 'Critical high',
+  critical_low: 'Critical low',
+  warning: 'Warning',
+};
+
+const time = (value: string) =>
+  new Date(value).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+/** One escalation-tracked critical result in the status dock. */
 export function CriticalLabAlertBanner({
   alert,
   onAcknowledge,
@@ -28,199 +51,165 @@ export function CriticalLabAlertBanner({
   isLoading = false,
 }: CriticalLabAlertBannerProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [resolveMode, setResolveMode] = useState(false);
   const [resolveNotes, setResolveNotes] = useState('');
+  const notesId = useId();
+  const critical = alert.severity === 'critical_high' || alert.severity === 'critical_low';
+  const Icon = critical ? OctagonAlert : TriangleAlert;
 
-  const getSeverityColor = () => {
-    if (alert.severity === 'critical_high' || alert.severity === 'critical_low') {
-      return 'bg-red-100 border-red-500 text-red-900';
-    }
-    return 'bg-yellow-100 border-yellow-500 text-yellow-900';
-  };
-
-  const getSeverityIcon = () => {
-    if (alert.severity === 'critical_high' || alert.severity === 'critical_low') {
-      return <AlertCircle className="w-5 h-5 text-red-600" aria-label={`${alert.severity.replace('_', ' ')} severity`} />;
-    }
-    return <AlertTriangle className="w-5 h-5 text-yellow-600" aria-label="Warning severity" />;
-  };
-
-  const getEscalationBadges = () => {
-    const badges = [];
-    
-    if (alert.primary_acknowledged_at) {
-      badges.push(
-        <Badge key="primary" variant="outline" className="bg-green-50">
-          ✓ Primary: {new Date(alert.primary_acknowledged_at).toLocaleTimeString()}
-        </Badge>
-      );
-    } else if (alert.primary_notified_at) {
-      badges.push(
-        <Badge key="primary" variant="outline" className="bg-yellow-50">
-          ⏳ Primary: {new Date(alert.primary_notified_at).toLocaleTimeString()}
-        </Badge>
-      );
-    }
-
-    if (alert.on_call_acknowledged_at) {
-      badges.push(
-        <Badge key="on-call" variant="outline" className="bg-green-50">
-          ✓ On-Call: {new Date(alert.on_call_acknowledged_at).toLocaleTimeString()}
-        </Badge>
-      );
-    } else if (alert.on_call_notified_at) {
-      badges.push(
-        <Badge key="on-call" variant="outline" className="bg-yellow-50">
-          ⏳ On-Call: {new Date(alert.on_call_notified_at).toLocaleTimeString()}
-        </Badge>
-      );
-    }
-
-    if (alert.er_acknowledged_at) {
-      badges.push(
-        <Badge key="er" variant="outline" className="bg-green-50">
-          ✓ ER: {new Date(alert.er_acknowledged_at).toLocaleTimeString()}
-        </Badge>
-      );
-    } else if (alert.er_notified_at) {
-      badges.push(
-        <Badge key="er" variant="outline" className="bg-orange-50">
-          ⏳ ER: {new Date(alert.er_notified_at).toLocaleTimeString()}
-        </Badge>
-      );
-    }
-
-    return badges;
-  };
+  const chain = [
+    {
+      who: 'Ordering doctor',
+      notified: alert.primary_notified_at,
+      acknowledged: alert.primary_acknowledged_at,
+      pending: 'not notified yet',
+    },
+    {
+      who: 'On-call doctor',
+      notified: alert.on_call_notified_at,
+      acknowledged: alert.on_call_acknowledged_at,
+      pending: 'notified after 5 min',
+    },
+    {
+      who: 'Emergency department',
+      notified: alert.er_notified_at,
+      acknowledged: alert.er_acknowledged_at,
+      pending: 'notified after 10 min',
+    },
+  ];
+  // The latest step someone was asked to act on: the one line that answers "who has this?".
+  const latest = [...chain].reverse().find((step) => step.notified || step.acknowledged);
 
   return (
-    <Card role="alert" aria-label={`Critical lab alert: ${alert.test_name}`} className={`border-2 ${getSeverityColor()}`}>
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between">
-          <div className="flex items-start gap-3 flex-1">
-            {getSeverityIcon()}
-            <div>
-              <CardTitle className="text-lg">
-                {alert.severity === 'critical_high' && '🔴 CRITICAL HIGH: '}
-                {alert.severity === 'critical_low' && '🟠 CRITICAL LOW: '}
-                {alert.severity === 'warning' && '🟡 WARNING: '}
-                {alert.test_name}
-              </CardTitle>
-              <p className="text-sm font-mono mt-1">
-                Value: {alert.result_value} | Created: {new Date(alert.created_at).toLocaleTimeString()}
-              </p>
-            </div>
+    <div
+      role="alert"
+      aria-label={`Critical lab alert: ${alert.test_name}`}
+      className={cn(
+        'border-t-2 px-4 py-3 text-sm lg:px-6',
+        critical ? 'border-critical bg-destructive-subtle' : 'border-warning bg-warning-subtle'
+      )}
+    >
+      <div className="flex flex-col gap-x-6 gap-y-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <Icon
+            className={cn('mt-0.5 size-5 shrink-0', critical ? 'text-destructive' : 'text-warning')}
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              {SEVERITY_LABEL[alert.severity] ?? 'Critical'}: {alert.test_name}{' '}
+              <span className="identifier">{alert.result_value}</span>
+            </p>
+            <p className="text-muted-foreground">
+              Raised at {time(alert.created_at)}.{' '}
+              {latest
+                ? latest.acknowledged
+                  ? `${latest.who} acknowledged at ${time(latest.acknowledged)}.`
+                  : `${latest.who} notified at ${time(latest.notified as string)}, waiting for acknowledgement.`
+                : 'Nobody has been notified yet.'}
+            </p>
           </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {!alert.primary_acknowledged_at && (
+            <Button
+              variant={critical ? 'destructive' : 'default'}
+              onClick={() => onAcknowledge()}
+              loading={isLoading}
+            >
+              Acknowledge
+            </Button>
+          )}
+          {alert.primary_acknowledged_at && !alert.is_resolved && (
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline">Mark resolved</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Resolve critical result: {alert.test_name}</DialogTitle>
+                  <DialogDescription>
+                    What was done is saved with the result and shown in the audit log.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-2">
+                  <Label htmlFor={notesId}>Action taken</Label>
+                  <Textarea
+                    id={notesId}
+                    placeholder="Repeat potassium 4.2, within range. Patient stable."
+                    value={resolveNotes}
+                    onChange={(e) => setResolveNotes(e.target.value)}
+                    className="min-h-24"
+                  />
+                </div>
+                <DialogFooter>
+                  <Button
+                    onClick={() => {
+                      onResolve(resolveNotes);
+                      setResolveNotes('');
+                    }}
+                    disabled={!resolveNotes.trim()}
+                    loading={isLoading}
+                  >
+                    Resolve
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={() => setIsExpanded(!isExpanded)}
             aria-expanded={isExpanded}
             aria-label={isExpanded ? 'Hide escalation details' : 'Show escalation details'}
           >
-            <ChevronDown className={`w-5 h-5 transition ${isExpanded ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              className={cn('transition-transform duration-press', isExpanded && 'rotate-180')}
+            />
           </Button>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent className="space-y-3">
-        {/* Escalation Chain */}
-        <div className="flex flex-wrap gap-2">
-          {getEscalationBadges()}
-        </div>
-
-        {/* Expanded Details */}
-        {isExpanded && (
-          <div className="space-y-3 pt-3 border-t">
-            {/* Timeline */}
-            <div className="space-y-2 text-sm">
-              <p className="font-medium">Escalation Timeline:</p>
-              <div className="ml-4 space-y-1">
-                <div className="flex items-center gap-2">
-                  {alert.primary_acknowledged_at && <CheckCircle2 className="w-4 h-4 text-green-600" />}
-                  {!alert.primary_acknowledged_at && <Clock className="w-4 h-4 text-red-400" />}
-                  <span>Primary Doctor: {alert.primary_notified_at ? new Date(alert.primary_notified_at).toLocaleTimeString() : 'Not notified'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {alert.on_call_acknowledged_at && <CheckCircle2 className="w-4 h-4 text-green-600" />}
-                  {alert.on_call_notified_at && !alert.on_call_acknowledged_at && <Clock className="w-4 h-4 text-orange-400" />}
-                  {!alert.on_call_notified_at && <Clock className="w-4 h-4 text-gray-300" />}
-                  <span>On-Call: {alert.on_call_notified_at ? new Date(alert.on_call_notified_at).toLocaleTimeString() : 'Pending 5min'}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {alert.er_acknowledged_at && <CheckCircle2 className="w-4 h-4 text-green-600" />}
-                  {alert.er_notified_at && !alert.er_acknowledged_at && <Clock className="w-4 h-4 text-orange-400" />}
-                  {!alert.er_notified_at && <Clock className="w-4 h-4 text-gray-300" />}
-                  <span>ER: {alert.er_notified_at ? new Date(alert.er_notified_at).toLocaleTimeString() : 'Pending 10min'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Notes */}
-            {alert.primary_action_notes && (
-              <div className="p-2 bg-white rounded border">
-                <p className="text-xs font-medium text-gray-600">Primary Doctor Action:</p>
-                <p className="text-sm">{alert.primary_action_notes}</p>
-              </div>
-            )}
-            {alert.on_call_action_taken && (
-              <div className="p-2 bg-white rounded border">
-                <p className="text-xs font-medium text-gray-600">On-Call Action:</p>
-                <p className="text-sm">Action taken by on-call staff</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="flex gap-2 pt-2">
-          {!alert.primary_acknowledged_at && (
-            <Button
-              size="sm"
-              variant="default"
-              onClick={() => onAcknowledge()}
-              disabled={isLoading}
-            >
-              ✓ Acknowledge
-            </Button>
-          )}
-          
-          {alert.primary_acknowledged_at && !alert.is_resolved && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button size="sm" variant="outline">
-                  Mark Resolved
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Resolve Critical Lab Alert</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
-                  <p className="text-sm">Document resolution for this critical value:</p>
-                  <Textarea
-                    placeholder="E.g., Follow-up K+ level 4.2 (normal), Patient stabilized, Transferred to floor..."
-                    value={resolveNotes}
-                    onChange={(e) => setResolveNotes(e.target.value)}
-                    className="min-h-[100px]"
+      {isExpanded && (
+        <div className="mt-3 space-y-2 pl-8">
+          <ol className="flex flex-wrap gap-x-6 gap-y-1">
+            {chain.map(({ who, notified, acknowledged, pending }) => {
+              const StepIcon = acknowledged ? CheckCircle2 : notified ? Clock : Circle;
+              return (
+                <li key={who} className="flex items-center gap-2">
+                  <StepIcon
+                    className={cn(
+                      'size-4 shrink-0',
+                      acknowledged
+                        ? 'text-success'
+                        : notified
+                          ? 'text-warning'
+                          : 'text-muted-foreground'
+                    )}
+                    aria-hidden="true"
                   />
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => {
-                        onResolve(resolveNotes);
-                        setResolveNotes('');
-                      }}
-                      disabled={!resolveNotes.trim() || isLoading}
-                    >
-                      ✓ Resolve Alert
-                    </Button>
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
+                  <span>
+                    <span className="font-medium">{who}</span>{' '}
+                    {acknowledged
+                      ? `acknowledged ${time(acknowledged)}`
+                      : notified
+                        ? `notified ${time(notified)}`
+                        : pending}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {alert.primary_action_notes && (
+            <p>
+              <span className="font-medium">Ordering doctor’s action:</span>{' '}
+              {alert.primary_action_notes}
+            </p>
           )}
+          {alert.on_call_action_taken && <p>Action taken by on-call staff.</p>}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </div>
   );
 }

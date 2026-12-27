@@ -55,7 +55,9 @@ export default function PatientPrescriptionsPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground">My Prescriptions</h1>
-          <p className="text-muted-foreground">View your medication prescriptions and request refills</p>
+          <p className="text-muted-foreground">
+            View your medication prescriptions and request refills
+          </p>
         </div>
 
         {/* Pending Refill Requests */}
@@ -72,18 +74,21 @@ export default function PatientPrescriptionsPage() {
                 {refillRequests
                   .filter((r) => r.status === 'pending')
                   .map((request) => (
-                    <div key={request.id} className="flex items-center justify-between p-3 bg-background rounded-lg">
+                    <div
+                      key={request.id}
+                      className="flex items-center justify-between p-3 bg-background rounded-lg"
+                    >
                       <div>
                         <p className="font-medium">
-                          {(request as any).prescription?.items?.map((i: any) => i.medication_name).join(', ')}
+                          {(request as any).prescription?.items
+                            ?.map((i: any) => i.medication_name)
+                            .join(', ')}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           Requested {format(parseISO(request.requested_at), 'MMM d, yyyy')}
                         </p>
                       </div>
-                      <Badge className={refillStatusColors[request.status]}>
-                        {request.status}
-                      </Badge>
+                      <Badge className={refillStatusColors[request.status]}>{request.status}</Badge>
                     </div>
                   ))}
               </div>
@@ -135,13 +140,11 @@ export default function PatientPrescriptionsPage() {
                           variant="outline"
                           onClick={() => setSelectedPrescription(rx)}
                         >
-                          <RefreshCw className="h-4 w-4 mr-2" />
+                          <RefreshCw className="h-4 w-4" />
                           Request Refill
                         </Button>
                       )}
-                      {hasPendingRefill(rx.id) && (
-                        <Badge variant="secondary">Refill Pending</Badge>
-                      )}
+                      {hasPendingRefill(rx.id) && <Badge variant="secondary">Refill Pending</Badge>}
                     </div>
                   </div>
                 </CardHeader>
@@ -154,10 +157,7 @@ export default function PatientPrescriptionsPage() {
 
                     <TabsContent value="details" className="space-y-3">
                       {rx.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="p-3 rounded-lg bg-muted/50 border"
-                        >
+                        <div key={item.id} className="p-3 rounded-lg bg-muted/50 border">
                           <div className="flex items-start justify-between gap-4">
                             <div className="flex items-start gap-3">
                               <div className="p-2 rounded-lg bg-primary/10">
@@ -170,7 +170,8 @@ export default function PatientPrescriptionsPage() {
                                 </p>
                                 {item.instructions && (
                                   <p className="text-sm text-muted-foreground mt-1">
-                                    <span className="font-medium">Instructions:</span> {item.instructions}
+                                    <span className="font-medium">Instructions:</span>{' '}
+                                    {item.instructions}
                                   </p>
                                 )}
                               </div>
@@ -182,21 +183,22 @@ export default function PatientPrescriptionsPage() {
 
                     <TabsContent value="timeline" className="space-y-4">
                       {getRecentAmendment(rx.id) && (
-                        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg flex gap-3">
-                          <AlertTriangle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
+                        <div className="p-4 bg-warning-subtle border border-warning-border rounded-lg flex gap-3">
+                          <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
                           <div className="flex-1 text-sm">
-                            <p className="font-medium text-amber-900">Prescription recently amended</p>
-                            <p className="text-amber-800">View the timeline below to see all changes</p>
+                            <p className="font-medium text-warning">
+                              Prescription recently amended
+                            </p>
+                            <p className="text-warning">
+                              View the timeline below to see all changes
+                            </p>
                           </div>
                         </div>
                       )}
                       <AuditTimeline recordId={rx.id} recordType="prescription" />
                       <div className="mt-6 pt-6 border-t">
                         <h4 className="font-semibold mb-4">Complete Audit History</h4>
-                        <ForensicTimeline
-                          prescriptionId={rx.id}
-                          showOwnOnly
-                        />
+                        <ForensicTimeline prescriptionId={rx.id} showOwnOnly />
                       </div>
                     </TabsContent>
                   </Tabs>

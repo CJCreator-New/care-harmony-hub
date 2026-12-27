@@ -23,7 +23,7 @@ describe('Table scroll region (A11Y-14)', () => {
             <TableCell>Invoice 1</TableCell>
           </TableRow>
         </TableBody>
-      </Table>,
+      </Table>
     );
 
     const region = screen.getByRole('region', { name: 'Scrollable table' });
@@ -39,13 +39,12 @@ describe('Table scroll region (A11Y-14)', () => {
 });
 
 describe('Badge motion (A11Y-15)', () => {
-  it('gates the emergency pulse behind motion-safe so reduced-motion users get a static badge', () => {
+  it('marks an emergency with a shape and never with motion', () => {
     render(<Badge variant="emergency">Critical</Badge>);
 
     const badge = screen.getByText('Critical');
-    const classes = badge.className.split(/\s+/);
-    expect(classes).toContain('motion-safe:animate-pulse');
-    expect(classes).not.toContain('animate-pulse');
+    expect(badge.outerHTML).toContain('glyph-emergency');
+    expect(badge.outerHTML).not.toContain('animate-');
   });
 });
 

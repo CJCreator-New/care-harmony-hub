@@ -226,7 +226,7 @@ export function MedicationReconciliationModal({
         <DialogHeader>
           <div className="flex items-center justify-between pr-6">
             <DialogTitle className="flex items-center gap-2 text-primary">
-              <Pill className="h-5 w-5 text-emerald-600" />
+              <Pill className="h-5 w-5 text-success" />
               <span>Pharmacist Medication Reconciliation</span>
             </DialogTitle>
             <Badge variant="outline">Stage 2 / 4</Badge>
@@ -291,7 +291,7 @@ export function MedicationReconciliationModal({
                         <TableRow key={med.id}>
                           <TableCell className="font-medium text-xs py-2">
                             <div>{med.name}</div>
-                            <span className="text-[11px] text-muted-foreground">{med.dosage}</span>
+                            <span className="text-xs text-muted-foreground">{med.dosage}</span>
                           </TableCell>
                           <TableCell className="text-xs py-2">{med.frequency}</TableCell>
                           <TableCell className="text-xs text-muted-foreground py-2">
@@ -304,7 +304,7 @@ export function MedicationReconciliationModal({
                                 size="sm"
                                 variant={med.action === 'continue' ? 'default' : 'outline'}
                                 onClick={() => handleToggleInpatientAction(med.id, 'continue')}
-                                className="h-6 text-[10px] px-2"
+                                className="h-6 text-xs px-2"
                               >
                                 Continue
                               </Button>
@@ -313,7 +313,7 @@ export function MedicationReconciliationModal({
                                 size="sm"
                                 variant={med.action === 'discontinue' ? 'destructive' : 'outline'}
                                 onClick={() => handleToggleInpatientAction(med.id, 'discontinue')}
-                                className="h-6 text-[10px] px-2"
+                                className="h-6 text-xs px-2"
                               >
                                 Discontinue
                               </Button>
@@ -329,7 +329,7 @@ export function MedicationReconciliationModal({
               {/* Section 2: New Take-Home Prescriptions */}
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <Building2 className="h-3.5 w-3.5 text-success" />
                   2. New Take-Home Discharge Prescriptions & Fulfillment
                 </h4>
                 <div className="rounded-md border overflow-hidden">
@@ -346,7 +346,7 @@ export function MedicationReconciliationModal({
                         <TableRow key={rx.id}>
                           <TableCell className="font-medium text-xs py-2">
                             <div>{rx.name}</div>
-                            <span className="text-[11px] text-muted-foreground">{rx.dosage}</span>
+                            <span className="text-xs text-muted-foreground">{rx.dosage}</span>
                           </TableCell>
                           <TableCell className="text-xs py-2 text-muted-foreground">
                             {rx.instructions}
@@ -358,7 +358,7 @@ export function MedicationReconciliationModal({
                                 handleFulfillmentChange(rx.id, val)
                               }
                             >
-                              <SelectTrigger className="h-7 w-44 text-[11px] ml-auto">
+                              <SelectTrigger className="h-7 w-44 text-xs ml-auto">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -377,7 +377,7 @@ export function MedicationReconciliationModal({
               {/* Section 3: In-Flight Orders Reconciliation */}
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                  <AlertTriangle className="h-3.5 w-3.5 text-warning" />
                   3. In-Flight Orders Reconciliation (ADR-0003 Invariant)
                 </h4>
                 <div className="rounded-md border overflow-hidden">
@@ -395,7 +395,7 @@ export function MedicationReconciliationModal({
                         <TableRow key={ord.orderId}>
                           <TableCell className="font-medium text-xs py-2">{ord.name}</TableCell>
                           <TableCell className="py-2">
-                            <Badge variant="outline" className="text-[10px] uppercase">
+                            <Badge variant="outline" className="text-xs uppercase">
                               {ord.orderType}
                             </Badge>
                           </TableCell>
@@ -409,7 +409,7 @@ export function MedicationReconciliationModal({
                                 handleInFlightActionChange(ord.orderId, val)
                               }
                             >
-                              <SelectTrigger className="h-7 w-48 text-[11px] ml-auto">
+                              <SelectTrigger className="h-7 w-48 text-xs ml-auto">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -513,7 +513,7 @@ export function MedicationReconciliationModal({
                 onClick={() => setShowRejectForm(true)}
                 disabled={isLoading}
               >
-                <XCircle className="h-4 w-4 mr-1.5" />
+                <XCircle className="h-4 w-4" />
                 Return to Doctor
               </Button>
               <div className="flex gap-2">
@@ -527,18 +527,18 @@ export function MedicationReconciliationModal({
                 </Button>
                 <Button
                   type="button"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  className="bg-success hover:bg-success/90 text-success-foreground"
                   onClick={handleConfirmApprove}
                   disabled={isLoading}
                 >
                   {isLoading ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Approving...
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                      <CheckCircle2 className="h-4 w-4" />
                       Approve Med-Rec & Send to Billing
                     </>
                   )}
@@ -563,12 +563,12 @@ export function MedicationReconciliationModal({
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Returning...
                   </>
                 ) : (
                   <>
-                    <XCircle className="h-4 w-4 mr-1.5" />
+                    <XCircle className="h-4 w-4" />
                     Confirm Return to Doctor
                   </>
                 )}

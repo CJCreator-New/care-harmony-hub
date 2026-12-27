@@ -344,7 +344,7 @@ export function PatientCheckOutModal({
                         !followUpDate && 'text-muted-foreground'
                       )}
                     >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      <CalendarIcon className="h-4 w-4" />
                       {followUpDate ? format(followUpDate, 'PPP') : 'Select date...'}
                     </Button>
                   </PopoverTrigger>
@@ -502,7 +502,7 @@ export function PatientCheckOutModal({
                 {step === 'payment' && <Button onClick={() => goTo('followup')}>Continue</Button>}
                 {step === 'followup' && (
                   <Button onClick={handleCompleteCheckOut} disabled={completeService.isPending}>
-                    {completeService.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    {completeService.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                     Complete Check-Out
                   </Button>
                 )}

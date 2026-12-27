@@ -276,7 +276,7 @@ export default function SignupPage() {
         <meta property="og:url" content="/hospital/signup" />
       </Helmet>
       {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-2/5 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line surface-noise relative overflow-hidden p-12 flex-col justify-between text-white">
+      <div className="hidden lg:flex lg:w-2/5 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line relative overflow-hidden p-12 flex-col justify-between text-white">
         <div className="relative z-10">
           <Link to="/hospital" className="flex items-center gap-2">
             <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-white/20 backdrop-blur">
@@ -287,7 +287,7 @@ export default function SignupPage() {
         </div>
 
         <div className="space-y-6 relative z-10">
-          <h1 className="font-display font-normal italic text-4xl leading-tight">
+          <h1 className="font-normal italic text-4xl leading-tight">
             Register Your
             <br />
             Healthcare Facility
@@ -308,7 +308,7 @@ export default function SignupPage() {
               <div
                 className={cn(
                   'flex items-center justify-center w-10 h-10 rounded-full',
-                  step >= 1 ? 'bg-white text-primary' : 'bg-white/10 text-white/50'
+                  step >= 1 ? 'bg-card text-primary' : 'bg-white/10 text-white/50'
                 )}
               >
                 <Building2 className="w-5 h-5" />
@@ -329,7 +329,7 @@ export default function SignupPage() {
               <div
                 className={cn(
                   'flex items-center justify-center w-10 h-10 rounded-full',
-                  step >= 2 ? 'bg-white text-primary' : 'bg-white/10 text-white/50'
+                  step >= 2 ? 'bg-card text-primary' : 'bg-white/10 text-white/50'
                 )}
               >
                 <User className="w-5 h-5" />
@@ -534,7 +534,7 @@ export default function SignupPage() {
                       onChange={(e) => setHospitalEmail(e.target.value)}
                       className={cn(
                         errors.hospitalEmail && 'border-destructive',
-                        isHospitalEmailAvailable === true && 'border-green-500',
+                        isHospitalEmailAvailable === true && 'border-success',
                         isHospitalEmailAvailable === false && 'border-destructive'
                       )}
                     />
@@ -543,7 +543,7 @@ export default function SignupPage() {
                         <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
                       )}
                       {!checkingEmail && isHospitalEmailAvailable === true && (
-                        <Check className="w-4 h-4 text-green-500" />
+                        <Check className="w-4 h-4 text-success" />
                       )}
                       {!checkingEmail && isHospitalEmailAvailable === false && (
                         <X className="w-4 h-4 text-destructive" />
@@ -609,7 +609,7 @@ export default function SignupPage() {
                       onChange={(e) => setAdminEmail(e.target.value)}
                       className={cn(
                         errors.adminEmail && 'border-destructive',
-                        isAdminEmailAvailable === true && 'border-green-500',
+                        isAdminEmailAvailable === true && 'border-success',
                         isAdminEmailAvailable === false && 'border-destructive'
                       )}
                     />
@@ -618,7 +618,7 @@ export default function SignupPage() {
                         <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
                       )}
                       {!checkingAdminEmail && isAdminEmailAvailable === true && (
-                        <Check className="w-4 h-4 text-green-500" />
+                        <Check className="w-4 h-4 text-success" />
                       )}
                       {!checkingAdminEmail && isAdminEmailAvailable === false && (
                         <X className="w-4 h-4 text-destructive" />
@@ -645,7 +645,7 @@ export default function SignupPage() {
                       type="button"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground rounded"
                     >
                       {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
@@ -687,7 +687,7 @@ export default function SignupPage() {
                   <Button type="submit" size="lg" className="flex-1" disabled={isLoading}>
                     {isLoading ? (
                       <>
-                        <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                        <Loader2 className="w-5 h-5 animate-spin" />
                         Creating Account...
                       </>
                     ) : (

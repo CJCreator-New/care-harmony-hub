@@ -107,8 +107,8 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
               <div className="text-sm">
                 <p className="font-medium mb-1">Use an authenticator app</p>
                 <p className="text-muted-foreground">
-                  You will scan a QR code with an authenticator app (Google Authenticator,
-                  Microsoft Authenticator, Authy, 1Password…) and confirm with a 6-digit code.
+                  You will scan a QR code with an authenticator app (Google Authenticator, Microsoft
+                  Authenticator, Authy, 1Password…) and confirm with a 6-digit code.
                 </p>
               </div>
             </div>
@@ -118,7 +118,7 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
               </p>
             )}
             <Button onClick={start} disabled={isLoading}>
-              {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               Set up authenticator
             </Button>
           </div>
@@ -128,7 +128,7 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
           <div className="space-y-4">
             <div>
               <h4 className="font-medium mb-2">Step 1: Scan the QR code</h4>
-              <div className="flex justify-center p-4 bg-white rounded-lg">
+              <div className="flex justify-center p-4 bg-card rounded-lg">
                 <img src={pending.qrCode} alt="Authenticator QR code" className="w-48 h-48" />
               </div>
               <p className="text-xs text-muted-foreground mt-2 text-center break-all">
@@ -162,7 +162,7 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
               )}
               <div className="flex flex-wrap gap-2 mt-4">
                 <Button onClick={verify} disabled={isLoading || code.length !== 6}>
-                  {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                   Verify and enable
                 </Button>
                 <Button variant="outline" onClick={start} disabled={isLoading}>

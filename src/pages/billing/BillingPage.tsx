@@ -161,9 +161,9 @@ export default function BillingPage() {
             <Button
               onClick={() => setIsCreateInvoiceModalOpen(true)}
               disabled={!permissions.can('billing:read')}
-              className="bg-primary text-white"
+              className="bg-primary text-primary-foreground"
             >
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Create Invoice
             </Button>
           </div>
@@ -194,8 +194,8 @@ export default function BillingPage() {
           </Card>
 
           <Card
-            className={`cursor-pointer transition-all hover:ring-2 hover:ring-yellow-400/50 ${
-              statusFilter === 'partial' ? 'ring-2 ring-yellow-400' : ''
+            className={`cursor-pointer transition-all hover:ring-2 hover:ring-warning ${
+              statusFilter === 'partial' ? 'ring-2 ring-warning' : ''
             }`}
             onClick={() => setStatusFilter(statusFilter === 'partial' ? 'all' : 'partial')}
           >
@@ -216,14 +216,14 @@ export default function BillingPage() {
           </Card>
 
           <Card
-            className={`cursor-pointer transition-all hover:ring-2 hover:ring-green-500/50 ${
-              statusFilter === 'paid' ? 'ring-2 ring-green-500' : ''
+            className={`cursor-pointer transition-all hover:ring-2 hover:ring-success ${
+              statusFilter === 'paid' ? 'ring-2 ring-success' : ''
             }`}
             onClick={() => setStatusFilter(statusFilter === 'paid' ? 'all' : 'paid')}
           >
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Settled / Paid</CardTitle>
-              <CheckCircle className="h-4 w-4 text-green-500" />
+              <CheckCircle className="h-4 w-4 text-success" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
@@ -253,15 +253,15 @@ export default function BillingPage() {
         <Tabs defaultValue="invoices">
           <TabsList>
             <TabsTrigger value="invoices">
-              <FileText className="h-4 w-4 mr-2" />
+              <FileText className="h-4 w-4" />
               Invoices & Billing
             </TabsTrigger>
             <TabsTrigger value="claims">
-              <Shield className="h-4 w-4 mr-2" />
+              <Shield className="h-4 w-4" />
               Insurance Claims
             </TabsTrigger>
             <TabsTrigger value="plans">
-              <Calendar className="h-4 w-4 mr-2" />
+              <Calendar className="h-4 w-4" />
               Payment Plans
             </TabsTrigger>
           </TabsList>
@@ -355,7 +355,7 @@ export default function BillingPage() {
                             <TableCell className="font-semibold text-xs">
                               {formatCurrency(invoice.total)}
                             </TableCell>
-                            <TableCell className="text-xs text-green-600 dark:text-green-400 font-medium">
+                            <TableCell className="text-xs text-success font-medium">
                               {formatCurrency(invoice.paid_amount)}
                             </TableCell>
                             <TableCell
@@ -364,7 +364,7 @@ export default function BillingPage() {
                               {formatCurrency(balance)}
                             </TableCell>
                             <TableCell>
-                              <Badge variant={status.variant} className="text-[11px] capitalize">
+                              <Badge variant={status.variant} className="text-xs capitalize">
                                 {status.label}
                               </Badge>
                             </TableCell>
@@ -377,7 +377,7 @@ export default function BillingPage() {
                                   onClick={() => setReceiptModal({ open: true, invoice })}
                                   title="View & Print Official Receipt"
                                 >
-                                  <Printer className="h-3.5 w-3.5 mr-1" />
+                                  <Printer className="h-3.5 w-3.5" />
                                   Receipt
                                 </Button>
 
@@ -390,7 +390,7 @@ export default function BillingPage() {
                                       className="h-7 px-2.5 text-xs text-primary border-primary/40 hover:bg-primary/5"
                                       onClick={() => setPaymentModal({ open: true, invoice })}
                                     >
-                                      <CreditCard className="mr-1 h-3.5 w-3.5" />
+                                      <CreditCard className="h-3.5 w-3.5" />
                                       Pay
                                     </Button>
                                   )}
@@ -434,9 +434,9 @@ export default function BillingPage() {
               <Button
                 size="sm"
                 onClick={() => setIsCreateClaimModalOpen(true)}
-                className="bg-primary text-white"
+                className="bg-primary text-primary-foreground"
               >
-                <Shield className="h-3.5 w-3.5 mr-1.5" />
+                <Shield className="h-3.5 w-3.5" />
                 Create Insurance Claim
               </Button>
             </div>
@@ -501,7 +501,7 @@ export default function BillingPage() {
                             </TableCell>
                             <TableCell>
                               {claim.diagnosis_codes && claim.diagnosis_codes.length > 0 ? (
-                                <Badge variant="outline" className="font-mono text-[10px]">
+                                <Badge variant="outline" className="font-mono text-xs">
                                   {claim.diagnosis_codes[0]}
                                 </Badge>
                               ) : (
@@ -513,7 +513,7 @@ export default function BillingPage() {
                             </TableCell>
                             <TableCell className="text-xs">
                               {claim.approved_amount != null ? (
-                                <span className="text-green-600 dark:text-green-400 font-semibold">
+                                <span className="text-success font-semibold">
                                   {formatCurrency(claim.approved_amount)}
                                 </span>
                               ) : (
@@ -521,11 +521,11 @@ export default function BillingPage() {
                               )}
                             </TableCell>
                             <TableCell>
-                              <Badge variant={status.variant} className="text-[10px] capitalize">
+                              <Badge variant={status.variant} className="text-xs capitalize">
                                 {status.label}
                               </Badge>
                               {claim.denial_reason && (
-                                <span className="text-[10px] text-destructive block mt-0.5">
+                                <span className="text-xs text-destructive block mt-0.5">
                                   Reason: {claim.denial_reason}
                                 </span>
                               )}
@@ -539,7 +539,7 @@ export default function BillingPage() {
                                   onClick={() => submitClaim.mutate(claim.id)}
                                   disabled={submitClaim.isPending}
                                 >
-                                  <Send className="mr-1 h-3 w-3" />
+                                  <Send className="h-3 w-3" />
                                   Submit
                                 </Button>
                               )}
@@ -551,7 +551,7 @@ export default function BillingPage() {
                                   onClick={() => refreshClaimStatus.mutate(claim.id)}
                                   disabled={refreshClaimStatus.isPending}
                                 >
-                                  <RefreshCw className="mr-1 h-3 w-3" />
+                                  <RefreshCw className="h-3 w-3" />
                                   Refresh
                                 </Button>
                               )}
@@ -578,9 +578,9 @@ export default function BillingPage() {
               <Button
                 size="sm"
                 onClick={() => setIsCreatePlanModalOpen(true)}
-                className="bg-primary text-white"
+                className="bg-primary text-primary-foreground"
               >
-                <Plus className="h-3.5 w-3.5 mr-1.5" />
+                <Plus className="h-3.5 w-3.5" />
                 New Payment Plan
               </Button>
             </div>
@@ -664,7 +664,7 @@ export default function BillingPage() {
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-[11px] text-muted-foreground">
+                                <span className="text-xs text-muted-foreground">
                                   {paid}/{plan.total_installments}
                                 </span>
                               </div>
@@ -677,7 +677,7 @@ export default function BillingPage() {
                               )}
                             </TableCell>
                             <TableCell>
-                              <Badge variant={delinquency.badgeVariant} className="text-[10px]">
+                              <Badge variant={delinquency.badgeVariant} className="text-xs">
                                 {delinquency.label}
                               </Badge>
                             </TableCell>
@@ -686,10 +686,10 @@ export default function BillingPage() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 px-2 text-xs text-green-700 dark:text-green-400 border-green-400/40 hover:bg-green-50 dark:hover:bg-green-950/20"
+                                  className="h-7 px-2 text-xs text-success border-success hover:bg-success-subtle "
                                   onClick={() => setInstallmentModal({ open: true, plan })}
                                 >
-                                  <CreditCard className="mr-1 h-3 w-3" />
+                                  <CreditCard className="h-3 w-3" />
                                   Collect
                                 </Button>
                               )}

@@ -64,7 +64,7 @@ export function PrescriptionClarificationModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
+          <DialogTitle className="flex items-center gap-2 text-primary ">
             <HelpCircle className="h-5 w-5" />
             Request Prescriber Clarification
           </DialogTitle>
@@ -76,9 +76,9 @@ export function PrescriptionClarificationModal({
 
         <div className="space-y-4 py-2">
           {/* Target Encounter Info */}
-          <div className="rounded-lg border border-purple-200 bg-purple-50/40 dark:border-purple-900/50 dark:bg-purple-950/20 p-3 text-xs space-y-1">
+          <div className="rounded-lg border border-primary-border bg-primary-subtle p-3 text-xs space-y-1">
             <div className="flex items-center justify-between font-medium">
-              <span className="flex items-center gap-1 text-purple-900 dark:text-purple-300">
+              <span className="flex items-center gap-1 text-primary ">
                 <User className="h-3.5 w-3.5" />
                 Patient: {prescription.patient?.first_name} {prescription.patient?.last_name}
               </span>
@@ -139,8 +139,8 @@ export function PrescriptionClarificationModal({
             />
           </div>
 
-          <div className="rounded-md border border-amber-200 bg-amber-50/50 p-2 text-[11px] text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300 flex items-start gap-1.5">
-            <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-600" />
+          <div className="rounded-md border border-warning-border bg-warning-subtle p-2 text-xs text-warning flex items-start gap-1.5">
+            <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" />
             <span>
               Submitting this inquiry will update the prescription status to{' '}
               <strong>Awaiting Clarification</strong> and alert Dr.{' '}
@@ -156,12 +156,12 @@ export function PrescriptionClarificationModal({
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !canSubmit}
-            className="bg-purple-600 hover:bg-purple-700 text-white"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground"
           >
             {isLoading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Send className="mr-2 h-4 w-4" />
+              <Send className="h-4 w-4" />
             )}
             Send to Prescriber
           </Button>

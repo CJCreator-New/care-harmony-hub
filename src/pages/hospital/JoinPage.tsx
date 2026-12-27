@@ -17,34 +17,28 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import {
-  Building2,
-  Loader2,
-  Eye,
-  EyeOff,
-  CheckCircle2,
-  XCircle,
-  UserPlus,
-} from 'lucide-react';
+import { Building2, Loader2, Eye, EyeOff, CheckCircle2, XCircle, UserPlus } from 'lucide-react';
 import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
 import { getEdgeFunctionErrorMessage } from '@/lib/onboarding/edgeFunctionError';
 
-const joinSchema = z.object({
-  firstName: z.string().min(2, 'First name must be at least 2 characters'),
-  lastName: z.string().min(2, 'Last name must be at least 2 characters'),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-    .regex(/[0-9]/, 'Password must contain at least one number')
-    .regex(/[!@#$%^&*]/, 'Password must contain at least one symbol (!@#$%^&*)'),
-  confirmPassword: z.string(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
-});
+const joinSchema = z
+  .object({
+    firstName: z.string().min(2, 'First name must be at least 2 characters'),
+    lastName: z.string().min(2, 'Last name must be at least 2 characters'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+      .regex(/[0-9]/, 'Password must contain at least one number')
+      .regex(/[!@#$%^&*]/, 'Password must contain at least one symbol (!@#$%^&*)'),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords don't match",
+    path: ['confirmPassword'],
+  });
 
 type JoinFormData = z.infer<typeof joinSchema>;
 
@@ -104,13 +98,13 @@ export default function JoinPage() {
     }
 
     const result = await getInvitationByToken(token);
-    
+
     if (result.error || !result.data) {
       setInvitationError(result.error || 'Invalid or expired invitation');
     } else {
       setInvitation(result.data as InvitationDetails);
     }
-    
+
     setIsLoadingInvitation(false);
   };
 
@@ -120,14 +114,17 @@ export default function JoinPage() {
     setIsSubmitting(true);
 
     try {
-      const { data: result, error: invokeError } = await supabase.functions.invoke('accept-invitation-signup', {
-        body: {
-          token,
-          password: data.password,
-          firstName: data.firstName,
-          lastName: data.lastName,
-        },
-      });
+      const { data: result, error: invokeError } = await supabase.functions.invoke(
+        'accept-invitation-signup',
+        {
+          body: {
+            token,
+            password: data.password,
+            firstName: data.firstName,
+            lastName: data.lastName,
+          },
+        }
+      );
 
       if (invokeError) {
         // Show the server's reason (for example "Unable to accept invitation")
@@ -213,14 +210,10 @@ export default function JoinPage() {
           <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-8">
             <Building2 className="h-10 w-10 text-primary" />
           </div>
-          <h1 className="text-3xl font-bold mb-4">
-            Join {invitation.hospital.name}
-          </h1>
+          <h1 className="text-3xl font-bold mb-4">Join {invitation.hospital.name}</h1>
           <p className="text-muted-foreground text-lg mb-8">
             You've been invited to join as a{' '}
-            <span className="font-semibold text-foreground">
-              {getRoleLabel(invitation.role)}
-            </span>
+            <span className="font-semibold text-foreground">{getRoleLabel(invitation.role)}</span>
           </p>
           <Badge variant="outline" className="text-lg px-4 py-2">
             {getRoleLabel(invitation.role)}
@@ -232,18 +225,14 @@ export default function JoinPage() {
       <div className="flex-1 flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-md">
           <div className="lg:hidden text-center mb-8">
-            <h1 className="text-2xl font-bold mb-2">
-              Join {invitation.hospital.name}
-            </h1>
+            <h1 className="text-2xl font-bold mb-2">Join {invitation.hospital.name}</h1>
             <Badge variant="outline">{getRoleLabel(invitation.role)}</Badge>
           </div>
 
           <div className="space-y-6">
             <div>
               <h2 className="text-2xl font-bold">Complete Your Profile</h2>
-              <p className="text-muted-foreground mt-1">
-                Create your account to get started
-              </p>
+              <p className="text-muted-foreground mt-1">Create your account to get started</p>
             </div>
 
             <div className="rounded-lg bg-muted/50 p-4">
@@ -329,9 +318,7 @@ export default function JoinPage() {
                       )}
                       <span
                         className={
-                          req.regex.test(password)
-                            ? 'text-success'
-                            : 'text-muted-foreground'
+                          req.regex.test(password) ? 'text-success' : 'text-muted-foreground'
                         }
                       >
                         {req.label}
@@ -359,20 +346,15 @@ export default function JoinPage() {
                   )}
                 />
 
-                <Button
-                  type="submit"
-                  className="w-full"
-                  size="lg"
-                  disabled={isSubmitting}
-                >
+                <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Creating Account...
                     </>
                   ) : (
                     <>
-                      <UserPlus className="mr-2 h-4 w-4" />
+                      <UserPlus className="h-4 w-4" />
                       Join Team
                     </>
                   )}

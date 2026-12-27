@@ -38,24 +38,24 @@ interface HealthCheckResponse {
 const getStatusBadgeColor = (status: string): string => {
   switch (status) {
     case 'healthy':
-      return 'bg-green-100 text-green-800';
+      return 'bg-success-subtle text-success';
     case 'degraded':
-      return 'bg-yellow-100 text-yellow-800';
+      return 'bg-warning-subtle text-warning';
     case 'unhealthy':
-      return 'bg-red-100 text-red-800';
+      return 'bg-destructive-subtle text-destructive';
     default:
-      return 'bg-gray-100 text-gray-800';
+      return 'bg-muted text-foreground';
   }
 };
 
 const getStatusIcon = (status: string) => {
   switch (status) {
     case 'healthy':
-      return <CheckCircle className="w-5 h-5 text-green-600" />;
+      return <CheckCircle className="w-5 h-5 text-success" />;
     case 'degraded':
-      return <AlertCircle className="w-5 h-5 text-yellow-600" />;
+      return <AlertCircle className="w-5 h-5 text-warning" />;
     case 'unhealthy':
-      return <AlertTriangle className="w-5 h-5 text-red-600" />;
+      return <AlertTriangle className="w-5 h-5 text-destructive" />;
     default:
       return null;
   }
@@ -75,10 +75,9 @@ export function SystemHealthDashboard() {
     try {
       setLoading(true);
       // A relative fetch('/functions/v1/...') hits the SPA host, not Supabase (FUNC-17).
-      const { data, error } = await supabase.functions.invoke<HealthCheckResponse>(
-        'health-check',
-        { method: 'GET' }
-      );
+      const { data, error } = await supabase.functions.invoke<HealthCheckResponse>('health-check', {
+        method: 'GET',
+      });
       let body = data;
       if (error) {
         // health-check answers 503 with a full report when a service is down;
@@ -109,9 +108,9 @@ export function SystemHealthDashboard() {
 
   if (!isAdmin) {
     return (
-      <Alert className="border-red-200 bg-red-50">
-        <AlertTriangle className="h-4 w-4 text-red-600" />
-        <AlertDescription className="text-red-800">
+      <Alert className="border-destructive-border bg-destructive-subtle">
+        <AlertTriangle className="h-4 w-4 text-destructive" />
+        <AlertDescription className="text-destructive">
           Access denied. Admin role required to view system health.
         </AlertDescription>
       </Alert>
@@ -123,7 +122,7 @@ export function SystemHealthDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">System Health Dashboard</h1>
-          <p className="text-gray-600 mt-1">Monitor system status and service health</p>
+          <p className="text-muted-foreground mt-1">Monitor system status and service health</p>
         </div>
         <Button onClick={fetchHealth} disabled={loading} size="sm">
           <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
@@ -238,9 +237,7 @@ export function SystemHealthDashboard() {
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-lg">Lovable AI</CardTitle>
                     <Badge
-                      className={getStatusBadgeColor(
-                        health.external_apis.lovable_ai || 'untested'
-                      )}
+                      className={getStatusBadgeColor(health.external_apis.lovable_ai || 'untested')}
                     >
                       {health.external_apis.lovable_ai || 'untested'}
                     </Badge>
@@ -300,18 +297,16 @@ export function SystemHealthDashboard() {
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div>
-                  <p className="text-sm text-gray-600">Response Time</p>
+                  <p className="text-sm text-muted-foreground">Response Time</p>
                   <p className="text-2xl font-bold">{health.metrics.response_time_ms}ms</p>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Memory Usage</p>
+                  <p className="text-sm text-muted-foreground">Memory Usage</p>
                   <p className="text-2xl font-bold">{health.metrics.memory_usage_mb}MB</p>
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Uptime</p>
-                  <p className="text-2xl font-bold">
-                    {Math.round(health.uptime / 1000)}s
-                  </p>
+                  <p className="text-sm text-muted-foreground">Uptime</p>
+                  <p className="text-2xl font-bold">{Math.round(health.uptime / 1000)}s</p>
                 </div>
               </div>
             </CardContent>
@@ -327,7 +322,7 @@ export function SystemHealthDashboard() {
 
       {loading && (
         <div className="flex items-center justify-center py-12">
-          <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
+          <RefreshCw className="w-8 h-8 animate-spin text-info" />
         </div>
       )}
     </div>

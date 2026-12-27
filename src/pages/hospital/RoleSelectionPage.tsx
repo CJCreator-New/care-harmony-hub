@@ -33,43 +33,43 @@ const ROLE_META: Record<UserRole, RoleMeta> = {
     label: 'Administrator',
     description: 'Manage staff, hospital settings, and system-wide configuration.',
     icon: ShieldCheck,
-    accent: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
+    accent: 'bg-primary-subtle text-primary  ',
   },
   doctor: {
     label: 'Doctor',
     description: 'Conduct consultations, review labs, and manage patient care plans.',
     icon: Stethoscope,
-    accent: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+    accent: 'bg-info-subtle text-info  ',
   },
   nurse: {
     label: 'Nurse',
     description: 'Triage patients, record vitals, and coordinate care workflows.',
     icon: HeartPulse,
-    accent: 'bg-pink-100 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400',
+    accent: 'bg-primary-subtle text-primary  ',
   },
   receptionist: {
     label: 'Receptionist',
     description: 'Schedule appointments, manage the queue, and register patients.',
     icon: ClipboardList,
-    accent: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400',
+    accent: 'bg-info-subtle text-info  ',
   },
   pharmacist: {
     label: 'Pharmacist',
     description: 'Dispense medications, verify prescriptions, and manage inventory.',
     icon: Pill,
-    accent: 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400',
+    accent: 'bg-success-subtle text-success  ',
   },
   lab_technician: {
     label: 'Lab Technician',
     description: 'Process lab orders, enter results, and manage specimens.',
     icon: TestTube2,
-    accent: 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400',
+    accent: 'bg-warning-subtle text-warning  ',
   },
   patient: {
     label: 'Patient',
     description: 'View appointments, prescriptions, lab results, and medical history.',
     icon: User,
-    accent: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+    accent: 'bg-muted text-muted-foreground  ',
   },
 };
 
@@ -171,7 +171,7 @@ export default function RoleSelectionPage() {
                   className={cn(
                     'group w-full flex items-center gap-4 rounded-xl border p-4 text-left',
                     'bg-card hover:bg-accent/50 transition-colors duration-150',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                    ' '
                   )}
                 >
                   <div

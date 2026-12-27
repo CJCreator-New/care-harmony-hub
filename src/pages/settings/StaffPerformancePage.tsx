@@ -6,14 +6,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useStaffPerformance } from '@/hooks/useStaffPerformance';
 import { format } from 'date-fns';
 import {
-  Users, 
-  Calendar, 
-  Stethoscope, 
-  Clock, 
-  Pill, 
+  Users,
+  Calendar,
+  Stethoscope,
+  Clock,
+  Pill,
   TestTube2,
   TrendingUp,
-  Award
+  Award,
 } from 'lucide-react';
 import {
   Table,
@@ -26,11 +26,11 @@ import {
 import { getRoleLabel } from '@/types/rbac';
 
 const roleColors: Record<string, string> = {
-  doctor: 'bg-blue-500/10 text-blue-700 dark:text-blue-400',
-  nurse: 'bg-green-500/10 text-green-700 dark:text-green-400',
-  receptionist: 'bg-purple-500/10 text-purple-700 dark:text-purple-400',
-  pharmacist: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
-  lab_technician: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400',
+  doctor: 'bg-info/10 text-info ',
+  nurse: 'bg-success/10 text-success ',
+  receptionist: 'bg-primary/10 text-primary ',
+  pharmacist: 'bg-warning/10 text-warning ',
+  lab_technician: 'bg-info/10 text-info ',
 };
 
 const skeletonRowKeys = ['row-1', 'row-2', 'row-3'];
@@ -43,25 +43,28 @@ function StaffPerformancePageContent() {
     : null;
 
   // Calculate totals
-  const totals = performance?.reduce((acc, staff) => ({
-    patientsToday: acc.patientsToday + staff.patientsSeenToday,
-    patientsMonth: acc.patientsMonth + staff.patientsSeenThisMonth,
-    appointmentsToday: acc.appointmentsToday + staff.appointmentsCompletedToday,
-    appointmentsMonth: acc.appointmentsMonth + staff.appointmentsCompletedThisMonth,
-    consultationsToday: acc.consultationsToday + staff.consultationsCompletedToday,
-    consultationsMonth: acc.consultationsMonth + staff.consultationsCompletedThisMonth,
-  }), {
-    patientsToday: 0,
-    patientsMonth: 0,
-    appointmentsToday: 0,
-    appointmentsMonth: 0,
-    consultationsToday: 0,
-    consultationsMonth: 0,
-  });
+  const totals = performance?.reduce(
+    (acc, staff) => ({
+      patientsToday: acc.patientsToday + staff.patientsSeenToday,
+      patientsMonth: acc.patientsMonth + staff.patientsSeenThisMonth,
+      appointmentsToday: acc.appointmentsToday + staff.appointmentsCompletedToday,
+      appointmentsMonth: acc.appointmentsMonth + staff.appointmentsCompletedThisMonth,
+      consultationsToday: acc.consultationsToday + staff.consultationsCompletedToday,
+      consultationsMonth: acc.consultationsMonth + staff.consultationsCompletedThisMonth,
+    }),
+    {
+      patientsToday: 0,
+      patientsMonth: 0,
+      appointmentsToday: 0,
+      appointmentsMonth: 0,
+      consultationsToday: 0,
+      consultationsMonth: 0,
+    }
+  );
 
   // Find top performers
   const topDoctor = performance
-    ?.filter(s => s.role === 'doctor')
+    ?.filter((s) => s.role === 'doctor')
     .sort((a, b) => b.consultationsCompletedThisMonth - a.consultationsCompletedThisMonth)[0];
 
   return (
@@ -70,11 +73,13 @@ function StaffPerformancePageContent() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Staff Performance</h1>
           <p className="text-muted-foreground">
-            Track staff metrics including patients seen, appointments completed, and consultation times.
+            Track staff metrics including patients seen, appointments completed, and consultation
+            times.
           </p>
           {!isLoading && referenceLabel && !data?.isCurrentDateReference && (
             <p className="text-sm text-muted-foreground">
-              Showing the latest seeded activity from {referenceLabel} because there is no current-day staff activity yet.
+              Showing the latest seeded activity from {referenceLabel} because there is no
+              current-day staff activity yet.
             </p>
           )}
         </div>
@@ -167,9 +172,7 @@ function StaffPerformancePageContent() {
               <TrendingUp className="h-5 w-5" />
               Individual Performance
             </CardTitle>
-            <CardDescription>
-              Detailed metrics for each staff member this month
-            </CardDescription>
+            <CardDescription>Detailed metrics for each staff member this month</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -211,7 +214,9 @@ function StaffPerformancePageContent() {
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex flex-col">
-                          <span className="font-semibold">{staff.appointmentsCompletedThisMonth}</span>
+                          <span className="font-semibold">
+                            {staff.appointmentsCompletedThisMonth}
+                          </span>
                           <span className="text-xs text-muted-foreground">
                             {staff.appointmentsCompletedToday} today
                           </span>
@@ -219,7 +224,9 @@ function StaffPerformancePageContent() {
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex flex-col">
-                          <span className="font-semibold">{staff.consultationsCompletedThisMonth}</span>
+                          <span className="font-semibold">
+                            {staff.consultationsCompletedThisMonth}
+                          </span>
                           <span className="text-xs text-muted-foreground">
                             {staff.consultationsCompletedToday} today
                           </span>

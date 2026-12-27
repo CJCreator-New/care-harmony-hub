@@ -51,9 +51,7 @@ export function RoleSwitcher({
 
     setSwitching(true);
     try {
-      const result = onSwitchRole
-        ? await onSwitchRole(targetRole)
-        : await switchRole(targetRole);
+      const result = onSwitchRole ? await onSwitchRole(targetRole) : await switchRole(targetRole);
       const error =
         result && typeof result === 'object' && 'error' in result ? (result as any).error : null;
       if (error) throw error;
@@ -66,7 +64,7 @@ export function RoleSwitcher({
   };
 
   const availableRoles = activeRole
-    ? roles.filter(role => {
+    ? roles.filter((role) => {
         if (role === activeRole) return false;
         const validation = isValidRoleTransition(activeRole, role, roles);
         return validation.valid;
@@ -81,7 +79,7 @@ export function RoleSwitcher({
           disabled={switching || !activeRole}
           className={isDev ? 'gap-2 shadow-lg border-2 bg-background' : undefined}
         >
-          <Icon className={isDev ? 'h-4 w-4 text-yellow-500' : 'h-4 w-4 mr-2'} />
+          <Icon className={isDev ? 'h-4 w-4 text-warning' : 'h-4 w-4 mr-2'} />
           {isDev && <span className="hidden sm:inline">Test Mode:</span>}
           {getRoleLabel(activeRole) || 'Select Role'}
         </Button>
@@ -90,35 +88,25 @@ export function RoleSwitcher({
         {isDev && (
           <>
             <DropdownMenuLabel className="flex items-center gap-2">
-              <TestTube2 className="h-4 w-4 text-yellow-500" />
+              <TestTube2 className="h-4 w-4 text-warning" />
               Switch Role (Testing)
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
           </>
         )}
-        {availableRoles.map(role => (
-          <DropdownMenuItem
-            key={role}
-            onClick={() => handleRoleSwitch(role)}
-          >
-            <span className={`mr-2 ${ROLE_INFO[role]?.color || 'text-gray-500'}`}>
-              •
-            </span>
+        {availableRoles.map((role) => (
+          <DropdownMenuItem key={role} onClick={() => handleRoleSwitch(role)}>
+            <span className={`mr-2 ${ROLE_INFO[role]?.color || 'text-muted-foreground'}`}>•</span>
             {ROLE_INFO[role]?.label || role}
           </DropdownMenuItem>
         ))}
         {availableRoles.length === 0 && (
-          <DropdownMenuItem disabled>
-            No other roles available
-          </DropdownMenuItem>
+          <DropdownMenuItem disabled>No other roles available</DropdownMenuItem>
         )}
         {isDev && onReset && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={onReset}
-              className="text-destructive focus:text-destructive"
-            >
+            <DropdownMenuItem onClick={onReset} className="text-destructive focus:text-destructive">
               Reset to Actual Role
             </DropdownMenuItem>
           </>

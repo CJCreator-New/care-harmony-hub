@@ -105,7 +105,7 @@ export function DischargeQueueSection({
                           Returned
                         </Badge>
                       ) : (
-                        <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-amber-300">
+                        <Badge className="bg-warning-subtle text-warning hover:bg-warning-subtle border-warning-border">
                           Pending Review
                         </Badge>
                       )}
@@ -125,7 +125,7 @@ export function DischargeQueueSection({
                       </div>
                     )}
 
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Updated{' '}
                       {formatDistanceToNow(new Date(workflow.updated_at), { addSuffix: true })}
                       {workflow.consultation_id &&
@@ -137,41 +137,41 @@ export function DischargeQueueSection({
                     {workflow.rejection_reason ? (
                       <AlertTriangle className="h-4 w-4 text-destructive" />
                     ) : (
-                      <Clock3 className="h-4 w-4 text-amber-500" />
+                      <Clock3 className="h-4 w-4 text-warning" />
                     )}
                     <span className="capitalize">{workflow.status}</span>
                   </div>
                 </div>
 
                 {workflow.status === 'staging' && (
-                  <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  <div className="space-y-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-warning">
                     <p className="font-semibold">
                       Preparation running in parallel. Patient release locked until all clearances
                       complete.
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-md border bg-background/70 px-2 py-1.5">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <div className="text-xs uppercase tracking-wide text-muted-foreground">
                           Pharmacy
                         </div>
                         <div className="flex items-center gap-1 font-medium">
                           {workflow.pharmacy_cleared ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                           ) : (
-                            <Clock3 className="h-3.5 w-3.5 text-amber-500" />
+                            <Clock3 className="h-3.5 w-3.5 text-warning" />
                           )}
                           {workflow.pharmacy_cleared ? 'Cleared' : 'Pending reconciliation'}
                         </div>
                       </div>
                       <div className="rounded-md border bg-background/70 px-2 py-1.5">
-                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        <div className="text-xs uppercase tracking-wide text-muted-foreground">
                           Billing
                         </div>
                         <div className="flex items-center gap-1 font-medium">
                           {workflow.billing_cleared ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                           ) : (
-                            <Clock3 className="h-3.5 w-3.5 text-amber-500" />
+                            <Clock3 className="h-3.5 w-3.5 text-warning" />
                           )}
                           {workflow.billing_cleared ? 'Cleared' : 'Pending invoice'}
                         </div>

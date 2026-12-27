@@ -50,7 +50,8 @@ export default function PatientMessagesPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const { data: allMessages = [], isLoading: messagesLoading } = useMessages();
-  const { data: conversation = [], isLoading: conversationLoading } = useConversation(selectedContactId);
+  const { data: conversation = [], isLoading: conversationLoading } =
+    useConversation(selectedContactId);
   const { data: contacts = [], isLoading: contactsLoading } = useMessageContacts();
   const sendMessage = useSendMessage();
   const markAsRead = useMarkAsRead();
@@ -61,10 +62,8 @@ export default function PatientMessagesPage() {
   // Get unique conversations (group by other user)
   const conversations = allMessages.reduce((acc, msg) => {
     const otherId = msg.sender_id === user?.id ? msg.recipient_id : msg.sender_id;
-    const otherName = msg.sender_id === user?.id 
-      ? msg.recipient 
-      : msg.sender;
-    
+    const otherName = msg.sender_id === user?.id ? msg.recipient : msg.sender;
+
     if (!acc.has(otherId)) {
       acc.set(otherId, {
         contactId: otherId,
@@ -94,9 +93,9 @@ export default function PatientMessagesPage() {
   useEffect(() => {
     if (selectedContactId && conversation.length > 0) {
       const unreadIds = conversation
-        .filter(m => m.recipient_id === user?.id && !m.is_read)
-        .map(m => m.id);
-      
+        .filter((m) => m.recipient_id === user?.id && !m.is_read)
+        .map((m) => m.id);
+
       if (unreadIds.length > 0) {
         markAsRead.mutate(unreadIds);
       }
@@ -141,7 +140,7 @@ export default function PatientMessagesPage() {
             <p className="text-muted-foreground">Communicate with your healthcare providers</p>
           </div>
           <Button onClick={() => setIsNewMessageDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             New Message
           </Button>
         </div>
@@ -180,7 +179,10 @@ export default function PatientMessagesPage() {
                         <div className="flex items-center gap-3">
                           <Avatar className="h-10 w-10">
                             <AvatarFallback>
-                              {convo.contactName.split(' ').map(n => n[0]).join('')}
+                              {convo.contactName
+                                .split(' ')
+                                .map((n) => n[0])
+                                .join('')}
                             </AvatarFallback>
                           </Avatar>
                           <div className="flex-1 min-w-0">
@@ -245,9 +247,7 @@ export default function PatientMessagesPage() {
                               <div
                                 className={cn(
                                   'max-w-[75%] rounded-lg px-4 py-2',
-                                  isOwn
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'bg-muted'
+                                  isOwn ? 'bg-primary text-primary-foreground' : 'bg-muted'
                                 )}
                               >
                                 {msg.subject && (
@@ -316,9 +316,7 @@ export default function PatientMessagesPage() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>New Message</DialogTitle>
-              <DialogDescription>
-                Send a message to your healthcare provider
-              </DialogDescription>
+              <DialogDescription>Send a message to your healthcare provider</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
@@ -370,7 +368,7 @@ export default function PatientMessagesPage() {
                 onClick={handleStartNewConversation}
                 disabled={!newConvoRecipient || !newConvoMessage.trim() || sendMessage.isPending}
               >
-                {sendMessage.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {sendMessage.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Send Message
               </Button>
             </DialogFooter>

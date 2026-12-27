@@ -682,7 +682,7 @@ export default function LaboratoryPage() {
             </p>
           </div>
           <Button onClick={() => setNewLabOrderOpen(true)} disabled={!canManageLabOrders}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="h-4 w-4" />
             New Lab Order
           </Button>
         </div>
@@ -827,7 +827,7 @@ export default function LaboratoryPage() {
                 {!searchTerm && (
                   <Button className="mt-4" asChild>
                     <Link to="/consultations">
-                      <Plus className="h-4 w-4 mr-2" />
+                      <Plus className="h-4 w-4" />
                       Create Lab Order
                     </Link>
                   </Button>
@@ -868,13 +868,13 @@ export default function LaboratoryPage() {
                                 {order.is_critical && (
                                   <Badge
                                     variant="destructive"
-                                    className="text-[10px] px-1 py-0 uppercase animate-pulse font-bold"
+                                    className="text-xs px-1 py-0 uppercase animate-pulse font-bold"
                                   >
                                     Panic
                                   </Badge>
                                 )}
                               </div>
-                              <span className="text-[11px] text-muted-foreground">
+                              <span className="text-xs text-muted-foreground">
                                 {getLabCategory(order)}
                               </span>
                             </div>
@@ -886,7 +886,7 @@ export default function LaboratoryPage() {
                                   <QrCode className="h-3 w-3" />
                                   {accession.barcode}
                                 </span>
-                                <span className="text-[11px] text-muted-foreground block truncate max-w-[140px]">
+                                <span className="text-xs text-muted-foreground block truncate max-w-[140px]">
                                   {accession.containerType ||
                                     order.specimen_type ||
                                     'Standard Tube'}
@@ -929,7 +929,7 @@ export default function LaboratoryPage() {
                                   disabled={!canManageLabOrders}
                                   className="h-8 text-xs font-medium"
                                 >
-                                  <TestTube2 className="h-3.5 w-3.5 mr-1 text-primary" />
+                                  <TestTube2 className="h-3.5 w-3.5 text-primary" />
                                   Accession
                                 </Button>
                               )}
@@ -943,7 +943,7 @@ export default function LaboratoryPage() {
                                     disabled={!canManageLabOrders}
                                     className="h-8 text-xs font-medium"
                                   >
-                                    <Play className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+                                    <Play className="h-3.5 w-3.5 text-success" />
                                     Start
                                   </Button>
                                   <Button
@@ -953,7 +953,7 @@ export default function LaboratoryPage() {
                                     disabled={!canManageLabOrders}
                                     className="h-8 text-xs text-destructive hover:bg-destructive/10"
                                   >
-                                    <XCircle className="h-3.5 w-3.5 mr-1" />
+                                    <XCircle className="h-3.5 w-3.5" />
                                     Reject
                                   </Button>
                                 </>
@@ -967,7 +967,7 @@ export default function LaboratoryPage() {
                                     disabled={!canManageLabOrders}
                                     className="h-8 text-xs font-semibold shadow-sm"
                                   >
-                                    <Upload className="h-3.5 w-3.5 mr-1" />
+                                    <Upload className="h-3.5 w-3.5" />
                                     Results
                                   </Button>
                                   <Button
@@ -977,7 +977,7 @@ export default function LaboratoryPage() {
                                     disabled={!canManageLabOrders}
                                     className="h-8 text-xs text-destructive hover:bg-destructive/10"
                                   >
-                                    <XCircle className="h-3.5 w-3.5 mr-1" />
+                                    <XCircle className="h-3.5 w-3.5" />
                                     Reject
                                   </Button>
                                 </>
@@ -992,7 +992,7 @@ export default function LaboratoryPage() {
                                       onClick={() => handleOpenAcknowledgmentModal(order)}
                                       className="h-8 text-xs font-bold animate-pulse"
                                     >
-                                      <PhoneCall className="h-3.5 w-3.5 mr-1" />
+                                      <PhoneCall className="h-3.5 w-3.5" />
                                       Read-Back
                                     </Button>
                                   )}
@@ -1002,7 +1002,7 @@ export default function LaboratoryPage() {
                                     onClick={() => openViewDialog(order)}
                                     className="h-8 text-xs"
                                   >
-                                    <Eye className="h-3.5 w-3.5 mr-1" />
+                                    <Eye className="h-3.5 w-3.5" />
                                     View
                                   </Button>
                                 </>
@@ -1015,7 +1015,7 @@ export default function LaboratoryPage() {
                                   onClick={() => openViewDialog(order)}
                                   className="h-8 text-xs text-muted-foreground"
                                 >
-                                  <Eye className="h-3.5 w-3.5 mr-1" />
+                                  <Eye className="h-3.5 w-3.5" />
                                   Details
                                 </Button>
                               )}
@@ -1106,11 +1106,9 @@ export default function LaboratoryPage() {
           {showAuditTimeline && viewOrder ? (
             <div className="space-y-4 py-4">
               {getRecentAmendment(viewOrder.id) && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-800">
-                    Critical value status was recently amended
-                  </p>
+                <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg flex gap-2">
+                  <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-warning">Critical value status was recently amended</p>
                 </div>
               )}
               <AuditTimeline recordId={viewOrder.id} recordType="lab_result" />
@@ -1148,8 +1146,8 @@ export default function LaboratoryPage() {
                 {viewAcknowledgment && (
                   <div>
                     <span className="text-muted-foreground block">Verbal Read-Back Clinician:</span>
-                    <strong className="text-emerald-700 flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    <strong className="text-success flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5 text-success" />
                       {viewAcknowledgment.clinicianName} ({viewAcknowledgment.clinicianRole})
                     </strong>
                   </div>

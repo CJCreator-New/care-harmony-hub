@@ -184,7 +184,7 @@ export function CreateClaimModal({
                 <SelectTrigger id="claim-patient">
                   <SelectValue placeholder="Select patient" />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   {patientsList.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.first_name} {p.last_name} ({p.mrn})
@@ -204,7 +204,7 @@ export function CreateClaimModal({
                     }
                   />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   {patientInvoices.map((inv) => (
                     <SelectItem key={inv.id} value={inv.id}>
                       {inv.invoice_number} — {formatCurrency(inv.total)} ({inv.status})
@@ -223,7 +223,7 @@ export function CreateClaimModal({
                 <SelectTrigger id="claim-provider">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   {POPULAR_INSURANCE_PROVIDERS.map((p) => (
                     <SelectItem key={p} value={p}>
                       {p}
@@ -260,11 +260,11 @@ export function CreateClaimModal({
               <div className="flex items-center justify-between">
                 <Label htmlFor="icd-code">ICD-10 Code *</Label>
                 {icd10Valid ? (
-                  <span className="text-[11px] text-green-600 flex items-center gap-0.5">
+                  <span className="text-xs text-success flex items-center gap-0.5">
                     <CheckCircle2 className="h-3 w-3" /> Valid
                   </span>
                 ) : (
-                  <span className="text-[11px] text-destructive flex items-center gap-0.5">
+                  <span className="text-xs text-destructive flex items-center gap-0.5">
                     <AlertCircle className="h-3 w-3" /> Format error
                   </span>
                 )}
@@ -305,14 +305,14 @@ export function CreateClaimModal({
 
           {/* Quick ICD-10 chips */}
           <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-[11px] text-muted-foreground flex items-center gap-1 mr-1">
-              <Sparkles className="h-3 w-3 text-amber-500" /> Suggestions:
+            <span className="text-xs text-muted-foreground flex items-center gap-1 mr-1">
+              <Sparkles className="h-3 w-3 text-warning" /> Suggestions:
             </span>
             {COMMON_ICD10_CODES.slice(0, 5).map((icd) => (
               <Badge
                 key={icd.code}
                 variant="outline"
-                className="cursor-pointer hover:bg-muted text-[10px]"
+                className="cursor-pointer hover:bg-muted text-xs"
                 onClick={() => setDiagnosisCode(icd.code)}
               >
                 {icd.code} ({icd.description.split(' ')[0]})
@@ -323,13 +323,13 @@ export function CreateClaimModal({
           {/* Pre-Authorization Guard Alert */}
           {preAuthNeeded && (
             <Alert
-              className={`border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 ${!preAuthValid ? 'border-destructive' : ''}`}
+              className={`border-warning-border  bg-warning-subtle  ${!preAuthValid ? 'border-destructive' : ''}`}
             >
-              <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              <AlertTitle className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+              <AlertCircle className="h-4 w-4 text-warning " />
+              <AlertTitle className="text-xs font-semibold text-warning ">
                 Mandatory Pre-Authorization Required
               </AlertTitle>
-              <AlertDescription className="text-xs text-amber-800 dark:text-amber-300 space-y-2">
+              <AlertDescription className="text-xs text-warning space-y-2">
                 <p>
                   High-value claims (≥ ₹25,000) or Government Payer Schemes (PMJAY/CGHS/ESIC)
                   require an approved pre-auth reference before submission.
@@ -339,11 +339,11 @@ export function CreateClaimModal({
                     placeholder="Enter Pre-Auth Ref (e.g. PA-2026-98124)"
                     value={preAuthNumber}
                     onChange={(e) => setPreAuthNumber(e.target.value)}
-                    className="bg-white dark:bg-slate-900"
+                    className="bg-card "
                     required
                   />
                   {!preAuthValid && preAuthNumber.length > 0 && (
-                    <span className="text-[11px] text-destructive mt-1 block">
+                    <span className="text-xs text-destructive mt-1 block">
                       Must be at least 6 alphanumeric characters.
                     </span>
                   )}
@@ -363,7 +363,7 @@ export function CreateClaimModal({
               </div>
               <div className="flex justify-between text-muted-foreground">
                 <span>Estimated Insurer Adjudication (80%)</span>
-                <span className="text-green-600 dark:text-green-400 font-semibold">
+                <span className="text-success font-semibold">
                   {formatCurrency(estimatedCoverage)}
                 </span>
               </div>
@@ -401,7 +401,7 @@ export function CreateClaimModal({
             >
               {createClaim.isPending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Creating Claim...
                 </>
               ) : (

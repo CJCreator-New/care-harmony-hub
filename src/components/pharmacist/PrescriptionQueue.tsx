@@ -195,31 +195,40 @@ export function PrescriptionQueue() {
     switch (status) {
       case 'pending':
         return (
-          <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 border-yellow-300">
+          <Badge
+            variant="secondary"
+            className="bg-warning-subtle text-warning border-warning-border"
+          >
             Pending Review
           </Badge>
         );
       case 'verified':
         return (
-          <Badge variant="secondary" className="bg-blue-100 text-blue-800 border-blue-300">
+          <Badge variant="secondary" className="bg-info-subtle text-info border-info-border">
             Approved & Ready
           </Badge>
         );
       case 'partially_dispensed':
         return (
-          <Badge variant="secondary" className="bg-amber-100 text-amber-800 border-amber-300">
+          <Badge
+            variant="secondary"
+            className="bg-warning-subtle text-warning border-warning-border"
+          >
             Partially Dispensed
           </Badge>
         );
       case 'dispensed':
         return (
-          <Badge variant="default" className="bg-green-100 text-green-800 border-green-300">
+          <Badge variant="default" className="bg-success-subtle text-success border-success-border">
             Dispensed
           </Badge>
         );
       case 'pending_clarification':
         return (
-          <Badge variant="destructive" className="bg-purple-100 text-purple-800 border-purple-300">
+          <Badge
+            variant="destructive"
+            className="bg-primary-subtle text-primary border-primary-border"
+          >
             Awaiting Clarification
           </Badge>
         );
@@ -313,14 +322,14 @@ export function PrescriptionQueue() {
                           <Button
                             variant="default"
                             size="sm"
-                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                            className="bg-info hover:bg-info/90 text-info-foreground"
                             disabled={approveMutation.isPending}
                             onClick={() => {
                               setSelectedForApproval(p);
                               setApprovalModalOpen(true);
                             }}
                           >
-                            <ShieldCheck className="h-3.5 w-3.5 mr-1" />
+                            <ShieldCheck className="h-3.5 w-3.5" />
                             Review & Approve
                           </Button>
                         )}
@@ -328,10 +337,10 @@ export function PrescriptionQueue() {
                           <Button
                             variant="default"
                             size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="bg-success hover:bg-success/90 text-success-foreground"
                             onClick={() => setSelectedPrescription(p)}
                           >
-                            <Pill className="h-3.5 w-3.5 mr-1" />
+                            <Pill className="h-3.5 w-3.5" />
                             {p.status === 'partially_dispensed' ? 'Dispense More' : 'Dispense'}
                           </Button>
                         )}
@@ -340,13 +349,13 @@ export function PrescriptionQueue() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="text-purple-700 border-purple-200 hover:bg-purple-50 dark:text-purple-300"
+                              className="text-primary border-primary-border hover:bg-primary-subtle "
                               onClick={() => {
                                 setSelectedForClarification(p);
                                 setClarificationModalOpen(true);
                               }}
                             >
-                              <HelpCircle className="h-3.5 w-3.5 mr-1" />
+                              <HelpCircle className="h-3.5 w-3.5" />
                               Inquiry
                             </Button>
                           )}
@@ -370,7 +379,7 @@ export function PrescriptionQueue() {
                               setAmendmentModalOpen(true);
                             }}
                           >
-                            <Edit className="h-3 w-3 mr-1" />
+                            <Edit className="h-3 w-3" />
                             Amend
                           </Button>
                         )}

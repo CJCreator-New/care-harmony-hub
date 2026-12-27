@@ -75,17 +75,18 @@ function useHandoffCounts() {
 
       return {
         // Receptionist → Nurse: waiting in queue
-        awaitingTriage: queue.filter(q => q.status === 'waiting').length,
+        awaitingTriage: queue.filter((q) => q.status === 'waiting').length,
         // Nurse → Doctor: called/prepped, waiting for doctor
-        readyForDoctor: queue.filter(q => q.status === 'called').length,
+        readyForDoctor: queue.filter((q) => q.status === 'called').length,
         // Doctor in consultation
-        inConsultation: queue.filter(q => q.status === 'in_service').length,
+        inConsultation: queue.filter((q) => q.status === 'in_service').length,
         // Doctor → Lab Tech
-        pendingLab: labs.filter(l => l.status === 'pending').length,
-        labInProgress: labs.filter(l => ['sample_collected', 'in_progress'].includes(l.status)).length,
+        pendingLab: labs.filter((l) => l.status === 'pending').length,
+        labInProgress: labs.filter((l) => ['sample_collected', 'in_progress'].includes(l.status))
+          .length,
         // Doctor → Pharmacist
-        pendingDispense: rxs.filter(r => r.status === 'pending').length,
-        verifiedRx: rxs.filter(r => r.status === 'verified').length,
+        pendingDispense: rxs.filter((r) => r.status === 'pending').length,
+        verifiedRx: rxs.filter((r) => r.status === 'verified').length,
         // Billing
         outstandingInvoices: invoices.length,
       };
@@ -102,15 +103,17 @@ function stageStatus(count: number): HandoffStage['status'] {
 }
 
 const statusIcon = {
-  clear: <CheckCircle2 className="h-4 w-4 text-green-500" aria-label="Status: Clear (0-0 items)" />,
-  pending: <Clock className="h-4 w-4 text-yellow-500" aria-label="Status: Pending (1-3 items)" />,
-  backlog: <AlertCircle className="h-4 w-4 text-red-500" aria-label="Status: Backlog (4+ items)" />,
+  clear: <CheckCircle2 className="h-4 w-4 text-success" aria-label="Status: Clear (0-0 items)" />,
+  pending: <Clock className="h-4 w-4 text-warning" aria-label="Status: Pending (1-3 items)" />,
+  backlog: (
+    <AlertCircle className="h-4 w-4 text-destructive" aria-label="Status: Backlog (4+ items)" />
+  ),
 };
 
 const statusColor = {
-  clear: 'bg-green-50 border-green-200 text-green-800',
-  pending: 'bg-yellow-50 border-yellow-200 text-yellow-800',
-  backlog: 'bg-red-50 border-red-200 text-red-800',
+  clear: 'bg-success-subtle border-success-border text-success',
+  pending: 'bg-warning-subtle border-warning-border text-warning',
+  backlog: 'bg-destructive-subtle border-destructive-border text-destructive',
 };
 
 const statusLabel = {
@@ -122,10 +125,12 @@ const statusLabel = {
 function HandoffCard({ stage }: { stage: HandoffStage }) {
   const roleInfo = ROLE_INFO[stage.role as keyof typeof ROLE_INFO];
   return (
-    <div className={cn(
-      'rounded-lg border p-3 flex flex-col gap-1 min-w-[130px]',
-      statusColor[stage.status]
-    )}>
+    <div
+      className={cn(
+        'rounded-lg border p-3 flex flex-col gap-1 min-w-[130px]',
+        statusColor[stage.status]
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold truncate">{roleInfo?.label ?? stage.role}</span>
         <div className="flex items-center gap-1">
@@ -248,7 +253,9 @@ export function RoleHandoffStatusPanel() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {workflowName}
-          <Badge variant="outline" className="text-xs font-normal">Live</Badge>
+          <Badge variant="outline" className="text-xs font-normal">
+            Live
+          </Badge>
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           {CROSS_ROLE_WORKFLOWS.PATIENT_JOURNEY.description}
@@ -293,13 +300,14 @@ export function RoleHandoffStatusPanel() {
         {/* Legend */}
         <div className="flex flex-wrap gap-4 pt-2 border-t text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-green-500" aria-label="Clear status" /> Clear (0)
+            <CheckCircle2 className="h-3 w-3 text-success" aria-label="Clear status" /> Clear (0)
           </span>
           <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3 text-yellow-500" aria-label="Pending status" /> Pending (1-3)
+            <Clock className="h-3 w-3 text-warning" aria-label="Pending status" /> Pending (1-3)
           </span>
           <span className="flex items-center gap-1">
-            <AlertCircle className="h-3 w-3 text-red-500" aria-label="Backlog status" /> Backlog (4+)
+            <AlertCircle className="h-3 w-3 text-destructive" aria-label="Backlog status" /> Backlog
+            (4+)
           </span>
           <span className="ml-auto">Refreshes every 15 s</span>
         </div>

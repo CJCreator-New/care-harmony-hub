@@ -297,7 +297,7 @@ export function RequestAppointmentModal({ open, onOpenChange }: RequestAppointme
                 Cancel
               </Button>
               <Button type="submit" disabled={createRequest.isPending}>
-                {createRequest.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {createRequest.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Submit Request
               </Button>
             </DialogFooter>

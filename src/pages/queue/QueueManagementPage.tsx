@@ -149,21 +149,21 @@ export default function QueueManagementPage() {
       case 'ready':
         return (
           <Badge variant="success" className="ml-2">
-            <CheckCircle2 className="h-3 w-3 mr-1" />
+            <CheckCircle2 className="h-3 w-3" />
             Ready
           </Badge>
         );
       case 'in_progress':
         return (
           <Badge variant="warning" className="ml-2">
-            <ClipboardList className="h-3 w-3 mr-1" />
+            <ClipboardList className="h-3 w-3" />
             Prep In Progress
           </Badge>
         );
       case 'started':
         return (
           <Badge variant="secondary" className="ml-2">
-            <ClipboardList className="h-3 w-3 mr-1" />
+            <ClipboardList className="h-3 w-3" />
             Prep Started
           </Badge>
         );
@@ -224,13 +224,13 @@ export default function QueueManagementPage() {
           <div className="flex items-center gap-3">
             {canManageQueue && (
               <Button variant="outline" onClick={() => setIsWalkInModalOpen(true)}>
-                <Users className="h-4 w-4 mr-2" />
+                <Users className="h-4 w-4" />
                 Walk-In Registration
               </Button>
             )}
             {canRecordVitals && (
               <Button onClick={() => setIsVitalsModalOpen(true)}>
-                <Heart className="h-4 w-4 mr-2" />
+                <Heart className="h-4 w-4" />
                 Record Vitals
               </Button>
             )}
@@ -347,7 +347,7 @@ export default function QueueManagementPage() {
                               </p>
                               {(entry.emergency_bypass || entry.triage_acuity === 'red') && (
                                 <Badge variant="destructive" className="mt-1">
-                                  <AlertTriangle className="h-3 w-3 mr-1" />
+                                  <AlertTriangle className="h-3 w-3" />
                                   {entry.emergency_bypass ? 'Emergency bypass' : 'Red acuity'} —
                                   pinned
                                 </Badge>
@@ -372,7 +372,7 @@ export default function QueueManagementPage() {
                                 variant="outline"
                                 onClick={() => handleRecordVitals(entry)}
                               >
-                                <Heart className="h-4 w-4 mr-1" />
+                                <Heart className="h-4 w-4" />
                                 Vitals
                               </Button>
                               <Button
@@ -380,7 +380,7 @@ export default function QueueManagementPage() {
                                 variant="outline"
                                 onClick={() => handleStartPrep(entry)}
                               >
-                                <ClipboardList className="h-4 w-4 mr-1" />
+                                <ClipboardList className="h-4 w-4" />
                                 {prepStatus === 'not_started' ? 'Start Prep' : 'Continue Prep'}
                               </Button>
                             </>
@@ -392,7 +392,7 @@ export default function QueueManagementPage() {
                                 variant="outline"
                                 onClick={() => handleCallNext(entry.id)}
                               >
-                                <Bell className="h-4 w-4 mr-1" />
+                                <Bell className="h-4 w-4" />
                                 Call
                               </Button>
                               <Button
@@ -400,7 +400,7 @@ export default function QueueManagementPage() {
                                 variant="outline"
                                 onClick={() => setRouteEntry(entry)}
                               >
-                                <Send className="h-4 w-4 mr-1" />
+                                <Send className="h-4 w-4" />
                                 Route
                               </Button>
                             </>
@@ -452,7 +452,7 @@ export default function QueueManagementPage() {
                             onClick={() => handleCallNext(entry.id)}
                             disabled={!canManageQueue}
                           >
-                            <Bell className="h-4 w-4 mr-1" />
+                            <Bell className="h-4 w-4" />
                             Call for Consultation
                           </Button>
                         </div>
@@ -502,7 +502,7 @@ export default function QueueManagementPage() {
                           onClick={() => handleStartService(entry.id)}
                           disabled={!canManageQueue}
                         >
-                          <Play className="h-4 w-4 mr-1" />
+                          <Play className="h-4 w-4" />
                           Start Service
                         </Button>
                       </div>
@@ -554,7 +554,7 @@ export default function QueueManagementPage() {
                           onClick={() => handleComplete(entry.id)}
                           disabled={!canManageQueue}
                         >
-                          <CheckCircle2 className="h-4 w-4 mr-1" />
+                          <CheckCircle2 className="h-4 w-4" />
                           Complete
                         </Button>
                       </div>

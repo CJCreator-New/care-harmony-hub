@@ -5,18 +5,18 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { 
-  Pill, 
-  Clock, 
-  CheckCircle2, 
-  XCircle, 
+import {
+  Pill,
+  Clock,
+  CheckCircle2,
+  XCircle,
   AlertCircle,
   Bell,
   CalendarDays,
   Play,
   ArrowRight,
   TrendingUp,
-  History
+  History,
 } from 'lucide-react';
 import { format, isToday, isPast, addHours } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -48,10 +48,12 @@ export function MedicationReminders() {
 
       let query = supabase
         .from('medication_reminders')
-        .select(`
+        .select(
+          `
           *,
           medication:medications(name, dosage)
-        `)
+        `
+        )
         .eq('patient_id', profile.id)
         .order('scheduled_time', { ascending: true });
 
@@ -60,7 +62,7 @@ export function MedicationReminders() {
         startOfDay.setHours(0, 0, 0, 0);
         const endOfDay = new Date();
         endOfDay.setHours(23, 59, 59, 999);
-        
+
         query = query
           .gte('scheduled_time', startOfDay.toISOString())
           .lte('scheduled_time', endOfDay.toISOString());
@@ -72,19 +74,19 @@ export function MedicationReminders() {
       if (error) throw error;
       return data;
     },
-    enabled: !!profile?.id
+    enabled: !!profile?.id,
   });
 
   const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string, status: 'taken' | 'skipped' | 'missed' }) => {
+    mutationFn: async ({ id, status }: { id: string; status: 'taken' | 'skipped' | 'missed' }) => {
       const { error } = await supabase
         .from('medication_reminders')
-        .update({ 
-          status, 
-          taken_at: status === 'taken' ? new Date().toISOString() : null 
+        .update({
+          status,
+          taken_at: status === 'taken' ? new Date().toISOString() : null,
         })
         .eq('id', id);
-      
+
       if (error) throw error;
     },
     onSuccess: () => {
@@ -93,22 +95,24 @@ export function MedicationReminders() {
     },
     onError: (error) => {
       toast.error('Failed to update: ' + error.message);
-    }
+    },
   });
 
   const adherenceRate = useMemo(() => {
     if (!reminders || reminders.length === 0) return 100;
-    const pastReminders = reminders.filter(r => isPast(new Date(r.scheduled_time)) || r.status !== 'pending');
+    const pastReminders = reminders.filter(
+      (r) => isPast(new Date(r.scheduled_time)) || r.status !== 'pending'
+    );
     if (pastReminders.length === 0) return 100;
-    
-    const taken = pastReminders.filter(r => r.status === 'taken').length;
+
+    const taken = pastReminders.filter((r) => r.status === 'taken').length;
     return Math.round((taken / pastReminders.length) * 100);
   }, [reminders]);
 
   const sortedReminders = useMemo(() => {
     if (!reminders) return [];
-    return [...reminders].sort((a, b) => 
-      new Date(a.scheduled_time).getTime() - new Date(b.scheduled_time).getTime()
+    return [...reminders].sort(
+      (a, b) => new Date(a.scheduled_time).getTime() - new Date(b.scheduled_time).getTime()
     );
   }, [reminders]);
 
@@ -124,7 +128,7 @@ export function MedicationReminders() {
 
   return (
     <Card className="shadow-lg border-2 border-primary/5 h-full">
-      <CardHeader className="bg-slate-50/50 pb-4">
+      <CardHeader className="bg-muted pb-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-primary/10 rounded-lg">
@@ -136,19 +140,19 @@ export function MedicationReminders() {
             </div>
           </div>
           <div className="flex bg-muted p-1 rounded-lg">
-            <Button 
-               variant={filter === 'today' ? 'ghost' : 'ghost'} 
-              size="sm" 
-              className="h-7 text-[10px] uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-white data-[variant=white]:shadow-sm"
+            <Button
+              variant={filter === 'today' ? 'ghost' : 'ghost'}
+              size="sm"
+              className="h-7 text-xs uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-card data-[variant=white]:shadow-sm"
               onClick={() => setFilter('today')}
               data-variant={filter === 'today' ? 'white' : 'ghost'}
             >
               Today
             </Button>
-            <Button 
-               variant={filter === 'history' ? 'ghost' : 'ghost'} 
-              size="sm" 
-              className="h-7 text-[10px] uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-white data-[variant=white]:shadow-sm"
+            <Button
+              variant={filter === 'history' ? 'ghost' : 'ghost'}
+              size="sm"
+              className="h-7 text-xs uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-card data-[variant=white]:shadow-sm"
               onClick={() => setFilter('history')}
               data-variant={filter === 'history' ? 'white' : 'ghost'}
             >
@@ -162,11 +166,13 @@ export function MedicationReminders() {
         {/* Adherence Overview */}
         <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-primary uppercase tracking-wider">Adherence Score</span>
+            <span className="text-xs font-semibold text-primary uppercase tracking-wider">
+              Adherence Score
+            </span>
             <span className="text-lg font-bold text-primary">{adherenceRate}%</span>
           </div>
           <Progress value={adherenceRate} className="h-2 bg-primary/10" />
-          <div className="flex items-center gap-2 mt-3 text-[10px] text-primary/60">
+          <div className="flex items-center gap-2 mt-3 text-xs text-primary/60">
             <TrendingUp className="h-3 w-3" />
             <span>Keep it above 90% for best treatment results</span>
           </div>
@@ -176,7 +182,7 @@ export function MedicationReminders() {
           <div className="space-y-3">
             <AnimatePresence mode="popLayout">
               {sortedReminders.length === 0 ? (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground"
@@ -193,25 +199,31 @@ export function MedicationReminders() {
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 20 }}
                     className={`p-4 rounded-xl border transition-all ${
-                      reminder.status === 'taken' ? 'bg-success/5 border-success/20 opacity-75' :
-                      reminder.status === 'missed' ? 'bg-destructive/5 border-destructive/20' :
-                      'bg-white border-slate-200 hover:border-primary/30 shadow-sm'
+                      reminder.status === 'taken'
+                        ? 'bg-success/5 border-success/20 opacity-75'
+                        : reminder.status === 'missed'
+                          ? 'bg-destructive/5 border-destructive/20'
+                          : 'bg-card border-border hover:border-primary/30 shadow-sm'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex gap-3">
-                        <div className={`p-2.5 rounded-lg shrink-0 ${
-                          reminder.status === 'taken' ? 'bg-success/10 text-success' :
-                          reminder.status === 'missed' ? 'bg-destructive/10 text-destructive' :
-                          'bg-slate-100 text-slate-500'
-                        }`}>
+                        <div
+                          className={`p-2.5 rounded-lg shrink-0 ${
+                            reminder.status === 'taken'
+                              ? 'bg-success/10 text-success'
+                              : reminder.status === 'missed'
+                                ? 'bg-destructive/10 text-destructive'
+                                : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
                           <Pill className="h-5 w-5" />
                         </div>
                         <div className="space-y-1">
                           <p className="font-bold text-sm leading-none">
                             {reminder.medication?.name || 'Medication'}
                           </p>
-                          <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-medium">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
                             <Clock className="h-3 w-3" />
                             {format(new Date(reminder.scheduled_time), 'hh:mm a')}
                             <span>•</span>
@@ -219,22 +231,26 @@ export function MedicationReminders() {
                           </div>
                         </div>
                       </div>
-                      
+
                       {reminder.status === 'pending' && (
                         <div className="flex items-center gap-1">
-                          <Button 
-                            size="icon" 
-                            variant="ghost" 
+                          <Button
+                            size="icon"
+                            variant="ghost"
                             className="h-8 w-8 text-success hover:bg-success/10"
-                            onClick={() => updateStatusMutation.mutate({ id: reminder.id, status: 'taken' })}
+                            onClick={() =>
+                              updateStatusMutation.mutate({ id: reminder.id, status: 'taken' })
+                            }
                           >
                             <CheckCircle2 className="h-5 w-5" />
                           </Button>
-                          <Button 
-                            size="icon" 
-                            variant="ghost" 
+                          <Button
+                            size="icon"
+                            variant="ghost"
                             className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            onClick={() => updateStatusMutation.mutate({ id: reminder.id, status: 'skipped' })}
+                            onClick={() =>
+                              updateStatusMutation.mutate({ id: reminder.id, status: 'skipped' })
+                            }
                           >
                             <XCircle className="h-5 w-5" />
                           </Button>
@@ -242,11 +258,16 @@ export function MedicationReminders() {
                       )}
 
                       {reminder.status !== 'pending' && (
-                        <Badge variant={
-                          reminder.status === 'taken' ? 'success' :
-                          reminder.status === 'skipped' ? 'outline' :
-                          'destructive'
-                        } className="capitalize text-[10px] h-5 px-2">
+                        <Badge
+                          variant={
+                            reminder.status === 'taken'
+                              ? 'success'
+                              : reminder.status === 'skipped'
+                                ? 'outline'
+                                : 'destructive'
+                          }
+                          className="capitalize text-xs h-5 px-2"
+                        >
                           {reminder.status}
                         </Badge>
                       )}
@@ -258,7 +279,10 @@ export function MedicationReminders() {
           </div>
         </ScrollArea>
 
-        <Button variant="outline" className="w-full text-xs h-9 gap-2 border-dashed border-primary/20 hover:bg-primary/5 font-bold uppercase tracking-wider">
+        <Button
+          variant="outline"
+          className="w-full text-xs h-9 gap-2 border-dashed border-primary/20 hover:bg-primary/5 font-bold uppercase tracking-wider"
+        >
           <History className="h-3 w-3" /> View Full History
         </Button>
       </CardContent>

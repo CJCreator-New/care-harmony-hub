@@ -79,7 +79,11 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
       toast({ title: 'Link copied!', description: 'Share this link with the staff member.' });
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast({ title: 'Failed to copy', description: 'Please copy the link manually.', variant: 'destructive' });
+      toast({
+        title: 'Failed to copy',
+        description: 'Please copy the link manually.',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -136,7 +140,8 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                 Invitation Created
               </DialogTitle>
               <DialogDescription>
-                No email is sent yet. Share this link with <strong>{inviteSuccess.email}</strong> to join your hospital.
+                No email is sent yet. Share this link with <strong>{inviteSuccess.email}</strong> to
+                join your hospital.
               </DialogDescription>
             </DialogHeader>
 
@@ -152,7 +157,11 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                   size="icon"
                   onClick={() => copyToClipboard(inviteSuccess.token)}
                 >
-                  {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                  {copied ? (
+                    <Check className="h-4 w-4 text-success" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
                 </Button>
               </div>
 
@@ -161,7 +170,7 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                 className="w-full"
                 onClick={() => window.open(getJoinLink(inviteSuccess.token), '_blank')}
               >
-                <ExternalLink className="h-4 w-4 mr-2" />
+                <ExternalLink className="h-4 w-4" />
                 Open Join Page
               </Button>
             </div>
@@ -230,9 +239,13 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                         <SelectContent>
                           <SelectItem value="doctor">{getRoleLabel('doctor')}</SelectItem>
                           <SelectItem value="nurse">{getRoleLabel('nurse')}</SelectItem>
-                          <SelectItem value="receptionist">{getRoleLabel('receptionist')}</SelectItem>
+                          <SelectItem value="receptionist">
+                            {getRoleLabel('receptionist')}
+                          </SelectItem>
                           <SelectItem value="pharmacist">{getRoleLabel('pharmacist')}</SelectItem>
-                          <SelectItem value="lab_technician">{getRoleLabel('lab_technician')}</SelectItem>
+                          <SelectItem value="lab_technician">
+                            {getRoleLabel('lab_technician')}
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -251,7 +264,7 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                     Cancel
                   </Button>
                   <Button type="submit" disabled={isLoading}>
-                    {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                     Send Invitation
                   </Button>
                 </div>

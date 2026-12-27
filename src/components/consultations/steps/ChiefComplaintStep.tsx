@@ -1,15 +1,15 @@
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Thermometer, Heart, Droplets, Wind, ChevronDown } from "lucide-react";
-import { HPITemplateSelector } from "../HPITemplateSelector";
-import { HPIData } from "@/types/soap";
-import { useLatestVitals } from "@/hooks/useVitalSigns";
-import { format } from "date-fns";
-import { inferTemperatureUnit } from "@/modules/vital-signs";
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Thermometer, Heart, Droplets, Wind, ChevronDown } from 'lucide-react';
+import { HPITemplateSelector } from '../HPITemplateSelector';
+import { HPIData } from '@/types/soap';
+import { useLatestVitals } from '@/hooks/useVitalSigns';
+import { format } from 'date-fns';
+import { inferTemperatureUnit } from '@/modules/vital-signs';
 import {
   HEIGHT_UNITS,
   TEMPERATURE_UNITS,
@@ -20,7 +20,7 @@ import {
   switchTemperatureUnit,
   switchWeightUnit,
   weightNeedsUnit,
-} from "./consultationVitals";
+} from './consultationVitals';
 
 function UnitToggle<T extends string>({
   name,
@@ -43,7 +43,9 @@ function UnitToggle<T extends string>({
           aria-label={`${name} in ${o.label}`}
           onClick={() => onChange(o.value)}
           className={`px-1.5 text-xs leading-5 first:rounded-l-md last:rounded-r-md ${
-            value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+            value === o.value
+              ? 'bg-primary text-primary-foreground'
+              : 'text-muted-foreground hover:bg-muted'
           }`}
         >
           {o.label}
@@ -63,28 +65,26 @@ interface ChiefComplaintStepProps {
   };
 }
 
-export function ChiefComplaintStep({
-  data,
-  onUpdate,
-  patient,
-}: ChiefComplaintStepProps) {
+export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintStepProps) {
   const vitals = data.vitals || {};
-  const { data: latestVitals, isLoading: vitalsLoading } = useLatestVitals(patient?.id || "");
+  const { data: latestVitals, isLoading: vitalsLoading } = useLatestVitals(patient?.id || '');
 
   // Only fill fields the doctor has NOT already entered — prevents silent overwrite.
   // Weight/height are copied without a unit (CLIN-09): the doctor must state it.
   const handleUseNurseVitals = () => {
     const patch = buildNurseVitalsPatch(vitals, latestVitals);
     if (Object.keys(patch).length > 0) {
-      onUpdate("vitals", { ...vitals, ...patch });
+      onUpdate('vitals', { ...vitals, ...patch });
     }
   };
 
   const handleVitalsChange = (key: string, value: string) => {
-    onUpdate("vitals", { ...vitals, [key]: value });
+    onUpdate('vitals', { ...vitals, [key]: value });
   };
 
-  const statedTemperatureUnit = isTemperatureUnit(vitals.temperature_unit) ? vitals.temperature_unit : undefined;
+  const statedTemperatureUnit = isTemperatureUnit(vitals.temperature_unit)
+    ? vitals.temperature_unit
+    : undefined;
   const inferredTemperatureUnit =
     !statedTemperatureUnit && vitals.temperature
       ? inferTemperatureUnit(parseFloat(vitals.temperature))
@@ -109,12 +109,16 @@ export function ChiefComplaintStep({
             )}
           </CardTitle>
           {latestVitals && (
-            <Alert className="mt-2 py-2 border-blue-200 bg-blue-50/50">
+            <Alert className="mt-2 py-2 border-info-border bg-info-subtle">
               <AlertDescription className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-blue-700">
+                <span className="text-info">
                   <strong>Nurse vitals available</strong>
                   {latestVitals.recorder && (
-                    <> — recorded by {latestVitals.recorder.first_name} {latestVitals.recorder.last_name}</>
+                    <>
+                      {' '}
+                      — recorded by {latestVitals.recorder.first_name}{' '}
+                      {latestVitals.recorder.last_name}
+                    </>
                   )}
                   {latestVitals.recorded_at && (
                     <> at {format(new Date(latestVitals.recorded_at), 'MMM d, h:mm a')}</>
@@ -123,10 +127,10 @@ export function ChiefComplaintStep({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-6 text-xs shrink-0 border-blue-300 hover:bg-blue-100"
+                  className="h-6 text-xs shrink-0 border-info-border hover:bg-info-subtle"
                   onClick={handleUseNurseVitals}
                 >
-                  <ChevronDown className="h-3 w-3 mr-1" />
+                  <ChevronDown className="h-3 w-3" />
                   Use these vitals
                 </Button>
               </AlertDescription>
@@ -145,20 +149,23 @@ export function ChiefComplaintStep({
                   name="Temperature"
                   value={statedTemperatureUnit ?? inferredTemperatureUnit}
                   options={TEMPERATURE_UNITS}
-                  onChange={(unit) => onUpdate("vitals", { ...vitals, ...switchTemperatureUnit(vitals, unit) })}
+                  onChange={(unit) =>
+                    onUpdate('vitals', { ...vitals, ...switchTemperatureUnit(vitals, unit) })
+                  }
                 />
               </div>
               <Input
                 id="consult-temperature"
                 type="number"
                 step="0.1"
-                placeholder={statedTemperatureUnit === "fahrenheit" ? "98.6" : "37.0"}
-                value={vitals.temperature || ""}
-                onChange={(e) => handleVitalsChange("temperature", e.target.value)}
+                placeholder={statedTemperatureUnit === 'fahrenheit' ? '98.6' : '37.0'}
+                value={vitals.temperature || ''}
+                onChange={(e) => handleVitalsChange('temperature', e.target.value)}
               />
               {inferredTemperatureUnit && (
                 <p className="text-xs text-muted-foreground">
-                  Unit not stated; read as {inferredTemperatureUnit === "celsius" ? "°C" : "°F"} from the value.
+                  Unit not stated; read as {inferredTemperatureUnit === 'celsius' ? '°C' : '°F'}{' '}
+                  from the value.
                 </p>
               )}
             </div>
@@ -170,8 +177,8 @@ export function ChiefComplaintStep({
               <Input
                 type="number"
                 placeholder="72"
-                value={vitals.heart_rate || ""}
-                onChange={(e) => handleVitalsChange("heart_rate", e.target.value)}
+                value={vitals.heart_rate || ''}
+                onChange={(e) => handleVitalsChange('heart_rate', e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -181,8 +188,8 @@ export function ChiefComplaintStep({
               </Label>
               <Input
                 placeholder="120/80"
-                value={vitals.blood_pressure || ""}
-                onChange={(e) => handleVitalsChange("blood_pressure", e.target.value)}
+                value={vitals.blood_pressure || ''}
+                onChange={(e) => handleVitalsChange('blood_pressure', e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -193,8 +200,8 @@ export function ChiefComplaintStep({
               <Input
                 type="number"
                 placeholder="16"
-                value={vitals.respiratory_rate || ""}
-                onChange={(e) => handleVitalsChange("respiratory_rate", e.target.value)}
+                value={vitals.respiratory_rate || ''}
+                onChange={(e) => handleVitalsChange('respiratory_rate', e.target.value)}
               />
             </div>
           </div>
@@ -204,8 +211,8 @@ export function ChiefComplaintStep({
               <Input
                 type="number"
                 placeholder="98"
-                value={vitals.oxygen_saturation || ""}
-                onChange={(e) => handleVitalsChange("oxygen_saturation", e.target.value)}
+                value={vitals.oxygen_saturation || ''}
+                onChange={(e) => handleVitalsChange('oxygen_saturation', e.target.value)}
               />
             </div>
             <div className="space-y-2">
@@ -215,20 +222,22 @@ export function ChiefComplaintStep({
                   name="Weight"
                   value={vitals.weight_unit}
                   options={WEIGHT_UNITS}
-                  onChange={(unit) => onUpdate("vitals", { ...vitals, ...switchWeightUnit(vitals, unit) })}
+                  onChange={(unit) =>
+                    onUpdate('vitals', { ...vitals, ...switchWeightUnit(vitals, unit) })
+                  }
                 />
               </div>
               <Input
                 id="consult-weight"
                 type="number"
                 step="0.1"
-                placeholder={vitals.weight_unit === "lb" ? "150" : "70"}
-                value={vitals.weight || ""}
-                onChange={(e) => handleVitalsChange("weight", e.target.value)}
+                placeholder={vitals.weight_unit === 'lb' ? '150' : '70'}
+                value={vitals.weight || ''}
+                onChange={(e) => handleVitalsChange('weight', e.target.value)}
                 aria-invalid={weightNeedsUnit(vitals)}
               />
               {weightNeedsUnit(vitals) && (
-                <p role="alert" className="text-xs text-amber-700">
+                <p role="alert" className="text-xs text-warning">
                   Select kg or lb. Weight without a unit is not used for dose checks.
                 </p>
               )}
@@ -240,19 +249,19 @@ export function ChiefComplaintStep({
                   name="Height"
                   value={vitals.height_unit}
                   options={HEIGHT_UNITS}
-                  onChange={(unit) => handleVitalsChange("height_unit", unit)}
+                  onChange={(unit) => handleVitalsChange('height_unit', unit)}
                 />
               </div>
               <Input
                 id="consult-height"
                 type="number"
-                placeholder={vitals.height_unit === "in" ? "68" : "170"}
-                value={vitals.height || ""}
-                onChange={(e) => handleVitalsChange("height", e.target.value)}
+                placeholder={vitals.height_unit === 'in' ? '68' : '170'}
+                value={vitals.height || ''}
+                onChange={(e) => handleVitalsChange('height', e.target.value)}
                 aria-invalid={heightNeedsUnit(vitals)}
               />
               {heightNeedsUnit(vitals) && (
-                <p role="alert" className="text-xs text-amber-700">
+                <p role="alert" className="text-xs text-warning">
                   Select cm or in.
                 </p>
               )}
@@ -264,8 +273,8 @@ export function ChiefComplaintStep({
                 min="0"
                 max="10"
                 placeholder="0"
-                value={vitals.pain_level || ""}
-                onChange={(e) => handleVitalsChange("pain_level", e.target.value)}
+                value={vitals.pain_level || ''}
+                onChange={(e) => handleVitalsChange('pain_level', e.target.value)}
               />
             </div>
           </div>
@@ -279,15 +288,15 @@ export function ChiefComplaintStep({
           id="chief_complaint"
           placeholder="Enter the patient's primary complaint in their own words..."
           className="min-h-24"
-          value={data.chief_complaint || ""}
-          onChange={(e) => onUpdate("chief_complaint", e.target.value)}
+          value={data.chief_complaint || ''}
+          onChange={(e) => onUpdate('chief_complaint', e.target.value)}
         />
       </div>
 
       {/* History of Present Illness - Structured */}
       <HPITemplateSelector
         value={data.hpi_data || { template_type: 'OLDCARTS' }}
-        onChange={(hpi) => onUpdate("hpi_data", hpi)}
+        onChange={(hpi) => onUpdate('hpi_data', hpi)}
       />
 
       {/* Additional HPI Notes */}
@@ -297,8 +306,8 @@ export function ChiefComplaintStep({
           id="hpi_notes"
           placeholder="Any additional details about the present illness..."
           className="min-h-24"
-          value={data.hpi_notes || ""}
-          onChange={(e) => onUpdate("hpi_notes", e.target.value)}
+          value={data.hpi_notes || ''}
+          onChange={(e) => onUpdate('hpi_notes', e.target.value)}
         />
       </div>
     </div>

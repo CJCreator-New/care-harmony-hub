@@ -12,9 +12,9 @@ export function OfflineIndicator() {
 
   if (!isOnline) {
     return (
-      <Alert 
-        variant="destructive" 
-        className="mb-4 border-red-600 bg-red-50"
+      <Alert
+        variant="destructive"
+        className="mb-4 border-destructive bg-destructive-subtle"
         role="alert"
         aria-label={`Offline mode active. ${pendingActionCount} pending actions.`}
       >
@@ -24,9 +24,7 @@ export function OfflineIndicator() {
             <strong>Offline Mode</strong>: Changes will sync when you reconnect
           </span>
           {pendingActionCount > 0 && (
-            <Badge variant="secondary">
-              {pendingActionCount} pending
-            </Badge>
+            <Badge variant="secondary">{pendingActionCount} pending</Badge>
           )}
         </AlertDescription>
       </Alert>
@@ -35,9 +33,9 @@ export function OfflineIndicator() {
 
   // Online but with pending actions
   return (
-    <Alert 
-      variant="default" 
-      className="mb-4 border-yellow-500 bg-yellow-50"
+    <Alert
+      variant="default"
+      className="mb-4 border-warning bg-warning-subtle"
       role="alert"
       aria-label={`${pendingActionCount} offline actions syncing.`}
     >

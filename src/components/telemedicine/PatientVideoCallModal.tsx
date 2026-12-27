@@ -227,8 +227,8 @@ export function PatientVideoCallModal({
             </div>
             <div className="flex items-center gap-2">
               {isConnected && (
-                <Badge variant="outline" className="text-green-600 border-green-600">
-                  <span className="w-2 h-2 bg-green-600 rounded-full mr-2 animate-pulse" />
+                <Badge variant="outline" className="text-success border-success">
+                  <span className="w-2 h-2 bg-success rounded-full mr-2 animate-pulse" />
                   {formatDuration(callDuration)}
                 </Badge>
               )}
@@ -261,7 +261,7 @@ export function PatientVideoCallModal({
                     <Button
                       size="lg"
                       onClick={handleAnswerCall}
-                      className="gap-2 bg-green-600 hover:bg-green-700"
+                      className="gap-2 bg-success hover:bg-success/90"
                     >
                       <Phone className="h-5 w-5" />
                       Answer

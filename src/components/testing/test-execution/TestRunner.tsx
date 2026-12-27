@@ -3,7 +3,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Play,
@@ -13,10 +19,13 @@ import {
   Clock,
   Zap,
   Terminal,
-  AlertTriangle
+  AlertTriangle,
 } from 'lucide-react';
 import { AutomationScript, TestExecutionResult } from '../../../types/testing';
-import { testExecutionService, ExecutionProgress } from '../../../services/testing/testExecutionService';
+import {
+  testExecutionService,
+  ExecutionProgress,
+} from '../../../services/testing/testExecutionService';
 import { useTesting } from '../../../contexts/TestingContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
@@ -61,7 +70,7 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
         script,
         baseUrl: 'http://localhost:8080', // Should be configurable
         headless: true,
-        timeout: 30000
+        timeout: 30000,
       });
 
       setCurrentExecution(result);
@@ -72,14 +81,13 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
       }
 
       // Add to history
-      setExecutionHistory(prev => [result, ...prev.slice(0, 9)]); // Keep last 10
-
+      setExecutionHistory((prev) => [result, ...prev.slice(0, 9)]); // Keep last 10
     } catch (error) {
       console.error('Test execution failed:', error);
       setProgress({
         status: 'failed',
         currentStep: 'Execution failed',
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
     } finally {
       setIsRunning(false);
@@ -95,21 +103,25 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'running':
-        return <Clock className="h-4 w-4 text-blue-500 animate-pulse" />;
+        return <Clock className="h-4 w-4 text-info animate-pulse" />;
       case 'completed':
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
+        return <CheckCircle className="h-4 w-4 text-success" />;
       case 'failed':
-        return <XCircle className="h-4 w-4 text-red-500" />;
+        return <XCircle className="h-4 w-4 text-destructive" />;
       default:
-        return <Clock className="h-4 w-4 text-gray-500" />;
+        return <Clock className="h-4 w-4 text-muted-foreground" />;
     }
   };
 
   const getExecutionStatusBadge = (result: TestExecutionResult) => {
     const isPassed = result.status === 'Passed';
     return (
-      <Badge className={isPassed ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}>
-        {isPassed ? <CheckCircle className="h-3 w-3 mr-1" /> : <XCircle className="h-3 w-3 mr-1" />}
+      <Badge
+        className={
+          isPassed ? 'bg-success-subtle text-success' : 'bg-destructive-subtle text-destructive'
+        }
+      >
+        {isPassed ? <CheckCircle className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
         {result.status}
       </Badge>
     );
@@ -152,7 +164,11 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
                   Run Test
                 </Button>
               ) : (
-                <Button onClick={stopExecution} variant="destructive" className="flex items-center gap-2">
+                <Button
+                  onClick={stopExecution}
+                  variant="destructive"
+                  className="flex items-center gap-2"
+                >
                   <Square className="h-4 w-4" />
                   Stop
                 </Button>
@@ -191,7 +207,7 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
               )}
 
               {progress.error && (
-                <div className="flex items-center gap-2 text-red-600 text-sm">
+                <div className="flex items-center gap-2 text-destructive text-sm">
                   <AlertTriangle className="h-4 w-4" />
                   {progress.error}
                 </div>
@@ -208,10 +224,12 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
               </div>
 
               <div className="text-sm text-muted-foreground space-y-1">
-                <div>Duration: {currentExecution.duration ? `${currentExecution.duration}ms` : 'N/A'}</div>
+                <div>
+                  Duration: {currentExecution.duration ? `${currentExecution.duration}ms` : 'N/A'}
+                </div>
                 <div>Executed: {currentExecution.runAt.toLocaleString()}</div>
                 {currentExecution.errorMessage && (
-                  <div className="text-red-600 mt-2">
+                  <div className="text-destructive mt-2">
                     Error: {currentExecution.errorMessage}
                   </div>
                 )}
@@ -236,16 +254,20 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
           ) : (
             <div className="space-y-3">
               {executionHistory.map((execution) => (
-                <div key={execution.id} className="flex items-center justify-between p-3 border rounded-lg">
+                <div
+                  key={execution.id}
+                  className="flex items-center justify-between p-3 border rounded-lg"
+                >
                   <div className="flex items-center gap-3">
                     {execution.status === 'Passed' ? (
-                      <CheckCircle className="h-5 w-5 text-green-500" />
+                      <CheckCircle className="h-5 w-5 text-success" />
                     ) : (
-                      <XCircle className="h-5 w-5 text-red-500" />
+                      <XCircle className="h-5 w-5 text-destructive" />
                     )}
                     <div>
                       <div className="font-medium">
-                        {execution.runAt.toLocaleDateString()} {execution.runAt.toLocaleTimeString()}
+                        {execution.runAt.toLocaleDateString()}{' '}
+                        {execution.runAt.toLocaleTimeString()}
                       </div>
                       <div className="text-sm text-muted-foreground">
                         Duration: {execution.duration ? `${execution.duration}ms` : 'N/A'}

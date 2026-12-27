@@ -112,7 +112,13 @@ export function TreatmentPlanStep({
         ? [...toOrderItems(prescriptions, 'rx'), ...toOrderItems([newPrescription], 'draft')]
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftName, newPrescription.dosage, newPrescription.frequency, newPrescription.instructions, prescriptions]
+    [
+      draftName,
+      newPrescription.dosage,
+      newPrescription.frequency,
+      newPrescription.instructions,
+      prescriptions,
+    ]
   );
   const draftSafety = useOrderSafety({
     patient: patientContext,
@@ -127,7 +133,9 @@ export function TreatmentPlanStep({
     (f) => draftFindingFilter(f) && (f.requiresPhysicianOverride || f.isHardStop)
   );
   const hasSafetyIssues =
-    !!orderSafety.errorMessage || orderSafety.hardStops.length > 0 || orderSafety.unhandledOverrides.length > 0;
+    !!orderSafety.errorMessage ||
+    orderSafety.hardStops.length > 0 ||
+    orderSafety.unhandledOverrides.length > 0;
 
   const addPrescription = () => {
     if (newPrescription.medication_name.trim()) {
@@ -399,7 +407,7 @@ export function TreatmentPlanStep({
             Prescriptions
             {hasSafetyIssues && (
               <Badge variant="destructive" className="ml-2">
-                <AlertTriangle className="h-3 w-3 mr-1" />
+                <AlertTriangle className="h-3 w-3" />
                 Safety review required
               </Badge>
             )}
@@ -502,7 +510,7 @@ export function TreatmentPlanStep({
               <Zap className="h-4 w-4" />
               AI Drug Interaction Analysis
               <Badge variant="outline" className="ml-2">
-                <Brain className="h-3 w-3 mr-1" />
+                <Brain className="h-3 w-3" />
                 AI-Powered
               </Badge>
             </CardTitle>
@@ -520,7 +528,7 @@ export function TreatmentPlanStep({
                 </>
               ) : (
                 <>
-                  <Zap className="h-4 w-4 mr-1" />
+                  <Zap className="h-4 w-4" />
                   Analyze Interactions
                 </>
               )}
@@ -543,12 +551,12 @@ export function TreatmentPlanStep({
                   key={prediction.id}
                   className={`p-4 rounded-lg border ${
                     prediction.severity === 'critical'
-                      ? 'border-red-200 bg-red-50'
+                      ? 'border-destructive-border bg-destructive-subtle'
                       : prediction.severity === 'high'
-                        ? 'border-orange-200 bg-orange-50'
+                        ? 'border-warning-border bg-warning-subtle'
                         : prediction.severity === 'medium'
-                          ? 'border-yellow-200 bg-yellow-50'
-                          : 'border-blue-200 bg-blue-50'
+                          ? 'border-warning-border bg-warning-subtle'
+                          : 'border-info-border bg-info-subtle'
                   }`}
                 >
                   <div className="flex items-start justify-between">
@@ -572,8 +580,8 @@ export function TreatmentPlanStep({
                           {Math.round(prediction.confidence * 100)}% Confidence
                         </Badge>
                         {prediction.type === 'ai_prediction' && (
-                          <Badge variant="outline" className="text-xs bg-blue-50">
-                            <Brain className="h-3 w-3 mr-1" />
+                          <Badge variant="outline" className="text-xs bg-info-subtle">
+                            <Brain className="h-3 w-3" />
                             AI Generated
                           </Badge>
                         )}
@@ -600,7 +608,7 @@ export function TreatmentPlanStep({
                           onClick={() => handleInteractionFeedback(prediction.id, true)}
                           className="h-8 w-8 p-0"
                         >
-                          <ThumbsUp className="h-4 w-4 text-green-600" />
+                          <ThumbsUp className="h-4 w-4 text-success" />
                         </Button>
                         <Button
                           size="sm"
@@ -608,7 +616,7 @@ export function TreatmentPlanStep({
                           onClick={() => handleInteractionFeedback(prediction.id, false)}
                           className="h-8 w-8 p-0"
                         >
-                          <ThumbsDown className="h-4 w-4 text-red-600" />
+                          <ThumbsDown className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
                     )}
@@ -643,7 +651,7 @@ export function TreatmentPlanStep({
                 onClick={submitAllLabOrders}
                 disabled={createLabOrder.isPending}
               >
-                <Send className="h-4 w-4 mr-1" />
+                <Send className="h-4 w-4" />
                 Submit All ({unsubmittedCount})
               </Button>
             )}
@@ -705,7 +713,7 @@ export function TreatmentPlanStep({
                           onClick={() => submitLabOrder(index)}
                           disabled={createLabOrder.isPending}
                         >
-                          <Send className="h-4 w-4 mr-1" />
+                          <Send className="h-4 w-4" />
                           Submit
                         </Button>
                         <Button

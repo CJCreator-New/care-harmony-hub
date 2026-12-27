@@ -8,18 +8,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useAudit } from '@/hooks/useAudit';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
-import { 
-  Building2, 
-  Plus, 
-  Users,
-  Loader2,
-  Edit,
-  Trash2,
-} from 'lucide-react';
+import { Building2, Plus, Users, Loader2, Edit, Trash2 } from 'lucide-react';
 
 interface Department {
   id: string;
@@ -52,7 +51,7 @@ export function DepartmentManagement() {
         .select('*')
         .eq('hospital_id', hospital.id)
         .order('name', { ascending: true });
-      
+
       if (error) throw error;
       return (data || []) as Department[];
     },
@@ -73,13 +72,12 @@ export function DepartmentManagement() {
     mutationFn: async (data: typeof formData) => {
       if (!hospital?.id) throw new Error('No hospital');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
-        .insert({
-          hospital_id: hospital.id,
-          name: data.name,
-          code: data.code || null,
-          description: data.description || null,
-        });
+      const { error } = await (supabase.from('departments') as any).insert({
+        hospital_id: hospital.id,
+        name: data.name,
+        code: data.code || null,
+        description: data.description || null,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -155,7 +153,7 @@ export function DepartmentManagement() {
     }
   };
 
-  const activeDepartments = departments?.filter(d => d.is_active) || [];
+  const activeDepartments = departments?.filter((d) => d.is_active) || [];
 
   return (
     <Card>
@@ -168,16 +166,19 @@ export function DepartmentManagement() {
             </CardTitle>
             <CardDescription>Manage hospital departments and units</CardDescription>
           </div>
-          <Dialog open={isAddOpen || !!editingDept} onOpenChange={(open) => {
-            if (!open) {
-              setIsAddOpen(false);
-              setEditingDept(null);
-              resetForm();
-            }
-          }}>
+          <Dialog
+            open={isAddOpen || !!editingDept}
+            onOpenChange={(open) => {
+              if (!open) {
+                setIsAddOpen(false);
+                setEditingDept(null);
+                resetForm();
+              }
+            }}
+          >
             <DialogTrigger asChild>
               <Button size="sm" onClick={() => setIsAddOpen(true)}>
-                <Plus className="h-4 w-4 mr-2" />
+                <Plus className="h-4 w-4" />
                 Add Department
               </Button>
             </DialogTrigger>
@@ -190,7 +191,7 @@ export function DepartmentManagement() {
                   <Label>Department Name *</Label>
                   <Input
                     value={formData.name}
-                    onChange={(e) => setFormData(p => ({ ...p, name: e.target.value }))}
+                    onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
                     placeholder="e.g., Emergency Department"
                   />
                   {!formData.name.trim() && (
@@ -201,7 +202,7 @@ export function DepartmentManagement() {
                   <Label>Department Code</Label>
                   <Input
                     value={formData.code}
-                    onChange={(e) => setFormData(p => ({ ...p, code: e.target.value }))}
+                    onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
                     placeholder="e.g., ED"
                   />
                 </div>
@@ -209,18 +210,18 @@ export function DepartmentManagement() {
                   <Label>Description</Label>
                   <Textarea
                     value={formData.description}
-                    onChange={(e) => setFormData(p => ({ ...p, description: e.target.value }))}
+                    onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
                     placeholder="Brief description of the department..."
                     rows={3}
                   />
                 </div>
-                <Button 
-                  className="w-full" 
+                <Button
+                  className="w-full"
                   onClick={handleSubmit}
                   disabled={!formData.name || addMutation.isPending || updateMutation.isPending}
                 >
                   {(addMutation.isPending || updateMutation.isPending) && (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   )}
                   {editingDept ? 'Update Department' : 'Create Department'}
                 </Button>
@@ -253,11 +254,15 @@ export function DepartmentManagement() {
                     <div className="flex items-center gap-2">
                       <h4 className="font-medium">{dept.name}</h4>
                       {dept.code && (
-                        <Badge variant="secondary" className="text-xs">{dept.code}</Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          {dept.code}
+                        </Badge>
                       )}
                     </div>
                     {dept.description && (
-                      <p className="text-sm text-muted-foreground line-clamp-1">{dept.description}</p>
+                      <p className="text-sm text-muted-foreground line-clamp-1">
+                        {dept.description}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -274,8 +279,8 @@ export function DepartmentManagement() {
                     title={`Remove ${dept.name}?`}
                     description={
                       <p>
-                        The department will be hidden from staff assignment and scheduling. The reason is saved in
-                        the audit history.
+                        The department will be hidden from staff assignment and scheduling. The
+                        reason is saved in the audit history.
                       </p>
                     }
                     confirmLabel="Remove department"

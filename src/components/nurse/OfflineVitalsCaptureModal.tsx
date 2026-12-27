@@ -1,5 +1,11 @@
 import { useState, useCallback } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -36,13 +42,13 @@ const VITALS_RANGES = {
   spO2: { min: 50, max: 100, unit: '%' },
   weight: { min: 1, max: 300, unit: 'kg' },
   height: { min: 30, max: 250, unit: 'cm' },
-  painLevel: { min: 0, max: 10, unit: '/10' }
+  painLevel: { min: 0, max: 10, unit: '/10' },
 };
 
-export function OfflineVitalsCaptureModal({ 
-  open, 
-  onOpenChange, 
-  onVitalsCaptured 
+export function OfflineVitalsCaptureModal({
+  open,
+  onOpenChange,
+  onVitalsCaptured,
 }: OfflineVitalsCaptureModalProps) {
   const { queueAction, isOnline } = useOfflineSync();
   const { toast } = useToast();
@@ -58,7 +64,7 @@ export function OfflineVitalsCaptureModal({
     height: '',
     painLevel: '',
     chiefComplaint: '',
-    capturedAt: new Date().toISOString()
+    capturedAt: new Date().toISOString(),
   });
 
   const validateField = (name: string, value: string): string => {
@@ -86,11 +92,11 @@ export function OfflineVitalsCaptureModal({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.currentTarget;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    
+    setFormData((prev) => ({ ...prev, [name]: value }));
+
     // Clear error when user starts typing
     if (errors[name]) {
-      setErrors(prev => {
+      setErrors((prev) => {
         const updated = { ...prev };
         delete updated[name];
         return updated;
@@ -98,75 +104,88 @@ export function OfflineVitalsCaptureModal({
     }
   };
 
-  const handleSubmit = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    // Validate all required fields
-    const newErrors: Record<string, string> = {};
-    const requiredFields = ['patientId', 'systolic', 'diastolic', 'temperature', 'respiratoryRate', 'spO2', 'weight', 'height', 'painLevel'];
-    
-    requiredFields.forEach(field => {
-      const error = validateField(field, formData[field as keyof OfflineVitalsFormData]);
-      if (error) newErrors[field] = error;
-    });
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      toast({
-        title: "Validation Error",
-        description: "Please fix the errors in the form",
-        variant: "destructive"
-      });
-      return;
-    }
+      // Validate all required fields
+      const newErrors: Record<string, string> = {};
+      const requiredFields = [
+        'patientId',
+        'systolic',
+        'diastolic',
+        'temperature',
+        'respiratoryRate',
+        'spO2',
+        'weight',
+        'height',
+        'painLevel',
+      ];
 
-    try {
-      // Queue the vitals as an offline action
-      queueAction('create', 'vital_signs', {
-        patient_id: formData.patientId,
-        systolic_bp: parseInt(formData.systolic),
-        diastolic_bp: parseInt(formData.diastolic),
-        temperature: parseFloat(formData.temperature),
-        respiratory_rate: parseInt(formData.respiratoryRate),
-        spo2: parseInt(formData.spO2),
-        weight: parseFloat(formData.weight),
-        height: parseInt(formData.height),
-        pain_level: parseInt(formData.painLevel),
-        chief_complaint: formData.chiefComplaint || null,
-        captured_at: new Date().toISOString(),
-        is_offline_capture: true
+      requiredFields.forEach((field) => {
+        const error = validateField(field, formData[field as keyof OfflineVitalsFormData]);
+        if (error) newErrors[field] = error;
       });
 
-      toast({
-        title: isOnline ? "Vitals recorded" : "Vitals saved offline",
-        description: isOnline ? "Vitals sent to server" : "Will sync when you reconnect"
-      });
+      if (Object.keys(newErrors).length > 0) {
+        setErrors(newErrors);
+        toast({
+          title: 'Validation Error',
+          description: 'Please fix the errors in the form',
+          variant: 'destructive',
+        });
+        return;
+      }
 
-      // Reset form
-      setFormData({
-        patientId: '',
-        systolic: '',
-        diastolic: '',
-        temperature: '',
-        respiratoryRate: '',
-        spO2: '',
-        weight: '',
-        height: '',
-        painLevel: '',
-        chiefComplaint: '',
-        capturedAt: new Date().toISOString()
-      });
-      setErrors({});
-      onOpenChange(false);
-      onVitalsCaptured?.();
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to save vitals",
-        variant: "destructive"
-      });
-    }
-  }, [formData, queueAction, isOnline, toast, onOpenChange, onVitalsCaptured]);
+      try {
+        // Queue the vitals as an offline action
+        queueAction('create', 'vital_signs', {
+          patient_id: formData.patientId,
+          systolic_bp: parseInt(formData.systolic),
+          diastolic_bp: parseInt(formData.diastolic),
+          temperature: parseFloat(formData.temperature),
+          respiratory_rate: parseInt(formData.respiratoryRate),
+          spo2: parseInt(formData.spO2),
+          weight: parseFloat(formData.weight),
+          height: parseInt(formData.height),
+          pain_level: parseInt(formData.painLevel),
+          chief_complaint: formData.chiefComplaint || null,
+          captured_at: new Date().toISOString(),
+          is_offline_capture: true,
+        });
+
+        toast({
+          title: isOnline ? 'Vitals recorded' : 'Vitals saved offline',
+          description: isOnline ? 'Vitals sent to server' : 'Will sync when you reconnect',
+        });
+
+        // Reset form
+        setFormData({
+          patientId: '',
+          systolic: '',
+          diastolic: '',
+          temperature: '',
+          respiratoryRate: '',
+          spO2: '',
+          weight: '',
+          height: '',
+          painLevel: '',
+          chiefComplaint: '',
+          capturedAt: new Date().toISOString(),
+        });
+        setErrors({});
+        onOpenChange(false);
+        onVitalsCaptured?.();
+      } catch (error) {
+        toast({
+          title: 'Error',
+          description: error instanceof Error ? error.message : 'Failed to save vitals',
+          variant: 'destructive',
+        });
+      }
+    },
+    [formData, queueAction, isOnline, toast, onOpenChange, onVitalsCaptured]
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -174,12 +193,14 @@ export function OfflineVitalsCaptureModal({
         <DialogHeader>
           <DialogTitle>Record Vital Signs</DialogTitle>
           <DialogDescription>
-            {isOnline ? "Vitals will be sent immediately" : "Vitals will be saved and synced when you reconnect"}
+            {isOnline
+              ? 'Vitals will be sent immediately'
+              : 'Vitals will be saved and synced when you reconnect'}
           </DialogDescription>
         </DialogHeader>
 
         {!isOnline && (
-          <Alert className="border-yellow-500 bg-yellow-50">
+          <Alert className="border-warning bg-warning-subtle">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
               You are offline. Your vitals will be securely saved locally and synced automatically.
@@ -199,10 +220,10 @@ export function OfflineVitalsCaptureModal({
               onChange={handleInputChange}
               aria-invalid={!!errors.patientId}
               aria-describedby={errors.patientId ? 'patientId-error' : undefined}
-              className={errors.patientId ? 'border-red-500' : ''}
+              className={errors.patientId ? 'border-destructive' : ''}
             />
             {errors.patientId && (
-              <p id="patientId-error" className="text-sm text-red-500" role="alert">
+              <p id="patientId-error" className="text-sm text-destructive" role="alert">
                 {errors.patientId}
               </p>
             )}
@@ -221,10 +242,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.systolic}
                 aria-describedby={errors.systolic ? 'systolic-error' : undefined}
-                className={errors.systolic ? 'border-red-500' : ''}
+                className={errors.systolic ? 'border-destructive' : ''}
               />
               {errors.systolic && (
-                <p id="systolic-error" className="text-sm text-red-500" role="alert">
+                <p id="systolic-error" className="text-sm text-destructive" role="alert">
                   {errors.systolic}
                 </p>
               )}
@@ -240,10 +261,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.diastolic}
                 aria-describedby={errors.diastolic ? 'diastolic-error' : undefined}
-                className={errors.diastolic ? 'border-red-500' : ''}
+                className={errors.diastolic ? 'border-destructive' : ''}
               />
               {errors.diastolic && (
-                <p id="diastolic-error" className="text-sm text-red-500" role="alert">
+                <p id="diastolic-error" className="text-sm text-destructive" role="alert">
                   {errors.diastolic}
                 </p>
               )}
@@ -264,10 +285,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.temperature}
                 aria-describedby={errors.temperature ? 'temperature-error' : undefined}
-                className={errors.temperature ? 'border-red-500' : ''}
+                className={errors.temperature ? 'border-destructive' : ''}
               />
               {errors.temperature && (
-                <p id="temperature-error" className="text-sm text-red-500" role="alert">
+                <p id="temperature-error" className="text-sm text-destructive" role="alert">
                   {errors.temperature}
                 </p>
               )}
@@ -283,10 +304,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.respiratoryRate}
                 aria-describedby={errors.respiratoryRate ? 'respiratoryRate-error' : undefined}
-                className={errors.respiratoryRate ? 'border-red-500' : ''}
+                className={errors.respiratoryRate ? 'border-destructive' : ''}
               />
               {errors.respiratoryRate && (
-                <p id="respiratoryRate-error" className="text-sm text-red-500" role="alert">
+                <p id="respiratoryRate-error" className="text-sm text-destructive" role="alert">
                   {errors.respiratoryRate}
                 </p>
               )}
@@ -306,10 +327,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.spO2}
                 aria-describedby={errors.spO2 ? 'spO2-error' : undefined}
-                className={errors.spO2 ? 'border-red-500' : ''}
+                className={errors.spO2 ? 'border-destructive' : ''}
               />
               {errors.spO2 && (
-                <p id="spO2-error" className="text-sm text-red-500" role="alert">
+                <p id="spO2-error" className="text-sm text-destructive" role="alert">
                   {errors.spO2}
                 </p>
               )}
@@ -326,10 +347,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.weight}
                 aria-describedby={errors.weight ? 'weight-error' : undefined}
-                className={errors.weight ? 'border-red-500' : ''}
+                className={errors.weight ? 'border-destructive' : ''}
               />
               {errors.weight && (
-                <p id="weight-error" className="text-sm text-red-500" role="alert">
+                <p id="weight-error" className="text-sm text-destructive" role="alert">
                   {errors.weight}
                 </p>
               )}
@@ -349,10 +370,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.height}
                 aria-describedby={errors.height ? 'height-error' : undefined}
-                className={errors.height ? 'border-red-500' : ''}
+                className={errors.height ? 'border-destructive' : ''}
               />
               {errors.height && (
-                <p id="height-error" className="text-sm text-red-500" role="alert">
+                <p id="height-error" className="text-sm text-destructive" role="alert">
                   {errors.height}
                 </p>
               )}
@@ -370,10 +391,10 @@ export function OfflineVitalsCaptureModal({
                 onChange={handleInputChange}
                 aria-invalid={!!errors.painLevel}
                 aria-describedby={errors.painLevel ? 'painLevel-error' : undefined}
-                className={errors.painLevel ? 'border-red-500' : ''}
+                className={errors.painLevel ? 'border-destructive' : ''}
               />
               {errors.painLevel && (
-                <p id="painLevel-error" className="text-sm text-red-500" role="alert">
+                <p id="painLevel-error" className="text-sm text-destructive" role="alert">
                   {errors.painLevel}
                 </p>
               )}
@@ -389,22 +410,18 @@ export function OfflineVitalsCaptureModal({
               placeholder="e.g., Headache, shortness of breath"
               value={formData.chiefComplaint}
               onChange={handleInputChange}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
               rows={3}
             />
           </div>
 
           {/* Submit Button */}
           <div className="flex gap-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" className="flex-1">
-              {isOnline ? "Save & Send" : "Save Offline"}
+              {isOnline ? 'Save & Send' : 'Save Offline'}
             </Button>
           </div>
         </form>

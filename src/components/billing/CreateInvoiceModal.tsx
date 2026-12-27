@@ -227,7 +227,7 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                   <SelectTrigger {...controlProps}>
                     <SelectValue placeholder="Select patient to load clinical charges" />
                   </SelectTrigger>
-                  <SelectContent className="z-[200]">
+                  <SelectContent className="z-popover">
                     {patientsList.map((patient) => (
                       <SelectItem key={patient.id} value={patient.id}>
                         {patient.first_name} {patient.last_name} ({patient.mrn})
@@ -240,11 +240,11 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
 
             {/* Unbilled Clinical Charges Drawer */}
             {watchedPatientId && unbilledCharges && unbilledCharges.length > 0 && (
-              <div className="border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 rounded-lg p-4 space-y-3">
+              <div className="border border-info-border bg-info-subtle rounded-lg p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                    <span className="font-semibold text-sm text-blue-900 dark:text-blue-300">
+                    <Sparkles className="h-4 w-4 text-info " />
+                    <span className="font-semibold text-sm text-info ">
                       Unbilled Clinical Orders ({unbilledCharges.length} Available)
                     </span>
                   </div>
@@ -253,9 +253,9 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                     size="sm"
                     variant="outline"
                     onClick={handleImportUnbilledCharges}
-                    className="border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50"
+                    className="border-info-border text-info hover:bg-info-subtle "
                   >
-                    <ArrowDownToLine className="h-3.5 w-3.5 mr-1.5" />
+                    <ArrowDownToLine className="h-3.5 w-3.5" />
                     Import Selected ({selectedUnbilledIds.length})
                   </Button>
                 </div>
@@ -269,8 +269,8 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                         onClick={() => handleToggleUnbilledItem(charge.id)}
                         className={`flex items-center justify-between p-2 rounded-md border text-xs cursor-pointer transition-colors ${
                           isChecked
-                            ? 'bg-white dark:bg-slate-900 border-blue-300 dark:border-blue-700'
-                            : 'bg-white/50 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-70'
+                            ? 'bg-card  border-info-border '
+                            : 'bg-white/50  border-border  opacity-70'
                         }`}
                       >
                         <div className="flex items-center gap-2.5">
@@ -283,13 +283,13 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                             <span className="font-medium text-foreground">
                               {charge.description}
                             </span>
-                            <span className="ml-2 text-[10px] text-muted-foreground">
+                            <span className="ml-2 text-xs text-muted-foreground">
                               Qty: {charge.quantity} × {formatCurrency(charge.unitPrice)}
                             </span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                          <Badge variant="outline" className="text-xs uppercase font-semibold">
                             {charge.statusBadge}
                           </Badge>
                           <span className="font-bold text-foreground">
@@ -315,7 +315,7 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                   size="sm"
                   onClick={() => append(createInvoiceItem())}
                 >
-                  <Plus className="mr-1 h-3 w-3" />
+                  <Plus className="h-3 w-3" />
                   Add Custom Item
                 </Button>
               </div>
@@ -354,7 +354,7 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                                   <SelectValue />
                                 </SelectTrigger>
                               </FormControl>
-                              <SelectContent className="z-[200]">
+                              <SelectContent className="z-popover">
                                 <SelectItem value="service">Service</SelectItem>
                                 <SelectItem value="medication">Medication</SelectItem>
                                 <SelectItem value="lab">Lab Test</SelectItem>
@@ -472,7 +472,7 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                 <span>{formatCurrency(subtotal)}</span>
               </div>
               {discountAmount > 0 && (
-                <div className="flex justify-between text-green-700 dark:text-green-400">
+                <div className="flex justify-between text-success ">
                   <span>Discount ({Number(watchedDiscount) || 0}%)</span>
                   <span>− {formatCurrency(discountAmount)}</span>
                 </div>

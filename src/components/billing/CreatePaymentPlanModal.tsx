@@ -153,7 +153,7 @@ export function CreatePaymentPlanModal({
               <SelectTrigger id="plan-patient">
                 <SelectValue placeholder="Select patient" />
               </SelectTrigger>
-              <SelectContent className="z-[200]">
+              <SelectContent className="z-popover">
                 {patientsList.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.first_name} {p.last_name} ({p.mrn})
@@ -171,7 +171,7 @@ export function CreatePaymentPlanModal({
                   placeholder={patientInvoices.length > 0 ? 'Select invoice' : 'No invoices found'}
                 />
               </SelectTrigger>
-              <SelectContent className="z-[200]">
+              <SelectContent className="z-popover">
                 {patientInvoices.map((inv) => (
                   <SelectItem key={inv.id} value={inv.id}>
                     {inv.invoice_number} — Bal: {formatCurrency(inv.total - inv.paid_amount)}
@@ -214,7 +214,7 @@ export function CreatePaymentPlanModal({
                 <SelectTrigger id="plan-freq">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="weekly">Weekly</SelectItem>
                   <SelectItem value="bi_weekly">Bi-Weekly (Every 2 Weeks)</SelectItem>
                   <SelectItem value="monthly">Monthly</SelectItem>
@@ -230,7 +230,7 @@ export function CreatePaymentPlanModal({
                 <SelectTrigger id="plan-count">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="2">2 Installments</SelectItem>
                   <SelectItem value="3">3 Installments</SelectItem>
                   <SelectItem value="4">4 Installments</SelectItem>
@@ -297,7 +297,7 @@ export function CreatePaymentPlanModal({
             >
               {createPaymentPlan.isPending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Creating Plan...
                 </>
               ) : (

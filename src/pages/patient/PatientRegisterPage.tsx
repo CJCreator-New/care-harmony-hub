@@ -223,7 +223,7 @@ export default function PatientRegisterPage() {
           </Link>
           <Button variant="ghost" asChild>
             <Link to="/hospital">
-              <ArrowLeft className="w-4 h-4 mr-2" />
+              <ArrowLeft className="w-4 h-4" />
               Back to Home
             </Link>
           </Button>
@@ -442,24 +442,24 @@ export default function PatientRegisterPage() {
               {/* Navigation Buttons */}
               <div className="flex justify-between mt-8">
                 <Button variant="outline" onClick={prevStep} disabled={currentStep === 1}>
-                  <ArrowLeft className="w-4 h-4 mr-2" />
+                  <ArrowLeft className="w-4 h-4" />
                   Previous
                 </Button>
                 {currentStep < steps.length ? (
                   <Button onClick={nextStep}>
                     Next
-                    <ArrowRight className="w-4 h-4 ml-2" />
+                    <ArrowRight className="w-4 h-4" />
                   </Button>
                 ) : (
                   <Button onClick={handleSubmit} disabled={isLoading}>
                     {isLoading ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                         Creating Account...
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="w-4 h-4 mr-2" />
+                        <CheckCircle2 className="w-4 h-4" />
                         Complete Registration
                       </>
                     )}

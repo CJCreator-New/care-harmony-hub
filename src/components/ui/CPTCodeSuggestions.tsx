@@ -108,7 +108,10 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
         <CardContent>
           <div className="flex items-center justify-center py-8">
             <div role="status" aria-label="Analyzing for CPT codes">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" aria-hidden="true"></div>
+              <div
+                className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"
+                aria-hidden="true"
+              ></div>
             </div>
           </div>
         </CardContent>
@@ -143,9 +146,7 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
             CPT Code Suggestions
           </div>
           {selectedCodes.length > 0 && (
-            <Badge variant="secondary">
-              {selectedCodes.length} selected
-            </Badge>
+            <Badge variant="secondary">{selectedCodes.length} selected</Badge>
           )}
         </CardTitle>
       </CardHeader>
@@ -166,7 +167,7 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
             <ScrollArea className="h-64">
               <div className="space-y-2">
                 {suggestions.map((suggestion, index) => {
-                  const isSelected = selectedCodes.some(code => code.code === suggestion.code);
+                  const isSelected = selectedCodes.some((code) => code.code === suggestion.code);
 
                   return (
                     // A11Y-08: the row is a keyboard-operable toggle. Its content is block-level, so it cannot be a native <button>.
@@ -176,7 +177,7 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
                       tabIndex={0}
                       aria-pressed={isSelected}
                       className={cn(
-                        'p-3 rounded-lg border cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        'p-3 rounded-lg border cursor-pointer transition-colors ',
                         isSelected
                           ? 'border-primary bg-primary/5'
                           : 'border-border hover:border-primary/50'
@@ -211,7 +212,12 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
                         </div>
                         <div className="flex items-center gap-1 ml-4">
                           {getConfidenceIcon(suggestion.confidence)}
-                          <span className={cn('text-xs font-medium', getConfidenceColor(suggestion.confidence))}>
+                          <span
+                            className={cn(
+                              'text-xs font-medium',
+                              getConfidenceColor(suggestion.confidence)
+                            )}
+                          >
                             {Math.round(suggestion.confidence * 100)}%
                           </span>
                         </div>
@@ -236,21 +242,17 @@ export const CPTCodeSuggestions: React.FC<CPTCodeSuggestionsProps> = ({
                           aria-label={`Remove CPT code ${code.code}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            const newSelected = selectedCodes.filter(c => c.code !== code.code);
+                            const newSelected = selectedCodes.filter((c) => c.code !== code.code);
                             onCodesConfirmed?.(newSelected);
                           }}
-                          className="ml-1 hover:bg-destructive/20 rounded-full p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="ml-1 hover:bg-destructive/20 rounded-full p-0.5 "
                         >
                           <X className="w-3 h-3" />
                         </button>
                       </Badge>
                     ))}
                   </div>
-                  <Button
-                    onClick={handleConfirmCodes}
-                    className="w-full"
-                    size="sm"
-                  >
+                  <Button onClick={handleConfirmCodes} className="w-full" size="sm">
                     <CheckCircle className="w-4 h-4 mr-2" />
                     Confirm CPT Codes ({selectedCodes.length})
                   </Button>

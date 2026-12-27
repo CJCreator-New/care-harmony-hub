@@ -63,7 +63,7 @@ export function ItemizedReceiptModal({
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto print:p-0 print:border-none print:shadow-none">
         <DialogHeader className="print:hidden">
           <DialogTitle className="flex items-center gap-2 text-foreground">
-            <CheckCircle2 className="h-5 w-5 text-green-600" />
+            <CheckCircle2 className="h-5 w-5 text-success" />
             Official Tax Invoice & Payment Receipt
           </DialogTitle>
         </DialogHeader>
@@ -71,7 +71,7 @@ export function ItemizedReceiptModal({
         {/* Printable Receipt Container */}
         <div
           ref={receiptRef}
-          className="p-6 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border rounded-xl space-y-6 shadow-sm print:shadow-none print:border-none print:p-4"
+          className="p-6 bg-card text-foreground border rounded-xl space-y-6 shadow-sm print:shadow-none print:border-none print:p-4"
         >
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start border-b pb-4 gap-4">
@@ -83,17 +83,17 @@ export function ItemizedReceiptModal({
               <p className="text-xs text-muted-foreground mt-0.5">
                 Multi-Specialty Hospital & Research Institute
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 GSTIN: 29AAAAA0000A1Z5 | Reg: HIMS-KA-2026-081
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Main Campus, Bengaluru, KA 560001 | Tel: +91 (80) 4123-4567
               </p>
             </div>
             <div className="text-left sm:text-right">
               <Badge
                 variant={isFullySettled ? 'default' : 'secondary'}
-                className="mb-1 uppercase tracking-wider text-[10px]"
+                className="mb-1 uppercase tracking-wider text-xs"
               >
                 {isFullySettled ? 'Original Tax Receipt (Paid)' : 'Partial Tax Invoice'}
               </Badge>
@@ -107,20 +107,16 @@ export function ItemizedReceiptModal({
           {/* Patient Details */}
           <div className="grid grid-cols-2 gap-4 bg-muted/40 p-3 rounded-lg text-xs">
             <div>
-              <p className="text-muted-foreground uppercase text-[10px] font-bold">
-                Billed To Patient
-              </p>
+              <p className="text-muted-foreground uppercase text-xs font-bold">Billed To Patient</p>
               <p className="font-semibold text-sm mt-0.5">
                 {invoice.patient?.first_name} {invoice.patient?.last_name}
               </p>
               <p className="text-muted-foreground font-mono">MRN: {invoice.patient?.mrn}</p>
             </div>
             <div className="text-right">
-              <p className="text-muted-foreground uppercase text-[10px] font-bold">
-                Billing Status
-              </p>
+              <p className="text-muted-foreground uppercase text-xs font-bold">Billing Status</p>
               <p
-                className={`font-semibold capitalize mt-0.5 ${isFullySettled ? 'text-green-600 dark:text-green-400' : 'text-amber-600'}`}
+                className={`font-semibold capitalize mt-0.5 ${isFullySettled ? 'text-success ' : 'text-warning'}`}
               >
                 {invoice.status}
               </p>
@@ -153,7 +149,7 @@ export function ItemizedReceiptModal({
                     invoice.items.map((item, idx) => (
                       <tr key={item.id || idx} className="hover:bg-muted/20">
                         <td className="p-2.5 font-medium">{item.description}</td>
-                        <td className="p-2.5 text-center capitalize text-muted-foreground text-[11px]">
+                        <td className="p-2.5 text-center capitalize text-muted-foreground text-xs">
                           {item.item_type || 'service'}
                         </td>
                         <td className="p-2.5 text-right">{item.quantity}</td>
@@ -186,7 +182,7 @@ export function ItemizedReceiptModal({
                 <span>{formatCurrency(subtotal)}</span>
               </div>
               {invoice.discount > 0 && (
-                <div className="flex justify-between text-green-600">
+                <div className="flex justify-between text-success">
                   <span>Concession / Discount</span>
                   <span>- {formatCurrency(invoice.discount)}</span>
                 </div>
@@ -203,13 +199,13 @@ export function ItemizedReceiptModal({
                 <span>Grand Total</span>
                 <span>{formatCurrency(invoice.total)}</span>
               </div>
-              <div className="flex justify-between font-semibold text-green-600 dark:text-green-400">
+              <div className="flex justify-between font-semibold text-success ">
                 <span>Total Paid</span>
                 <span>{formatCurrency(invoice.paid_amount)}</span>
               </div>
               <div className="flex justify-between font-bold text-xs border-t pt-1">
                 <span>Balance Due</span>
-                <span className={balance > 0 ? 'text-destructive' : 'text-green-600'}>
+                <span className={balance > 0 ? 'text-destructive' : 'text-success'}>
                   {formatCurrency(balance)}
                 </span>
               </div>
@@ -233,17 +229,17 @@ export function ItemizedReceiptModal({
                         {p.payment_method.replace('_', ' ')}
                       </p>
                       {p.reference_number && (
-                        <p className="text-[10px] text-muted-foreground font-mono">
+                        <p className="text-xs text-muted-foreground font-mono">
                           Ref: {p.reference_number}
                         </p>
                       )}
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {p.created_at
                           ? format(new Date(p.created_at), 'dd MMM yyyy, hh:mm a')
                           : 'Recent'}
                       </p>
                     </div>
-                    <span className="font-bold text-sm text-green-600 dark:text-green-400">
+                    <span className="font-bold text-sm text-success ">
                       {formatCurrency(p.amount)}
                     </span>
                   </div>
@@ -253,7 +249,7 @@ export function ItemizedReceiptModal({
           )}
 
           {/* Footer & Authorized Signatory */}
-          <div className="border-t pt-4 flex flex-col sm:flex-row justify-between items-end text-[11px] text-muted-foreground gap-4">
+          <div className="border-t pt-4 flex flex-col sm:flex-row justify-between items-end text-xs text-muted-foreground gap-4">
             <div>
               <p>This is a computer-generated official tax invoice and electronic receipt.</p>
               <p>For questions or TPA reimbursement queries, contact billing@caresync.org.</p>
@@ -270,7 +266,7 @@ export function ItemizedReceiptModal({
             Close
           </Button>
           <Button onClick={handlePrint} className="bg-primary">
-            <Printer className="h-4 w-4 mr-1.5" />
+            <Printer className="h-4 w-4" />
             Print / Save PDF
           </Button>
         </DialogFooter>

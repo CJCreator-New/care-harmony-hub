@@ -2,14 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Users,
-  Bed,
-  Scissors,
-  Pill,
-  Settings,
-  Zap,
-} from 'lucide-react';
+import { Users, Bed, Scissors, Pill, Settings, Zap } from 'lucide-react';
 import { OutpatientMockup } from './workflow-mockups/OutpatientMockup';
 import { InpatientMockup } from './workflow-mockups/InpatientMockup';
 import { OTMockup } from './workflow-mockups/OTMockup';
@@ -25,9 +18,21 @@ const workflows = [
     highlight: '60% faster patient processing',
     mockup: OutpatientMockup,
     steps: [
-      { number: 1, title: 'Registration', description: 'Quick patient check-in with smart queue management' },
-      { number: 2, title: 'Consultation', description: 'Doctor reviews history and examines patient' },
-      { number: 3, title: 'Prescription', description: 'Digital prescriptions with drug interaction checks' },
+      {
+        number: 1,
+        title: 'Registration',
+        description: 'Quick patient check-in with smart queue management',
+      },
+      {
+        number: 2,
+        title: 'Consultation',
+        description: 'Doctor reviews history and examines patient',
+      },
+      {
+        number: 3,
+        title: 'Prescription',
+        description: 'Digital prescriptions with drug interaction checks',
+      },
       { number: 4, title: 'Billing', description: 'Automated billing with insurance integration' },
     ],
   },
@@ -41,7 +46,11 @@ const workflows = [
     steps: [
       { number: 1, title: 'Admission', description: 'Bed allocation and admission documentation' },
       { number: 2, title: 'Ward Notes', description: 'Daily rounds and progress documentation' },
-      { number: 3, title: 'Medication', description: 'Medication tracking and administration logs' },
+      {
+        number: 3,
+        title: 'Medication',
+        description: 'Medication tracking and administration logs',
+      },
       { number: 4, title: 'Discharge', description: 'Discharge summary and follow-up scheduling' },
     ],
   },
@@ -81,7 +90,11 @@ const workflows = [
     highlight: '100% HIPAA audit compliance',
     mockup: AdminMockup,
     steps: [
-      { number: 1, title: 'User Management', description: 'Role-based access control and permissions' },
+      {
+        number: 1,
+        title: 'User Management',
+        description: 'Role-based access control and permissions',
+      },
       { number: 2, title: 'Dashboards', description: 'Financial and operational analytics' },
       { number: 3, title: 'Audit Logs', description: 'Complete activity tracking and reporting' },
       { number: 4, title: 'Configuration', description: 'System settings and customization' },
@@ -98,10 +111,10 @@ export function WorkflowTabs() {
     <section className="py-20 bg-background">
       <div className="container mx-auto px-4">
         <div className="text-center mb-12">
-          <Badge variant="secondary" className="mb-4">Workflows</Badge>
-          <h2 className="font-display font-normal text-3xl md:text-4xl mb-4">
-            End-to-End Clinical Workflows
-          </h2>
+          <Badge variant="secondary" className="mb-4">
+            Workflows
+          </Badge>
+          <h2 className="font-normal text-3xl md:text-4xl mb-4">End-to-End Clinical Workflows</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Streamlined processes for every department, designed by healthcare professionals
           </p>
@@ -140,7 +153,7 @@ export function WorkflowTabs() {
                   <div>
                     <h3 className="text-2xl font-bold">{activeWorkflow.title}</h3>
                     <Badge variant="secondary" className="mt-1">
-                      <Zap className="w-3 h-3 mr-1" />
+                      <Zap className="w-3 h-3" />
                       {activeWorkflow.highlight}
                     </Badge>
                   </div>
@@ -168,7 +181,7 @@ export function WorkflowTabs() {
               </div>
 
               {/* Right - Mockup Screenshot */}
-              <motion.div 
+              <motion.div
                 className="relative"
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -182,11 +195,13 @@ export function WorkflowTabs() {
                     <div className="w-3 h-3 rounded-full bg-success/60" />
                     <div className="flex-1 mx-3">
                       <div className="h-4 bg-background/50 rounded-md max-w-[200px] mx-auto flex items-center justify-center">
-                        <span className="text-[9px] text-muted-foreground">app.medflow.com/{activeWorkflow.id}</span>
+                        <span className="text-xs text-muted-foreground">
+                          app.medflow.com/{activeWorkflow.id}
+                        </span>
                       </div>
                     </div>
                   </div>
-                  
+
                   {/* Mockup Content */}
                   <div className="h-full">
                     <MockupComponent />

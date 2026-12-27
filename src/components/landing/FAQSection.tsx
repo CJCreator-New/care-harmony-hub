@@ -6,15 +6,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import {
-  Shield,
-  CheckCircle2,
-  Award,
-  Server,
-  Globe,
-  Lock,
-  Clock,
-} from 'lucide-react';
+import { Shield, CheckCircle2, Award, Server, Globe, Lock, Clock } from 'lucide-react';
 
 const faqCategories = [
   {
@@ -25,7 +17,7 @@ const faqCategories = [
         a: 'Our platform includes comprehensive modules for OPD/IPD management, appointment scheduling, electronic medical records, pharmacy integration, laboratory management, billing and revenue cycle, telemedicine, and advanced analytics dashboards.',
       },
       {
-        q: 'Can we customize workflows for our hospital\'s specific processes?',
+        q: "Can we customize workflows for our hospital's specific processes?",
         a: 'Yes, our platform is highly configurable. You can customize consultation workflows, approval processes, notification rules, and form templates to match your existing processes. Our implementation team will work with you to configure everything.',
       },
       {
@@ -93,16 +85,16 @@ export function FAQSection() {
   return (
     <section id="faq" className="py-24 bg-background">
       <div className="container mx-auto px-4">
-        <motion.div 
+        <motion.div
           className="text-center mb-12"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
         >
-          <Badge variant="secondary" className="mb-4">FAQ</Badge>
-          <h2 className="font-display font-normal text-3xl md:text-4xl mb-4">
-            Frequently Asked Questions
-          </h2>
+          <Badge variant="secondary" className="mb-4">
+            FAQ
+          </Badge>
+          <h2 className="font-normal text-3xl md:text-4xl mb-4">Frequently Asked Questions</h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Have questions about our hospital management platform?
           </p>
@@ -110,17 +102,15 @@ export function FAQSection() {
 
         <div className="max-w-4xl mx-auto">
           {faqCategories.map((category, categoryIndex) => (
-            <motion.div 
-              key={category.category} 
+            <motion.div
+              key={category.category}
               className="mb-8"
               initial={{ opacity: 0, x: -20 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ delay: categoryIndex * 0.1 }}
             >
-              <h3 className="text-lg font-semibold mb-4 text-primary">
-                {category.category}
-              </h3>
+              <h3 className="text-lg font-semibold mb-4 text-primary">{category.category}</h3>
               <Accordion type="single" collapsible className="space-y-2">
                 {category.questions.map((item) => (
                   <AccordionItem
@@ -147,7 +137,7 @@ export function FAQSection() {
           ))}
 
           {/* Security Certifications Box */}
-          <motion.div 
+          <motion.div
             className="mt-12 p-6 rounded-2xl bg-card border border-border"
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}

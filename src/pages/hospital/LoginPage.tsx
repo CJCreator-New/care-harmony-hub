@@ -138,7 +138,7 @@ export default function LoginPage() {
         <meta property="og:url" content="/hospital/login" />
       </Helmet>
       {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line surface-noise p-12 flex-col justify-between text-white relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line p-12 flex-col justify-between text-white relative overflow-hidden">
         {/* Inner content sits above pseudo-element overlays */}
         <div className="relative z-10">
           <Link to="/hospital" className="flex items-center gap-2">
@@ -150,7 +150,7 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-6 relative z-10">
-          <h1 className="font-display font-normal italic text-5xl leading-tight">
+          <h1 className="font-normal italic text-5xl leading-tight">
             Secure Healthcare
             <br />
             <em className="not-italic font-normal">Information</em> Management
@@ -195,7 +195,7 @@ export default function LoginPage() {
               <ArrowLeft className="w-4 h-4 mr-1" />
               Back to Home
             </Link>
-            <h2 className="font-display font-normal italic text-4xl leading-tight">Welcome Back</h2>
+            <h2 className="font-normal italic text-4xl leading-tight">Welcome Back</h2>
             <p className="text-muted-foreground mt-2">Sign in to access your hospital dashboard</p>
           </div>
 
@@ -273,7 +273,7 @@ export default function LoginPage() {
                           type="button"
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
                           onClick={() => setShowPassword((v) => !v)}
-                          className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                          className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground rounded"
                         >
                           {showPassword ? (
                             <EyeOff className="w-5 h-5" />
@@ -318,7 +318,7 @@ export default function LoginPage() {
               <Button type="submit" size="xl" className="w-full" disabled={isLoading}>
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    <Loader2 className="w-5 h-5 animate-spin" />
                     Signing in...
                   </>
                 ) : (

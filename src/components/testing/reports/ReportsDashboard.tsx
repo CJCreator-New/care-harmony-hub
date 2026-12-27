@@ -2,7 +2,13 @@ import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Download,
   TrendingUp,
@@ -11,7 +17,7 @@ import {
   BarChart3,
   PieChart as PieChartIcon,
   Activity,
-  Target
+  Target,
 } from 'lucide-react';
 import { useTesting } from '../../../contexts/TestingContext';
 import { TestCategoryType } from '../../../types/testing';
@@ -26,30 +32,36 @@ export default function ReportsDashboard() {
 
   // Calculate overall metrics
   const totalTests = categories.reduce((sum, cat) => sum + cat.testCases.length, 0);
-  const completedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status !== 'Not Started' && tc.status !== 'N/A').length, 0
+  const completedTests = categories.reduce(
+    (sum, cat) =>
+      sum + cat.testCases.filter((tc) => tc.status !== 'Not Started' && tc.status !== 'N/A').length,
+    0
   );
-  const passedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status === 'Passed').length, 0
+  const passedTests = categories.reduce(
+    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Passed').length,
+    0
   );
-  const failedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status === 'Failed').length, 0
+  const failedTests = categories.reduce(
+    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Failed').length,
+    0
   );
-  const blockedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status === 'Blocked').length, 0
+  const blockedTests = categories.reduce(
+    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Blocked').length,
+    0
   );
 
   const completionRate = totalTests > 0 ? (completedTests / totalTests) * 100 : 0;
   const passRate = completedTests > 0 ? (passedTests / completedTests) * 100 : 0;
 
   // Category-wise data for charts
-  const categoryData = categories.map(cat => ({
+  const categoryData = categories.map((cat) => ({
     name: cat.name.split(' ')[0], // Shorten names for chart
     total: cat.testCases.length,
-    completed: cat.testCases.filter(tc => tc.status !== 'Not Started' && tc.status !== 'N/A').length,
-    passed: cat.testCases.filter(tc => tc.status === 'Passed').length,
-    failed: cat.testCases.filter(tc => tc.status === 'Failed').length,
-    blocked: cat.testCases.filter(tc => tc.status === 'Blocked').length,
+    completed: cat.testCases.filter((tc) => tc.status !== 'Not Started' && tc.status !== 'N/A')
+      .length,
+    passed: cat.testCases.filter((tc) => tc.status === 'Passed').length,
+    failed: cat.testCases.filter((tc) => tc.status === 'Failed').length,
+    blocked: cat.testCases.filter((tc) => tc.status === 'Blocked').length,
   }));
 
   // Status distribution for pie chart
@@ -58,7 +70,7 @@ export default function ReportsDashboard() {
     { name: 'Failed', value: failedTests, color: '#FF8042' },
     { name: 'Blocked', value: blockedTests, color: '#FFBB28' },
     { name: 'Not Started', value: totalTests - completedTests, color: '#8884D8' },
-  ].filter(item => item.value > 0);
+  ].filter((item) => item.value > 0);
 
   // Execution trend data (mock data for now - in real app, this would be calculated from execution history)
   const executionTrendData = useMemo(() => {
@@ -68,16 +80,16 @@ export default function ReportsDashboard() {
       return date.toISOString().split('T')[0];
     });
 
-    return last30Days.map(date => {
+    return last30Days.map((date) => {
       const executionsOnDate = executionResults.filter(
-        exec => exec.runAt.toISOString().split('T')[0] === date
+        (exec) => exec.runAt.toISOString().split('T')[0] === date
       );
 
       return {
         date: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         executions: executionsOnDate.length,
-        passed: executionsOnDate.filter(e => e.status === 'Passed').length,
-        failed: executionsOnDate.filter(e => e.status === 'Failed').length,
+        passed: executionsOnDate.filter((e) => e.status === 'Passed').length,
+        failed: executionsOnDate.filter((e) => e.status === 'Failed').length,
       };
     });
   }, [executionResults]);
@@ -87,20 +99,20 @@ export default function ReportsDashboard() {
     const weeklyData = [];
     for (let i = 4; i >= 0; i--) {
       const weekStart = new Date();
-      weekStart.setDate(weekStart.getDate() - (i * 7));
+      weekStart.setDate(weekStart.getDate() - i * 7);
 
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekEnd.getDate() + 6);
 
       const weekExecutions = executionResults.filter(
-        exec => exec.runAt >= weekStart && exec.runAt <= weekEnd
+        (exec) => exec.runAt >= weekStart && exec.runAt <= weekEnd
       );
 
       weeklyData.push({
         week: `Week ${5 - i}`,
         completed: weekExecutions.length,
-        passed: weekExecutions.filter(e => e.status === 'Passed').length,
-        failed: weekExecutions.filter(e => e.status === 'Failed').length,
+        passed: weekExecutions.filter((e) => e.status === 'Passed').length,
+        failed: weekExecutions.filter((e) => e.status === 'Failed').length,
       });
     }
     return weeklyData;
@@ -145,7 +157,7 @@ export default function ReportsDashboard() {
           </p>
         </div>
         <Button onClick={exportReport}>
-          <Download className="h-4 w-4 mr-2" />
+          <Download className="h-4 w-4" />
           Export Report
         </Button>
       </div>
@@ -169,9 +181,9 @@ export default function ReportsDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Pass Rate</p>
-                <p className="text-2xl font-bold text-green-600">{passRate.toFixed(1)}%</p>
+                <p className="text-2xl font-bold text-success">{passRate.toFixed(1)}%</p>
               </div>
-              <TrendingUp className="h-8 w-8 text-green-500" />
+              <TrendingUp className="h-8 w-8 text-success" />
             </div>
           </CardContent>
         </Card>
@@ -351,33 +363,40 @@ export default function ReportsDashboard() {
         <CardContent>
           <div className="space-y-4">
             {categories.map((category) => {
-              const catData = categoryData.find(d => d.name === category.name.split(' ')[0]);
+              const catData = categoryData.find((d) => d.name === category.name.split(' ')[0]);
               if (!catData || catData.total === 0) return null;
 
               const catCompletionRate = (catData.completed / catData.total) * 100;
-              const catPassRate = catData.completed > 0 ? (catData.passed / catData.completed) * 100 : 0;
+              const catPassRate =
+                catData.completed > 0 ? (catData.passed / catData.completed) * 100 : 0;
 
               return (
-                <div key={category.id} className="flex items-center justify-between p-4 border rounded-lg">
+                <div
+                  key={category.id}
+                  className="flex items-center justify-between p-4 border rounded-lg"
+                >
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <h4 className="font-medium">{category.name}</h4>
                       <Badge variant="outline">{catData.total} tests</Badge>
                     </div>
                     <div className="flex gap-4 text-sm text-muted-foreground">
-                      <span>Completed: {catData.completed}/{catData.total} ({catCompletionRate.toFixed(1)}%)</span>
+                      <span>
+                        Completed: {catData.completed}/{catData.total} (
+                        {catCompletionRate.toFixed(1)}%)
+                      </span>
                       <span>Pass Rate: {catPassRate.toFixed(1)}%</span>
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Badge className="bg-green-100 text-green-800">
+                    <Badge className="bg-success-subtle text-success">
                       {catData.passed} Passed
                     </Badge>
-                    <Badge className="bg-red-100 text-red-800">
+                    <Badge className="bg-destructive-subtle text-destructive">
                       {catData.failed} Failed
                     </Badge>
                     {catData.blocked > 0 && (
-                      <Badge className="bg-orange-100 text-orange-800">
+                      <Badge className="bg-warning-subtle text-warning">
                         {catData.blocked} Blocked
                       </Badge>
                     )}
@@ -398,21 +417,27 @@ export default function ReportsDashboard() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="text-center">
-                <div className={`text-3xl font-bold ${completionRate >= 90 ? 'text-green-600' : completionRate >= 70 ? 'text-yellow-600' : 'text-red-600'}`}>
+                <div
+                  className={`text-3xl font-bold ${completionRate >= 90 ? 'text-success' : completionRate >= 70 ? 'text-warning' : 'text-destructive'}`}
+                >
                   {completionRate >= 90 ? '🟢' : completionRate >= 70 ? '🟡' : '🔴'}
                 </div>
                 <div className="text-sm text-muted-foreground">Test Completion</div>
                 <div className="text-lg font-semibold">{completionRate.toFixed(1)}%</div>
               </div>
               <div className="text-center">
-                <div className={`text-3xl font-bold ${passRate >= 95 ? 'text-green-600' : passRate >= 80 ? 'text-yellow-600' : 'text-red-600'}`}>
+                <div
+                  className={`text-3xl font-bold ${passRate >= 95 ? 'text-success' : passRate >= 80 ? 'text-warning' : 'text-destructive'}`}
+                >
                   {passRate >= 95 ? '🟢' : passRate >= 80 ? '🟡' : '🔴'}
                 </div>
                 <div className="text-sm text-muted-foreground">Quality Score</div>
                 <div className="text-lg font-semibold">{passRate.toFixed(1)}%</div>
               </div>
               <div className="text-center">
-                <div className={`text-3xl font-bold ${blockedTests === 0 ? 'text-green-600' : blockedTests <= 2 ? 'text-yellow-600' : 'text-red-600'}`}>
+                <div
+                  className={`text-3xl font-bold ${blockedTests === 0 ? 'text-success' : blockedTests <= 2 ? 'text-warning' : 'text-destructive'}`}
+                >
                   {blockedTests === 0 ? '🟢' : blockedTests <= 2 ? '🟡' : '🔴'}
                 </div>
                 <div className="text-sm text-muted-foreground">Blockers</div>
@@ -424,11 +449,10 @@ export default function ReportsDashboard() {
               <h4 className="font-medium mb-2">Assessment Summary</h4>
               <p className="text-sm text-muted-foreground">
                 {completionRate >= 90 && passRate >= 95 && blockedTests === 0
-                  ? "🎉 Excellent! The application is ready for release with high confidence."
+                  ? '🎉 Excellent! The application is ready for release with high confidence.'
                   : completionRate >= 80 && passRate >= 85
-                  ? "✅ Good progress. Minor issues remain but release is feasible."
-                  : "⚠️ Additional testing required. Critical issues need attention before release."
-                }
+                    ? '✅ Good progress. Minor issues remain but release is feasible.'
+                    : '⚠️ Additional testing required. Critical issues need attention before release.'}
               </p>
             </div>
           </div>

@@ -1,19 +1,24 @@
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  User,
-  Search,
-  UserPlus,
-  CheckCircle2,
-  Loader2,
-  ArrowLeft,
-} from 'lucide-react';
+import { User, Search, UserPlus, CheckCircle2, Loader2, ArrowLeft } from 'lucide-react';
 import { useSearchPatients, useCreatePatient } from '@/lib/hooks/patients';
 import { useAddToQueue, PriorityLevel } from '@/hooks/useQueue';
 import { toast } from 'sonner';
@@ -39,7 +44,13 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
   const [isComplete, setIsComplete] = useState(false);
   const [queueNumber, setQueueNumber] = useState<number | null>(null);
   const [registerMode, setRegisterMode] = useState(false);
-  const [newPatient, setNewPatient] = useState({ firstName: '', lastName: '', dob: '', phone: '', gender: 'other' as string });
+  const [newPatient, setNewPatient] = useState({
+    firstName: '',
+    lastName: '',
+    dob: '',
+    phone: '',
+    gender: 'other' as string,
+  });
 
   const { data: searchResults = [], isLoading: isSearching } = useSearchPatients(searchTerm);
   const addToQueue = useAddToQueue();
@@ -76,7 +87,12 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
         phone: newPatient.phone || null,
         gender: (newPatient.gender as 'male' | 'female' | 'other') || 'other',
       } as any);
-      setSelectedPatient({ id: created.id, first_name: created.first_name, last_name: created.last_name, mrn: created.mrn });
+      setSelectedPatient({
+        id: created.id,
+        first_name: created.first_name,
+        last_name: created.last_name,
+        mrn: created.mrn,
+      });
       setRegisterMode(false);
     } catch {
       // error handled by hook
@@ -110,7 +126,8 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
             <div>
               <h3 className="text-lg font-semibold">Walk-In Registered!</h3>
               <p className="text-muted-foreground">
-                {selectedPatient?.first_name} {selectedPatient?.last_name} has been added to the queue.
+                {selectedPatient?.first_name} {selectedPatient?.last_name} has been added to the
+                queue.
               </p>
             </div>
             {queueNumber && (
@@ -161,20 +178,28 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                   </div>
                 )}
 
-                {searchTerm.length >= 2 && !isSearching && searchResults.length === 0 && !registerMode && (
-                  <div className="text-center py-4 space-y-3">
-                    <p className="text-muted-foreground text-sm">No existing patients found.</p>
-                    <Button variant="outline" size="sm" onClick={() => setRegisterMode(true)}>
-                      <UserPlus className="h-4 w-4 mr-2" />
-                      Register New Patient
-                    </Button>
-                  </div>
-                )}
+                {searchTerm.length >= 2 &&
+                  !isSearching &&
+                  searchResults.length === 0 &&
+                  !registerMode && (
+                    <div className="text-center py-4 space-y-3">
+                      <p className="text-muted-foreground text-sm">No existing patients found.</p>
+                      <Button variant="outline" size="sm" onClick={() => setRegisterMode(true)}>
+                        <UserPlus className="h-4 w-4" />
+                        Register New Patient
+                      </Button>
+                    </div>
+                  )}
 
                 {registerMode && (
                   <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
                     <div className="flex items-center gap-2 mb-2">
-                      <Button variant="ghost" size="icon" onClick={() => setRegisterMode(false)} className="h-7 w-7">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setRegisterMode(false)}
+                        className="h-7 w-7"
+                      >
                         <ArrowLeft className="h-4 w-4" />
                       </Button>
                       <span className="text-sm font-semibold">New Patient Details</span>
@@ -182,25 +207,47 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <Label className="text-xs">First Name *</Label>
-                        <Input value={newPatient.firstName} onChange={(e) => setNewPatient(p => ({ ...p, firstName: e.target.value }))} />
+                        <Input
+                          value={newPatient.firstName}
+                          onChange={(e) =>
+                            setNewPatient((p) => ({ ...p, firstName: e.target.value }))
+                          }
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Last Name *</Label>
-                        <Input value={newPatient.lastName} onChange={(e) => setNewPatient(p => ({ ...p, lastName: e.target.value }))} />
+                        <Input
+                          value={newPatient.lastName}
+                          onChange={(e) =>
+                            setNewPatient((p) => ({ ...p, lastName: e.target.value }))
+                          }
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Date of Birth</Label>
-                        <Input type="date" value={newPatient.dob} onChange={(e) => setNewPatient(p => ({ ...p, dob: e.target.value }))} />
+                        <Input
+                          type="date"
+                          value={newPatient.dob}
+                          onChange={(e) => setNewPatient((p) => ({ ...p, dob: e.target.value }))}
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Phone</Label>
-                        <Input value={newPatient.phone} onChange={(e) => setNewPatient(p => ({ ...p, phone: e.target.value }))} />
+                        <Input
+                          value={newPatient.phone}
+                          onChange={(e) => setNewPatient((p) => ({ ...p, phone: e.target.value }))}
+                        />
                       </div>
                       <div className="space-y-1 col-span-2">
                         <Label className="text-xs">Gender</Label>
-                        <Select value={newPatient.gender} onValueChange={(v) => setNewPatient(p => ({ ...p, gender: v }))}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent className="z-[200]">
+                        <Select
+                          value={newPatient.gender}
+                          onValueChange={(v) => setNewPatient((p) => ({ ...p, gender: v }))}
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-popover">
                             <SelectItem value="male">Male</SelectItem>
                             <SelectItem value="female">Female</SelectItem>
                             <SelectItem value="other">Other</SelectItem>
@@ -214,7 +261,7 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                       onClick={handleRegisterNewPatient}
                       disabled={createPatient.isPending}
                     >
-                      {createPatient.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                      {createPatient.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                       Register &amp; Continue
                     </Button>
                   </div>
@@ -261,7 +308,9 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                         <p className="font-medium">
                           {selectedPatient.first_name} {selectedPatient.last_name}
                         </p>
-                        <p className="text-sm text-muted-foreground font-mono">MRN: {selectedPatient.mrn}</p>
+                        <p className="text-sm text-muted-foreground font-mono">
+                          MRN: {selectedPatient.mrn}
+                        </p>
                       </div>
                     </div>
                     <Button variant="ghost" size="sm" onClick={() => setSelectedPatient(null)}>
@@ -279,7 +328,7 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="z-[200]">
+                    <SelectContent className="z-popover">
                       <SelectItem value="low">Low</SelectItem>
                       <SelectItem value="normal">Normal</SelectItem>
                       <SelectItem value="high">High</SelectItem>
@@ -296,7 +345,7 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="z-[200]">
+                    <SelectContent className="z-popover">
                       <SelectItem value="General">General</SelectItem>
                       <SelectItem value="Emergency">Emergency</SelectItem>
                       <SelectItem value="Outpatient">Outpatient</SelectItem>
@@ -322,7 +371,12 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
         </div>
 
         <DialogFooter className="sm:justify-between border-t pt-4">
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} className="text-muted-foreground mr-auto">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenChange(false)}
+            className="text-muted-foreground mr-auto"
+          >
             Cancel
           </Button>
           {selectedPatient && (
@@ -336,9 +390,9 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
                 className="bg-primary hover:bg-primary/90"
               >
                 {addToQueue.isPending ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  <CheckCircle2 className="h-4 w-4" />
                 )}
                 Confirm Registration
               </Button>

@@ -5,21 +5,17 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Save,
-  X,
-  Plus,
-  Trash2,
-  Paperclip,
-  MessageSquare,
-  Play,
-  Code,
-  Clock
-} from 'lucide-react';
+import { Save, X, Plus, Trash2, Paperclip, MessageSquare, Play, Code, Clock } from 'lucide-react';
 import { TestCase, TestStatus, TestPriority, Note, Attachment } from '../../../types/testing';
 import { useTesting } from '../../../contexts/TestingContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -77,7 +73,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
   };
 
   const handleFieldChange = (field: keyof TestCase, value: any) => {
-    setEditedTestCase(prev => prev ? { ...prev, [field]: value } : null);
+    setEditedTestCase((prev) => (prev ? { ...prev, [field]: value } : null));
     setIsDirty(true);
   };
 
@@ -111,12 +107,12 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
 
   const getStatusColor = (status: TestStatus) => {
     const colors = {
-      'Not Started': 'bg-gray-100 text-gray-800',
-      'In Progress': 'bg-yellow-100 text-yellow-800',
-      'Passed': 'bg-green-100 text-green-800',
-      'Failed': 'bg-red-100 text-red-800',
-      'Blocked': 'bg-orange-100 text-orange-800',
-      'N/A': 'bg-gray-50 text-gray-600',
+      'Not Started': 'bg-muted text-foreground',
+      'In Progress': 'bg-warning-subtle text-warning',
+      Passed: 'bg-success-subtle text-success',
+      Failed: 'bg-destructive-subtle text-destructive',
+      Blocked: 'bg-warning-subtle text-warning',
+      'N/A': 'bg-muted text-muted-foreground',
     };
     return colors[status];
   };
@@ -131,9 +127,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
               <Badge className={getStatusColor(editedTestCase.status)}>
                 {editedTestCase.status}
               </Badge>
-              <Badge variant="outline">
-                {editedTestCase.priority}
-              </Badge>
+              <Badge variant="outline">{editedTestCase.priority}</Badge>
             </div>
           </DialogTitle>
         </DialogHeader>
@@ -186,7 +180,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {statusOptions.map(option => (
+                        {statusOptions.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             {option.label}
                           </SelectItem>
@@ -204,7 +198,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {priorityOptions.map(option => (
+                        {priorityOptions.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             {option.label}
                           </SelectItem>
@@ -222,7 +216,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                 <CardTitle className="text-lg flex items-center justify-between">
                   Test Steps
                   <Button onClick={addStep} size="sm" variant="outline">
-                    <Plus className="h-4 w-4 mr-2" />
+                    <Plus className="h-4 w-4" />
                     Add Step
                   </Button>
                 </CardTitle>
@@ -243,7 +237,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                       onClick={() => removeStep(index)}
                       size="sm"
                       variant="ghost"
-                      className="text-red-500 hover:text-red-700"
+                      className="text-destructive hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -327,11 +321,11 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm">
-                        <Code className="h-4 w-4 mr-2" />
+                        <Code className="h-4 w-4" />
                         Generate Script
                       </Button>
                       <Button variant="outline" size="sm">
-                        <Play className="h-4 w-4 mr-2" />
+                        <Play className="h-4 w-4" />
                         Run Test
                       </Button>
                     </div>
@@ -354,20 +348,21 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
                 <CardTitle className="text-lg flex items-center justify-between">
                   Attachments
                   <Button variant="outline" size="sm">
-                    <Paperclip className="h-4 w-4 mr-2" />
+                    <Paperclip className="h-4 w-4" />
                     Add Attachment
                   </Button>
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 {editedTestCase.attachments.length === 0 ? (
-                  <div className="text-center py-4 text-muted-foreground">
-                    No attachments yet
-                  </div>
+                  <div className="text-center py-4 text-muted-foreground">No attachments yet</div>
                 ) : (
                   <div className="space-y-2">
                     {editedTestCase.attachments.map((attachment) => (
-                      <div key={attachment.id} className="flex items-center justify-between p-2 border rounded">
+                      <div
+                        key={attachment.id}
+                        className="flex items-center justify-between p-2 border rounded"
+                      >
                         <div className="flex items-center gap-2">
                           <Paperclip className="h-4 w-4" />
                           <span className="text-sm">{attachment.name}</span>
@@ -394,7 +389,7 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
               Cancel
             </Button>
             <Button onClick={handleSave} disabled={!isDirty}>
-              <Save className="h-4 w-4 mr-2" />
+              <Save className="h-4 w-4" />
               Save Changes
             </Button>
           </div>

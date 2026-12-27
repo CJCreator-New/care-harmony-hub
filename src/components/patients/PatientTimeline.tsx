@@ -1,13 +1,13 @@
 import { format, parseISO } from 'date-fns';
-import { 
-  Stethoscope, 
-  Pill, 
-  FlaskConical, 
-  Activity, 
+import {
+  Stethoscope,
+  Pill,
+  FlaskConical,
+  Activity,
   Calendar,
   ChevronRight,
   FileText,
-  Clock
+  Clock,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -29,57 +29,70 @@ interface Props {
 
 export function PatientTimeline({ patientId, events = [] }: Props) {
   // Mock data if no events passed
-  const displayEvents = events.length > 0 ? events : [
-    {
-      id: '1',
-      date: '2024-05-20T10:30:00Z',
-      type: 'consultation',
-      title: 'General Consultation',
-      description: 'Dr. Sarah Wilson - Routine checkup for seasonal allergies.',
-      status: 'completed'
-    },
-    {
-      id: '2',
-      date: '2024-05-20T10:45:00Z',
-      type: 'prescription',
-      title: 'Prescription Issued',
-      description: 'Cetirizine 10mg - 1 tab daily for 30 days.',
-      status: 'dispensed'
-    },
-    {
-      id: '3',
-      date: '2024-05-15T09:00:00Z',
-      type: 'vitals',
-      title: 'Vital Signs Recorded',
-      description: 'BP: 120/80 mmHg, Pulse: 72 bpm, Temp: 98.6°F',
-    },
-    {
-      id: '4',
-      date: '2024-05-10T14:20:00Z',
-      type: 'lab',
-      title: 'Complete Blood Count (CBC)',
-      description: 'Laboratory Order #L-902-X. Results pending verification.',
-      status: 'pending'
-    },
-  ] as TimelineEvent[];
+  const displayEvents =
+    events.length > 0
+      ? events
+      : ([
+          {
+            id: '1',
+            date: '2024-05-20T10:30:00Z',
+            type: 'consultation',
+            title: 'General Consultation',
+            description: 'Dr. Sarah Wilson - Routine checkup for seasonal allergies.',
+            status: 'completed',
+          },
+          {
+            id: '2',
+            date: '2024-05-20T10:45:00Z',
+            type: 'prescription',
+            title: 'Prescription Issued',
+            description: 'Cetirizine 10mg - 1 tab daily for 30 days.',
+            status: 'dispensed',
+          },
+          {
+            id: '3',
+            date: '2024-05-15T09:00:00Z',
+            type: 'vitals',
+            title: 'Vital Signs Recorded',
+            description: 'BP: 120/80 mmHg, Pulse: 72 bpm, Temp: 98.6°F',
+          },
+          {
+            id: '4',
+            date: '2024-05-10T14:20:00Z',
+            type: 'lab',
+            title: 'Complete Blood Count (CBC)',
+            description: 'Laboratory Order #L-902-X. Results pending verification.',
+            status: 'pending',
+          },
+        ] as TimelineEvent[]);
 
   const getIcon = (type: string) => {
     switch (type) {
-      case 'consultation': return <Stethoscope className="h-4 w-4 text-blue-500" />;
-      case 'prescription': return <Pill className="h-4 w-4 text-green-500" />;
-      case 'lab': return <FlaskConical className="h-4 w-4 text-purple-500" />;
-      case 'vitals': return <Activity className="h-4 w-4 text-orange-500" />;
-      default: return <FileText className="h-4 w-4 text-gray-500" />;
+      case 'consultation':
+        return <Stethoscope className="h-4 w-4 text-info" />;
+      case 'prescription':
+        return <Pill className="h-4 w-4 text-success" />;
+      case 'lab':
+        return <FlaskConical className="h-4 w-4 text-primary" />;
+      case 'vitals':
+        return <Activity className="h-4 w-4 text-warning" />;
+      default:
+        return <FileText className="h-4 w-4 text-muted-foreground" />;
     }
   };
 
   const getColorClass = (type: string) => {
     switch (type) {
-      case 'consultation': return 'bg-blue-500/10 border-blue-200';
-      case 'prescription': return 'bg-green-500/10 border-green-200';
-      case 'lab': return 'bg-purple-500/10 border-purple-200';
-      case 'vitals': return 'bg-orange-500/10 border-orange-200';
-      default: return 'bg-gray-500/10 border-gray-200';
+      case 'consultation':
+        return 'bg-info/10 border-info-border';
+      case 'prescription':
+        return 'bg-success/10 border-success-border';
+      case 'lab':
+        return 'bg-primary/10 border-primary-border';
+      case 'vitals':
+        return 'bg-warning/10 border-warning-border';
+      default:
+        return 'bg-muted-foreground border-border';
     }
   };
 
@@ -90,7 +103,9 @@ export function PatientTimeline({ patientId, events = [] }: Props) {
           <Clock className="h-5 w-5 text-primary" />
           Clinical Timeline
         </CardTitle>
-        <CardDescription>Historical view of patient interactions and clinical events.</CardDescription>
+        <CardDescription>
+          Historical view of patient interactions and clinical events.
+        </CardDescription>
       </CardHeader>
       <CardContent className="relative">
         {/* Timeline Vertical Line */}
@@ -101,16 +116,18 @@ export function PatientTimeline({ patientId, events = [] }: Props) {
             <div key={event.id} className="flex gap-4 group">
               {/* Date Column */}
               <div className="w-16 pt-1 flex flex-col items-end shrink-0">
-                <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                <span className="text-xs font-bold uppercase text-muted-foreground">
                   {format(parseISO(event.date), 'MMM d')}
                 </span>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {format(parseISO(event.date), 'HH:mm')}
                 </span>
               </div>
 
               {/* Icon / Dot */}
-              <div className={`relative z-10 w-10 h-10 rounded-full border-2 flex items-center justify-center shrink-0 shadow-sm ${getColorClass(event.type)}`}>
+              <div
+                className={`relative z-10 w-10 h-10 rounded-full border-2 flex items-center justify-center shrink-0 shadow-sm ${getColorClass(event.type)}`}
+              >
                 {getIcon(event.type)}
               </div>
 
@@ -122,7 +139,10 @@ export function PatientTimeline({ patientId, events = [] }: Props) {
                       {event.title}
                     </h4>
                     {event.status && (
-                      <Badge variant={event.status === 'pending' ? 'warning' : 'secondary'} className="text-[9px] h-4 px-1.5 font-normal">
+                      <Badge
+                        variant={event.status === 'pending' ? 'warning' : 'secondary'}
+                        className="text-xs h-4 px-1.5 font-normal"
+                      >
                         {event.status}
                       </Badge>
                     )}
@@ -130,8 +150,8 @@ export function PatientTimeline({ patientId, events = [] }: Props) {
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {event.description}
                   </p>
-                  
-                  <div className="mt-3 flex items-center gap-2 text-[10px] text-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity">
+
+                  <div className="mt-3 flex items-center gap-2 text-xs text-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                     <span>View Details</span>
                     <ChevronRight className="h-3 w-3" />
                   </div>

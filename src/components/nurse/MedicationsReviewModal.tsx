@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -31,10 +37,10 @@ export function MedicationsReviewModal({
       toast.error('Please list current medications');
       return;
     }
-    onComplete({ 
-      hasMedications, 
-      medications: medications.trim(), 
-      notes: notes.trim() 
+    onComplete({
+      hasMedications,
+      medications: medications.trim(),
+      notes: notes.trim(),
     });
     setHasMedications(false);
     setMedications('');
@@ -71,7 +77,8 @@ export function MedicationsReviewModal({
                 rows={4}
               />
               <p className="text-xs text-muted-foreground">
-                Include prescription drugs, over-the-counter medications, supplements, and herbal remedies
+                Include prescription drugs, over-the-counter medications, supplements, and herbal
+                remedies
               </p>
             </div>
           )}
@@ -92,7 +99,7 @@ export function MedicationsReviewModal({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isLoading}>
-            {isLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
             Complete Review
           </Button>
         </DialogFooter>

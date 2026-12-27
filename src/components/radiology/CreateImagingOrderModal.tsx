@@ -135,7 +135,7 @@ export function CreateImagingOrderModal({
               <SelectTrigger id="img-patient">
                 <SelectValue placeholder="Select patient" />
               </SelectTrigger>
-              <SelectContent className="z-[200]">
+              <SelectContent className="z-popover">
                 {patientsList.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.first_name} {p.last_name} ({p.mrn})
@@ -165,15 +165,12 @@ export function CreateImagingOrderModal({
                     <div className="flex items-center justify-between">
                       <span>{mod.name.split(' ')[0]}</span>
                       {mod.isIonizing && (
-                        <Badge
-                          variant="outline"
-                          className="text-[9px] text-amber-600 border-amber-400"
-                        >
+                        <Badge variant="outline" className="text-xs text-warning border-warning">
                           Ionizing
                         </Badge>
                       )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground mt-1 truncate">
+                    <p className="text-xs text-muted-foreground mt-1 truncate">
                       {mod.defaultViews[0]}
                     </p>
                   </div>
@@ -190,7 +187,7 @@ export function CreateImagingOrderModal({
                 <SelectTrigger id="img-region">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="chest">Chest / Thorax</SelectItem>
                   <SelectItem value="abdomen_pelvis">Abdomen & Pelvis</SelectItem>
                   <SelectItem value="brain_head">Brain / Head</SelectItem>
@@ -210,7 +207,7 @@ export function CreateImagingOrderModal({
                 <SelectTrigger id="img-laterality">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="Axial / Bilateral">Axial / Bilateral</SelectItem>
                   <SelectItem value="Left">Left</SelectItem>
                   <SelectItem value="Right">Right</SelectItem>
@@ -227,7 +224,7 @@ export function CreateImagingOrderModal({
                 <SelectTrigger id="img-contrast">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="none">Non-Contrast (Plain)</SelectItem>
                   <SelectItem value="iv_contrast">IV Contrast Only</SelectItem>
                   <SelectItem value="oral_contrast">Oral Contrast Only</SelectItem>
@@ -243,7 +240,7 @@ export function CreateImagingOrderModal({
                 <SelectTrigger id="img-priority">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-[200]">
+                <SelectContent className="z-popover">
                   <SelectItem value="normal">Routine / Normal</SelectItem>
                   <SelectItem value="urgent">Urgent / Stat</SelectItem>
                 </SelectContent>
@@ -253,8 +250,8 @@ export function CreateImagingOrderModal({
 
           {/* Contrast Nephrotoxicity Alert Notice */}
           {contrastProtocol !== 'none' && config.requiresRenalScreeningForContrast && (
-            <div className="flex items-center gap-2 p-2.5 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-md text-xs text-blue-800 dark:text-blue-300">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-blue-600" />
+            <div className="flex items-center gap-2 p-2.5 bg-info-subtle border border-info-border rounded-md text-xs text-info ">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-info" />
               <span>
                 Technician will verify recent renal function (eGFR/Creatinine) during pre-scan
                 safety gate to prevent CIN.
@@ -279,14 +276,14 @@ export function CreateImagingOrderModal({
 
           {/* Quick Suggestions Chips */}
           <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-[11px] text-muted-foreground flex items-center gap-1 mr-1">
-              <Sparkles className="h-3 w-3 text-amber-500" /> Templates:
+            <span className="text-xs text-muted-foreground flex items-center gap-1 mr-1">
+              <Sparkles className="h-3 w-3 text-warning" /> Templates:
             </span>
             {COMMON_INDICATIONS.slice(0, 3).map((template, idx) => (
               <Badge
                 key={idx}
                 variant="outline"
-                className="cursor-pointer hover:bg-muted text-[10px]"
+                className="cursor-pointer hover:bg-muted text-xs"
                 onClick={() => setClinicalIndication(template)}
               >
                 {template.split('/')[0].trim()}
@@ -305,7 +302,7 @@ export function CreateImagingOrderModal({
             >
               {createImagingOrder.isPending ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Routing to Radiology...
                 </>
               ) : (

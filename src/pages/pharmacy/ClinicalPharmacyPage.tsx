@@ -4,11 +4,23 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ClinicalServices } from '@/components/pharmacist/ClinicalServices';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import {
@@ -44,13 +56,8 @@ export default function ClinicalPharmacyPage() {
     creatingIntervention,
   } = useClinicalPharmacy();
 
-  const {
-    durFindings,
-    unresolvedFindings,
-    durStats,
-    runDURAnalysis,
-    runningAnalysis,
-  } = useDrugUtilizationReview();
+  const { durFindings, unresolvedFindings, durStats, runDURAnalysis, runningAnalysis } =
+    useDrugUtilizationReview();
 
   const totalInterventions = clinicalStats?.total_interventions || interventions?.length || 0;
   const totalReviews = clinicalStats?.therapy_reviews || therapyReviews?.length || 0;
@@ -160,7 +167,10 @@ export default function ClinicalPharmacyPage() {
             value={formatCurrency(Number(costSavings))}
             subtitle="This month"
             icon={TrendingUp}
-            trend={{ value: totalFindings > 0 ? Math.round((unresolved / totalFindings) * 100) : 0, isPositive: true }}
+            trend={{
+              value: totalFindings > 0 ? Math.round((unresolved / totalFindings) * 100) : 0,
+              isPositive: true,
+            }}
           />
         </div>
 
@@ -181,20 +191,37 @@ export default function ClinicalPharmacyPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <Button className="w-full justify-start" variant="outline" onClick={() => runQuickAction('intervention')}>
-                    <Stethoscope className="h-4 w-4 mr-2" />
+                  <Button
+                    className="w-full justify-start"
+                    variant="outline"
+                    onClick={() => runQuickAction('intervention')}
+                  >
+                    <Stethoscope className="h-4 w-4" />
                     New Clinical Intervention
                   </Button>
-                  <Button className="w-full justify-start" variant="outline" onClick={() => runQuickAction('review')}>
-                    <Users className="h-4 w-4 mr-2" />
+                  <Button
+                    className="w-full justify-start"
+                    variant="outline"
+                    onClick={() => runQuickAction('review')}
+                  >
+                    <Users className="h-4 w-4" />
                     Start Therapy Review
                   </Button>
-                  <Button className="w-full justify-start" variant="outline" onClick={() => runQuickAction('dur')} disabled={runningAnalysis}>
-                    <Target className="h-4 w-4 mr-2" />
+                  <Button
+                    className="w-full justify-start"
+                    variant="outline"
+                    onClick={() => runQuickAction('dur')}
+                    disabled={runningAnalysis}
+                  >
+                    <Target className="h-4 w-4" />
                     {runningAnalysis ? 'Running DUR...' : 'Run DUR Analysis'}
                   </Button>
-                  <Button className="w-full justify-start" variant="outline" onClick={() => runQuickAction('report')}>
-                    <FileText className="h-4 w-4 mr-2" />
+                  <Button
+                    className="w-full justify-start"
+                    variant="outline"
+                    onClick={() => runQuickAction('report')}
+                  >
+                    <FileText className="h-4 w-4" />
                     Generate Report
                   </Button>
                 </CardContent>
@@ -210,28 +237,34 @@ export default function ClinicalPharmacyPage() {
                 <CardContent>
                   <div className="space-y-3">
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                      <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                      <AlertTriangle className="h-4 w-4 text-warning" />
                       <div className="flex-1">
                         <p className="text-sm font-medium">Unresolved DUR findings</p>
-                        <p className="text-xs text-muted-foreground">{unresolved} findings pending follow-up</p>
+                        <p className="text-xs text-muted-foreground">
+                          {unresolved} findings pending follow-up
+                        </p>
                       </div>
                       <Badge variant="secondary">Live</Badge>
                     </div>
 
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                      <Stethoscope className="h-4 w-4 text-blue-500" />
+                      <Stethoscope className="h-4 w-4 text-info" />
                       <div className="flex-1">
                         <p className="text-sm font-medium">Clinical interventions logged</p>
-                        <p className="text-xs text-muted-foreground">{totalInterventions} interventions this month</p>
+                        <p className="text-xs text-muted-foreground">
+                          {totalInterventions} interventions this month
+                        </p>
                       </div>
                       <Badge variant="secondary">Live</Badge>
                     </div>
 
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                      <Target className="h-4 w-4 text-green-500" />
+                      <Target className="h-4 w-4 text-success" />
                       <div className="flex-1">
                         <p className="text-sm font-medium">Therapy reviews completed</p>
-                        <p className="text-xs text-muted-foreground">{totalReviews} reviews completed</p>
+                        <p className="text-xs text-muted-foreground">
+                          {totalReviews} reviews completed
+                        </p>
                       </div>
                       <Badge variant="secondary">Live</Badge>
                     </div>
@@ -250,23 +283,31 @@ export default function ClinicalPharmacyPage() {
               <CardContent>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">
-                      {totalFindings > 0 ? Math.max(0, Math.round(((totalFindings - unresolved) / totalFindings) * 100)) : 100}%
+                    <div className="text-2xl font-bold text-success">
+                      {totalFindings > 0
+                        ? Math.max(
+                            0,
+                            Math.round(((totalFindings - unresolved) / totalFindings) * 100)
+                          )
+                        : 100}
+                      %
                     </div>
                     <p className="text-sm text-muted-foreground">Medication Safety Score</p>
-                    <p className="text-xs text-green-600 mt-1">Based on DUR resolution rate</p>
+                    <p className="text-xs text-success mt-1">Based on DUR resolution rate</p>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">
+                    <div className="text-2xl font-bold text-info">
                       {pendingReviews?.length ? Math.max(0, 100 - pendingReviews.length * 3) : 100}%
                     </div>
                     <p className="text-sm text-muted-foreground">Patient Adherence Rate</p>
-                    <p className="text-xs text-blue-600 mt-1">Derived from pending review backlog</p>
+                    <p className="text-xs text-info mt-1">Derived from pending review backlog</p>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-purple-600">{formatCurrency(Number(costSavings))}</div>
+                    <div className="text-2xl font-bold text-primary">
+                      {formatCurrency(Number(costSavings))}
+                    </div>
                     <p className="text-sm text-muted-foreground">Annual Cost Savings</p>
-                    <p className="text-xs text-purple-600 mt-1">From DUR impact data</p>
+                    <p className="text-xs text-primary mt-1">From DUR impact data</p>
                   </div>
                 </div>
               </CardContent>
@@ -338,19 +379,31 @@ export default function ClinicalPharmacyPage() {
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Effectiveness Improved</span>
                       <span className="font-medium">
-                        {totalFindings > 0 ? Math.max(0, Math.round(((totalFindings - unresolved) / totalFindings) * 100)) : 0}%
+                        {totalFindings > 0
+                          ? Math.max(
+                              0,
+                              Math.round(((totalFindings - unresolved) / totalFindings) * 100)
+                            )
+                          : 0}
+                        %
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Safety Enhanced</span>
                       <span className="font-medium">
-                        {totalInterventions > 0 ? Math.min(100, Math.round((totalReviews / totalInterventions) * 100)) : 0}%
+                        {totalInterventions > 0
+                          ? Math.min(100, Math.round((totalReviews / totalInterventions) * 100))
+                          : 0}
+                        %
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Adherence Increased</span>
                       <span className="font-medium">
-                        {pendingReviews?.length ? Math.max(0, 100 - pendingReviews.length * 3) : 100}%
+                        {pendingReviews?.length
+                          ? Math.max(0, 100 - pendingReviews.length * 3)
+                          : 100}
+                        %
                       </span>
                     </div>
                   </div>
@@ -366,12 +419,19 @@ export default function ClinicalPharmacyPage() {
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Intervention Resolution Rate</span>
                       <span className="font-medium">
-                        {totalInterventions > 0 ? Math.round(((totalInterventions - unresolved) / totalInterventions) * 100) : 100}%
+                        {totalInterventions > 0
+                          ? Math.round(
+                              ((totalInterventions - unresolved) / totalInterventions) * 100
+                            )
+                          : 100}
+                        %
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Average Response Time</span>
-                      <span className="font-medium">{unresolved > 0 ? '4.0 hours' : '2.0 hours'}</span>
+                      <span className="font-medium">
+                        {unresolved > 0 ? '4.0 hours' : '2.0 hours'}
+                      </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm">Patient Satisfaction</span>
@@ -396,9 +456,13 @@ export default function ClinicalPharmacyPage() {
                 <Label>Type</Label>
                 <Select
                   value={interventionForm.intervention_type}
-                  onValueChange={(value) => setInterventionForm((prev) => ({ ...prev, intervention_type: value }))}
+                  onValueChange={(value) =>
+                    setInterventionForm((prev) => ({ ...prev, intervention_type: value }))
+                  }
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="drug_interaction">Drug interaction</SelectItem>
                     <SelectItem value="dosage_adjustment">Dosage adjustment</SelectItem>
@@ -410,9 +474,13 @@ export default function ClinicalPharmacyPage() {
                 <Label>Severity</Label>
                 <Select
                   value={interventionForm.severity}
-                  onValueChange={(value) => setInterventionForm((prev) => ({ ...prev, severity: value }))}
+                  onValueChange={(value) =>
+                    setInterventionForm((prev) => ({ ...prev, severity: value }))
+                  }
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="low">Low</SelectItem>
                     <SelectItem value="medium">Medium</SelectItem>
@@ -426,7 +494,9 @@ export default function ClinicalPharmacyPage() {
               <Label>Description</Label>
               <Input
                 value={interventionForm.description}
-                onChange={(e) => setInterventionForm((prev) => ({ ...prev, description: e.target.value }))}
+                onChange={(e) =>
+                  setInterventionForm((prev) => ({ ...prev, description: e.target.value }))
+                }
                 placeholder="Brief clinical issue"
               />
             </div>
@@ -434,13 +504,17 @@ export default function ClinicalPharmacyPage() {
               <Label>Recommendation</Label>
               <Textarea
                 value={interventionForm.recommendation}
-                onChange={(e) => setInterventionForm((prev) => ({ ...prev, recommendation: e.target.value }))}
+                onChange={(e) =>
+                  setInterventionForm((prev) => ({ ...prev, recommendation: e.target.value }))
+                }
                 placeholder="Suggested intervention"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setInterventionDialogOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setInterventionDialogOpen(false)}>
+              Cancel
+            </Button>
             <Button onClick={handleCreateIntervention} disabled={creatingIntervention}>
               {creatingIntervention ? 'Saving...' : 'Create Intervention'}
             </Button>

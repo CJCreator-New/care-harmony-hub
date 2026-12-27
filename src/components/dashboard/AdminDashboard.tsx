@@ -14,15 +14,7 @@ import { WorkflowMetricsDashboard } from '@/components/workflow/WorkflowMetricsD
 import { StaffPerformanceMetrics } from '@/components/analytics/StaffPerformanceMetrics';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Users,
-  BarChart3,
-  Settings,
-  Building2,
-  Bed,
-  Activity,
-  Zap,
-} from 'lucide-react';
+import { Users, BarChart3, Settings, Building2, Bed, Activity, Zap } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
 
@@ -42,7 +34,7 @@ export function AdminDashboardComponent() {
       <DashboardSection className="mb-0">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="font-display font-normal text-2xl md:text-3xl leading-tight">
+            <h1 className="font-normal text-2xl md:text-3xl leading-tight">
               {greeting}, {profile?.first_name?.split("'")[0]?.trim() || 'Admin'}!
             </h1>
             <p className="text-muted-foreground mt-1">
@@ -65,13 +57,13 @@ export function AdminDashboardComponent() {
           <StaffOnboardingWizard />
           <Button variant="outline" asChild>
             <Link to="/reports">
-              <BarChart3 className="h-4 w-4 mr-2" />
+              <BarChart3 className="h-4 w-4" />
               View Reports
             </Link>
           </Button>
           <Button variant="outline" asChild>
             <Link to="/settings">
-              <Settings className="h-4 w-4 mr-2" />
+              <Settings className="h-4 w-4" />
               Settings
             </Link>
           </Button>
@@ -86,61 +78,61 @@ export function AdminDashboardComponent() {
       {/* Tabbed Management Section */}
       <DashboardSection>
         <Tabs defaultValue="overview">
-        {/* BUG-30: flex-wrap + h-auto let tabs wrap to a second line on narrow viewports,
+          {/* BUG-30: flex-wrap + h-auto let tabs wrap to a second line on narrow viewports,
             ensuring every tab's clickable hit-target matches its visual area. */}
-        <TabsList className="flex-wrap h-auto gap-1">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="monitoring" className="flex items-center gap-2">
-            <Activity className="h-4 w-4" />
-            Real-time Monitoring
-          </TabsTrigger>
-          <TabsTrigger value="workflows" className="flex items-center gap-2">
-            <Zap className="h-4 w-4" />
-            Automation
-          </TabsTrigger>
-          <TabsTrigger value="resources" className="flex items-center gap-2">
-            <Bed className="h-4 w-4" />
-            Resources
-          </TabsTrigger>
-          <TabsTrigger value="departments" className="flex items-center gap-2">
-            <Building2 className="h-4 w-4" />
-            Departments
-          </TabsTrigger>
-          <TabsTrigger value="performance" className="flex items-center gap-2">
-            <Users className="h-4 w-4" />
-            Staff Performance
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" className="mt-6">
-          <div className="space-y-6">
-            <WorkflowMetricsDashboard />
-            <div className="grid lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 space-y-6">
-                <PatientQueue />
-                <UpcomingAppointments />
-              </div>
-              <div>
-                <RecentActivity />
+          <TabsList className="flex-wrap h-auto gap-1">
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="monitoring" className="flex items-center gap-2">
+              <Activity className="h-4 w-4" />
+              Real-time Monitoring
+            </TabsTrigger>
+            <TabsTrigger value="workflows" className="flex items-center gap-2">
+              <Zap className="h-4 w-4" />
+              Automation
+            </TabsTrigger>
+            <TabsTrigger value="resources" className="flex items-center gap-2">
+              <Bed className="h-4 w-4" />
+              Resources
+            </TabsTrigger>
+            <TabsTrigger value="departments" className="flex items-center gap-2">
+              <Building2 className="h-4 w-4" />
+              Departments
+            </TabsTrigger>
+            <TabsTrigger value="performance" className="flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Staff Performance
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="mt-6">
+            <div className="space-y-6">
+              <WorkflowMetricsDashboard />
+              <div className="grid lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-6">
+                  <PatientQueue />
+                  <UpcomingAppointments />
+                </div>
+                <div>
+                  <RecentActivity />
+                </div>
               </div>
             </div>
-          </div>
-        </TabsContent>
-        <TabsContent value="monitoring" className="mt-6">
-          <RealTimeDashboard />
-        </TabsContent>
-        <TabsContent value="workflows" className="mt-6">
-          <WorkflowOrchestrationPanel />
-        </TabsContent>
-        <TabsContent value="resources" className="mt-6">
-          <ResourceManagement />
-        </TabsContent>
-        <TabsContent value="departments" className="mt-6">
-          <DepartmentManagement />
-        </TabsContent>
-        <TabsContent value="performance" className="mt-6">
-          <StaffPerformanceMetrics role="admin" />
-        </TabsContent>
-      </Tabs>
+          </TabsContent>
+          <TabsContent value="monitoring" className="mt-6">
+            <RealTimeDashboard />
+          </TabsContent>
+          <TabsContent value="workflows" className="mt-6">
+            <WorkflowOrchestrationPanel />
+          </TabsContent>
+          <TabsContent value="resources" className="mt-6">
+            <ResourceManagement />
+          </TabsContent>
+          <TabsContent value="departments" className="mt-6">
+            <DepartmentManagement />
+          </TabsContent>
+          <TabsContent value="performance" className="mt-6">
+            <StaffPerformanceMetrics role="admin" />
+          </TabsContent>
+        </Tabs>
       </DashboardSection>
     </DashboardPageTransition>
   );

@@ -39,29 +39,44 @@ interface EditStaffModalProps {
 
 const availableRoles: { value: UserRole; label: string; description: string }[] = [
   { value: 'admin', label: getRoleLabel('admin'), description: 'Full system access' },
-  { value: 'doctor', label: getRoleLabel('doctor'), description: 'Consultations, prescriptions, lab orders' },
-  { value: 'nurse', label: getRoleLabel('nurse'), description: 'Vitals, patient prep, doctor assistance' },
-  { value: 'receptionist', label: getRoleLabel('receptionist'), description: 'Check-in, appointments, billing' },
-  { value: 'pharmacist', label: getRoleLabel('pharmacist'), description: 'Dispensing, inventory management' },
-  { value: 'lab_technician', label: getRoleLabel('lab_technician'), description: 'Lab tests, results entry' },
+  {
+    value: 'doctor',
+    label: getRoleLabel('doctor'),
+    description: 'Consultations, prescriptions, lab orders',
+  },
+  {
+    value: 'nurse',
+    label: getRoleLabel('nurse'),
+    description: 'Vitals, patient prep, doctor assistance',
+  },
+  {
+    value: 'receptionist',
+    label: getRoleLabel('receptionist'),
+    description: 'Check-in, appointments, billing',
+  },
+  {
+    value: 'pharmacist',
+    label: getRoleLabel('pharmacist'),
+    description: 'Dispensing, inventory management',
+  },
+  {
+    value: 'lab_technician',
+    label: getRoleLabel('lab_technician'),
+    description: 'Lab tests, results entry',
+  },
 ];
 
 const roleColors: Record<UserRole, string> = {
-  admin: 'bg-purple-500/10 text-purple-500 border-purple-500/20',
-  doctor: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
-  nurse: 'bg-green-500/10 text-green-500 border-green-500/20',
-  receptionist: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-  pharmacist: 'bg-pink-500/10 text-pink-500 border-pink-500/20',
-  lab_technician: 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20',
-  patient: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
+  admin: 'bg-primary/10 text-primary border-primary',
+  doctor: 'bg-info/10 text-info border-info',
+  nurse: 'bg-success/10 text-success border-success',
+  receptionist: 'bg-warning/10 text-warning border-warning',
+  pharmacist: 'bg-primary/10 text-primary border-primary',
+  lab_technician: 'bg-info/10 text-info border-info',
+  patient: 'bg-muted-foreground text-muted-foreground border-border-strong',
 };
 
-export function EditStaffModal({
-  open,
-  onOpenChange,
-  staff,
-  onSuccess,
-}: EditStaffModalProps) {
+export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditStaffModalProps) {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -83,10 +98,8 @@ export function EditStaffModal({
   }, [staff]);
 
   const toggleRole = (role: UserRole) => {
-    setSelectedRoles(prev =>
-      prev.includes(role)
-        ? prev.filter(r => r !== role)
-        : [...prev, role]
+    setSelectedRoles((prev) =>
+      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]
     );
   };
 
@@ -123,13 +136,13 @@ export function EditStaffModal({
         .select('id, role')
         .eq('user_id', staff.user_id);
 
-      const currentRoleValues = (currentRoles || []).map(r => r.role as UserRole);
+      const currentRoleValues = (currentRoles || []).map((r) => r.role as UserRole);
 
       // Roles to add
-      const rolesToAdd = selectedRoles.filter(r => !currentRoleValues.includes(r));
-      
+      const rolesToAdd = selectedRoles.filter((r) => !currentRoleValues.includes(r));
+
       // Roles to remove
-      const rolesToRemove = currentRoleValues.filter(r => !selectedRoles.includes(r));
+      const rolesToRemove = currentRoleValues.filter((r) => !selectedRoles.includes(r));
 
       // Add new roles
       if (rolesToAdd.length > 0) {
@@ -139,15 +152,13 @@ export function EditStaffModal({
           .eq('id', staff.id)
           .single();
 
-        const { error: addError } = await supabase
-          .from('user_roles')
-          .insert(
-            rolesToAdd.map(role => ({
-              user_id: staff.user_id,
-              role,
-              hospital_id: profile?.hospital_id,
-            }))
-          );
+        const { error: addError } = await supabase.from('user_roles').insert(
+          rolesToAdd.map((role) => ({
+            user_id: staff.user_id,
+            role,
+            hospital_id: profile?.hospital_id,
+          }))
+        );
 
         if (addError) throw addError;
       }
@@ -155,8 +166,8 @@ export function EditStaffModal({
       // Remove old roles
       if (rolesToRemove.length > 0) {
         const roleIdsToRemove = (currentRoles || [])
-          .filter(r => rolesToRemove.includes(r.role as UserRole))
-          .map(r => r.id);
+          .filter((r) => rolesToRemove.includes(r.role as UserRole))
+          .map((r) => r.id);
 
         const { error: removeError } = await supabase
           .from('user_roles')
@@ -193,9 +204,7 @@ export function EditStaffModal({
             <User className="h-5 w-5 text-primary" />
             Edit Staff Member
           </DialogTitle>
-          <DialogDescription>
-            Update staff member details and roles
-          </DialogDescription>
+          <DialogDescription>Update staff member details and roles</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -207,9 +216,7 @@ export function EditStaffModal({
                 <Input
                   id="first_name"
                   value={formData.first_name}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, first_name: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, first_name: e.target.value }))}
                   required
                 />
               </div>
@@ -218,9 +225,7 @@ export function EditStaffModal({
                 <Input
                   id="last_name"
                   value={formData.last_name}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, last_name: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, last_name: e.target.value }))}
                   required
                 />
               </div>
@@ -230,16 +235,9 @@ export function EditStaffModal({
               <Label htmlFor="email">Email</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="email"
-                  value={staff?.email || ''}
-                  disabled
-                  className="pl-10 bg-muted"
-                />
+                <Input id="email" value={staff?.email || ''} disabled className="pl-10 bg-muted" />
               </div>
-              <p className="text-xs text-muted-foreground">
-                Email cannot be changed
-              </p>
+              <p className="text-xs text-muted-foreground">Email cannot be changed</p>
             </div>
 
             <div className="space-y-2">
@@ -251,9 +249,7 @@ export function EditStaffModal({
                   type="tel"
                   placeholder="+1 (555) 123-4567"
                   value={formData.phone}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, phone: e.target.value }))
-                  }
+                  onChange={(e) => setFormData((prev) => ({ ...prev, phone: e.target.value }))}
                   className="pl-10"
                 />
               </div>
@@ -286,9 +282,7 @@ export function EditStaffModal({
                         {role.label}
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {role.description}
-                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">{role.description}</p>
                   </div>
                 </label>
               ))}
@@ -296,17 +290,13 @@ export function EditStaffModal({
           </div>
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={isLoading}>
               {isLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Saving...
                 </>
               ) : (

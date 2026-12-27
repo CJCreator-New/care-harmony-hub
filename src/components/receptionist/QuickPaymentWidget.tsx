@@ -4,8 +4,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { CreditCard, DollarSign, CheckCircle, Printer, Loader2 } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
@@ -41,10 +53,14 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
 
   // Get outstanding invoices for selected patient
   const patientInvoices = invoices.filter(
-    inv => inv.patient_id === selectedPatient && (inv.status === 'pending' || inv.status === 'partial')
+    (inv) =>
+      inv.patient_id === selectedPatient && (inv.status === 'pending' || inv.status === 'partial')
   );
 
-  const totalOutstanding = patientInvoices.reduce((sum, inv) => sum + (inv.total - inv.paid_amount), 0);
+  const totalOutstanding = patientInvoices.reduce(
+    (sum, inv) => sum + (inv.total - inv.paid_amount),
+    0
+  );
 
   const handlePayment = async () => {
     if (!selectedPatient) {
@@ -85,7 +101,7 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
           invoice_id: invoice.id,
           amount: paymentForInvoice,
           payment_method: paymentMethod,
-          notes: `Quick payment via receptionist dashboard`
+          notes: `Quick payment via receptionist dashboard`,
         });
 
         remainingAmount -= paymentForInvoice;
@@ -122,7 +138,6 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
       setPaymentAmount('');
       setPaymentMethod('cash');
       onPaymentComplete?.();
-
     } catch (error) {
       toast.error('Failed to process payment');
     } finally {
@@ -159,10 +174,10 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
 
     // Simple receipt printing simulation
     const receiptData = {
-      patient: patients.find(p => p.id === lastPayment.patientId),
+      patient: patients.find((p) => p.id === lastPayment.patientId),
       amount: lastPayment.amount,
       method: lastPayment.method,
-      date: lastPayment.date
+      date: lastPayment.date,
     };
 
     console.log('Printing receipt:', receiptData);
@@ -171,10 +186,13 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
 
   return (
     <>
-      <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setOpen(true)}>
+      <Card
+        className="cursor-pointer hover:shadow-md transition-shadow"
+        onClick={() => setOpen(true)}
+      >
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-green-600" />
+            <CreditCard className="h-5 w-5 text-success" />
             Quick Payment
           </CardTitle>
         </CardHeader>
@@ -183,7 +201,7 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
             Process payments for outstanding invoices
           </div>
           <Button className="w-full mt-3" size="sm">
-            <DollarSign className="h-4 w-4 mr-2" />
+            <DollarSign className="h-4 w-4" />
             Process Payment
           </Button>
         </CardContent>
@@ -221,7 +239,7 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
               <div className="p-3 bg-muted/50 rounded-lg">
                 <div className="flex items-center justify-between text-sm">
                   <span>Outstanding Balance:</span>
-                  <Badge variant={totalOutstanding > 0 ? "destructive" : "secondary"}>
+                  <Badge variant={totalOutstanding > 0 ? 'destructive' : 'secondary'}>
                     {formatCurrency(totalOutstanding)}
                   </Badge>
                 </div>
@@ -242,7 +260,7 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="z-[200]">
+                  <SelectContent className="z-popover">
                     <SelectItem value="cash">Cash</SelectItem>
                     <SelectItem value="card">Card</SelectItem>
                     <SelectItem value="insurance">Insurance</SelectItem>
@@ -253,7 +271,9 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
               <div className="space-y-2">
                 <Label>Amount (₹)</Label>
                 <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-muted-foreground font-medium text-sm">₹</span>
+                  <span className="absolute left-3 top-2.5 text-muted-foreground font-medium text-sm">
+                    ₹
+                  </span>
                   <Input
                     type="number"
                     step="1"
@@ -270,16 +290,19 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
 
             {/* Payment Summary */}
             {paymentAmount && parseFloat(paymentAmount) > 0 && (
-              <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+              <div className="p-3 bg-success-subtle border border-success-border rounded-lg">
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle className="h-4 w-4 text-green-600" />
-                  <span className="font-medium text-green-900">
+                  <CheckCircle className="h-4 w-4 text-success" />
+                  <span className="font-medium text-success">
                     Payment: {formatCurrency(parseFloat(paymentAmount || '0'))}
                   </span>
                 </div>
                 {totalOutstanding > 0 && (
-                  <div className="text-xs text-green-700 mt-1">
-                    Remaining balance: {formatCurrency(Math.max(0, totalOutstanding - parseFloat(paymentAmount || '0')))}
+                  <div className="text-xs text-success mt-1">
+                    Remaining balance:{' '}
+                    {formatCurrency(
+                      Math.max(0, totalOutstanding - parseFloat(paymentAmount || '0'))
+                    )}
                   </div>
                 )}
               </div>
@@ -291,29 +314,35 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
               Cancel
             </Button>
             <Button variant="secondary" onClick={printReceipt} disabled={!lastPayment}>
-              <Printer className="h-4 w-4 mr-2" />
+              <Printer className="h-4 w-4" />
               Print
             </Button>
             <CheckoutModal
               open={cardModalOpen}
               onOpenChange={setCardModalOpen}
               amount={pendingAmount}
-              invoiceId={pendingPayments.length > 0 ? pendingPayments[0].invoice_id || pendingPayments[0].invoiceId : null}
+              invoiceId={
+                pendingPayments.length > 0
+                  ? pendingPayments[0].invoice_id || pendingPayments[0].invoiceId
+                  : null
+              }
               onSuccess={handleCardSuccess}
             />
             <Button
               onClick={handlePayment}
-              disabled={!selectedPatient || !paymentAmount || parseFloat(paymentAmount) <= 0 || processing}
-              className="bg-green-600 hover:bg-green-700 text-white"
+              disabled={
+                !selectedPatient || !paymentAmount || parseFloat(paymentAmount) <= 0 || processing
+              }
+              className="bg-success hover:bg-success/90 text-success-foreground"
             >
               {processing ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Processing...
                 </>
               ) : (
                 <>
-                  <CreditCard className="h-4 w-4 mr-2" />
+                  <CreditCard className="h-4 w-4" />
                   Confirm Payment
                 </>
               )}

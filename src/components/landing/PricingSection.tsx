@@ -5,14 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import {
-  CheckCircle2,
-  Building,
-  Building2,
-  Landmark,
-  ArrowRight,
-  Phone,
-} from 'lucide-react';
+import { CheckCircle2, Building, Building2, Landmark, ArrowRight, Phone } from 'lucide-react';
 
 const plans = [
   {
@@ -72,7 +65,7 @@ const plans = [
 ];
 
 interface PricingCardProps {
-  plan: typeof plans[0];
+  plan: (typeof plans)[0];
   isAnnual: boolean;
   index: number;
 }
@@ -117,9 +110,7 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
 
       {plan.popular && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <Badge 
-            className="relative bg-gradient-to-r from-primary via-info to-primary bg-[length:200%_100%] text-primary-foreground border-0 animate-shimmer overflow-hidden"
-          >
+          <Badge className="relative bg-gradient-to-r from-primary via-info to-primary bg-[length:200%_100%] text-primary-foreground border-0 animate-shimmer overflow-hidden">
             <span className="relative z-10">MOST POPULAR</span>
             {/* Shimmer overlay */}
             <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-shimmer" />
@@ -128,7 +119,7 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
       )}
 
       <div className="flex items-center gap-3 mb-4">
-        <motion.div 
+        <motion.div
           className={`flex items-center justify-center w-10 h-10 rounded-lg ${
             plan.popular ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary'
           }`}
@@ -148,7 +139,7 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
           <>
             <div className="flex items-baseline gap-1">
               <AnimatePresence mode="wait">
-                <motion.span 
+                <motion.span
                   key={isAnnual ? 'annual' : 'monthly'}
                   initial={{ opacity: 0, y: 20, scale: 0.8 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -156,14 +147,17 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
                   transition={{ type: 'spring', stiffness: 300, damping: 25 }}
                   className="text-4xl font-bold"
                 >
-                  ₹{isAnnual ? plan.annualPrice?.toLocaleString() : plan.monthlyPrice.toLocaleString()}
+                  ₹
+                  {isAnnual
+                    ? plan.annualPrice?.toLocaleString()
+                    : plan.monthlyPrice.toLocaleString()}
                 </motion.span>
               </AnimatePresence>
               <span className="text-muted-foreground">/month</span>
             </div>
             <AnimatePresence>
               {isAnnual && (
-                <motion.p 
+                <motion.p
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
@@ -181,8 +175,8 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
 
       <ul className="space-y-3 mb-8 flex-1">
         {plan.features.map((feature, featureIndex) => (
-          <motion.li 
-            key={feature} 
+          <motion.li
+            key={feature}
             className="flex items-start gap-2"
             initial={{ opacity: 0, x: -10 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -195,20 +189,16 @@ function PricingCard({ plan, isAnnual, index }: PricingCardProps) {
         ))}
       </ul>
 
-      <Button
-        variant={plan.popular ? 'hero' : 'outline'}
-        className="w-full group"
-        asChild
-      >
+      <Button variant={plan.popular ? 'default' : 'outline'} className="w-full group" asChild>
         {plan.id === 'enterprise' ? (
           <a href="#contact">
-            <Phone className="w-4 h-4 mr-2" />
+            <Phone className="w-4 h-4" />
             {plan.cta}
           </a>
         ) : (
           <Link to="/hospital/signup">
             {plan.cta}
-            <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
         )}
       </Button>
@@ -222,14 +212,16 @@ export function PricingSection() {
   return (
     <section id="pricing" className="py-24 bg-muted/30">
       <div className="container mx-auto px-4">
-        <motion.div 
+        <motion.div
           className="text-center mb-12"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
         >
-          <Badge variant="secondary" className="mb-4">Pricing</Badge>
-          <h2 className="font-display font-normal text-3xl md:text-4xl mb-4">
+          <Badge variant="secondary" className="mb-4">
+            Pricing
+          </Badge>
+          <h2 className="font-normal text-3xl md:text-4xl mb-4">
             Simple, Transparent Pricing for Hospitals of All Sizes
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8">
@@ -238,17 +230,21 @@ export function PricingSection() {
 
           {/* Billing Toggle */}
           <div className="flex items-center justify-center gap-4">
-            <Label htmlFor="billing-toggle" className={!isAnnual ? 'font-semibold' : 'text-muted-foreground'}>
+            <Label
+              htmlFor="billing-toggle"
+              className={!isAnnual ? 'font-semibold' : 'text-muted-foreground'}
+            >
               Monthly
             </Label>
-            <Switch
-              id="billing-toggle"
-              checked={isAnnual}
-              onCheckedChange={setIsAnnual}
-            />
-            <Label htmlFor="billing-toggle" className={isAnnual ? 'font-semibold' : 'text-muted-foreground'}>
+            <Switch id="billing-toggle" checked={isAnnual} onCheckedChange={setIsAnnual} />
+            <Label
+              htmlFor="billing-toggle"
+              className={isAnnual ? 'font-semibold' : 'text-muted-foreground'}
+            >
               Annual
-              <Badge variant="secondary" className="ml-2 text-xs">Save 20%</Badge>
+              <Badge variant="secondary" className="ml-2 text-xs">
+                Save 20%
+              </Badge>
             </Label>
           </div>
         </motion.div>
@@ -261,7 +257,7 @@ export function PricingSection() {
         </div>
 
         {/* Trust Indicators */}
-        <motion.div 
+        <motion.div
           className="text-center mt-12 text-sm text-muted-foreground"
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}

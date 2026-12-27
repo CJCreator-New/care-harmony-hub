@@ -13,10 +13,10 @@ interface CPTCodeMapperProps {
   diagnosisCode?: string;
 }
 
-export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({ 
-  selectedCodes, 
-  onChange, 
-  diagnosisCode 
+export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
+  selectedCodes,
+  onChange,
+  diagnosisCode,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const { cptCodes, loading, searchCPTCodes } = useCPTCodes();
@@ -36,11 +36,11 @@ export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
   };
 
   const handleRemoveCode = (code: string) => {
-    onChange(selectedCodes.filter(c => c !== code));
+    onChange(selectedCodes.filter((c) => c !== code));
   };
 
   const getSelectedCodeDetails = (code: string) => {
-    return cptCodes.find(c => c.code === code);
+    return cptCodes.find((c) => c.code === code);
   };
 
   const totalFee = selectedCodes.reduce((sum, code) => {
@@ -54,9 +54,7 @@ export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
         <CardTitle className="flex items-center justify-between">
           CPT Code Selection
           {selectedCodes.length > 0 && (
-            <Badge variant="secondary">
-              Total: ${totalFee.toFixed(2)}
-            </Badge>
+            <Badge variant="secondary">Total: ${totalFee.toFixed(2)}</Badge>
           )}
         </CardTitle>
         <p className="text-sm text-muted-foreground">
@@ -69,7 +67,7 @@ export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
           <div className="space-y-2">
             <h4 className="font-medium">Selected Codes</h4>
             <div className="flex flex-wrap gap-2">
-              {selectedCodes.map(code => {
+              {selectedCodes.map((code) => {
                 const details = getSelectedCodeDetails(code);
                 return (
                   <Badge key={code} variant="default" className="flex items-center gap-1">
@@ -105,7 +103,7 @@ export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
           {loading ? (
             <p className="text-center text-muted-foreground">Loading CPT codes...</p>
           ) : filteredCodes.length > 0 ? (
-            filteredCodes.map(code => (
+            filteredCodes.map((code) => (
               <div
                 key={code.code}
                 className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"
@@ -142,9 +140,9 @@ export const CPTCodeMapper: React.FC<CPTCodeMapperProps> = ({
         </div>
 
         {diagnosisCode && (
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <p className="text-sm text-blue-800">
-              <strong>Tip:</strong> For diagnosis {diagnosisCode}, consider E&M codes (99213-99215) 
+          <div className="p-3 bg-info-subtle border border-info-border rounded-lg">
+            <p className="text-sm text-info">
+              <strong>Tip:</strong> For diagnosis {diagnosisCode}, consider E&M codes (99213-99215)
               plus any procedure-specific codes.
             </p>
           </div>

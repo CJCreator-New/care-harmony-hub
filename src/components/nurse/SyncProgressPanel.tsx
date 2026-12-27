@@ -12,16 +12,17 @@ export function SyncProgressPanel() {
   const { toast } = useToast();
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const syncProgress = pendingActionCount === 0 
-    ? 100 
-    : Math.max(10, Math.floor(100 * (1 - pendingActionCount / (pendingActionCount + 1))));
+  const syncProgress =
+    pendingActionCount === 0
+      ? 100
+      : Math.max(10, Math.floor(100 * (1 - pendingActionCount / (pendingActionCount + 1))));
 
   const handleManualSync = useCallback(async () => {
     if (!isOnline) {
       toast({
-        title: "Cannot sync offline",
-        description: "You must be online to sync data",
-        variant: "destructive"
+        title: 'Cannot sync offline',
+        description: 'You must be online to sync data',
+        variant: 'destructive',
       });
       return;
     }
@@ -30,23 +31,24 @@ export function SyncProgressPanel() {
     try {
       await syncData();
       toast({
-        title: "Sync complete",
-        description: `Successfully synced ${pendingActionCount} actions`
+        title: 'Sync complete',
+        description: `Successfully synced ${pendingActionCount} actions`,
       });
     } catch (error) {
       toast({
-        title: "Sync failed",
-        description: error instanceof Error ? error.message : "Unknown error",
-        variant: "destructive"
+        title: 'Sync failed',
+        description: error instanceof Error ? error.message : 'Unknown error',
+        variant: 'destructive',
       });
     } finally {
       setIsSyncing(false);
     }
   }, [isOnline, syncData, pendingActionCount, toast]);
 
-  const totalRecords = (cache.vitals?.length || 0) + 
-                      (cache.medications?.length || 0) + 
-                      (cache.patientData?.length || 0);
+  const totalRecords =
+    (cache.vitals?.length || 0) +
+    (cache.medications?.length || 0) +
+    (cache.patientData?.length || 0);
 
   return (
     <Card>
@@ -57,7 +59,7 @@ export function SyncProgressPanel() {
             Sync Status
           </CardTitle>
           {isOnline ? (
-            <Badge className="bg-green-100 text-green-800">Online</Badge>
+            <Badge className="bg-success-subtle text-success">Online</Badge>
           ) : (
             <Badge variant="destructive">Offline</Badge>
           )}
@@ -68,36 +70,30 @@ export function SyncProgressPanel() {
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Pending Actions</span>
-            <Badge variant={pendingActionCount > 0 ? "secondary" : "outline"}>
+            <Badge variant={pendingActionCount > 0 ? 'secondary' : 'outline'}>
               {pendingActionCount}
             </Badge>
           </div>
           <Progress value={syncProgress} className="h-2" />
           <p className="text-xs text-muted-foreground">
-            {syncProgress === 100 
-              ? "All data synced" 
+            {syncProgress === 100
+              ? 'All data synced'
               : `${pendingActionCount} action${pendingActionCount !== 1 ? 's' : ''} waiting to sync`}
           </p>
         </div>
 
         {/* Storage Summary */}
-        <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-lg">
+        <div className="grid grid-cols-3 gap-2 p-3 bg-muted rounded-lg">
           <div className="text-center">
-            <div className="text-lg font-bold text-primary">
-              {cache.vitals?.length || 0}
-            </div>
+            <div className="text-lg font-bold text-primary">{cache.vitals?.length || 0}</div>
             <div className="text-xs text-muted-foreground">Vitals</div>
           </div>
           <div className="text-center">
-            <div className="text-lg font-bold text-primary">
-              {cache.medications?.length || 0}
-            </div>
+            <div className="text-lg font-bold text-primary">{cache.medications?.length || 0}</div>
             <div className="text-xs text-muted-foreground">Medications</div>
           </div>
           <div className="text-center">
-            <div className="text-lg font-bold text-primary">
-              {cache.patientData?.length || 0}
-            </div>
+            <div className="text-lg font-bold text-primary">{cache.patientData?.length || 0}</div>
             <div className="text-xs text-muted-foreground">Patients</div>
           </div>
         </div>
@@ -109,19 +105,17 @@ export function SyncProgressPanel() {
             disabled={!isOnline || isSyncing || pendingActionCount === 0}
             className="flex-1"
           >
-            <Upload className="h-4 w-4 mr-2" />
-            {isSyncing ? "Syncing..." : "Sync Now"}
+            <Upload className="h-4 w-4" />
+            {isSyncing ? 'Syncing...' : 'Sync Now'}
           </Button>
         </div>
 
         {/* Storage Info */}
-        <div className="flex items-start gap-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
-          <Database className="h-4 w-4 mt-0.5 flex-shrink-0 text-blue-600" />
-          <div className="text-xs text-blue-800">
+        <div className="flex items-start gap-2 p-3 bg-info-subtle rounded-lg border border-info-border">
+          <Database className="h-4 w-4 mt-0.5 flex-shrink-0 text-info" />
+          <div className="text-xs text-info">
             <p className="font-medium">Storage Information</p>
-            <p className="mt-1">
-              {totalRecords} records cached locally • Auto-syncs when online
-            </p>
+            <p className="mt-1">{totalRecords} records cached locally • Auto-syncs when online</p>
             <p className="mt-1">
               Encrypted on this device for your signed-in session and erased when you sign out
             </p>
@@ -130,11 +124,9 @@ export function SyncProgressPanel() {
 
         {/* Offline Notice */}
         {!isOnline && (
-          <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <p className="text-xs font-medium text-yellow-900">
-              Offline Mode Active
-            </p>
-            <p className="text-xs text-yellow-800 mt-1">
+          <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg">
+            <p className="text-xs font-medium text-warning">Offline Mode Active</p>
+            <p className="text-xs text-warning mt-1">
               Your data will sync automatically once you reconnect to the internet
             </p>
           </div>

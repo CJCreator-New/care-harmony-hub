@@ -183,9 +183,9 @@ export default function MonitoringDashboard() {
   };
 
   const getStatusColor = (value: number, thresholds: { good: number; warning: number }) => {
-    if (value <= thresholds.good) return 'text-green-600';
-    if (value <= thresholds.warning) return 'text-yellow-600';
-    return 'text-red-600';
+    if (value <= thresholds.good) return 'text-success';
+    if (value <= thresholds.warning) return 'text-warning';
+    return 'text-destructive';
   };
 
   const getErrorBadgeVariant = (level: string) => {
@@ -220,7 +220,7 @@ export default function MonitoringDashboard() {
             <option value="7d">Last 7 Days</option>
           </select>
           <Button onClick={handleRefresh} variant="outline" size="sm">
-            <RefreshCw className="h-4 w-4 mr-2" />
+            <RefreshCw className="h-4 w-4" />
             Refresh
           </Button>
         </div>
@@ -234,7 +234,7 @@ export default function MonitoringDashboard() {
             <Server className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{systemMetrics?.uptime || 0}%</div>
+            <div className="text-2xl font-bold text-success">{systemMetrics?.uptime || 0}%</div>
             <p className="text-xs text-muted-foreground">99.9% target uptime</p>
           </CardContent>
         </Card>
@@ -296,25 +296,13 @@ export default function MonitoringDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <XCircle className="h-4 w-4 text-red-500" />
+                  <XCircle className="h-4 w-4 text-destructive" />
                   Critical Errors
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-red-600">{errorSummary?.critical || 0}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-yellow-500" />
-                  Warnings
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-yellow-600">
-                  {errorSummary?.warning || 0}
+                <div className="text-2xl font-bold text-destructive">
+                  {errorSummary?.critical || 0}
                 </div>
               </CardContent>
             </Card>
@@ -322,19 +310,31 @@ export default function MonitoringDashboard() {
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-blue-500" />
-                  Info Messages
+                  <AlertTriangle className="h-4 w-4 text-warning" />
+                  Warnings
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold text-blue-600">{errorSummary?.info || 0}</div>
+                <div className="text-2xl font-bold text-warning">{errorSummary?.warning || 0}</div>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-green-500" />
+                  <AlertCircle className="h-4 w-4 text-info" />
+                  Info Messages
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-info">{errorSummary?.info || 0}</div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-success" />
                   Total Events
                 </CardTitle>
               </CardHeader>
@@ -376,7 +376,7 @@ export default function MonitoringDashboard() {
                   </div>
                 )) || (
                   <div className="text-center py-8 text-muted-foreground">
-                    <CheckCircle className="h-12 w-12 mx-auto mb-4 text-green-500" />
+                    <CheckCircle className="h-12 w-12 mx-auto mb-4 text-success" />
                     <p>No errors reported in the selected time range</p>
                   </div>
                 )}
@@ -412,10 +412,10 @@ export default function MonitoringDashboard() {
                         <p
                           className={`text-sm font-medium ${
                             endpoint.averageTime > 1000
-                              ? 'text-red-600'
+                              ? 'text-destructive'
                               : endpoint.averageTime > 500
-                                ? 'text-yellow-600'
-                                : 'text-green-600'
+                                ? 'text-warning'
+                                : 'text-success'
                           }`}
                         >
                           {endpoint.averageTime}ms
@@ -454,10 +454,10 @@ export default function MonitoringDashboard() {
                         <p
                           className={`text-sm font-medium ${
                             query.averageTime > 100
-                              ? 'text-red-600'
+                              ? 'text-destructive'
                               : query.averageTime > 50
-                                ? 'text-yellow-600'
-                                : 'text-green-600'
+                                ? 'text-warning'
+                                : 'text-success'
                           }`}
                         >
                           {query.averageTime}ms
@@ -480,9 +480,9 @@ export default function MonitoringDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{systemMetrics?.memoryUsage || 0}%</div>
-                <div className="w-full bg-gray-200 rounded-full h-2 mt-2">
+                <div className="w-full bg-accent rounded-full h-2 mt-2">
                   <div
-                    className="bg-blue-600 h-2 rounded-full"
+                    className="bg-info h-2 rounded-full"
                     style={{ width: `${systemMetrics?.memoryUsage || 0}%` }}
                   ></div>
                 </div>
@@ -495,9 +495,9 @@ export default function MonitoringDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{systemMetrics?.cpuUsage || 0}%</div>
-                <div className="w-full bg-gray-200 rounded-full h-2 mt-2">
+                <div className="w-full bg-accent rounded-full h-2 mt-2">
                   <div
-                    className="bg-green-600 h-2 rounded-full"
+                    className="bg-success h-2 rounded-full"
                     style={{ width: `${systemMetrics?.cpuUsage || 0}%` }}
                   ></div>
                 </div>

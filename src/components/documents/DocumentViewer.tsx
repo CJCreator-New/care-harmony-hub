@@ -1,10 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -66,11 +61,7 @@ const getFileIcon = (mimeType: string | null) => {
   return File;
 };
 
-export const DocumentViewer: React.FC<DocumentViewerProps> = ({
-  document,
-  open,
-  onOpenChange,
-}) => {
+export const DocumentViewer: React.FC<DocumentViewerProps> = ({ document, open, onOpenChange }) => {
   const { getDocumentUrl } = useDocumentUpload();
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -144,7 +135,9 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
             <div className="flex items-center gap-2 text-sm">
               <User className="h-4 w-4 text-muted-foreground" />
               <span className="text-muted-foreground">By:</span>
-              <span>{document.uploader.first_name} {document.uploader.last_name}</span>
+              <span>
+                {document.uploader.first_name} {document.uploader.last_name}
+              </span>
             </div>
           )}
           <div className="flex items-center gap-2 text-sm">
@@ -199,7 +192,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
                   <Icon className="h-16 w-16 text-muted-foreground" />
                   <p className="text-muted-foreground">Preview not available for this file type</p>
                   <Button onClick={handleDownload}>
-                    <Download className="mr-2 h-4 w-4" />
+                    <Download className="h-4 w-4" />
                     Download File
                   </Button>
                 </div>
@@ -214,11 +207,11 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
 
         <div className="flex justify-end gap-2 pt-4">
           <Button variant="outline" onClick={handleOpenExternal} disabled={!signedUrl}>
-            <ExternalLink className="mr-2 h-4 w-4" />
+            <ExternalLink className="h-4 w-4" />
             Open in New Tab
           </Button>
           <Button onClick={handleDownload} disabled={!signedUrl}>
-            <Download className="mr-2 h-4 w-4" />
+            <Download className="h-4 w-4" />
             Download
           </Button>
         </div>

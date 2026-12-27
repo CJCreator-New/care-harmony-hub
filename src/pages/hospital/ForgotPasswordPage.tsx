@@ -59,7 +59,7 @@ export default function ForgotPasswordPage() {
 
       setSentEmail(data.email);
       setEmailSent(true);
-      
+
       toast.success('Reset link sent', {
         description: 'Check your email for a password reset link.',
       });
@@ -172,15 +172,10 @@ export default function ForgotPasswordPage() {
                     )}
                   />
 
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    size="lg"
-                    disabled={isSubmitting}
-                  >
+                  <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                         Sending...
                       </>
                     ) : (

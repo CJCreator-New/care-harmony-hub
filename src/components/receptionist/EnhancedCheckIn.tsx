@@ -9,7 +9,13 @@ import { Input } from '@/components/ui/input';
 import { Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Search, UserCheck, AlertTriangle, UserPlus } from 'lucide-react';
@@ -28,12 +34,16 @@ export function EnhancedCheckIn() {
 
       const { data, error } = await supabase
         .from('patients')
-        .select(`
+        .select(
+          `
           id, mrn, first_name, last_name, phone, date_of_birth,
           insurance_provider, insurance_policy_number
-        `)
+        `
+        )
         .eq('hospital_id', hospital.id)
-        .or(`mrn.ilike.%${searchTerm}%,first_name.ilike.%${searchTerm}%,last_name.ilike.%${searchTerm}%,phone.ilike.%${searchTerm}%`)
+        .or(
+          `mrn.ilike.%${searchTerm}%,first_name.ilike.%${searchTerm}%,last_name.ilike.%${searchTerm}%,phone.ilike.%${searchTerm}%`
+        )
         .limit(10);
 
       if (error) throw error;
@@ -94,7 +104,7 @@ export function EnhancedCheckIn() {
           <Dialog open={walkInOpen} onOpenChange={setWalkInOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" size="sm">
-                <UserPlus className="h-4 w-4 mr-2" />
+                <UserPlus className="h-4 w-4" />
                 Walk-In
               </Button>
             </DialogTrigger>
@@ -109,32 +119,54 @@ export function EnhancedCheckIn() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="firstName">First Name *</Label>
-                    <Input id="firstName" value={walkInData.firstName} onChange={(e) => setWalkInData({...walkInData, firstName: e.target.value})} placeholder="e.g. Rajesh" />
+                    <Input
+                      id="firstName"
+                      value={walkInData.firstName}
+                      onChange={(e) => setWalkInData({ ...walkInData, firstName: e.target.value })}
+                      placeholder="e.g. Rajesh"
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="lastName">Last Name *</Label>
-                    <Input id="lastName" value={walkInData.lastName} onChange={(e) => setWalkInData({...walkInData, lastName: e.target.value})} placeholder="e.g. Kumar" />
+                    <Input
+                      id="lastName"
+                      value={walkInData.lastName}
+                      onChange={(e) => setWalkInData({ ...walkInData, lastName: e.target.value })}
+                      placeholder="e.g. Kumar"
+                    />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="phone">Phone Number</Label>
-                  <Input id="phone" value={walkInData.phone} onChange={(e) => setWalkInData({...walkInData, phone: e.target.value})} placeholder="+91 98765 43210" />
+                  <Input
+                    id="phone"
+                    value={walkInData.phone}
+                    onChange={(e) => setWalkInData({ ...walkInData, phone: e.target.value })}
+                    placeholder="+91 98765 43210"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="dob">Date of Birth</Label>
-                  <Input id="dob" type="date" value={walkInData.dob} onChange={(e) => setWalkInData({...walkInData, dob: e.target.value})} />
+                  <Input
+                    id="dob"
+                    type="date"
+                    value={walkInData.dob}
+                    onChange={(e) => setWalkInData({ ...walkInData, dob: e.target.value })}
+                  />
                 </div>
               </div>
               <div className="flex gap-3 mt-4 border-t pt-4">
                 <Button variant="outline" onClick={() => setWalkInOpen(false)} className="flex-1">
                   Cancel
                 </Button>
-                <Button 
-                  onClick={() => createWalkInMutation.mutate()} 
-                  disabled={createWalkInMutation.isPending || !walkInData.firstName || !walkInData.lastName} 
+                <Button
+                  onClick={() => createWalkInMutation.mutate()}
+                  disabled={
+                    createWalkInMutation.isPending || !walkInData.firstName || !walkInData.lastName
+                  }
                   className="flex-1"
                 >
-                  {createWalkInMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  {createWalkInMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   Register & Check In
                 </Button>
               </div>
@@ -180,12 +212,16 @@ export function EnhancedCheckIn() {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={() => handleCheckIn(patient, 'urgent')} size="sm" variant="outline">
-                    <AlertTriangle className="h-4 w-4 mr-2" />
+                  <Button
+                    onClick={() => handleCheckIn(patient, 'urgent')}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <AlertTriangle className="h-4 w-4" />
                     Urgent
                   </Button>
                   <Button onClick={() => handleCheckIn(patient)} size="sm">
-                    <UserCheck className="h-4 w-4 mr-2" />
+                    <UserCheck className="h-4 w-4" />
                     Check In
                   </Button>
                 </div>
@@ -195,9 +231,7 @@ export function EnhancedCheckIn() {
         )}
 
         {searchTerm.length >= 2 && !isLoading && patients?.length === 0 && (
-          <div className="text-sm text-muted-foreground text-center py-4">
-            No patients found
-          </div>
+          <div className="text-sm text-muted-foreground text-center py-4">No patients found</div>
         )}
       </CardContent>
     </Card>

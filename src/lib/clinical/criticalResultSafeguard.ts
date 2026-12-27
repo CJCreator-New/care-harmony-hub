@@ -52,7 +52,11 @@ const WIDE_AUDIENCE = ['doctor', 'nurse'];
 export function readBackRecorded(results: unknown): boolean {
   if (!results || typeof results !== 'object') return false;
   const ack = (results as Record<string, unknown>).acknowledgment;
-  return !!ack && typeof ack === 'object' && (ack as Record<string, unknown>).verbalReadBackConfirmed === true;
+  return (
+    !!ack &&
+    typeof ack === 'object' &&
+    (ack as Record<string, unknown>).verbalReadBackConfirmed === true
+  );
 }
 
 /** When the clock started: the critical flag time, else completion, else last update. */
@@ -93,7 +97,8 @@ export function selectSafeguardAlerts<T extends CriticalLabOrderLike>(
     if (readBackRecorded(order.results)) continue;
 
     const since = criticalSince(order);
-    const minutesOpen = since === null ? ED_AFTER_MIN : Math.max(0, Math.floor((now - since) / 60000));
+    const minutesOpen =
+      since === null ? ED_AFTER_MIN : Math.max(0, Math.floor((now - since) / 60000));
     const stage = stageFor(minutesOpen);
     const isOrderingClinician = !!viewer.profileId && order.ordered_by === viewer.profileId;
 
@@ -114,7 +119,7 @@ export function stageInstruction(stage: SafeguardStage, isLabOrAdmin: boolean): 
       case 'primary':
         return 'Phone the ordering clinician now and record the read-back.';
       case 'on_call':
-        return 'Ordering clinician not confirmed after 5 minutes: phone the on-call doctor (SOP step 2, docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md).';
+        return 'Ordering clinician not confirmed after 5 minutes: phone the on-call doctor (SOP step 2).';
       case 'ed':
         return 'No read-back after 10 minutes: phone the Emergency Department lead (SOP step 3).';
     }

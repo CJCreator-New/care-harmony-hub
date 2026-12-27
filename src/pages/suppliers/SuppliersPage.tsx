@@ -43,12 +43,29 @@ import {
 } from '@/hooks/useSuppliers';
 import { CreatePurchaseOrderModal } from '@/components/suppliers/CreatePurchaseOrderModal';
 
-const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-  pending: { label: 'Pending', color: 'bg-yellow-100 text-yellow-800', icon: <Clock className="h-3 w-3" /> },
-  ordered: { label: 'Ordered', color: 'bg-blue-100 text-blue-800', icon: <Package className="h-3 w-3" /> },
-  shipped: { label: 'Shipped', color: 'bg-purple-100 text-purple-800', icon: <Truck className="h-3 w-3" /> },
-  received: { label: 'Received', color: 'bg-green-100 text-green-800', icon: <CheckCircle className="h-3 w-3" /> },
-};
+const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> =
+  {
+    pending: {
+      label: 'Pending',
+      color: 'bg-warning-subtle text-warning',
+      icon: <Clock className="h-3 w-3" />,
+    },
+    ordered: {
+      label: 'Ordered',
+      color: 'bg-info-subtle text-info',
+      icon: <Package className="h-3 w-3" />,
+    },
+    shipped: {
+      label: 'Shipped',
+      color: 'bg-primary-subtle text-primary',
+      icon: <Truck className="h-3 w-3" />,
+    },
+    received: {
+      label: 'Received',
+      color: 'bg-success-subtle text-success',
+      icon: <CheckCircle className="h-3 w-3" />,
+    },
+  };
 
 export default function SuppliersPage() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -69,9 +86,10 @@ export default function SuppliersPage() {
   const createSupplier = useCreateSupplier();
   const updateOrderStatus = useUpdatePurchaseOrderStatus();
 
-  const filteredSuppliers = suppliers?.filter((s) =>
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.contact_person?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredSuppliers = suppliers?.filter(
+    (s) =>
+      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      s.contact_person?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleAddSupplier = () => {
@@ -112,7 +130,7 @@ export default function SuppliersPage() {
             <Dialog open={isAddSupplierOpen} onOpenChange={setIsAddSupplierOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline">
-                  <Building2 className="mr-2 h-4 w-4" />
+                  <Building2 className="h-4 w-4" />
                   Add Supplier
                 </Button>
               </DialogTrigger>
@@ -133,7 +151,9 @@ export default function SuppliersPage() {
                     <Label>Contact Person</Label>
                     <Input
                       value={newSupplier.contact_person}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, contact_person: e.target.value })}
+                      onChange={(e) =>
+                        setNewSupplier({ ...newSupplier, contact_person: e.target.value })
+                      }
                       placeholder="Contact name"
                     />
                   </div>
@@ -169,18 +189,24 @@ export default function SuppliersPage() {
                     <Label>Payment Terms</Label>
                     <Input
                       value={newSupplier.payment_terms}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, payment_terms: e.target.value })}
+                      onChange={(e) =>
+                        setNewSupplier({ ...newSupplier, payment_terms: e.target.value })
+                      }
                       placeholder="e.g., Net 30"
                     />
                   </div>
-                  <Button onClick={handleAddSupplier} className="w-full" disabled={createSupplier.isPending}>
+                  <Button
+                    onClick={handleAddSupplier}
+                    className="w-full"
+                    disabled={createSupplier.isPending}
+                  >
                     {createSupplier.isPending ? 'Adding...' : 'Add Supplier'}
                   </Button>
                 </div>
               </DialogContent>
             </Dialog>
             <Button onClick={() => setIsCreateOrderOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Create Order
             </Button>
           </div>
@@ -271,17 +297,24 @@ export default function SuppliersPage() {
                           <TableCell>
                             <div className="font-medium">{supplier.name}</div>
                             {supplier.address && (
-                              <div className="text-sm text-muted-foreground">{supplier.address}</div>
+                              <div className="text-sm text-muted-foreground">
+                                {supplier.address}
+                              </div>
                             )}
                           </TableCell>
                           <TableCell>{supplier.contact_person || '-'}</TableCell>
                           <TableCell>
                             {supplier.email ? (
-                              <a href={`mailto:${supplier.email}`} className="flex items-center gap-1 text-primary hover:underline">
+                              <a
+                                href={`mailto:${supplier.email}`}
+                                className="flex items-center gap-1 text-primary hover:underline"
+                              >
                                 <Mail className="h-3 w-3" />
                                 {supplier.email}
                               </a>
-                            ) : '-'}
+                            ) : (
+                              '-'
+                            )}
                           </TableCell>
                           <TableCell>
                             {supplier.phone ? (
@@ -289,7 +322,9 @@ export default function SuppliersPage() {
                                 <Phone className="h-3 w-3" />
                                 {supplier.phone}
                               </span>
-                            ) : '-'}
+                            ) : (
+                              '-'
+                            )}
                           </TableCell>
                           <TableCell>{supplier.payment_terms || '-'}</TableCell>
                         </TableRow>
@@ -332,12 +367,15 @@ export default function SuppliersPage() {
                       </TableRow>
                     ) : (
                       orders?.map((order) => {
-                        const status = ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.pending;
+                        const status =
+                          ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.pending;
                         return (
                           <TableRow key={order.id}>
                             <TableCell className="font-medium">{order.order_number}</TableCell>
                             <TableCell>{order.supplier?.name || 'Unknown'}</TableCell>
-                            <TableCell>{format(new Date(order.ordered_at), 'MMM d, yyyy')}</TableCell>
+                            <TableCell>
+                              {format(new Date(order.ordered_at), 'MMM d, yyyy')}
+                            </TableCell>
                             <TableCell>{formatCurrency(order.total_amount ?? 0)}</TableCell>
                             <TableCell>
                               <Badge className={`gap-1 ${status.color}`}>

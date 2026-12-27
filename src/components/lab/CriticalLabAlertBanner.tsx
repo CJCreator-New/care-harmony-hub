@@ -75,15 +75,18 @@ export function CriticalLabAlertBanner({
       aria-label="Unacknowledged critical lab value"
       className={`rounded-lg border-2 p-4 transition-all duration-300 shadow-md motion-reduce:animate-none ${
         isBreached
-          ? 'border-red-600 bg-red-950/20 dark:bg-red-950/40 text-red-700 dark:text-red-300 animate-pulse'
+          ? 'border-destructive bg-destructive/20  text-destructive  animate-pulse'
           : isUrgentWarning
-            ? 'border-amber-500 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+            ? 'border-warning bg-warning/10 text-warning '
             : 'border-destructive bg-destructive/10 text-destructive'
       }`}
     >
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-full bg-red-600 text-white mt-0.5 sm:mt-0 flex-shrink-0 animate-bounce motion-reduce:animate-none" aria-hidden="true">
+          <div
+            className="p-2 rounded-full bg-destructive text-destructive-foreground mt-0.5 sm:mt-0 flex-shrink-0 animate-bounce motion-reduce:animate-none"
+            aria-hidden="true"
+          >
             <AlertOctagon className="h-5 w-5" />
           </div>
 
@@ -96,10 +99,10 @@ export function CriticalLabAlertBanner({
               <Badge
                 variant={isBreached ? 'destructive' : 'outline'}
                 className={`font-mono text-xs font-bold ${
-                  isBreached ? 'bg-red-600 text-white' : 'border-current'
+                  isBreached ? 'bg-destructive text-destructive-foreground' : 'border-current'
                 }`}
               >
-                <Clock className="h-3 w-3 mr-1" />
+                <Clock className="h-3 w-3" />
                 15m SLA: {formatTimer()}
               </Badge>
               {unacknowledgedCritical.length > 1 && (
@@ -113,12 +116,12 @@ export function CriticalLabAlertBanner({
               Patient: <strong>{patientDisplayName}</strong> | Test:{' '}
               <strong>{urgentOrder.test_name}</strong>
               {urgentOrder.results?.criticalSummary ? (
-                <span className="ml-1 text-red-600 dark:text-red-400 font-semibold">
+                <span className="ml-1 text-destructive font-semibold">
                   ({urgentOrder.results.criticalSummary})
                 </span>
               ) : null}
             </p>
-            <p className="text-[11px] opacity-90">
+            <p className="text-xs opacity-90">
               CLIA / CAP closed-loop protocol requires direct verbal communication with read-back
               verification to the attending caregiver.
             </p>
@@ -128,10 +131,10 @@ export function CriticalLabAlertBanner({
         <div className="flex items-center gap-2 w-full sm:w-auto self-end sm:self-center">
           <Button
             size="sm"
-            className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-semibold shadow"
+            className="w-full sm:w-auto bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold shadow"
             onClick={() => onAcknowledgeClick(urgentOrder)}
           >
-            <PhoneCall className="h-3.5 w-3.5 mr-1.5" />
+            <PhoneCall className="h-3.5 w-3.5" />
             Record Clinician Read-Back
           </Button>
         </div>

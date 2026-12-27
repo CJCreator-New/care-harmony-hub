@@ -15,7 +15,7 @@ export function FloatingCTA() {
       const scrollY = window.scrollY;
       const footer = document.querySelector('footer');
       const footerTop = footer?.getBoundingClientRect().top || Infinity;
-      
+
       // Show after scrolling 300px, hide when footer is visible
       if (scrollY > 300 && footerTop > window.innerHeight && !isDismissed) {
         setIsVisible(true);
@@ -35,26 +35,26 @@ export function FloatingCTA() {
           initial={{ y: prefersReducedMotion ? 20 : 100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: prefersReducedMotion ? 20 : 100, opacity: 0 }}
-          transition={{ 
-            type: prefersReducedMotion ? 'tween' : 'spring', 
-            stiffness: prefersReducedMotion ? undefined : 300, 
+          transition={{
+            type: prefersReducedMotion ? 'tween' : 'spring',
+            stiffness: prefersReducedMotion ? undefined : 300,
             damping: prefersReducedMotion ? undefined : 30,
-            duration: prefersReducedMotion ? 0.2 : undefined
+            duration: prefersReducedMotion ? 0.2 : undefined,
           }}
           className="fixed bottom-6 right-6 z-50 flex items-center gap-2"
         >
           <Button
-            variant="hero"
+            variant="default"
             size="lg"
             className="shadow-lg transition-transform hover:scale-105"
             asChild
           >
             <Link to="/hospital/signup">
-              <Calendar className="w-4 h-4 mr-2" />
+              <Calendar className="w-4 h-4" />
               Book a Demo
             </Link>
           </Button>
-          
+
           <Button
             variant="ghost"
             size="icon"

@@ -68,7 +68,8 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
     return {
       checkInsChange: ((today.checkIns - yesterday.checkIns) / yesterday.checkIns) * 100,
       waitTimeChange: ((today.waitTime - yesterday.waitTime) / yesterday.waitTime) * 100,
-      satisfactionChange: ((today.satisfaction - yesterday.satisfaction) / yesterday.satisfaction) * 100,
+      satisfactionChange:
+        ((today.satisfaction - yesterday.satisfaction) / yesterday.satisfaction) * 100,
     };
   };
 
@@ -79,22 +80,18 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
       <Card className="cursor-pointer hover:shadow-md transition-shadow">
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-blue-600" />
+            <TrendingUp className="h-5 w-5 text-info" />
             Performance Analytics
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-4">
             <div className="text-center">
-              <div className="text-2xl font-bold text-green-600">
-                {stats?.completedToday || 0}
-              </div>
+              <div className="text-2xl font-bold text-success">{stats?.completedToday || 0}</div>
               <div className="text-sm text-muted-foreground">Completed Today</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-600">
-                {stats?.avgWaitTime || 0}min
-              </div>
+              <div className="text-2xl font-bold text-info">{stats?.avgWaitTime || 0}min</div>
               <div className="text-sm text-muted-foreground">Avg Wait Time</div>
             </div>
           </div>
@@ -107,7 +104,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TrendingUp className="h-5 w-5 text-blue-600" />
+          <TrendingUp className="h-5 w-5 text-info" />
           Receptionist Performance Analytics
         </CardTitle>
         <div className="flex gap-2">
@@ -141,15 +138,17 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <p className="text-sm font-medium text-muted-foreground">Total Check-ins</p>
                       <p className="text-2xl font-bold">{stats?.completedToday || 0}</p>
                     </div>
-                    <CheckCircle className="h-8 w-8 text-green-600" />
+                    <CheckCircle className="h-8 w-8 text-success" />
                   </div>
                   <div className="flex items-center mt-2">
                     {metrics.checkInsChange >= 0 ? (
-                      <TrendingUp className="h-4 w-4 text-green-600 mr-1" />
+                      <TrendingUp className="h-4 w-4 text-success mr-1" />
                     ) : (
-                      <TrendingDown className="h-4 w-4 text-red-600 mr-1" />
+                      <TrendingDown className="h-4 w-4 text-destructive mr-1" />
                     )}
-                    <span className={`text-sm ${metrics.checkInsChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    <span
+                      className={`text-sm ${metrics.checkInsChange >= 0 ? 'text-success' : 'text-destructive'}`}
+                    >
                       {Math.abs(metrics.checkInsChange).toFixed(1)}%
                     </span>
                   </div>
@@ -163,15 +162,17 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <p className="text-sm font-medium text-muted-foreground">Avg Wait Time</p>
                       <p className="text-2xl font-bold">{stats?.avgWaitTime || 0}min</p>
                     </div>
-                    <Clock className="h-8 w-8 text-blue-600" />
+                    <Clock className="h-8 w-8 text-info" />
                   </div>
                   <div className="flex items-center mt-2">
                     {metrics.waitTimeChange <= 0 ? (
-                      <TrendingDown className="h-4 w-4 text-green-600 mr-1" />
+                      <TrendingDown className="h-4 w-4 text-success mr-1" />
                     ) : (
-                      <TrendingUp className="h-4 w-4 text-red-600 mr-1" />
+                      <TrendingUp className="h-4 w-4 text-destructive mr-1" />
                     )}
-                    <span className={`text-sm ${metrics.waitTimeChange <= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    <span
+                      className={`text-sm ${metrics.waitTimeChange <= 0 ? 'text-success' : 'text-destructive'}`}
+                    >
                       {Math.abs(metrics.waitTimeChange).toFixed(1)}%
                     </span>
                   </div>
@@ -183,9 +184,11 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-muted-foreground">Revenue Collected</p>
-                      <p className="text-2xl font-bold">${(stats?.totalRevenue || 0).toLocaleString()}</p>
+                      <p className="text-2xl font-bold">
+                        ${(stats?.totalRevenue || 0).toLocaleString()}
+                      </p>
                     </div>
-                    <DollarSign className="h-8 w-8 text-green-600" />
+                    <DollarSign className="h-8 w-8 text-success" />
                   </div>
                 </CardContent>
               </Card>
@@ -197,7 +200,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <p className="text-sm font-medium text-muted-foreground">Messages Sent</p>
                       <p className="text-2xl font-bold">24</p>
                     </div>
-                    <MessageSquare className="h-8 w-8 text-purple-600" />
+                    <MessageSquare className="h-8 w-8 text-primary" />
                   </div>
                 </CardContent>
               </Card>
@@ -241,8 +244,18 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <Recharts.XAxis dataKey="time" />
                       <Recharts.YAxis />
                       <Recharts.Tooltip />
-                      <Recharts.Line type="monotone" dataKey="avgWait" stroke="#8884d8" name="Avg Wait Time (min)" />
-                      <Recharts.Line type="monotone" dataKey="patients" stroke="#82ca9d" name="Patients in Queue" />
+                      <Recharts.Line
+                        type="monotone"
+                        dataKey="avgWait"
+                        stroke="#8884d8"
+                        name="Avg Wait Time (min)"
+                      />
+                      <Recharts.Line
+                        type="monotone"
+                        dataKey="patients"
+                        stroke="#82ca9d"
+                        name="Patients in Queue"
+                      />
                     </Recharts.LineChart>
                   </Recharts.ResponsiveContainer>
                 )}
@@ -284,7 +297,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="text-center">
-                    <div className="text-4xl font-bold text-green-600">87%</div>
+                    <div className="text-4xl font-bold text-success">87%</div>
                     <p className="text-sm text-muted-foreground">Overall Efficiency</p>
                   </div>
                   <div className="space-y-2">
@@ -350,7 +363,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="text-center">
-                    <div className="text-4xl font-bold text-blue-600">94%</div>
+                    <div className="text-4xl font-bold text-info">94%</div>
                     <p className="text-sm text-muted-foreground">Appointments Completed</p>
                   </div>
 
@@ -359,7 +372,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <span className="text-sm">On Time</span>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">89%</span>
-                        <CheckCircle className="h-4 w-4 text-green-600" />
+                        <CheckCircle className="h-4 w-4 text-success" />
                       </div>
                     </div>
 
@@ -367,7 +380,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <span className="text-sm">Late (≤15 min)</span>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">8%</span>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning" />
                       </div>
                     </div>
 
@@ -375,7 +388,7 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                       <span className="text-sm">No-Shows</span>
                       <div className="flex items-center gap-2">
                         <span className="font-medium">3%</span>
-                        <AlertTriangle className="h-4 w-4 text-red-600" />
+                        <AlertTriangle className="h-4 w-4 text-destructive" />
                       </div>
                     </div>
                   </div>
@@ -389,14 +402,14 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Zap className="h-5 w-5 text-yellow-600" />
+                    <Zap className="h-5 w-5 text-warning" />
                     Optimization Opportunities
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg">
                     <div className="flex items-start gap-3">
-                      <AlertTriangle className="h-5 w-5 text-yellow-600 mt-0.5" />
+                      <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
                       <div>
                         <p className="font-medium text-sm">Peak Hour Staffing</p>
                         <p className="text-sm text-muted-foreground">
@@ -406,9 +419,9 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                     </div>
                   </div>
 
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="p-3 bg-info-subtle border border-info-border rounded-lg">
                     <div className="flex items-start gap-3">
-                      <TrendingUp className="h-5 w-5 text-blue-600 mt-0.5" />
+                      <TrendingUp className="h-5 w-5 text-info mt-0.5" />
                       <div>
                         <p className="font-medium text-sm">Appointment Clustering</p>
                         <p className="text-sm text-muted-foreground">
@@ -418,13 +431,14 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                     </div>
                   </div>
 
-                  <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                  <div className="p-3 bg-success-subtle border border-success-border rounded-lg">
                     <div className="flex items-start gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-600 mt-0.5" />
+                      <CheckCircle className="h-5 w-5 text-success mt-0.5" />
                       <div>
                         <p className="font-medium text-sm">Digital Check-in Success</p>
                         <p className="text-sm text-muted-foreground">
-                          78% of patients now use self-service kiosks, reducing check-in time by 40%.
+                          78% of patients now use self-service kiosks, reducing check-in time by
+                          40%.
                         </p>
                       </div>
                     </div>
@@ -462,7 +476,9 @@ export function ReceptionistAnalytics({ compact = false }: ReceptionistAnalytics
                         <span className="font-medium">{CURRENCY_SYMBOL}1,240</span>
                       </div>
                       <Progress value={78} className="h-2" />
-                      <p className="text-xs text-muted-foreground mt-1">+{CURRENCY_SYMBOL}180 from last week</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        +{CURRENCY_SYMBOL}180 from last week
+                      </p>
                     </div>
                   </div>
                 </CardContent>

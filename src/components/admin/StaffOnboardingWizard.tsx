@@ -3,15 +3,21 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { 
-  UserPlus, 
-  ArrowRight, 
-  ArrowLeft, 
+import {
+  UserPlus,
+  ArrowRight,
+  ArrowLeft,
   CheckCircle2,
   Shield,
   Mail,
@@ -28,7 +34,10 @@ import { getRoleLabel } from '@/types/rbac';
 
 type Role = 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'lab_technician';
 
-const roleDetails: Record<Role, { icon: typeof Users; label: string; description: string; permissions: string[] }> = {
+const roleDetails: Record<
+  Role,
+  { icon: typeof Users; label: string; description: string; permissions: string[] }
+> = {
   admin: {
     icon: UserCog,
     label: getRoleLabel('admin'),
@@ -77,7 +86,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
-  
+
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -87,10 +96,10 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
   });
 
   const toggleRole = (role: Role) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       roles: prev.roles.includes(role)
-        ? prev.roles.filter(r => r !== role)
+        ? prev.roles.filter((r) => r !== role)
         : [...prev.roles, role],
     }));
   };
@@ -99,18 +108,30 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
     switch (stepNum) {
       case 1:
         if (!formData.firstName || !formData.lastName || !formData.email) {
-          toast({ title: 'Missing fields', description: 'Please fill in all required fields.', variant: 'destructive' });
+          toast({
+            title: 'Missing fields',
+            description: 'Please fill in all required fields.',
+            variant: 'destructive',
+          });
           return false;
         }
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(formData.email)) {
-          toast({ title: 'Invalid email', description: 'Please enter a valid email address.', variant: 'destructive' });
+          toast({
+            title: 'Invalid email',
+            description: 'Please enter a valid email address.',
+            variant: 'destructive',
+          });
           return false;
         }
         return true;
       case 2:
         if (formData.roles.length === 0) {
-          toast({ title: 'No roles selected', description: 'Please select at least one role.', variant: 'destructive' });
+          toast({
+            title: 'No roles selected',
+            description: 'Please select at least one role.',
+            variant: 'destructive',
+          });
           return false;
         }
         if (formData.roles.length > 1) {
@@ -118,7 +139,8 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
           // carry several roles. Refuse here rather than silently dropping roles.
           toast({
             title: 'One role per invitation',
-            description: 'Select a single role. Send a separate invitation for each additional role.',
+            description:
+              'Select a single role. Send a separate invitation for each additional role.',
             variant: 'destructive',
           });
           return false;
@@ -131,12 +153,12 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
 
   const nextStep = () => {
     if (validateStep(step)) {
-      setStep(prev => Math.min(prev + 1, 3));
+      setStep((prev) => Math.min(prev + 1, 3));
     }
   };
 
   const prevStep = () => {
-    setStep(prev => Math.max(prev - 1, 1));
+    setStep((prev) => Math.max(prev - 1, 1));
   };
 
   const handleSubmit = async () => {
@@ -145,12 +167,13 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
     setIsLoading(true);
     try {
       // invited_by references profiles.id (not the auth user id).
-      if (!profile?.id) throw new Error('Your profile is not ready yet. Reload the page and try again.');
+      if (!profile?.id)
+        throw new Error('Your profile is not ready yet. Reload the page and try again.');
       if (formData.roles.length !== 1) throw new Error('Select exactly one role per invitation.');
 
       // A single invitation: a second pending row for the same email would violate
       // UNIQUE(hospital_id, email, status) on staff_invitations.
-      const invitations = formData.roles.map(role => ({
+      const invitations = formData.roles.map((role) => ({
         hospital_id: hospital.id,
         email: formData.email.toLowerCase(),
         role: role,
@@ -160,9 +183,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
         expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       }));
 
-      const { error } = await supabase
-        .from('staff_invitations')
-        .insert(invitations as any);
+      const { error } = await supabase.from('staff_invitations').insert(invitations as any);
 
       if (error) {
         if (error.code === '23505') {
@@ -198,14 +219,14 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
     }
   };
 
-  const allPermissions = formData.roles.flatMap(role => roleDetails[role].permissions);
+  const allPermissions = formData.roles.flatMap((role) => roleDetails[role].permissions);
   const uniquePermissions = [...new Set(allPermissions)];
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button>
-          <UserPlus className="h-4 w-4 mr-2" />
+          <UserPlus className="h-4 w-4" />
           Invite Staff Member
         </Button>
       </DialogTrigger>
@@ -238,14 +259,16 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
         {/* Step 1: Basic Info */}
         {step === 1 && (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Enter the staff member's basic information.</p>
+            <p className="text-sm text-muted-foreground">
+              Enter the staff member's basic information.
+            </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name *</Label>
                 <Input
                   id="firstName"
                   value={formData.firstName}
-                  onChange={(e) => setFormData(p => ({ ...p, firstName: e.target.value }))}
+                  onChange={(e) => setFormData((p) => ({ ...p, firstName: e.target.value }))}
                   placeholder="John"
                 />
               </div>
@@ -254,7 +277,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
                 <Input
                   id="lastName"
                   value={formData.lastName}
-                  onChange={(e) => setFormData(p => ({ ...p, lastName: e.target.value }))}
+                  onChange={(e) => setFormData((p) => ({ ...p, lastName: e.target.value }))}
                   placeholder="Doe"
                 />
               </div>
@@ -265,11 +288,12 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
                 id="email"
                 type="email"
                 value={formData.email}
-                onChange={(e) => setFormData(p => ({ ...p, email: e.target.value }))}
+                onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))}
                 placeholder="john.doe@hospital.com"
               />
               <p className="text-xs text-muted-foreground">
-                No email is sent yet. You will share a join link with this person from Staff Management.
+                No email is sent yet. You will share a join link with this person from Staff
+                Management.
               </p>
             </div>
           </div>
@@ -282,39 +306,47 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
               Select the role(s) for {formData.firstName}. Multiple roles can be assigned.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              {(Object.entries(roleDetails) as [Role, typeof roleDetails[Role]][]).map(([role, details]) => {
-                const isSelected = formData.roles.includes(role);
-                return (
-                  <Card
-                    key={role}
-                    className={cn(
-                      'cursor-pointer transition-all',
-                      isSelected ? 'border-primary ring-1 ring-primary' : 'hover:border-muted-foreground/30'
-                    )}
-                    onClick={() => toggleRole(role)}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-start gap-3">
-                        <div className={cn(
-                          'p-2 rounded-lg',
-                          isSelected ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
-                        )}>
-                          <details.icon className="h-5 w-5" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-medium text-sm">{details.label}</h4>
-                            {isSelected && <CheckCircle2 className="h-4 w-4 text-primary" />}
+              {(Object.entries(roleDetails) as [Role, (typeof roleDetails)[Role]][]).map(
+                ([role, details]) => {
+                  const isSelected = formData.roles.includes(role);
+                  return (
+                    <Card
+                      key={role}
+                      className={cn(
+                        'cursor-pointer transition-all',
+                        isSelected
+                          ? 'border-primary ring-1 ring-primary'
+                          : 'hover:border-muted-foreground/30'
+                      )}
+                      onClick={() => toggleRole(role)}
+                    >
+                      <CardContent className="p-4">
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={cn(
+                              'p-2 rounded-lg',
+                              isSelected
+                                ? 'bg-primary/10 text-primary'
+                                : 'bg-muted text-muted-foreground'
+                            )}
+                          >
+                            <details.icon className="h-5 w-5" />
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-2">
-                            {details.description}
-                          </p>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h4 className="font-medium text-sm">{details.label}</h4>
+                              {isSelected && <CheckCircle2 className="h-4 w-4 text-primary" />}
+                            </div>
+                            <p className="text-xs text-muted-foreground line-clamp-2">
+                              {details.description}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
+                      </CardContent>
+                    </Card>
+                  );
+                }
+              )}
             </div>
           </div>
         )}
@@ -322,18 +354,23 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
         {/* Step 3: Review & Confirm */}
         {step === 3 && (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Review and confirm the invitation details.</p>
-            
+            <p className="text-sm text-muted-foreground">
+              Review and confirm the invitation details.
+            </p>
+
             <Card>
               <CardContent className="p-4 space-y-4">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
                     <span className="text-lg font-bold text-primary">
-                      {formData.firstName[0]}{formData.lastName[0]}
+                      {formData.firstName[0]}
+                      {formData.lastName[0]}
                     </span>
                   </div>
                   <div>
-                    <h4 className="font-medium">{formData.firstName} {formData.lastName}</h4>
+                    <h4 className="font-medium">
+                      {formData.firstName} {formData.lastName}
+                    </h4>
                     <p className="text-sm text-muted-foreground flex items-center gap-1">
                       <Mail className="h-3 w-3" />
                       {formData.email}
@@ -344,7 +381,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
                 <div>
                   <p className="text-sm font-medium mb-2">Assigned Roles</p>
                   <div className="flex flex-wrap gap-2">
-                    {formData.roles.map(role => (
+                    {formData.roles.map((role) => (
                       <Badge key={role} variant="secondary">
                         {roleDetails[role].label}
                       </Badge>
@@ -358,7 +395,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
                     Permissions
                   </p>
                   <div className="flex flex-wrap gap-1">
-                    {uniquePermissions.map(perm => (
+                    {uniquePermissions.map((perm) => (
                       <Badge key={perm} variant="outline" className="text-xs">
                         {perm}
                       </Badge>
@@ -367,34 +404,30 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
                 </div>
               </CardContent>
             </Card>
-
           </div>
         )}
 
         {/* Navigation */}
         <div className="flex justify-between mt-6">
           <Button variant="outline" onClick={prevStep} disabled={step === 1}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
+            <ArrowLeft className="h-4 w-4" />
             Back
           </Button>
           {step < 3 ? (
-            <Button
-              onClick={nextStep}
-              disabled={step === 2 && formData.roles.length === 0}
-            >
+            <Button onClick={nextStep} disabled={step === 2 && formData.roles.length === 0}>
               Next
-              <ArrowRight className="h-4 w-4 ml-2" />
+              <ArrowRight className="h-4 w-4" />
             </Button>
           ) : (
             <Button onClick={handleSubmit} disabled={isLoading}>
               {isLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Sending...
                 </>
               ) : (
                 <>
-                  <Mail className="h-4 w-4 mr-2" />
+                  <Mail className="h-4 w-4" />
                   Send Invitation
                 </>
               )}

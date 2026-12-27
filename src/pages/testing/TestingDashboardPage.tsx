@@ -19,7 +19,7 @@ import {
   FileText,
   Settings,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
 } from 'lucide-react';
 import { useTesting } from '../../contexts/TestingContext';
 import { TestCategory, TestCase } from '../../types/testing';
@@ -32,24 +32,27 @@ import TestRunner from '../../components/testing/test-execution/TestRunner';
 import ScriptGenerator from '../../components/testing/script-generator/ScriptGenerator';
 
 const statusIcons = {
-  'Not Started': <Minus className="h-4 w-4 text-gray-400" />,
-  'In Progress': <Clock className="h-4 w-4 text-yellow-500" />,
-  'Passed': <CheckCircle className="h-4 w-4 text-green-500" />,
-  'Failed': <XCircle className="h-4 w-4 text-red-500" />,
-  'Blocked': <AlertTriangle className="h-4 w-4 text-orange-500" />,
-  'N/A': <Minus className="h-4 w-4 text-gray-300" />,
+  'Not Started': <Minus className="h-4 w-4 text-muted-foreground" />,
+  'In Progress': <Clock className="h-4 w-4 text-warning" />,
+  Passed: <CheckCircle className="h-4 w-4 text-success" />,
+  Failed: <XCircle className="h-4 w-4 text-destructive" />,
+  Blocked: <AlertTriangle className="h-4 w-4 text-warning" />,
+  'N/A': <Minus className="h-4 w-4 text-muted-foreground" />,
 };
 
 const statusColors = {
-  'Not Started': 'bg-gray-100 text-gray-800',
-  'In Progress': 'bg-yellow-100 text-yellow-800',
-  'Passed': 'bg-green-100 text-green-800',
-  'Failed': 'bg-red-100 text-red-800',
-  'Blocked': 'bg-orange-100 text-orange-800',
-  'N/A': 'bg-gray-50 text-gray-600',
+  'Not Started': 'bg-muted text-foreground',
+  'In Progress': 'bg-warning-subtle text-warning',
+  Passed: 'bg-success-subtle text-success',
+  Failed: 'bg-destructive-subtle text-destructive',
+  Blocked: 'bg-warning-subtle text-warning',
+  'N/A': 'bg-muted text-muted-foreground',
 };
 
-function CategoryCard({ category, onTestCaseClick }: {
+function CategoryCard({
+  category,
+  onTestCaseClick,
+}: {
   category: TestCategory;
   onTestCaseClick: (testCase: TestCase) => void;
 }) {
@@ -82,29 +85,21 @@ function CategoryCard({ category, onTestCaseClick }: {
             <div>
               <div className="flex justify-between text-sm mb-1">
                 <span>Completion</span>
-                <span>{completed}/{total}</span>
+                <span>
+                  {completed}/{total}
+                </span>
               </div>
               <Progress value={completionRate} className="h-2" />
             </div>
 
             <div className="flex gap-2 text-xs">
-              <Badge className={statusColors.Passed}>
-                {passed} Passed
-              </Badge>
-              <Badge className={statusColors.Failed}>
-                {failed} Failed
-              </Badge>
-              {blocked > 0 && (
-                <Badge className={statusColors.Blocked}>
-                  {blocked} Blocked
-                </Badge>
-              )}
+              <Badge className={statusColors.Passed}>{passed} Passed</Badge>
+              <Badge className={statusColors.Failed}>{failed} Failed</Badge>
+              {blocked > 0 && <Badge className={statusColors.Blocked}>{blocked} Blocked</Badge>}
             </div>
 
             {passRate > 0 && (
-              <div className="text-xs text-muted-foreground">
-                Pass Rate: {passRate.toFixed(1)}%
-              </div>
+              <div className="text-xs text-muted-foreground">Pass Rate: {passRate.toFixed(1)}%</div>
             )}
           </div>
         </CardContent>
@@ -134,10 +129,7 @@ function CategoryCard({ category, onTestCaseClick }: {
   );
 }
 
-function TestCaseItem({ testCase, onClick }: {
-  testCase: any;
-  onClick: () => void;
-}) {
+function TestCaseItem({ testCase, onClick }: { testCase: any; onClick: () => void }) {
   return (
     <div
       className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
@@ -147,15 +139,11 @@ function TestCaseItem({ testCase, onClick }: {
         {statusIcons[testCase.status]}
         <div>
           <div className="font-medium">{testCase.name}</div>
-          <div className="text-sm text-muted-foreground">
-            {testCase.description}
-          </div>
+          <div className="text-sm text-muted-foreground">{testCase.description}</div>
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <Badge className={statusColors[testCase.status]}>
-          {testCase.status}
-        </Badge>
+        <Badge className={statusColors[testCase.status]}>{testCase.status}</Badge>
         <Badge variant="outline" className="text-xs">
           {testCase.priority}
         </Badge>
@@ -177,14 +165,18 @@ export default function TestingDashboardPage() {
 
   // Calculate overall progress
   const totalTests = categories.reduce((sum, cat) => sum + cat.testCases.length, 0);
-  const completedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status !== 'Not Started' && tc.status !== 'N/A').length, 0
+  const completedTests = categories.reduce(
+    (sum, cat) =>
+      sum + cat.testCases.filter((tc) => tc.status !== 'Not Started' && tc.status !== 'N/A').length,
+    0
   );
-  const passedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status === 'Passed').length, 0
+  const passedTests = categories.reduce(
+    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Passed').length,
+    0
   );
-  const failedTests = categories.reduce((sum, cat) =>
-    sum + cat.testCases.filter(tc => tc.status === 'Failed').length, 0
+  const failedTests = categories.reduce(
+    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Failed').length,
+    0
   );
 
   const overallCompletion = totalTests > 0 ? (completedTests / totalTests) * 100 : 0;
@@ -194,7 +186,10 @@ export default function TestingDashboardPage() {
     return (
       <div className="flex items-center justify-center h-64">
         <div role="status" aria-label="Loading testing data" className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2" aria-hidden="true"></div>
+          <div
+            className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"
+            aria-hidden="true"
+          ></div>
           <p>Loading testing data...</p>
         </div>
       </div>
@@ -204,7 +199,7 @@ export default function TestingDashboardPage() {
   if (error) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="text-center text-red-600">
+        <div className="text-center text-destructive">
           <AlertTriangle className="h-8 w-8 mx-auto mb-2" />
           <p>{error}</p>
         </div>
@@ -223,16 +218,19 @@ export default function TestingDashboardPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => toast.info('Import Tests functionality coming soon')}>
-            <FileText className="h-4 w-4 mr-2" />
+          <Button
+            variant="outline"
+            onClick={() => toast.info('Import Tests functionality coming soon')}
+          >
+            <FileText className="h-4 w-4" />
             Import Tests
           </Button>
           <Button variant="outline" onClick={() => setShowScriptGenerator(true)}>
-            <Code className="h-4 w-4 mr-2" />
+            <Code className="h-4 w-4" />
             Generate Script
           </Button>
           <Button variant="outline" onClick={() => toast.info('Reports view coming soon')}>
-            <BarChart3 className="h-4 w-4 mr-2" />
+            <BarChart3 className="h-4 w-4" />
             View Reports
           </Button>
         </div>
@@ -253,7 +251,7 @@ export default function TestingDashboardPage() {
             <CardTitle className="text-sm font-medium">Completed</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-600">{completedTests}</div>
+            <div className="text-2xl font-bold text-info">{completedTests}</div>
             <Progress value={overallCompletion} className="mt-2" />
           </CardContent>
         </Card>
@@ -262,7 +260,7 @@ export default function TestingDashboardPage() {
             <CardTitle className="text-sm font-medium">Passed</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{passedTests}</div>
+            <div className="text-2xl font-bold text-success">{passedTests}</div>
           </CardContent>
         </Card>
         <Card>
@@ -270,9 +268,7 @@ export default function TestingDashboardPage() {
             <CardTitle className="text-sm font-medium">Pass Rate</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">
-              {overallPassRate.toFixed(1)}%
-            </div>
+            <div className="text-2xl font-bold text-success">{overallPassRate.toFixed(1)}%</div>
           </CardContent>
         </Card>
       </div>
@@ -340,9 +336,7 @@ export default function TestingDashboardPage() {
           <Card>
             <CardHeader>
               <CardTitle>Recent Activity</CardTitle>
-              <CardDescription>
-                Latest testing activities and updates
-              </CardDescription>
+              <CardDescription>Latest testing activities and updates</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="text-center py-8 text-muted-foreground">
@@ -363,10 +357,7 @@ export default function TestingDashboardPage() {
       />
 
       {/* Script Generator */}
-      <ScriptGenerator
-        open={showScriptGenerator}
-        onOpenChange={setShowScriptGenerator}
-      />
+      <ScriptGenerator open={showScriptGenerator} onOpenChange={setShowScriptGenerator} />
     </div>
   );
 }

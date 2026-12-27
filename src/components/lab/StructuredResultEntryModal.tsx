@@ -248,7 +248,7 @@ export function StructuredResultEntryModal({
                   onClick={handleAutoGenerateReport}
                   className="h-7 text-xs"
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1 text-primary" />
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
                   Generate Report Text
                 </Button>
               </div>
@@ -278,7 +278,7 @@ export function StructuredResultEntryModal({
                         >
                           <TableCell className="font-medium py-2">
                             <div>{param.name}</div>
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-xs text-muted-foreground">
                               Unit: {param.unit}
                             </span>
                           </TableCell>
@@ -304,9 +304,9 @@ export function StructuredResultEntryModal({
                                 placeholder="0.0"
                                 className={`h-8 text-xs font-mono font-medium ${
                                   evalRes?.isCritical
-                                    ? 'border-destructive focus-visible:ring-destructive'
+                                    ? 'border-destructive '
                                     : evalRes && evalRes.status !== 'normal'
-                                      ? 'border-amber-500'
+                                      ? 'border-warning'
                                       : ''
                                 }`}
                               />
@@ -318,28 +318,28 @@ export function StructuredResultEntryModal({
                             ) : evalRes.isCritical ? (
                               <Badge
                                 variant="destructive"
-                                className="text-[10px] px-1.5 py-0 font-bold uppercase animate-pulse"
+                                className="text-xs px-1.5 py-0 font-bold uppercase animate-pulse"
                               >
                                 Panic {evalRes.status === 'critical_high' ? 'High' : 'Low'}
                               </Badge>
                             ) : evalRes.status === 'high' ? (
                               <Badge
                                 variant="secondary"
-                                className="text-[10px] bg-amber-100 text-amber-900 border-amber-300"
+                                className="text-xs bg-warning-subtle text-warning border-warning-border"
                               >
                                 High
                               </Badge>
                             ) : evalRes.status === 'low' ? (
                               <Badge
                                 variant="secondary"
-                                className="text-[10px] bg-blue-100 text-blue-900 border-blue-300"
+                                className="text-xs bg-info-subtle text-info border-info-border"
                               >
                                 Low
                               </Badge>
                             ) : (
                               <Badge
                                 variant="outline"
-                                className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-300"
+                                className="text-xs bg-success-subtle text-success border-success-border"
                               >
                                 Normal
                               </Badge>
@@ -435,17 +435,17 @@ export function StructuredResultEntryModal({
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Submitting...
               </>
             ) : isCritical ? (
               <>
-                <AlertTriangle className="h-4 w-4 mr-1.5" />
+                <AlertTriangle className="h-4 w-4" />
                 Submit Critical Panic Result
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Finalize & Complete Result
               </>
             )}

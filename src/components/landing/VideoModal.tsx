@@ -49,7 +49,7 @@ export function VideoModal({ isOpen, onClose }: VideoModalProps) {
 
           {/* CTA below video */}
           <div className="mt-4 flex items-center justify-center gap-4">
-            <Button variant="hero" asChild>
+            <Button variant="default" asChild>
               <a href="/hospital/signup">Book a Demo</a>
             </Button>
             <Button variant="outline" onClick={onClose}>

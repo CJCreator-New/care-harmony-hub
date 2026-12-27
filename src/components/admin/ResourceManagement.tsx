@@ -7,18 +7,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Bed, 
-  Plus, 
-  Building, 
-  Wrench,
-  User,
-  Loader2,
-  Filter,
-} from 'lucide-react';
+import { Bed, Plus, Building, Wrench, User, Loader2, Filter } from 'lucide-react';
 
 type ResourceType = 'bed' | 'room' | 'equipment';
 type ResourceStatus = 'available' | 'occupied' | 'maintenance' | 'reserved';
@@ -78,7 +82,7 @@ export function ResourceManagement() {
         .eq('is_active', true)
         .order('resource_type', { ascending: true })
         .order('name', { ascending: true });
-      
+
       if (error) throw error;
       return (data || []) as Resource[];
     },
@@ -89,12 +93,11 @@ export function ResourceManagement() {
     mutationFn: async (resource: typeof newResource) => {
       if (!hospital?.id) throw new Error('No hospital');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('hospital_resources') as any)
-        .insert({
-          hospital_id: hospital.id,
-          ...resource,
-          status: 'available',
-        });
+      const { error } = await (supabase.from('hospital_resources') as any).insert({
+        hospital_id: hospital.id,
+        ...resource,
+        status: 'available',
+      });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -130,7 +133,7 @@ export function ResourceManagement() {
     },
   });
 
-  const filteredResources = resources?.filter(r => {
+  const filteredResources = resources?.filter((r) => {
     if (filterType !== 'all' && r.resource_type !== filterType) return false;
     if (filterStatus !== 'all' && r.status !== filterStatus) return false;
     return true;
@@ -138,9 +141,9 @@ export function ResourceManagement() {
 
   const stats = {
     total: resources?.length || 0,
-    available: resources?.filter(r => r.status === 'available').length || 0,
-    occupied: resources?.filter(r => r.status === 'occupied').length || 0,
-    maintenance: resources?.filter(r => r.status === 'maintenance').length || 0,
+    available: resources?.filter((r) => r.status === 'available').length || 0,
+    occupied: resources?.filter((r) => r.status === 'occupied').length || 0,
+    maintenance: resources?.filter((r) => r.status === 'maintenance').length || 0,
   };
 
   return (
@@ -157,7 +160,7 @@ export function ResourceManagement() {
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
               <Button size="sm">
-                <Plus className="h-4 w-4 mr-2" />
+                <Plus className="h-4 w-4" />
                 Add Resource
               </Button>
             </DialogTrigger>
@@ -170,7 +173,9 @@ export function ResourceManagement() {
                   <Label>Resource Type</Label>
                   <Select
                     value={newResource.resource_type}
-                    onValueChange={(v) => setNewResource(p => ({ ...p, resource_type: v as ResourceType }))}
+                    onValueChange={(v) =>
+                      setNewResource((p) => ({ ...p, resource_type: v as ResourceType }))
+                    }
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -187,7 +192,7 @@ export function ResourceManagement() {
                     <Label>Name *</Label>
                     <Input
                       value={newResource.name}
-                      onChange={(e) => setNewResource(p => ({ ...p, name: e.target.value }))}
+                      onChange={(e) => setNewResource((p) => ({ ...p, name: e.target.value }))}
                       placeholder="e.g., Bed 101"
                     />
                     {!newResource.name.trim() && (
@@ -198,7 +203,7 @@ export function ResourceManagement() {
                     <Label>Code</Label>
                     <Input
                       value={newResource.code}
-                      onChange={(e) => setNewResource(p => ({ ...p, code: e.target.value }))}
+                      onChange={(e) => setNewResource((p) => ({ ...p, code: e.target.value }))}
                       placeholder="e.g., B-101"
                     />
                   </div>
@@ -208,7 +213,7 @@ export function ResourceManagement() {
                     <Label>Floor</Label>
                     <Input
                       value={newResource.floor}
-                      onChange={(e) => setNewResource(p => ({ ...p, floor: e.target.value }))}
+                      onChange={(e) => setNewResource((p) => ({ ...p, floor: e.target.value }))}
                       placeholder="e.g., 1st"
                     />
                   </div>
@@ -216,7 +221,7 @@ export function ResourceManagement() {
                     <Label>Wing</Label>
                     <Input
                       value={newResource.wing}
-                      onChange={(e) => setNewResource(p => ({ ...p, wing: e.target.value }))}
+                      onChange={(e) => setNewResource((p) => ({ ...p, wing: e.target.value }))}
                       placeholder="e.g., East"
                     />
                   </div>
@@ -227,15 +232,17 @@ export function ResourceManagement() {
                     type="number"
                     min={1}
                     value={newResource.capacity}
-                    onChange={(e) => setNewResource(p => ({ ...p, capacity: parseInt(e.target.value) || 1 }))}
+                    onChange={(e) =>
+                      setNewResource((p) => ({ ...p, capacity: parseInt(e.target.value) || 1 }))
+                    }
                   />
                 </div>
-                <Button 
-                  className="w-full" 
+                <Button
+                  className="w-full"
                   onClick={() => addMutation.mutate(newResource)}
                   disabled={!newResource.name || addMutation.isPending}
                 >
-                  {addMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  {addMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                   Add Resource
                 </Button>
               </div>
@@ -323,10 +330,12 @@ export function ResourceManagement() {
                   <div className="mt-2">
                     <Select
                       value={resource.status}
-                      onValueChange={(v) => updateStatusMutation.mutate({ 
-                        id: resource.id, 
-                        status: v as ResourceStatus 
-                      })}
+                      onValueChange={(v) =>
+                        updateStatusMutation.mutate({
+                          id: resource.id,
+                          status: v as ResourceStatus,
+                        })
+                      }
                     >
                       <SelectTrigger className="h-7 text-xs">
                         <SelectValue />

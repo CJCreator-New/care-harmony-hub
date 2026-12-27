@@ -19,6 +19,7 @@ duplicate guides have been removed. Only the documents listed below are kept.
 - [product/SYSTEM_ARCHITECTURE.md](./product/SYSTEM_ARCHITECTURE.md) — system design and Supabase-native deployment model
 - [product/DATA_MODEL.md](./product/DATA_MODEL.md) — consolidated data model, core schema and relationships
 - [product/FRONTEND_DEVELOPMENT.md](./product/FRONTEND_DEVELOPMENT.md) — frontend architecture and patterns
+- [product/DESIGN_SYSTEM.md](./product/DESIGN_SYSTEM.md) — design tokens, components, states, wording and accessibility rules
 - [product/DEVELOPMENT_STANDARDS.md](./product/DEVELOPMENT_STANDARDS.md) — coding standards
 - [product/FORMS_DEVELOPMENT_GUIDE.md](./product/FORMS_DEVELOPMENT_GUIDE.md) — standardized form patterns
 - [product/FORMS_QUICK_REFERENCE.md](./product/FORMS_QUICK_REFERENCE.md) — forms quick reference

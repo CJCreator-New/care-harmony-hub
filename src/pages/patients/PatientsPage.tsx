@@ -110,7 +110,7 @@ const PatientRow = memo(
       <TableCell className="text-left">
         <div className="flex items-center gap-2">
           <span className="font-medium">{calculateAge(patient.date_of_birth)}</span>
-          <Badge variant="secondary" className="text-[10px] uppercase tracking-wider">
+          <Badge variant="secondary" className="text-xs uppercase tracking-wider">
             {genderLabels[patient.gender] || patient.gender}
           </Badge>
         </div>
@@ -168,7 +168,7 @@ const PatientRow = memo(
                 onViewProfile(patient);
               }}
             >
-              <Eye className="h-4 w-4 mr-2" />
+              <Eye className="h-4 w-4" />
               View Profile
             </DropdownMenuItem>
             {canBookAppointment && (
@@ -178,7 +178,7 @@ const PatientRow = memo(
                   onBookAppointment(patient);
                 }}
               >
-                <Calendar className="h-4 w-4 mr-2" />
+                <Calendar className="h-4 w-4" />
                 Book Appointment
               </DropdownMenuItem>
             )}
@@ -188,7 +188,7 @@ const PatientRow = memo(
                   e.stopPropagation(); /* Logic for billing */
                 }}
               >
-                <FileText className="h-4 w-4 mr-2" />
+                <FileText className="h-4 w-4" />
                 Generate Invoice
               </DropdownMenuItem>
             )}
@@ -198,7 +198,7 @@ const PatientRow = memo(
                   e.stopPropagation(); /* Logic for history */
                 }}
               >
-                <FileText className="h-4 w-4 mr-2" />
+                <FileText className="h-4 w-4" />
                 Record History
               </DropdownMenuItem>
             )}
@@ -340,7 +340,7 @@ export default function PatientsPage() {
           </div>
           {showRegisterPatient && (
             <Button onClick={() => setRegistrationModalOpen(true)}>
-              <UserPlus className="h-4 w-4 mr-2" />
+              <UserPlus className="h-4 w-4" />
               Register Patient
             </Button>
           )}
@@ -358,8 +358,8 @@ export default function PatientsPage() {
             </div>
           </div>
           <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
-            <div className="p-3 rounded-lg bg-blue-500/10">
-              <Users className="h-6 w-6 text-blue-500" />
+            <div className="p-3 rounded-lg bg-info/10">
+              <Users className="h-6 w-6 text-info" />
             </div>
             <div>
               <p className="text-2xl font-bold">{genderStats?.male ?? '—'}</p>
@@ -367,8 +367,8 @@ export default function PatientsPage() {
             </div>
           </div>
           <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
-            <div className="p-3 rounded-lg bg-pink-500/10">
-              <Users className="h-6 w-6 text-pink-500" />
+            <div className="p-3 rounded-lg bg-primary/10">
+              <Users className="h-6 w-6 text-primary" />
             </div>
             <div>
               <p className="text-2xl font-bold">{genderStats?.female ?? '—'}</p>
@@ -431,7 +431,7 @@ export default function PatientsPage() {
               </p>
               {showRegisterPatient && !searchQuery && genderFilter === 'all' && (
                 <Button onClick={() => setRegistrationModalOpen(true)}>
-                  <UserPlus className="h-4 w-4 mr-2" />
+                  <UserPlus className="h-4 w-4" />
                   Register Patient
                 </Button>
               )}

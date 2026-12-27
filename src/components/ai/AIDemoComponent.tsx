@@ -95,19 +95,27 @@ export default function AIDemoComponent() {
 
   const getComplianceBadgeVariant = (status: string) => {
     switch (status) {
-      case 'compliant': return 'default';
-      case 'warning': return 'secondary';
-      case 'violation': return 'destructive';
-      default: return 'outline';
+      case 'compliant':
+        return 'default';
+      case 'warning':
+        return 'secondary';
+      case 'violation':
+        return 'destructive';
+      default:
+        return 'outline';
     }
   };
 
   const getComplianceIcon = (status: string) => {
     switch (status) {
-      case 'compliant': return <CheckCircle className="h-4 w-4" />;
-      case 'warning': return <AlertTriangle className="h-4 w-4" />;
-      case 'violation': return <AlertTriangle className="h-4 w-4" />;
-      default: return <Clock className="h-4 w-4" />;
+      case 'compliant':
+        return <CheckCircle className="h-4 w-4" />;
+      case 'warning':
+        return <AlertTriangle className="h-4 w-4" />;
+      case 'violation':
+        return <AlertTriangle className="h-4 w-4" />;
+      default:
+        return <Clock className="h-4 w-4" />;
     }
   };
 
@@ -117,7 +125,7 @@ export default function AIDemoComponent() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Brain className="h-8 w-8 text-blue-600" />
+            <Brain className="h-8 w-8 text-info" />
             AI Clinical Assistant
           </h1>
           <p className="text-muted-foreground">
@@ -128,7 +136,7 @@ export default function AIDemoComponent() {
         {/* Compliance Status — only shown after user interaction */}
         {hasAttemptedOperation && complianceStatus && (
           <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-green-600" />
+            <Shield className="h-5 w-5 text-success" />
             <Badge variant={getComplianceBadgeVariant(complianceStatus.status)}>
               {getComplianceIcon(complianceStatus.status)}
               <span className="ml-1 capitalize">{complianceStatus.status}</span>
@@ -168,7 +176,9 @@ export default function AIDemoComponent() {
                 <input
                   type="number"
                   value={patientData.age}
-                  onChange={(e) => setPatientData(prev => ({ ...prev, age: parseInt(e.target.value) }))}
+                  onChange={(e) =>
+                    setPatientData((prev) => ({ ...prev, age: parseInt(e.target.value) }))
+                  }
                   className="w-full mt-1 px-3 py-2 border rounded-md"
                 />
               </div>
@@ -176,7 +186,7 @@ export default function AIDemoComponent() {
                 <label className="text-sm font-medium">Gender</label>
                 <select
                   value={patientData.gender}
-                  onChange={(e) => setPatientData(prev => ({ ...prev, gender: e.target.value }))}
+                  onChange={(e) => setPatientData((prev) => ({ ...prev, gender: e.target.value }))}
                   className="w-full mt-1 px-3 py-2 border rounded-md"
                 >
                   <option>Male</option>
@@ -190,7 +200,9 @@ export default function AIDemoComponent() {
               <label className="text-sm font-medium">Chief Complaint</label>
               <Textarea
                 value={patientData.chiefComplaint}
-                onChange={(e) => setPatientData(prev => ({ ...prev, chiefComplaint: e.target.value }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({ ...prev, chiefComplaint: e.target.value }))
+                }
                 placeholder="Describe the patient's main complaint..."
                 className="mt-1"
               />
@@ -200,10 +212,15 @@ export default function AIDemoComponent() {
               <label className="text-sm font-medium">Symptoms</label>
               <Textarea
                 value={patientData.symptoms.join(', ')}
-                onChange={(e) => setPatientData(prev => ({
-                  ...prev,
-                  symptoms: e.target.value.split(',').map(s => s.trim()).filter(s => s)
-                }))}
+                onChange={(e) =>
+                  setPatientData((prev) => ({
+                    ...prev,
+                    symptoms: e.target.value
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter((s) => s),
+                  }))
+                }
                 placeholder="Enter symptoms separated by commas..."
                 className="mt-1"
               />
@@ -225,9 +242,7 @@ export default function AIDemoComponent() {
         <Card>
           <CardHeader>
             <CardTitle>AI Analysis</CardTitle>
-            <CardDescription>
-              Select the type of AI assistance needed
-            </CardDescription>
+            <CardDescription>Select the type of AI assistance needed</CardDescription>
           </CardHeader>
           <CardContent>
             <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -238,19 +253,15 @@ export default function AIDemoComponent() {
 
               <TabsContent value="diagnosis" className="space-y-4">
                 <div className="space-y-2">
-                  <Button
-                    onClick={handleAIDiagnosis}
-                    disabled={isLoading}
-                    className="w-full"
-                  >
+                  <Button onClick={handleAIDiagnosis} disabled={isLoading} className="w-full">
                     {isLoading ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                         Analyzing...
                       </>
                     ) : (
                       <>
-                        <Brain className="mr-2 h-4 w-4" />
+                        <Brain className="h-4 w-4" />
                         Generate Differential Diagnosis
                       </>
                     )}
@@ -262,7 +273,7 @@ export default function AIDemoComponent() {
                     variant="outline"
                     className="w-full"
                   >
-                    <CheckCircle className="mr-2 h-4 w-4" />
+                    <CheckCircle className="h-4 w-4" />
                     Clinical Summary
                   </Button>
                 </div>
@@ -270,19 +281,15 @@ export default function AIDemoComponent() {
 
               <TabsContent value="treatment" className="space-y-4">
                 <div className="space-y-2">
-                  <Button
-                    onClick={handleTreatmentPlan}
-                    disabled={isLoading}
-                    className="w-full"
-                  >
+                  <Button onClick={handleTreatmentPlan} disabled={isLoading} className="w-full">
                     {isLoading ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                         Analyzing...
                       </>
                     ) : (
                       <>
-                        <CheckCircle className="mr-2 h-4 w-4" />
+                        <CheckCircle className="h-4 w-4" />
                         Create Treatment Plan
                       </>
                     )}
@@ -294,7 +301,7 @@ export default function AIDemoComponent() {
                     variant="outline"
                     className="w-full"
                   >
-                    <Shield className="mr-2 h-4 w-4" />
+                    <Shield className="h-4 w-4" />
                     Review Medications
                   </Button>
                 </div>
@@ -305,7 +312,10 @@ export default function AIDemoComponent() {
             <div className="mt-4">
               <p className="text-sm font-medium mb-2">Available AI Providers:</p>
               <div className="flex flex-wrap gap-2">
-                {(providers.length > 0 ? providers : [{ name: 'Demo Provider', model: 'Simulated' }]).map((provider) => (
+                {(providers.length > 0
+                  ? providers
+                  : [{ name: 'Demo Provider', model: 'Simulated' }]
+                ).map((provider) => (
                   <Badge key={provider.name} variant="outline">
                     {provider.name} ({provider.model})
                   </Badge>
@@ -313,7 +323,8 @@ export default function AIDemoComponent() {
               </div>
               {providers.length === 0 && (
                 <p className="text-xs text-muted-foreground mt-2">
-                  No live providers configured for this hospital. Demo mode will use simulated responses.
+                  No live providers configured for this hospital. Demo mode will use simulated
+                  responses.
                 </p>
               )}
             </div>
@@ -390,7 +401,10 @@ export default function AIDemoComponent() {
           <CardContent>
             <div className="space-y-2">
               {auditHistory.slice(0, 5).map((entry: any) => (
-                <div key={entry.id} className="flex items-center justify-between p-3 border rounded-lg">
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between p-3 border rounded-lg"
+                >
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
                       <Badge variant={getComplianceBadgeVariant(entry.compliance_status)}>

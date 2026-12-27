@@ -303,7 +303,7 @@ export default function LandingPage() {
 
                 <motion.h1
                   variants={itemVariants}
-                  className="font-display font-normal text-4xl md:text-5xl lg:text-6xl leading-[1.08] tracking-tight mt-5 mb-6 text-balance"
+                  className="font-normal text-4xl md:text-5xl lg:text-6xl leading-[1.08] tracking-tight mt-5 mb-6 text-balance"
                 >
                   Modern hospital management,
                   <span className="text-primary"> built for safer patient care</span>
@@ -319,14 +319,14 @@ export default function LandingPage() {
                   variants={itemVariants}
                   className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3"
                 >
-                  <Button variant="hero" size="xl" asChild>
+                  <Button variant="default" size="xl" asChild>
                     <Link to="/hospital/signup">
-                      <CalendarCheck className="w-5 h-5 mr-2" />
+                      <CalendarCheck className="w-5 h-5" />
                       Book a Demo
                     </Link>
                   </Button>
                   <Button variant="outline" size="xl" onClick={openVideoModal}>
-                    <Play className="w-5 h-5 mr-2" />
+                    <Play className="w-5 h-5" />
                     Watch 2-min Overview
                   </Button>
                 </motion.div>
@@ -426,7 +426,7 @@ export default function LandingPage() {
                 transition={{ duration: 0.5 }}
               >
                 <span className="eyebrow text-primary block mb-3">Security &amp; Compliance</span>
-                <h2 className="font-display font-normal text-3xl md:text-4xl mb-5 text-balance">
+                <h2 className="font-normal text-3xl md:text-4xl mb-5 text-balance">
                   Enterprise-grade security for healthcare
                 </h2>
                 <p className="lead mb-8">
@@ -521,7 +521,7 @@ export default function LandingPage() {
 
           <div className="container mx-auto px-4 text-center relative z-10 max-w-3xl">
             <motion.h2
-              className="font-display font-normal text-3xl md:text-4xl mb-4 text-sidebar-primary-foreground text-balance"
+              className="font-normal text-3xl md:text-4xl mb-4 text-sidebar-primary-foreground text-balance"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -545,10 +545,10 @@ export default function LandingPage() {
               viewport={{ once: true }}
               transition={{ delay: 0.2 }}
             >
-              <Button size="xl" variant="hero" asChild>
+              <Button size="xl" variant="default" asChild>
                 <Link to="/hospital/signup">
                   Book a Demo
-                  <ArrowRight className="w-5 h-5 ml-2" />
+                  <ArrowRight className="w-5 h-5" />
                 </Link>
               </Button>
               <Link

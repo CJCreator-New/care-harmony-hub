@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
     <!-- Primary Meta Tags -->
-    <title>CareHarmony HIMS | Modern Hospital Management System</title>
-    <meta name="title" content="CareHarmony HIMS | Modern Hospital Management System" />
+    <title>CareHarmony HIMS: hospital management system</title>
+    <meta name="title" content="CareHarmony HIMS: hospital management system" />
     <meta
       name="description"
-      content="AI-powered Hospital Management System: unified EMR, OP/IP, pharmacy, lab, billing and analytics for modern healthcare facilities."
+      content="Hospital management for front desk, wards, lab, pharmacy and billing, in one place."
     />
     <meta name="author" content="CareHarmony HIMS" />
     <meta
@@ -17,45 +17,69 @@
       content="hospital management, healthcare, patient management, appointments, prescriptions, medical records"
     />
 
+    <!-- Set the theme before first paint. ThemeContext keeps it in step afterwards. -->
+    <script>
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('caresync-theme');
+        } catch (error) {
+          /* storage blocked: follow the device */
+        }
+        var dark =
+          theme === 'dark' ||
+          (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.add(dark ? 'dark' : 'light');
+      })();
+    </script>
+    <style>
+      html {
+        background: #f4f7f9;
+      }
+      html.dark {
+        background: #0a1113;
+      }
+    </style>
+
     <!-- PWA Meta Tags -->
-    <meta name="theme-color" content="#0ea5e9" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f7f9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1113" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="CareHarmony HIMS" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
 
-    <!-- PWA Icons -->
-    <!-- Font preconnect for FOUT prevention -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- DM Serif Display (headings) + Outfit (body/UI) -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Outfit:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-
-    <link rel="icon" type="image/png" href="/favicon.ico" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="mask-icon" href="/mask-icon.svg" color="#0ea5e9" />
+    <link rel="mask-icon" href="/mask-icon.svg" color="#00566a" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="/" />
-    <meta property="og:title" content="CareHarmony HIMS — Modern Hospital Management System" />
+    <meta property="og:title" content="CareHarmony HIMS: hospital management system" />
     <meta
       property="og:description"
-      content="Unified EMR, OP/IP, pharmacy, lab, billing and analytics for modern healthcare facilities."
+      content="Hospital management for front desk, wards, lab, pharmacy and billing, in one place."
+    />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="CareHarmony HIMS: a hospital worklist sorted by priority"
     />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="/" />
-    <meta name="twitter:title" content="CareHarmony HIMS — Modern Hospital Management System" />
+    <meta name="twitter:title" content="CareHarmony HIMS: hospital management system" />
     <meta
       name="twitter:description"
-      content="Unified EMR, OP/IP, pharmacy, lab, billing and analytics for modern healthcare facilities."
+      content="Hospital management for front desk, wards, lab, pharmacy and billing, in one place."
     />
+    <meta name="twitter:image" content="/og-image.png" />
 
     <!-- Sitewide structured data -->
     <script type="application/ld+json">
@@ -75,9 +99,6 @@
         "url": "/"
       }
     </script>
-
-    <!-- Prevent zooming on input focus (iOS) -->
-    <link rel="stylesheet" href="/src/styles/mobile.css" />
   </head>
 
   <body>

@@ -1,0 +1,17 @@
+/*
+ * Atkinson Hyperlegible Next and Mono: drawn so that 1 l I, 0 O and 5 S cannot be confused,
+ * which matters when the string is an MRN, a dose or a batch number. Self-hosted: the
+ * production CSP blocks third-party font hosts, and staff IPs stay off a font CDN.
+ */
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
+
+/* Arial re-measured to Atkinson's metrics, so the font swap moves nothing (CLS). */
+@font-face {
+  font-family: 'Atkinson Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 100%;
+  ascent-override: 98.4%;
+  descent-override: 31.6%;
+  line-gap-override: 0%;
+}

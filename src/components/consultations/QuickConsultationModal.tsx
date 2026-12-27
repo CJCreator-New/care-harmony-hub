@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,7 +13,13 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Stethoscope, Pill, FlaskConical, Send, Loader2, Mic } from 'lucide-react';
 import { ICD10Autocomplete } from './ICD10Autocomplete';
 import { CPTCodeMapper } from './CPTCodeMapper';
@@ -47,7 +59,11 @@ const getErrorMessage = (error: unknown) => {
   return 'Unknown error';
 };
 
-export function QuickConsultationModal({ open, onOpenChange, consultation }: QuickConsultationModalProps) {
+export function QuickConsultationModal({
+  open,
+  onOpenChange,
+  consultation,
+}: QuickConsultationModalProps) {
   const [diagnosis, setDiagnosis] = useState<StructuredDiagnosis | null>(null);
   const [cptCodes, setCptCodes] = useState<string[]>([]);
   const [prescriptions, setPrescriptions] = useState<any[]>([]);
@@ -87,7 +103,11 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
     try {
       await triggerWorkflow(event);
     } catch (error) {
-      console.error(`Workflow side effect failed during ${context}:`, getErrorMessage(error), error);
+      console.error(
+        `Workflow side effect failed during ${context}:`,
+        getErrorMessage(error),
+        error
+      );
     }
   };
 
@@ -103,13 +123,13 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
 
   const handleAddRx = () => {
     if (!newRx.medication) return;
-    setPrescriptions(prev => [...prev, { ...newRx }]);
+    setPrescriptions((prev) => [...prev, { ...newRx }]);
     setNewRx({ medication: '', dosage: '', frequency: '' });
   };
 
   const handleAddLabOrder = () => {
     if (!newLabOrder.test) return;
-    setLabOrders(prev => [...prev, { ...newLabOrder }]);
+    setLabOrders((prev) => [...prev, { ...newLabOrder }]);
     setNewLabOrder({ test: '', priority: 'routine' });
   };
 
@@ -192,7 +212,7 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
               'consultation.id': consultation.id,
               'patient.id': consultation.patient_id,
               'prescription.count': prescriptions.length,
-              'items_total': prescriptions.reduce((sum: number, rx: any) => sum + 1, 0),
+              items_total: prescriptions.reduce((sum: number, rx: any) => sum + 1, 0),
             },
           },
           async () => {
@@ -206,7 +226,10 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
                 duration: rx.duration,
                 instructions: rx.instructions,
               })),
-              notes: [notes, overrideSummary(orderSafety.findings, safetyReceipt?.overridesApplied ?? [])]
+              notes: [
+                notes,
+                overrideSummary(orderSafety.findings, safetyReceipt?.overridesApplied ?? []),
+              ]
                 .filter(Boolean)
                 .join('\n'),
               safety: buildPrescriptionSafetyColumns(orderSafety.findings, safetyReceipt),
@@ -221,15 +244,18 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
           has_notes: !!notes,
         });
 
-        await triggerWorkflowSafely({
-          type: WORKFLOW_EVENT_TYPES.PRESCRIPTION_CREATED,
-          patientId: consultation.patient_id,
-          data: {
-            patientName,
-            prescriptionId: prescriptionResult.id,
-            medicationCount: prescriptions.length,
+        await triggerWorkflowSafely(
+          {
+            type: WORKFLOW_EVENT_TYPES.PRESCRIPTION_CREATED,
+            patientId: consultation.patient_id,
+            data: {
+              patientName,
+              prescriptionId: prescriptionResult.id,
+              medicationCount: prescriptions.length,
+            },
           },
-        }, 'quick prescription creation');
+          'quick prescription creation'
+        );
       }
 
       // Handle lab orders (unsent lab orders were blocked above)
@@ -237,41 +263,47 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
         for (const order of labOrders) {
           // Use createLabOrder so the durable lab_queue entry is also created
           const labOrder = await createLabOrder.mutateAsync({
-              hospital_id: consultation.hospital_id,
-              patient_id: consultation.patient_id,
-              consultation_id: consultation.id,
-              ordered_by: consultation.doctor_id,
-              test_name: order.test,
-              priority: mapToCanonicalLabPriority(order.priority) as any,
-              status: 'pending',
-            } as any);
+            hospital_id: consultation.hospital_id,
+            patient_id: consultation.patient_id,
+            consultation_id: consultation.id,
+            ordered_by: consultation.doctor_id,
+            test_name: order.test,
+            priority: mapToCanonicalLabPriority(order.priority) as any,
+            status: 'pending',
+          } as any);
 
-          await triggerWorkflowSafely({
-            type: WORKFLOW_EVENT_TYPES.LAB_ORDER_CREATED,
-            patientId: consultation.patient_id,
-            priority: mapToWorkflowPriority(order.priority),
-            data: {
-              patientName,
-              testName: order.test,
-              labOrderId: labOrder.id,
-              priority: mapToCanonicalLabPriority(order.priority),
+          await triggerWorkflowSafely(
+            {
+              type: WORKFLOW_EVENT_TYPES.LAB_ORDER_CREATED,
+              patientId: consultation.patient_id,
+              priority: mapToWorkflowPriority(order.priority),
+              data: {
+                patientName,
+                testName: order.test,
+                labOrderId: labOrder.id,
+                priority: mapToCanonicalLabPriority(order.priority),
+              },
             },
-          }, 'quick lab order creation');
+            'quick lab order creation'
+          );
         }
       }
 
-      await triggerWorkflowSafely({
-        type: WORKFLOW_EVENT_TYPES.CONSULTATION_COMPLETED,
-        patientId: consultation.patient_id,
-        data: {
-          patientName,
-          consultationId: consultation.id,
-          diagnosisCode: diagnosis.icd_code,
-          prescriptionCount: prescriptions.length,
-          labOrderCount: labOrders.length,
+      await triggerWorkflowSafely(
+        {
+          type: WORKFLOW_EVENT_TYPES.CONSULTATION_COMPLETED,
+          patientId: consultation.patient_id,
+          data: {
+            patientName,
+            consultationId: consultation.id,
+            diagnosisCode: diagnosis.icd_code,
+            prescriptionCount: prescriptions.length,
+            labOrderCount: labOrders.length,
+          },
         },
-      }, 'quick consultation completion');
-      
+        'quick consultation completion'
+      );
+
       toast.success('Consultation completed successfully!');
       onOpenChange(false);
     } catch (error) {
@@ -289,10 +321,12 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Stethoscope className="h-5 w-5" />
-            Quick Consultation - {consultation?.patient?.first_name} {consultation?.patient?.last_name}
+            Quick Consultation - {consultation?.patient?.first_name}{' '}
+            {consultation?.patient?.last_name}
           </DialogTitle>
           <DialogDescription>
-            Capture a diagnosis, add prescriptions or lab orders, and complete the consultation in a condensed workflow.
+            Capture a diagnosis, add prescriptions or lab orders, and complete the consultation in a
+            condensed workflow.
           </DialogDescription>
         </DialogHeader>
 
@@ -348,19 +382,19 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
                 <div className="grid grid-cols-3 gap-1">
                   <Input
                     value={newRx.medication}
-                    onChange={(e) => setNewRx(prev => ({ ...prev, medication: e.target.value }))}
+                    onChange={(e) => setNewRx((prev) => ({ ...prev, medication: e.target.value }))}
                     placeholder="Medication"
                     className="text-xs h-8"
                   />
                   <Input
                     value={newRx.dosage}
-                    onChange={(e) => setNewRx(prev => ({ ...prev, dosage: e.target.value }))}
+                    onChange={(e) => setNewRx((prev) => ({ ...prev, dosage: e.target.value }))}
                     placeholder="Dosage"
                     className="text-xs h-8"
                   />
                   <Input
                     value={newRx.frequency}
-                    onChange={(e) => setNewRx(prev => ({ ...prev, frequency: e.target.value }))}
+                    onChange={(e) => setNewRx((prev) => ({ ...prev, frequency: e.target.value }))}
                     placeholder="Frequency"
                     className="text-xs h-8"
                   />
@@ -375,16 +409,28 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
                   + Add Prescription
                 </Button>
                 {prescriptions.map((rx: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1">
-                    <span className="truncate">{rx.medication} — {rx.dosage} {rx.frequency}</span>
-                    <Button size="sm" variant="ghost" className="h-5 px-1 shrink-0" onClick={() => setPrescriptions(prev => prev.filter((_, idx) => idx !== i))}>×</Button>
+                  <div
+                    key={i}
+                    className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1"
+                  >
+                    <span className="truncate">
+                      {rx.medication} — {rx.dosage} {rx.frequency}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-5 px-1 shrink-0"
+                      onClick={() => setPrescriptions((prev) => prev.filter((_, idx) => idx !== i))}
+                    >
+                      ×
+                    </Button>
                   </div>
                 ))}
                 {prescriptions.length > 0 && <OrderSafetyPanel safety={orderSafety} />}
                 {prescriptions.length > 0 && !notifyPharmacy && (
-                  <p role="alert" className="text-xs text-amber-700">
-                    Tick &quot;Send to Pharmacy&quot; to issue these prescriptions, or remove them. The
-                    consultation cannot be completed with unsent prescriptions.
+                  <p role="alert" className="text-xs text-warning">
+                    Tick &quot;Send to Pharmacy&quot; to issue these prescriptions, or remove them.
+                    The consultation cannot be completed with unsent prescriptions.
                   </p>
                 )}
                 <div className="flex items-center space-x-2 pt-1">
@@ -412,12 +458,17 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
                 <div className="grid grid-cols-2 gap-1">
                   <Input
                     value={newLabOrder.test}
-                    onChange={(e) => setNewLabOrder(prev => ({ ...prev, test: e.target.value }))}
+                    onChange={(e) => setNewLabOrder((prev) => ({ ...prev, test: e.target.value }))}
                     placeholder="Test name"
                     className="text-xs h-8"
                   />
-                  <Select value={newLabOrder.priority} onValueChange={(v) => setNewLabOrder(prev => ({ ...prev, priority: v }))}>
-                    <SelectTrigger className="text-xs h-8"><SelectValue placeholder="Priority" /></SelectTrigger>
+                  <Select
+                    value={newLabOrder.priority}
+                    onValueChange={(v) => setNewLabOrder((prev) => ({ ...prev, priority: v }))}
+                  >
+                    <SelectTrigger className="text-xs h-8">
+                      <SelectValue placeholder="Priority" />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="routine">Routine</SelectItem>
                       <SelectItem value="urgent">Urgent</SelectItem>
@@ -435,15 +486,27 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
                   + Add Lab Order
                 </Button>
                 {labOrders.map((order: any, i: number) => (
-                  <div key={i} className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1">
-                    <span className="truncate">{order.test} ({order.priority})</span>
-                    <Button size="sm" variant="ghost" className="h-5 px-1 shrink-0" onClick={() => setLabOrders(prev => prev.filter((_, idx) => idx !== i))}>×</Button>
+                  <div
+                    key={i}
+                    className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1"
+                  >
+                    <span className="truncate">
+                      {order.test} ({order.priority})
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-5 px-1 shrink-0"
+                      onClick={() => setLabOrders((prev) => prev.filter((_, idx) => idx !== i))}
+                    >
+                      ×
+                    </Button>
                   </div>
                 ))}
                 {labOrders.length > 0 && !notifyLab && (
-                  <p role="alert" className="text-xs text-amber-700">
-                    Tick &quot;Send to Lab&quot; to order these tests, or remove them. The consultation
-                    cannot be completed with unsent lab orders.
+                  <p role="alert" className="text-xs text-warning">
+                    Tick &quot;Send to Lab&quot; to order these tests, or remove them. The
+                    consultation cannot be completed with unsent lab orders.
                   </p>
                 )}
                 <div className="flex items-center space-x-2 pt-1">
@@ -464,24 +527,32 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
           <Card>
             <CardHeader className="pb-3 flex flex-row items-center justify-between">
               <CardTitle className="text-sm">Clinical Documentation</CardTitle>
-              <Badge variant="outline" className="bg-primary/5 text-primary text-[10px] gap-1">
+              <Badge variant="outline" className="bg-primary/5 text-primary text-xs gap-1">
                 <Mic className="h-3 w-3" /> Dictation Enabled
               </Badge>
             </CardHeader>
             <CardContent className="space-y-4">
               <Collapsible>
                 <CollapsibleTrigger asChild>
-                  <Button variant="ghost" size="sm" className="w-full justify-between h-8 text-xs border border-dashed border-primary/20 hover:bg-primary/5 mb-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-between h-8 text-xs border border-dashed border-primary/20 hover:bg-primary/5 mb-2"
+                  >
                     <span className="flex items-center gap-2">
                       <Mic className="h-3.5 w-3.5 text-primary" />
                       Show Voice Dictation Assistant
                     </span>
-                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">AI Powered</span>
+                    <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      AI Powered
+                    </span>
                   </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="pb-4">
-                  <VoiceDocumentation 
-                    onSave={(voiceNote) => setNotes(prev => prev + (prev ? '\n\n' : '') + voiceNote)} 
+                  <VoiceDocumentation
+                    onSave={(voiceNote) =>
+                      setNotes((prev) => prev + (prev ? '\n\n' : '') + voiceNote)
+                    }
                   />
                 </CollapsibleContent>
               </Collapsible>
@@ -503,7 +574,7 @@ export function QuickConsultationModal({ open, onOpenChange, consultation }: Qui
               Cancel
             </Button>
             <Button onClick={handleComplete} disabled={!diagnosis || isCompleting}>
-              {isCompleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isCompleting && <Loader2 className="h-4 w-4 animate-spin" />}
               Complete Consultation
             </Button>
           </div>

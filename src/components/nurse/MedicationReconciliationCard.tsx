@@ -8,7 +8,12 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Plus, X, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
-import { MedicationReconciliation, HomeMedication, DiscontinuedMedication, NewMedication } from '@/types/nursing';
+import {
+  MedicationReconciliation,
+  HomeMedication,
+  DiscontinuedMedication,
+  NewMedication,
+} from '@/types/nursing';
 
 interface MedicationReconciliationCardProps {
   patientId: string;
@@ -21,7 +26,7 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
   patientId,
   appointmentId,
   onSave,
-  existingReconciliation
+  existingReconciliation,
 }) => {
   const [reconciliation, setReconciliation] = useState<Partial<MedicationReconciliation>>(
     existingReconciliation || {
@@ -33,7 +38,7 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
       patient_verified: false,
       pharmacy_verified: false,
       physician_reviewed: false,
-      discrepancies_found: false
+      discrepancies_found: false,
     }
   );
 
@@ -42,23 +47,23 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
     dosage: '',
     frequency: '',
     route: '',
-    still_taking: true
+    still_taking: true,
   });
 
   const addHomeMedication = () => {
     if (newHomeMed.name && newHomeMed.dosage) {
-      setReconciliation(prev => ({
+      setReconciliation((prev) => ({
         ...prev,
-        home_medications: [...(prev.home_medications || []), newHomeMed as HomeMedication]
+        home_medications: [...(prev.home_medications || []), newHomeMed as HomeMedication],
       }));
       setNewHomeMed({ name: '', dosage: '', frequency: '', route: '', still_taking: true });
     }
   };
 
   const removeHomeMedication = (index: number) => {
-    setReconciliation(prev => ({
+    setReconciliation((prev) => ({
       ...prev,
-      home_medications: prev.home_medications?.filter((_, i) => i !== index)
+      home_medications: prev.home_medications?.filter((_, i) => i !== index),
     }));
   };
 
@@ -68,33 +73,36 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
       dosage: med.dosage,
       reason_discontinued: reason,
       discontinued_date: new Date().toISOString().split('T')[0],
-      discontinued_by: 'Current User' // Should be actual user
+      discontinued_by: 'Current User', // Should be actual user
     };
 
-    setReconciliation(prev => ({
+    setReconciliation((prev) => ({
       ...prev,
       discontinued_medications: [...(prev.discontinued_medications || []), discontinued],
-      home_medications: prev.home_medications?.filter(m => m !== med)
+      home_medications: prev.home_medications?.filter((m) => m !== med),
     }));
   };
 
-  const handleVerificationChange = (field: 'patient_verified' | 'pharmacy_verified' | 'physician_reviewed') => {
-    setReconciliation(prev => ({
+  const handleVerificationChange = (
+    field: 'patient_verified' | 'pharmacy_verified' | 'physician_reviewed'
+  ) => {
+    setReconciliation((prev) => ({
       ...prev,
-      [field]: !prev[field]
+      [field]: !prev[field],
     }));
   };
 
   const handleSave = () => {
     onSave({
       ...reconciliation,
-      completed_at: new Date().toISOString()
+      completed_at: new Date().toISOString(),
     });
   };
 
-  const isComplete = reconciliation.patient_verified && 
-                   reconciliation.pharmacy_verified && 
-                   reconciliation.physician_reviewed;
+  const isComplete =
+    reconciliation.patient_verified &&
+    reconciliation.pharmacy_verified &&
+    reconciliation.physician_reviewed;
 
   return (
     <Card>
@@ -103,13 +111,13 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
           <span>Medication Reconciliation</span>
           <div className="flex items-center gap-2">
             {isComplete ? (
-              <Badge className="bg-green-100 text-green-800">
-                <CheckCircle className="h-3 w-3 mr-1" />
+              <Badge className="bg-success-subtle text-success">
+                <CheckCircle className="h-3 w-3" />
                 Complete
               </Badge>
             ) : (
               <Badge variant="outline">
-                <Clock className="h-3 w-3 mr-1" />
+                <Clock className="h-3 w-3" />
                 In Progress
               </Badge>
             )}
@@ -139,7 +147,7 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                   <Label>Medication Name</Label>
                   <Input
                     value={newHomeMed.name}
-                    onChange={(e) => setNewHomeMed(prev => ({ ...prev, name: e.target.value }))}
+                    onChange={(e) => setNewHomeMed((prev) => ({ ...prev, name: e.target.value }))}
                     placeholder="e.g., Lisinopril"
                   />
                 </div>
@@ -147,7 +155,7 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                   <Label>Dosage</Label>
                   <Input
                     value={newHomeMed.dosage}
-                    onChange={(e) => setNewHomeMed(prev => ({ ...prev, dosage: e.target.value }))}
+                    onChange={(e) => setNewHomeMed((prev) => ({ ...prev, dosage: e.target.value }))}
                     placeholder="e.g., 10mg"
                   />
                 </div>
@@ -155,13 +163,18 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                   <Label>Frequency</Label>
                   <Input
                     value={newHomeMed.frequency}
-                    onChange={(e) => setNewHomeMed(prev => ({ ...prev, frequency: e.target.value }))}
+                    onChange={(e) =>
+                      setNewHomeMed((prev) => ({ ...prev, frequency: e.target.value }))
+                    }
                     placeholder="e.g., Once daily"
                   />
                 </div>
                 <div className="flex items-end">
-                  <Button onClick={addHomeMedication} disabled={!newHomeMed.name || !newHomeMed.dosage}>
-                    <Plus className="h-4 w-4 mr-1" />
+                  <Button
+                    onClick={addHomeMedication}
+                    disabled={!newHomeMed.name || !newHomeMed.dosage}
+                  >
+                    <Plus className="h-4 w-4" />
                     Add
                   </Button>
                 </div>
@@ -172,17 +185,21 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
             <div className="space-y-2">
               {reconciliation.home_medications?.map((med, index) => (
                 <div
-                  key={`${med.name}-${med.dosage}-${med.frequency ?? "unknown"}`}
+                  key={`${med.name}-${med.dosage}-${med.frequency ?? 'unknown'}`}
                   className="flex items-center justify-between p-3 border rounded-lg"
                 >
                   <div className="flex-1">
-                    <div className="font-medium">{med.name} {med.dosage}</div>
+                    <div className="font-medium">
+                      {med.name} {med.dosage}
+                    </div>
                     <div className="text-sm text-muted-foreground">
                       {med.frequency} • {med.route}
                       {med.prescriber && ` • Prescribed by: ${med.prescriber}`}
                     </div>
                     {!med.still_taking && (
-                      <Badge variant="destructive" className="mt-1">Not Currently Taking</Badge>
+                      <Badge variant="destructive" className="mt-1">
+                        Not Currently Taking
+                      </Badge>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
@@ -204,7 +221,8 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                   </div>
                 </div>
               ))}
-              {(!reconciliation.home_medications || reconciliation.home_medications.length === 0) && (
+              {(!reconciliation.home_medications ||
+                reconciliation.home_medications.length === 0) && (
                 <p className="text-center text-muted-foreground py-4">
                   No home medications recorded
                 </p>
@@ -217,18 +235,19 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
               {reconciliation.discontinued_medications?.map((med) => (
                 <div
                   key={`${med.name}-${med.dosage}-${med.discontinued_date}`}
-                  className="p-3 border rounded-lg bg-red-50"
+                  className="p-3 border rounded-lg bg-destructive-subtle"
                 >
-                  <div className="font-medium">{med.name} {med.dosage}</div>
+                  <div className="font-medium">
+                    {med.name} {med.dosage}
+                  </div>
                   <div className="text-sm text-muted-foreground">
                     Discontinued: {med.discontinued_date} • Reason: {med.reason_discontinued}
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    By: {med.discontinued_by}
-                  </div>
+                  <div className="text-xs text-muted-foreground">By: {med.discontinued_by}</div>
                 </div>
               ))}
-              {(!reconciliation.discontinued_medications || reconciliation.discontinued_medications.length === 0) && (
+              {(!reconciliation.discontinued_medications ||
+                reconciliation.discontinued_medications.length === 0) && (
                 <p className="text-center text-muted-foreground py-4">
                   No discontinued medications
                 </p>
@@ -241,9 +260,11 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
               {reconciliation.new_medications?.map((med) => (
                 <div
                   key={`${med.name}-${med.dosage}-${med.start_date}`}
-                  className="p-3 border rounded-lg bg-green-50"
+                  className="p-3 border rounded-lg bg-success-subtle"
                 >
-                  <div className="font-medium">{med.name} {med.dosage}</div>
+                  <div className="font-medium">
+                    {med.name} {med.dosage}
+                  </div>
                   <div className="text-sm text-muted-foreground">
                     {med.frequency} • Start: {med.start_date}
                   </div>
@@ -298,16 +319,16 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
             <Checkbox
               id="discrepancies_found"
               checked={reconciliation.discrepancies_found}
-              onCheckedChange={(checked) => 
-                setReconciliation(prev => ({ ...prev, discrepancies_found: checked as boolean }))
+              onCheckedChange={(checked) =>
+                setReconciliation((prev) => ({ ...prev, discrepancies_found: checked as boolean }))
               }
             />
             <Label htmlFor="discrepancies_found" className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-yellow-500" />
+              <AlertTriangle className="h-4 w-4 text-warning" />
               Discrepancies Found
             </Label>
           </div>
-          
+
           {reconciliation.discrepancies_found && (
             <div className="space-y-2">
               <div>
@@ -315,10 +336,12 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                 <Textarea
                   id="discrepancy_details"
                   value={reconciliation.discrepancy_details || ''}
-                  onChange={(e) => setReconciliation(prev => ({ 
-                    ...prev, 
-                    discrepancy_details: e.target.value 
-                  }))}
+                  onChange={(e) =>
+                    setReconciliation((prev) => ({
+                      ...prev,
+                      discrepancy_details: e.target.value,
+                    }))
+                  }
                   placeholder="Describe the discrepancies found..."
                 />
               </div>
@@ -327,10 +350,12 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
                 <Textarea
                   id="resolution_notes"
                   value={reconciliation.resolution_notes || ''}
-                  onChange={(e) => setReconciliation(prev => ({ 
-                    ...prev, 
-                    resolution_notes: e.target.value 
-                  }))}
+                  onChange={(e) =>
+                    setReconciliation((prev) => ({
+                      ...prev,
+                      resolution_notes: e.target.value,
+                    }))
+                  }
                   placeholder="How were the discrepancies resolved?"
                 />
               </div>

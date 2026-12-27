@@ -1,16 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Clock, AlertTriangle, CheckCircle2, Plus, X, Loader2, ClipboardList } from 'lucide-react';
-import { useCreateHandover, usePendingHandovers, useAcknowledgeHandover } from '@/hooks/useNurseWorkflow';
+import {
+  useCreateHandover,
+  usePendingHandovers,
+  useAcknowledgeHandover,
+} from '@/hooks/useNurseWorkflow';
 import { useActiveQueue } from '@/hooks/useQueue';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -45,7 +61,9 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
   const [newPatientId, setNewPatientId] = useState('');
   const [newPatientNotes, setNewPatientNotes] = useState('');
   const [newTask, setNewTask] = useState('');
-  const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
+  const [newTaskPriority, setNewTaskPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>(
+    'normal'
+  );
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const { data: queue = [] } = useActiveQueue();
@@ -93,16 +111,19 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
         .filter((entry) => entry.priority === 'emergency' || entry.priority === 'urgent')
         .map((entry) => ({
           patient_id: entry.patient?.id || '',
-          patient_name: `${entry.patient?.first_name || ''} ${entry.patient?.last_name || ''}`.trim() || 'Unknown Patient',
+          patient_name:
+            `${entry.patient?.first_name || ''} ${entry.patient?.last_name || ''}`.trim() ||
+            'Unknown Patient',
           notes: `Priority: ${entry.priority}, Status: ${entry.status}`,
         }));
 
       setCriticalPatients(criticalFromQueue);
 
       const queueSummary = `Current queue: ${queue.length} patients. ${queue.filter((p) => p.status === 'waiting').length} waiting, ${queue.filter((p) => p.status === 'called').length} called, ${queue.filter((p) => p.status === 'in_service').length} in service.`;
-      const criticalSummary = criticalFromQueue.length > 0
-        ? `Critical patients: ${criticalFromQueue.map((p) => p.patient_name).join(', ')}.`
-        : '';
+      const criticalSummary =
+        criticalFromQueue.length > 0
+          ? `Critical patients: ${criticalFromQueue.map((p) => p.patient_name).join(', ')}.`
+          : '';
       setNotes(`${queueSummary}${criticalSummary ? ` ${criticalSummary}` : ''}`);
     }
   }, [open, mode, queue]);
@@ -110,14 +131,20 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
   const handleAddCriticalPatient = () => {
     const queuePatient = queue.find((entry) => entry.patient?.id === newPatientId)?.patient;
     if (!queuePatient) {
-      setFormErrors((prev) => ({ ...prev, criticalPatient: 'Select a patient from the active queue.' }));
+      setFormErrors((prev) => ({
+        ...prev,
+        criticalPatient: 'Select a patient from the active queue.',
+      }));
       return;
     }
-    setCriticalPatients([...criticalPatients, {
-      patient_id: queuePatient.id,
-      patient_name: `${queuePatient.first_name} ${queuePatient.last_name}`.trim(),
-      notes: newPatientNotes.trim(),
-    }]);
+    setCriticalPatients([
+      ...criticalPatients,
+      {
+        patient_id: queuePatient.id,
+        patient_name: `${queuePatient.first_name} ${queuePatient.last_name}`.trim(),
+        notes: newPatientNotes.trim(),
+      },
+    ]);
     setNewPatientId('');
     setNewPatientNotes('');
     setFormErrors((prev) => ({ ...prev, criticalPatient: '' }));
@@ -151,10 +178,16 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
 
     const handoverNotes = [
       notes.trim(),
-      criticalPatients.length ? `Critical: ${criticalPatients.map((cp) => `${cp.patient_name}${cp.notes ? ` (${cp.notes})` : ''}`).join('; ')}` : '',
-      pendingTasks.length ? `Pending tasks: ${pendingTasks.map((task) => `${task.task} [${task.priority}]`).join('; ')}` : '',
+      criticalPatients.length
+        ? `Critical: ${criticalPatients.map((cp) => `${cp.patient_name}${cp.notes ? ` (${cp.notes})` : ''}`).join('; ')}`
+        : '',
+      pendingTasks.length
+        ? `Pending tasks: ${pendingTasks.map((task) => `${task.task} [${task.priority}]`).join('; ')}`
+        : '',
       `Shift: ${shiftType}`,
-    ].filter(Boolean).join('\n\n');
+    ]
+      .filter(Boolean)
+      .join('\n\n');
 
     try {
       await createHandover.mutateAsync({
@@ -171,7 +204,9 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
       toast.success('Handover submitted');
       onOpenChange(false);
     } catch (error: any) {
-      toast.error(error?.message ? `Failed to submit handover: ${error.message}` : 'Failed to submit handover');
+      toast.error(
+        error?.message ? `Failed to submit handover: ${error.message}` : 'Failed to submit handover'
+      );
     }
   };
 
@@ -180,7 +215,11 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
       await acknowledgeHandover.mutateAsync(handoverId);
       toast.success('Handover acknowledged');
     } catch (error: any) {
-      toast.error(error?.message ? `Failed to acknowledge handover: ${error.message}` : 'Failed to acknowledge handover');
+      toast.error(
+        error?.message
+          ? `Failed to acknowledge handover: ${error.message}`
+          : 'Failed to acknowledge handover'
+      );
     }
   };
 
@@ -211,7 +250,10 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
                         <Badge variant="secondary">Pending</Badge>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        Date: {handover.shift_date ? format(new Date(handover.shift_date), 'MMM d, yyyy') : 'N/A'}
+                        Date:{' '}
+                        {handover.shift_date
+                          ? format(new Date(handover.shift_date), 'MMM d, yyyy')
+                          : 'N/A'}
                       </p>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -221,7 +263,9 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
                           <div className="space-y-1">
                             {(handover as any).pending_tasks.map((task: string) => (
                               <div key={task} className="flex items-center gap-2">
-                                <Badge variant="secondary" className="text-xs">Pending</Badge>
+                                <Badge variant="secondary" className="text-xs">
+                                  Pending
+                                </Badge>
                                 <span className="text-sm">{task}</span>
                               </div>
                             ))}
@@ -232,12 +276,20 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
                       {handover.notes && (
                         <div>
                           <p className="text-sm font-medium mb-1">Notes</p>
-                          <p className="text-sm text-muted-foreground whitespace-pre-wrap">{handover.notes}</p>
+                          <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+                            {handover.notes}
+                          </p>
                         </div>
                       )}
 
-                      <Button className="w-full" onClick={() => handleAcknowledge(handover.id)} disabled={acknowledgeHandover.isPending}>
-                        {acknowledgeHandover.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                      <Button
+                        className="w-full"
+                        onClick={() => handleAcknowledge(handover.id)}
+                        disabled={acknowledgeHandover.isPending}
+                      >
+                        {acknowledgeHandover.isPending && (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        )}
                         Acknowledge Handover
                       </Button>
                     </CardContent>
@@ -279,10 +331,13 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
 
             <div className="space-y-2">
               <Label>Receiving Nurse *</Label>
-              <Select value={incomingNurseId} onValueChange={(value) => {
-                setIncomingNurseId(value);
-                setFormErrors((prev) => ({ ...prev, incomingNurseId: '' }));
-              }}>
+              <Select
+                value={incomingNurseId}
+                onValueChange={(value) => {
+                  setIncomingNurseId(value);
+                  setFormErrors((prev) => ({ ...prev, incomingNurseId: '' }));
+                }}
+              >
                 <SelectTrigger className={formErrors.incomingNurseId ? 'border-destructive' : ''}>
                   <SelectValue placeholder="Select incoming nurse" />
                 </SelectTrigger>
@@ -308,13 +363,22 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
               </Label>
 
               {criticalPatients.map((cp, index) => (
-                <Card key={`${cp.patient_name}-${cp.notes}-${index}`} className="bg-destructive/5 border-destructive/20">
+                <Card
+                  key={`${cp.patient_name}-${cp.notes}-${index}`}
+                  className="bg-destructive/5 border-destructive/20"
+                >
                   <CardContent className="p-3 flex items-start justify-between">
                     <div>
                       <p className="font-medium">{cp.patient_name}</p>
                       <p className="text-sm text-muted-foreground">{cp.notes}</p>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={() => setCriticalPatients(criticalPatients.filter((_, i) => i !== index))}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() =>
+                        setCriticalPatients(criticalPatients.filter((_, i) => i !== index))
+                      }
+                    >
                       <X className="h-4 w-4" />
                     </Button>
                   </CardContent>
@@ -322,27 +386,36 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
               ))}
 
               <div className="space-y-2 p-3 border rounded-lg bg-muted/30">
-                <Select value={newPatientId} onValueChange={(value) => {
-                  setNewPatientId(value);
-                  setFormErrors((prev) => ({ ...prev, criticalPatient: '' }));
-                }}>
+                <Select
+                  value={newPatientId}
+                  onValueChange={(value) => {
+                    setNewPatientId(value);
+                    setFormErrors((prev) => ({ ...prev, criticalPatient: '' }));
+                  }}
+                >
                   <SelectTrigger className={formErrors.criticalPatient ? 'border-destructive' : ''}>
                     <SelectValue placeholder="Select patient from active queue" />
                   </SelectTrigger>
                   <SelectContent>
                     {queue.map((entry) => (
                       <SelectItem key={entry.id} value={entry.patient?.id || entry.patient_id}>
-                        {entry.patient?.first_name} {entry.patient?.last_name} - #{entry.queue_number}
+                        {entry.patient?.first_name} {entry.patient?.last_name} - #
+                        {entry.queue_number}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Textarea placeholder="Critical notes..." value={newPatientNotes} onChange={(e) => setNewPatientNotes(e.target.value)} rows={2} />
+                <Textarea
+                  placeholder="Critical notes..."
+                  value={newPatientNotes}
+                  onChange={(e) => setNewPatientNotes(e.target.value)}
+                  rows={2}
+                />
                 {formErrors.criticalPatient && (
                   <p className="text-sm text-destructive">{formErrors.criticalPatient}</p>
                 )}
                 <Button variant="outline" size="sm" onClick={handleAddCriticalPatient}>
-                  <Plus className="h-4 w-4 mr-1" />
+                  <Plus className="h-4 w-4" />
                   Add Critical Patient
                 </Button>
               </div>
@@ -354,18 +427,35 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
               <Label>Pending Tasks</Label>
 
               {pendingTasks.map((task, index) => (
-                <div key={`${task.task}-${task.priority}-${index}`} className="flex items-center gap-2 p-2 border rounded-lg">
+                <div
+                  key={`${task.task}-${task.priority}-${index}`}
+                  className="flex items-center gap-2 p-2 border rounded-lg"
+                >
                   <Badge variant="secondary">{task.priority}</Badge>
                   <span className="flex-1 text-sm">{task.task}</span>
-                  <Button variant="ghost" size="icon" onClick={() => setPendingTasks(pendingTasks.filter((_, i) => i !== index))}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setPendingTasks(pendingTasks.filter((_, i) => i !== index))}
+                  >
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
               ))}
 
               <div className="flex gap-2">
-                <Input placeholder="Task description" value={newTask} onChange={(e) => setNewTask(e.target.value)} className="flex-1" />
-                <Select value={newTaskPriority} onValueChange={(v) => setNewTaskPriority(v as 'low' | 'normal' | 'high' | 'urgent')}>
+                <Input
+                  placeholder="Task description"
+                  value={newTask}
+                  onChange={(e) => setNewTask(e.target.value)}
+                  className="flex-1"
+                />
+                <Select
+                  value={newTaskPriority}
+                  onValueChange={(v) =>
+                    setNewTaskPriority(v as 'low' | 'normal' | 'high' | 'urgent')
+                  }
+                >
                   <SelectTrigger className="w-28">
                     <SelectValue />
                   </SelectTrigger>
@@ -400,9 +490,11 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
         </ScrollArea>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
           <Button onClick={handleSubmit} disabled={createHandover.isPending}>
-            {createHandover.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+            {createHandover.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             Submit Handover
           </Button>
         </DialogFooter>

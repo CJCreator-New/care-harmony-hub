@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import { formatCurrency } from '@/lib/currency';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -49,12 +44,12 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
   const updateItem = (index: number, field: keyof OrderItem, value: string | number | null) => {
     const updated = [...items];
     updated[index] = { ...updated[index], [field]: value };
-    
+
     // Recalculate total
     if (field === 'quantity' || field === 'unit_price') {
       updated[index].total = updated[index].quantity * updated[index].unit_price;
     }
-    
+
     // If selecting medication, auto-fill name and price
     if (field === 'medication_id' && value) {
       const med = medications?.find((m) => m.id === value);
@@ -64,12 +59,15 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
         updated[index].total = updated[index].quantity * updated[index].unit_price;
       }
     }
-    
+
     setItems(updated);
   };
 
   const addItem = () => {
-    setItems([...items, { medication_id: null, item_name: '', quantity: 1, unit_price: 0, total: 0 }]);
+    setItems([
+      ...items,
+      { medication_id: null, item_name: '', quantity: 1, unit_price: 0, total: 0 },
+    ]);
   };
 
   const removeItem = (index: number) => {
@@ -142,7 +140,7 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
             <div className="flex items-center justify-between">
               <Label>Order Items</Label>
               <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                <Plus className="h-4 w-4 mr-1" />
+                <Plus className="h-4 w-4" />
                 Add Item
               </Button>
             </div>
@@ -186,7 +184,9 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
                         type="number"
                         min={1}
                         value={item.quantity}
-                        onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 1)}
+                        onChange={(e) =>
+                          updateItem(index, 'quantity', parseInt(e.target.value) || 1)
+                        }
                       />
                     </div>
                     <div>
@@ -196,7 +196,9 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
                         step="0.01"
                         min={0}
                         value={item.unit_price}
-                        onChange={(e) => updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
+                        onChange={(e) =>
+                          updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)
+                        }
                       />
                     </div>
                   </div>
@@ -239,10 +241,7 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button
-                onClick={handleSubmit}
-                disabled={createOrder.isPending || !supplierId}
-              >
+              <Button onClick={handleSubmit} disabled={createOrder.isPending || !supplierId}>
                 {createOrder.isPending ? 'Creating...' : 'Create Order'}
               </Button>
             </div>

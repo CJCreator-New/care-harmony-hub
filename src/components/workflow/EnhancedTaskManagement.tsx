@@ -5,10 +5,25 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { EmptyState } from '@/components/ui/empty-state';
-import { CheckCircle2, Clock, AlertCircle, Filter, ArrowUpDown, User, Plus, FileText } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Filter,
+  ArrowUpDown,
+  User,
+  Plus,
+  FileText,
+} from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -45,57 +60,57 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
       title: 'Follow-up Consultation',
       description: 'Schedule and conduct follow-up consultation',
       priority: 'medium',
-      task_type: 'follow_up'
+      task_type: 'follow_up',
     },
     {
       id: 'lab_review',
       title: 'Review Lab Results',
       description: 'Review and interpret laboratory test results',
       priority: 'high',
-      task_type: 'lab_review'
+      task_type: 'lab_review',
     },
     {
       id: 'medication_review',
       title: 'Medication Review',
       description: 'Review patient medications and potential interactions',
       priority: 'medium',
-      task_type: 'medication_review'
+      task_type: 'medication_review',
     },
     {
       id: 'referral_followup',
       title: 'Referral Follow-up',
       description: 'Follow up on specialist referral and patient progress',
       priority: 'medium',
-      task_type: 'referral_followup'
+      task_type: 'referral_followup',
     },
     {
       id: 'vital_signs',
       title: 'Monitor Vital Signs',
       description: 'Monitor and track patient vital signs over time',
       priority: 'low',
-      task_type: 'monitoring'
+      task_type: 'monitoring',
     },
     {
       id: 'patient_education',
       title: 'Patient Education',
       description: 'Provide patient education on condition and treatment',
       priority: 'medium',
-      task_type: 'education'
+      task_type: 'education',
     },
     {
       id: 'prescription_renewal',
       title: 'Prescription Renewal',
       description: 'Review and renew patient prescriptions as needed',
       priority: 'medium',
-      task_type: 'prescription'
+      task_type: 'prescription',
     },
     {
       id: 'chronic_care',
       title: 'Chronic Condition Management',
       description: 'Manage ongoing care for chronic conditions',
       priority: 'medium',
-      task_type: 'chronic_care'
-    }
+      task_type: 'chronic_care',
+    },
   ];
 
   // Get unique patients with tasks for filter dropdown
@@ -106,10 +121,12 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
 
       const { data, error } = await supabase
         .from('task_assignments')
-        .select(`
+        .select(
+          `
           patient_id,
           patient:patients(id, first_name, last_name, mrn)
-        `)
+        `
+        )
         .eq('assigned_to', profile.user_id)
         .not('patient_id', 'is', null);
 
@@ -130,17 +147,26 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
   });
 
   const { data: tasks = [], isLoading } = useQuery({
-    queryKey: ['enhanced-tasks', profile?.user_id, priorityFilter, statusFilter, sortBy, patientIdFilter],
+    queryKey: [
+      'enhanced-tasks',
+      profile?.user_id,
+      priorityFilter,
+      statusFilter,
+      sortBy,
+      patientIdFilter,
+    ],
     queryFn: async () => {
       if (!profile?.user_id) return [];
 
       let query = supabase
         .from('task_assignments')
-        .select(`
+        .select(
+          `
           *,
           patient:patients(first_name, last_name, mrn),
           assigned_by_profile:profiles!task_assignments_assigned_by_fkey(first_name, last_name)
-        `)
+        `
+        )
         .eq('assigned_to', profile.user_id);
 
       if (priorityFilter !== 'all') {
@@ -168,7 +194,7 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
     mutationFn: async ({ taskId, status }: { taskId: string; status: string }) => {
       const { error } = await supabase
         .from('task_assignments')
-        .update({ 
+        .update({
           status,
           completed_at: status === 'completed' ? new Date().toISOString() : null,
         })
@@ -183,7 +209,7 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
 
   const createTaskFromTemplate = useMutation({
     mutationFn: async (templateId: string) => {
-      const template = taskTemplates.find(t => t.id === templateId);
+      const template = taskTemplates.find((t) => t.id === templateId);
       if (!template || !profile?.user_id) throw new Error('Template not found');
 
       const taskData = {
@@ -197,9 +223,7 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
         patient_id: patientIdFilter !== 'all' ? patientIdFilter : null,
       };
 
-      const { error } = await supabase
-        .from('task_assignments')
-        .insert(taskData);
+      const { error } = await supabase.from('task_assignments').insert(taskData);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -211,18 +235,25 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'urgent': return 'destructive';
-      case 'high': return 'warning';
-      case 'medium': return 'default';
-      default: return 'secondary';
+      case 'urgent':
+        return 'destructive';
+      case 'high':
+        return 'warning';
+      case 'medium':
+        return 'default';
+      default:
+        return 'secondary';
     }
   };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
-      case 'completed': return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-      case 'in_progress': return <Clock className="h-4 w-4 text-blue-500" />;
-      default: return <AlertCircle className="h-4 w-4 text-orange-500" />;
+      case 'completed':
+        return <CheckCircle2 className="h-4 w-4 text-success" />;
+      case 'in_progress':
+        return <Clock className="h-4 w-4 text-info" />;
+      default:
+        return <AlertCircle className="h-4 w-4 text-warning" />;
     }
   };
 
@@ -230,9 +261,11 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
     return new Date(dueDate) < new Date();
   };
 
-  const pendingCount = tasks.filter(t => t.status === 'pending').length;
-  const inProgressCount = tasks.filter(t => t.status === 'in_progress').length;
-  const overdueCount = tasks.filter(t => t.status !== 'completed' && isOverdue(t.due_date)).length;
+  const pendingCount = tasks.filter((t) => t.status === 'pending').length;
+  const inProgressCount = tasks.filter((t) => t.status === 'in_progress').length;
+  const overdueCount = tasks.filter(
+    (t) => t.status !== 'completed' && isOverdue(t.due_date)
+  ).length;
 
   return (
     <Card>
@@ -243,7 +276,7 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
+                  <Plus className="h-4 w-4" />
                   Create Task
                 </Button>
               </DropdownMenuTrigger>
@@ -355,14 +388,10 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
                       <div className="flex items-center gap-2 flex-wrap">
                         {getStatusIcon(task.status)}
                         <span className="font-medium">{task.title}</span>
-                        <Badge variant={getPriorityColor(task.priority)}>
-                          {task.priority}
-                        </Badge>
-                        {task.auto_assigned && (
-                          <Badge variant="outline">Auto-assigned</Badge>
-                        )}
+                        <Badge variant={getPriorityColor(task.priority)}>{task.priority}</Badge>
+                        {task.auto_assigned && <Badge variant="outline">Auto-assigned</Badge>}
                       </div>
-                      
+
                       {task.description && (
                         <p className="text-sm text-muted-foreground">{task.description}</p>
                       )}
@@ -370,19 +399,27 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
                       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
                         {task.patient && (
                           <span>
-                            Patient: {task.patient.first_name} {task.patient.last_name} (MRN: {task.patient.mrn})
+                            Patient: {task.patient.first_name} {task.patient.last_name} (MRN:{' '}
+                            {task.patient.mrn})
                           </span>
                         )}
                         {task.assigned_by_profile && (
                           <span>
-                            • Assigned by: {task.assigned_by_profile.first_name} {task.assigned_by_profile.last_name}
+                            • Assigned by: {task.assigned_by_profile.first_name}{' '}
+                            {task.assigned_by_profile.last_name}
                           </span>
                         )}
                       </div>
 
                       <div className="flex items-center gap-2 text-xs">
                         <Clock className="h-3 w-3" />
-                        <span className={isOverdue(task.due_date) && task.status !== 'completed' ? 'text-destructive font-medium' : ''}>
+                        <span
+                          className={
+                            isOverdue(task.due_date) && task.status !== 'completed'
+                              ? 'text-destructive font-medium'
+                              : ''
+                          }
+                        >
                           Due {formatDistanceToNow(new Date(task.due_date), { addSuffix: true })}
                         </span>
                       </div>
@@ -395,7 +432,9 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => updateTaskStatus.mutate({ taskId: task.id, status: 'in_progress' })}
+                        onClick={() =>
+                          updateTaskStatus.mutate({ taskId: task.id, status: 'in_progress' })
+                        }
                       >
                         Start
                       </Button>
@@ -403,7 +442,9 @@ export function EnhancedTaskManagement({ patientId }: EnhancedTaskManagementProp
                     {task.status === 'in_progress' && (
                       <Button
                         size="sm"
-                        onClick={() => updateTaskStatus.mutate({ taskId: task.id, status: 'completed' })}
+                        onClick={() =>
+                          updateTaskStatus.mutate({ taskId: task.id, status: 'completed' })
+                        }
                       >
                         Complete
                       </Button>

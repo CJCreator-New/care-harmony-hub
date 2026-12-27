@@ -117,8 +117,8 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
         return (
           <div className="space-y-6" style={{ gap: 'var(--space-6)' }}>
             <div className="text-center">
-              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-receptionist/10 flex items-center justify-center">
-                <Hospital className="w-10 h-10 text-receptionist" />
+              <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-muted flex items-center justify-center">
+                <Hospital className="w-10 h-10 text-muted-foreground" />
               </div>
               <h2 className="text-3xl font-bold mb-2">Welcome to {hospitalName}</h2>
               <p className="text-lg text-muted-foreground">Please search for your appointment</p>
@@ -149,7 +149,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
                         className="w-full p-4 text-left bg-muted rounded-lg hover:bg-accent transition-colors flex items-center gap-4"
                         style={{ padding: 'var(--space-4)' }}
                       >
-                        <div className="w-12 h-12 rounded-full bg-receptionist/10 flex items-center justify-center text-receptionist font-semibold">
+                        <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-semibold">
                           {patient.firstName.charAt(0)}
                           {patient.lastName.charAt(0)}
                         </div>
@@ -200,7 +200,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
                   className="bg-muted rounded-lg p-6 text-center"
                   style={{ padding: 'var(--space-6)' }}
                 >
-                  <div className="w-24 h-24 mx-auto mb-4 rounded-full bg-receptionist/10 flex items-center justify-center text-receptionist text-3xl font-bold">
+                  <div className="w-24 h-24 mx-auto mb-4 rounded-full bg-muted flex items-center justify-center text-muted-foreground text-3xl font-bold">
                     {selectedPatient.firstName.charAt(0)}
                     {selectedPatient.lastName.charAt(0)}
                   </div>
@@ -211,7 +211,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
 
                   <div className="space-y-2 text-left">
                     <div className="flex items-center gap-3 p-3 bg-background rounded">
-                      <Calendar className="w-5 h-5 text-receptionist" />
+                      <Calendar className="w-5 h-5 text-muted-foreground" />
                       <div>
                         <p className="text-sm text-muted-foreground">Date of Birth</p>
                         <p className="font-medium">
@@ -220,7 +220,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
                       </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 bg-background rounded">
-                      <Phone className="w-5 h-5 text-receptionist" />
+                      <Phone className="w-5 h-5 text-muted-foreground" />
                       <div>
                         <p className="text-sm text-muted-foreground">Phone</p>
                         <p className="font-medium">{selectedPatient.phone}</p>
@@ -231,7 +231,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
 
                 <div className="flex gap-3 mt-6">
                   <Button variant="outline" className="flex-1 h-14 text-lg" onClick={handleBack}>
-                    <ChevronLeft className="w-5 h-5 mr-2" />
+                    <ChevronLeft className="w-5 h-5" />
                     Back
                   </Button>
                   <InteractiveButton
@@ -262,10 +262,10 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
             </div>
 
             <div className="max-w-md mx-auto space-y-4" style={{ gap: 'var(--space-4)' }}>
-              <div className="bg-receptionist/5 border border-receptionist/20 rounded-lg p-4">
+              <div className="bg-muted border border-border rounded-lg p-4">
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-10 h-10 rounded-full bg-receptionist/10 flex items-center justify-center">
-                    <User className="w-5 h-5 text-receptionist" />
+                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                    <User className="w-5 h-5 text-muted-foreground" />
                   </div>
                   <div>
                     <p className="font-semibold">
@@ -292,7 +292,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
 
               <div className="flex gap-3">
                 <Button variant="outline" className="flex-1 h-14 text-lg" onClick={handleBack}>
-                  <ChevronLeft className="w-5 h-5 mr-2" />
+                  <ChevronLeft className="w-5 h-5" />
                   Back
                 </Button>
                 <InteractiveButton className="flex-1 h-14 text-lg" onClick={handleConfirm}>
@@ -328,7 +328,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
               style={{ padding: 'var(--space-6)' }}
             >
               <p className="text-sm text-muted-foreground mb-2">Your Queue Number</p>
-              <p className="text-5xl font-bold text-receptionist">A-42</p>
+              <p className="text-5xl font-bold text-muted-foreground">A-42</p>
               <p className="text-sm text-muted-foreground mt-2">Estimated wait time: 15 minutes</p>
             </div>
 
@@ -361,7 +361,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <header className="bg-receptionist text-white p-4">
+      <header className="bg-muted text-white p-4">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-white/20 flex items-center justify-center">
@@ -372,7 +372,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
               <p className="text-sm text-white/80">AroCord Healthcare</p>
             </div>
           </div>
-          <Badge variant="secondary" className="text-receptionist">
+          <Badge variant="secondary" className="text-muted-foreground">
             Self-Service Kiosk
           </Badge>
         </div>

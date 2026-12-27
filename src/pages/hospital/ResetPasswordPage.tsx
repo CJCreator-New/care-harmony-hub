@@ -15,29 +15,23 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import {
-  Building2,
-  Loader2,
-  Eye,
-  EyeOff,
-  CheckCircle2,
-  KeyRound,
-  XCircle,
-} from 'lucide-react';
+import { Building2, Loader2, Eye, EyeOff, CheckCircle2, KeyRound, XCircle } from 'lucide-react';
 
-const resetSchema = z.object({
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-    .regex(/[0-9]/, 'Password must contain at least one number')
-    .regex(/[!@#$%^&*]/, 'Password must contain at least one symbol (!@#$%^&*)'),
-  confirmPassword: z.string(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
-});
+const resetSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+      .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+      .regex(/[0-9]/, 'Password must contain at least one number')
+      .regex(/[!@#$%^&*]/, 'Password must contain at least one symbol (!@#$%^&*)'),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords don't match",
+    path: ['confirmPassword'],
+  });
 
 type ResetFormData = z.infer<typeof resetSchema>;
 
@@ -70,7 +64,9 @@ export default function ResetPasswordPage() {
   useEffect(() => {
     // Check if we have a valid session from the reset link
     const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       setIsValidSession(!!session);
     };
     checkSession();
@@ -87,7 +83,7 @@ export default function ResetPasswordPage() {
       if (error) throw error;
 
       setResetSuccess(true);
-      
+
       toast({
         title: 'Password updated',
         description: 'Your password has been successfully reset',
@@ -177,9 +173,7 @@ export default function ResetPasswordPage() {
 
               <div>
                 <h2 className="text-2xl font-bold">Create New Password</h2>
-                <p className="text-muted-foreground mt-1">
-                  Enter a new password for your account
-                </p>
+                <p className="text-muted-foreground mt-1">Enter a new password for your account</p>
               </div>
 
               <Form {...form}>
@@ -231,9 +225,7 @@ export default function ResetPasswordPage() {
                         )}
                         <span
                           className={
-                            req.regex.test(password)
-                              ? 'text-success'
-                              : 'text-muted-foreground'
+                            req.regex.test(password) ? 'text-success' : 'text-muted-foreground'
                           }
                         >
                           {req.label}
@@ -261,15 +253,10 @@ export default function ResetPasswordPage() {
                     )}
                   />
 
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    size="lg"
-                    disabled={isSubmitting}
-                  >
+                  <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
                     {isSubmitting ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                         Updating...
                       </>
                     ) : (

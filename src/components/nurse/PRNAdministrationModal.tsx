@@ -116,7 +116,7 @@ export function PRNAdministrationModal({
         <DialogHeader>
           <div className="flex items-center justify-between pr-6">
             <DialogTitle className="flex items-center gap-2 text-primary">
-              <Clock className="h-5 w-5 text-indigo-600" />
+              <Clock className="h-5 w-5 text-info" />
               <span>Administer PRN (As-Needed) Medication</span>
             </DialogTitle>
             <Badge variant="secondary" className="font-semibold">
@@ -173,7 +173,7 @@ export function PRNAdministrationModal({
               className="text-xs font-semibold flex items-center justify-between"
             >
               <span>Baseline Symptom Score (Pre-Dose) *</span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 e.g. Pain 0-10 or Mild/Mod/Severe
               </span>
             </Label>
@@ -205,8 +205,8 @@ export function PRNAdministrationModal({
           </div>
 
           {/* Reassessment Banner */}
-          <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-900 dark:text-indigo-200 flex items-start gap-2">
-            <Clock className="h-4 w-4 text-indigo-600 mt-0.5 flex-shrink-0" />
+          <div className="rounded-lg border border-info bg-info/10 p-3 text-xs text-info flex items-start gap-2">
+            <Clock className="h-4 w-4 text-info mt-0.5 flex-shrink-0" />
             <div>
               <strong>Closed-Loop Reassessment Scheduled:</strong> An outcome evaluation reminder
               will prompt you in 45 minutes to document post-dose pain/symptom relief.
@@ -240,18 +240,18 @@ export function PRNAdministrationModal({
           </Button>
           <Button
             type="button"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            className="bg-info hover:bg-info/90 text-info-foreground"
             onClick={handleSubmit}
             disabled={isLoading || !baselineScore.trim()}
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Administering...
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Sign & Administer PRN
               </>
             )}

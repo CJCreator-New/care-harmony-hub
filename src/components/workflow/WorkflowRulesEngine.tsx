@@ -6,10 +6,22 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Plus, Play, Pause, Trash2, Settings, TrendingUp } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -108,10 +120,7 @@ export function WorkflowRulesEngine() {
 
   const deleteRule = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('workflow_automation_rules')
-        .delete()
-        .eq('id', id);
+      const { error } = await supabase.from('workflow_automation_rules').delete().eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -153,7 +162,7 @@ export function WorkflowRulesEngine() {
           <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button size="sm">
-                <Plus className="h-4 w-4 mr-2" />
+                <Plus className="h-4 w-4" />
                 Create Rule
               </Button>
             </DialogTrigger>
@@ -173,7 +182,10 @@ export function WorkflowRulesEngine() {
                 </div>
                 <div>
                   <Label>Rule Type</Label>
-                  <Select value={newRule.rule_type} onValueChange={(v) => setNewRule({ ...newRule, rule_type: v })}>
+                  <Select
+                    value={newRule.rule_type}
+                    onValueChange={(v) => setNewRule({ ...newRule, rule_type: v })}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -188,7 +200,10 @@ export function WorkflowRulesEngine() {
                 </div>
                 <div>
                   <Label>Trigger Event</Label>
-                  <Select value={newRule.trigger_event} onValueChange={(v: any) => setNewRule({ ...newRule, trigger_event: v })}>
+                  <Select
+                    value={newRule.trigger_event}
+                    onValueChange={(v: any) => setNewRule({ ...newRule, trigger_event: v })}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -211,7 +226,10 @@ export function WorkflowRulesEngine() {
                 </div>
                 <div>
                   <Label>Action Type</Label>
-                  <Select value={newRule.action_type} onValueChange={(v) => setNewRule({ ...newRule, action_type: v })}>
+                  <Select
+                    value={newRule.action_type}
+                    onValueChange={(v) => setNewRule({ ...newRule, action_type: v })}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -278,13 +296,13 @@ export function WorkflowRulesEngine() {
                         variant="ghost"
                         onClick={() => toggleRule.mutate({ id: rule.id, isActive: rule.is_active })}
                       >
-                        {rule.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                        {rule.is_active ? (
+                          <Pause className="h-4 w-4" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => deleteRule.mutate(rule.id)}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => deleteRule.mutate(rule.id)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>

@@ -158,7 +158,7 @@ export default function PatientLoginPage() {
           </Link>
           <Button variant="ghost" asChild className="ml-auto">
             <Link to="/hospital">
-              <ArrowLeft className="w-4 h-4 mr-2" />
+              <ArrowLeft className="w-4 h-4" />
               Back
             </Link>
           </Button>
@@ -239,7 +239,7 @@ export default function PatientLoginPage() {
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin" />
                         Signing In...
                       </>
                     ) : (

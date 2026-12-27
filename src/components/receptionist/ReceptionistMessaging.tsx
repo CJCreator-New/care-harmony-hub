@@ -4,8 +4,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { MessageSquare, Send, AlertTriangle, Clock, CheckCircle, Loader2 } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { useRealtimeUpdates } from '@/hooks/useRealtimeUpdates';
@@ -50,7 +62,8 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
     try {
       const { data, error } = await supabase
         .from('communication_messages')
-        .select(`
+        .select(
+          `
           id,
           sender_id,
           recipient_id,
@@ -60,13 +73,21 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
           read,
           created_at,
           sender:profiles!communication_messages_sender_id_fkey(first_name, last_name)
-        `)
-        .or(`sender_id.eq.${profile.id},recipient_id.eq.${profile.id},recipient_role.in.(receptionist,doctor,nurse)`)
+        `
+        )
+        .or(
+          `sender_id.eq.${profile.id},recipient_id.eq.${profile.id},recipient_role.in.(receptionist,doctor,nurse)`
+        )
         .order('created_at', { ascending: false })
         .limit(50);
 
       if (error) throw error;
-      setMessages((data || []).map((d: any) => ({ ...d, sender: Array.isArray(d.sender) ? d.sender[0] : d.sender })));
+      setMessages(
+        (data || []).map((d: any) => ({
+          ...d,
+          sender: Array.isArray(d.sender) ? d.sender[0] : d.sender,
+        }))
+      );
     } catch (error) {
       console.error('Error loading messages:', error);
     }
@@ -90,9 +111,11 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
         { event: 'INSERT', schema: 'public', table: 'communication_messages' },
         (payload) => {
           const newMsg = payload.new as Message;
-          setMessages(prev => [newMsg, ...prev]);
+          setMessages((prev) => [newMsg, ...prev]);
           if (newMsg.priority === 'urgent') {
-            toast.error(`Urgent message from ${(newMsg as any).sender?.first_name}: ${newMsg.content}`);
+            toast.error(
+              `Urgent message from ${(newMsg as any).sender?.first_name}: ${newMsg.content}`
+            );
           } else {
             toast.info(`New message from ${(newMsg as any).sender?.first_name}`);
           }
@@ -120,26 +143,23 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
       if (profileError) throw profileError;
 
       // Send message to all recipients of the selected role
-      await supabase
-        .from('communication_messages')
-        .insert({
-          hospital_id: userProfile.hospital_id,
-          sender_id: profile.id,
-          sender_role: 'receptionist',
-          sender_name: `${userProfile.first_name} ${userProfile.last_name}`,
-          recipient_role: recipientRole,
-          message_type: priority === 'urgent' ? 'urgent_alert' : 'general',
-          subject: `Message from Receptionist`,
-          content: newMessage.trim(),
-          priority,
-          read: false
-        });
+      await supabase.from('communication_messages').insert({
+        hospital_id: userProfile.hospital_id,
+        sender_id: profile.id,
+        sender_role: 'receptionist',
+        sender_name: `${userProfile.first_name} ${userProfile.last_name}`,
+        recipient_role: recipientRole,
+        message_type: priority === 'urgent' ? 'urgent_alert' : 'general',
+        subject: `Message from Receptionist`,
+        content: newMessage.trim(),
+        priority,
+        read: false,
+      });
 
       toast.success(`Message sent to all ${recipientRole}s`);
       setNewMessage('');
       setPriority('medium');
       loadMessages(); // Refresh messages
-
     } catch (error) {
       toast.error('Failed to send message');
     } finally {
@@ -158,14 +178,19 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
     }
   };
 
-  const unreadCount = messages.filter(m => !m.read && (m.recipient_id === profile?.id || m.recipient_role === 'receptionist')).length;
+  const unreadCount = messages.filter(
+    (m) => !m.read && (m.recipient_id === profile?.id || m.recipient_role === 'receptionist')
+  ).length;
 
   if (compact) {
     return (
-      <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setOpen(true)}>
+      <Card
+        className="cursor-pointer hover:shadow-md transition-shadow"
+        onClick={() => setOpen(true)}
+      >
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-blue-600" />
+            <MessageSquare className="h-5 w-5 text-info" />
             Messages
             {unreadCount > 0 && (
               <Badge variant="destructive" className="ml-2">
@@ -185,10 +210,13 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
 
   return (
     <>
-      <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setOpen(true)}>
+      <Card
+        className="cursor-pointer hover:shadow-md transition-shadow"
+        onClick={() => setOpen(true)}
+      >
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-blue-600" />
+            <MessageSquare className="h-5 w-5 text-info" />
             Internal Messaging
             {unreadCount > 0 && (
               <Badge variant="destructive" className="ml-2">
@@ -202,7 +230,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
             Coordinate with doctors and nurses in real-time
           </div>
           <Button className="w-full mt-3" size="sm">
-            <MessageSquare className="h-4 w-4 mr-2" />
+            <MessageSquare className="h-4 w-4" />
             Open Messages
           </Button>
         </CardContent>
@@ -227,11 +255,18 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
                     <div
                       key={message.id}
                       className={`p-3 rounded-lg border ${
-                        !message.read && (message.recipient_id === profile?.id || message.recipient_role === 'receptionist')
-                          ? 'bg-blue-50 border-blue-200'
+                        !message.read &&
+                        (message.recipient_id === profile?.id ||
+                          message.recipient_role === 'receptionist')
+                          ? 'bg-info-subtle border-info-border'
                           : 'bg-muted/50'
                       }`}
-                      onClick={() => !message.read && (message.recipient_id === profile?.id || message.recipient_role === 'receptionist') && markAsRead(message.id)}
+                      onClick={() =>
+                        !message.read &&
+                        (message.recipient_id === profile?.id ||
+                          message.recipient_role === 'receptionist') &&
+                        markAsRead(message.id)
+                      }
                     >
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
@@ -241,7 +276,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
                             </span>
                             {message.priority === 'urgent' && (
                               <Badge variant="destructive" className="text-xs">
-                                <AlertTriangle className="h-3 w-3 mr-1" />
+                                <AlertTriangle className="h-3 w-3" />
                                 Urgent
                               </Badge>
                             )}
@@ -257,9 +292,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
                           <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
                             <Clock className="h-3 w-3" />
                             {format(new Date(message.created_at), 'MMM d, h:mm a')}
-                            {message.read && (
-                              <CheckCircle className="h-3 w-3 text-green-600" />
-                            )}
+                            {message.read && <CheckCircle className="h-3 w-3 text-success" />}
                           </div>
                         </div>
                       </div>
@@ -280,12 +313,14 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
               <h3 className="font-medium">New Message</h3>
 
               <div className="space-y-2">
-                <Label htmlFor="recipient" className="text-sm font-medium">Recipient Role</Label>
+                <Label htmlFor="recipient" className="text-sm font-medium">
+                  Recipient Role
+                </Label>
                 <Select value={recipientRole} onValueChange={(v: any) => setRecipientRole(v)}>
                   <SelectTrigger id="recipient">
                     <SelectValue placeholder="Select role" />
                   </SelectTrigger>
-                  <SelectContent className="z-[200]">
+                  <SelectContent className="z-popover">
                     <SelectItem value="doctor">All Doctors</SelectItem>
                     <SelectItem value="nurse">All Nurses</SelectItem>
                     <SelectItem value="pharmacist">Pharmacy Team</SelectItem>
@@ -295,12 +330,14 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="priority" className="text-sm font-medium">Urgency Level</Label>
+                <Label htmlFor="priority" className="text-sm font-medium">
+                  Urgency Level
+                </Label>
                 <Select value={priority} onValueChange={(v: any) => setPriority(v)}>
                   <SelectTrigger id="priority">
                     <SelectValue placeholder="Select urgency" />
                   </SelectTrigger>
-                  <SelectContent className="z-[200]">
+                  <SelectContent className="z-popover">
                     <SelectItem value="low">Standard / FYI</SelectItem>
                     <SelectItem value="medium">Medium Priority</SelectItem>
                     <SelectItem value="high">High Priority</SelectItem>
@@ -310,10 +347,12 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
               </div>
 
               <div className="space-y-2 flex-grow">
-                <Label htmlFor="message-body" className="text-sm font-medium">Message Content</Label>
+                <Label htmlFor="message-body" className="text-sm font-medium">
+                  Message Content
+                </Label>
                 <textarea
                   id="message-body"
-                  className="w-full p-3 border rounded-md resize-none shadow-sm focus:ring-1 focus:ring-primary focus:border-primary min-h-[120px]"
+                  className="w-full p-3 border rounded-md resize-none shadow-sm focus:border-primary min-h-[120px]"
                   placeholder="Type your message to clinical staff..."
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
@@ -328,12 +367,12 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
               >
                 {loading ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     Sending...
                   </>
                 ) : (
                   <>
-                    <Send className="h-4 w-4 mr-2" />
+                    <Send className="h-4 w-4" />
                     Send Broadcast
                   </>
                 )}

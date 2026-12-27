@@ -648,13 +648,13 @@ export function VideoCallModal({
               </div>
               <div className="flex items-center gap-2">
                 {isConnected && (
-                  <Badge variant="outline" className="text-green-600 border-green-600">
-                    <span className="w-2 h-2 bg-green-600 rounded-full mr-2 animate-pulse" />
+                  <Badge variant="outline" className="text-success border-success">
+                    <span className="w-2 h-2 bg-success rounded-full mr-2 animate-pulse" />
                     {formatDuration(callDuration)}
                   </Badge>
                 )}
                 {recordingUploadState === 'uploading' && (
-                  <Badge variant="outline" className="text-blue-600 border-blue-600">
+                  <Badge variant="outline" className="text-info border-info">
                     Uploading recording...
                   </Badge>
                 )}

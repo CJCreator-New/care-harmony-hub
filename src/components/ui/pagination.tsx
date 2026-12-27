@@ -20,60 +20,50 @@ export function Pagination({
   pageSize,
   totalCount,
 }: PaginationProps) {
-  const startItem = currentPage * pageSize + 1;
+  const startItem = totalCount === 0 ? 0 : currentPage * pageSize + 1;
   const endItem = Math.min((currentPage + 1) * pageSize, totalCount);
 
+  const steps = [
+    {
+      label: 'First page',
+      icon: ChevronsLeft,
+      onClick: () => onPageChange(0),
+      disabled: currentPage === 0,
+    },
+    { label: 'Previous page', icon: ChevronLeft, onClick: onPrevious, disabled: currentPage === 0 },
+    {
+      label: 'Next page',
+      icon: ChevronRight,
+      onClick: onNext,
+      disabled: currentPage >= totalPages - 1,
+    },
+    {
+      label: 'Last page',
+      icon: ChevronsRight,
+      onClick: () => onPageChange(totalPages - 1),
+      disabled: currentPage >= totalPages - 1,
+    },
+  ].map(({ label, icon: Icon, ...props }) => (
+    <Button key={label} variant="outline" size="icon" aria-label={label} {...props}>
+      <Icon />
+    </Button>
+  ));
+
   return (
-    <div className="flex items-center justify-between px-2">
-      <div className="text-sm text-muted-foreground">
+    <nav
+      aria-label="Pages"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm"
+    >
+      <p className="text-muted-foreground" data-numeric>
         Showing {startItem} to {endItem} of {totalCount} results
-      </div>
-      
-      <div className="flex items-center space-x-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(0)}
-          disabled={currentPage === 0}
-          aria-label="First page"
-        >
-          <ChevronsLeft className="h-4 w-4" />
-        </Button>
-        
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onPrevious}
-          disabled={currentPage === 0}
-          aria-label="Previous page"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        
-        <div className="text-sm">
+      </p>
+      <div className="flex items-center gap-2">
+        {steps.slice(0, 2)}
+        <span className="px-1" data-numeric>
           Page {currentPage + 1} of {totalPages}
-        </div>
-        
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onNext}
-          disabled={currentPage >= totalPages - 1}
-          aria-label="Next page"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-        
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(totalPages - 1)}
-          disabled={currentPage >= totalPages - 1}
-          aria-label="Last page"
-        >
-          <ChevronsRight className="h-4 w-4" />
-        </Button>
+        </span>
+        {steps.slice(2)}
       </div>
-    </div>
+    </nav>
   );
 }

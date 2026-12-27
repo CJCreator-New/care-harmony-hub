@@ -474,7 +474,7 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
               <div className="text-xs text-muted-foreground">Uptime</div>
             </div>
             <div className="text-center">
-              <div className="text-lg font-semibold text-pharmacy">
+              <div className="text-lg font-semibold text-muted-foreground">
                 {confidence ? Math.round(confidence * 100) : 0}%
               </div>
               <div className="text-xs text-muted-foreground">Confidence</div>

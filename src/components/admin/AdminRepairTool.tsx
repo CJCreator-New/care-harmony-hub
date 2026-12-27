@@ -4,13 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -41,7 +35,14 @@ interface AdminRepairToolProps {
  * admin role must be granted it by an existing admin of that hospital.
  */
 export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
-  const { user, profile, hospital, roles, isLoading: authLoading, createHospitalAndProfile } = useAuth();
+  const {
+    user,
+    profile,
+    hospital,
+    roles,
+    isLoading: authLoading,
+    createHospitalAndProfile,
+  } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [isRepairing, setIsRepairing] = useState(false);
@@ -100,9 +101,9 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
 
   if (!needsRepair) {
     return (
-      <Card className="border-green-500/50 bg-green-500/5">
+      <Card className="border-success bg-success/5">
         <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-green-600">
+          <CardTitle className="flex items-center gap-2 text-success">
             <CheckCircle2 className="h-5 w-5" />
             Account Configured
           </CardTitle>
@@ -117,9 +118,9 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
   }
 
   return (
-    <Card className="border-yellow-500/50 bg-yellow-500/5">
+    <Card className="border-warning bg-warning/5">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-yellow-600">
+        <CardTitle className="flex items-center gap-2 text-warning">
           <AlertTriangle className="h-5 w-5" />
           Account Setup Incomplete
         </CardTitle>
@@ -127,21 +128,21 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
           {!hasHospital && !hasAdminRole
             ? 'Your account is missing hospital assignment and admin role.'
             : !hasHospital
-            ? 'Your account is not assigned to a hospital.'
-            : 'Your account is missing the admin role.'}
+              ? 'Your account is not assigned to a hospital.'
+              : 'Your account is missing the admin role.'}
         </CardDescription>
       </CardHeader>
       <CardContent>
         {!canSelfRepair ? (
           <p className="text-sm text-muted-foreground">
-            Roles are granted by an administrator of your hospital. Ask an existing admin to assign you the
-            admin role from Staff Management.
+            Roles are granted by an administrator of your hospital. Ask an existing admin to assign
+            you the admin role from Staff Management.
           </p>
         ) : (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
               <Button variant="default" className="w-full">
-                <Wrench className="h-4 w-4 mr-2" />
+                <Wrench className="h-4 w-4" />
                 Repair Account
               </Button>
             </DialogTrigger>
@@ -182,12 +183,12 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
                 <Button onClick={handleRepair} disabled={isRepairing}>
                   {isRepairing ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Repairing...
                     </>
                   ) : (
                     <>
-                      <Wrench className="h-4 w-4 mr-2" />
+                      <Wrench className="h-4 w-4" />
                       Repair Now
                     </>
                   )}

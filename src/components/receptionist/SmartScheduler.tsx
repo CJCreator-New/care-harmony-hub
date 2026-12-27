@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { useAppointmentOptimization } from '@/hooks/useAppointmentOptimization';
 import { useTimeSlots, useCreateAppointment } from '@/lib/hooks/appointments';
@@ -30,9 +36,7 @@ export function SmartScheduler({ patientId }: SmartSchedulerProps) {
       time: s.start_time,
       available: true,
       score: 70,
-      doctor: s.doctor
-        ? `Dr. ${s.doctor.first_name} ${s.doctor.last_name}`
-        : 'Unknown',
+      doctor: s.doctor ? `Dr. ${s.doctor.first_name} ${s.doctor.last_name}` : 'Unknown',
       doctor_id: s.doctor_id as string,
       slot_date: s.slot_date as string,
     }));
@@ -50,7 +54,7 @@ export function SmartScheduler({ patientId }: SmartSchedulerProps) {
         scheduled_date: selectedRawSlot.slot_date,
         scheduled_time: selectedRawSlot.time,
         appointment_type: 'general',
-        priority: priority === 'follow-up' ? undefined : priority as any,
+        priority: priority === 'follow-up' ? undefined : (priority as any),
       });
       toast.success('Appointment booked successfully');
       setSelectedSlot('');
@@ -83,13 +87,16 @@ export function SmartScheduler({ patientId }: SmartSchedulerProps) {
         </div>
 
         {recommendedSlot && (
-          <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+          <div className="p-4 bg-success-subtle border border-success-border rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <CheckCircle className="h-5 w-5 text-green-600" />
-              <span className="font-medium text-green-900">Recommended Slot</span>
+              <CheckCircle className="h-5 w-5 text-success" />
+              <span className="font-medium text-success">Recommended Slot</span>
             </div>
             <div className="space-y-1 text-sm">
-              <p><Clock className="h-4 w-4 inline mr-1" />{recommendedSlot.time}</p>
+              <p>
+                <Clock className="h-4 w-4 inline mr-1" />
+                {recommendedSlot.time}
+              </p>
               <p>Doctor: {recommendedSlot.doctor}</p>
               <p>Est. Wait: {predictWaitTime(recommendedSlot.time, 2)} min</p>
               <Badge className="mt-2">Score: {recommendedSlot.finalScore}</Badge>

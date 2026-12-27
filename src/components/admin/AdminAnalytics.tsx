@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import { CURRENCY_SYMBOL, formatCurrency } from '@/lib/currency';
-import { useAdminStats, useStaffOverview, useDepartmentPerformance, useWeeklyAppointmentTrend } from '@/hooks/useAdminStats';
+import {
+  useAdminStats,
+  useStaffOverview,
+  useDepartmentPerformance,
+  useWeeklyAppointmentTrend,
+} from '@/hooks/useAdminStats';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
@@ -8,9 +13,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ChartSkeleton, useRecharts } from '@/components/ui/lazy-chart';
 import { DataError, DATA_UNAVAILABLE } from '@/components/common/DataStatus';
 import {
-  Users, 
-  Calendar, 
-  DollarSign, 
+  Users,
+  Calendar,
+  DollarSign,
   TrendingUp,
   Activity,
   Clock,
@@ -38,7 +43,7 @@ const ROLE_ICONS: Record<string, React.ElementType> = {
 const ROLE_COLORS: Record<string, string> = {
   doctor: 'bg-primary/10 text-primary',
   nurse: 'bg-success/10 text-success',
-  pharmacist: 'bg-pharmacy/10 text-pharmacy',
+  pharmacist: 'bg-muted text-muted-foreground',
   lab_technician: 'bg-laboratory/10 text-laboratory',
   receptionist: 'bg-info/10 text-info',
   admin: 'bg-warning/10 text-warning',
@@ -67,77 +72,84 @@ export function AdminAnalytics() {
   };
 
   // When the stats query fails, every stat shows DATA_UNAVAILABLE rather than 0.
-  const mainStats = useMemo(() => ([
-    {
-      title: 'Total Patients',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.totalPatients || 0),
-      icon: Users,
-      color: 'bg-primary/10 text-primary',
-      subtitle: statsError
-        ? 'Data unavailable'
-        : stats?.patientGrowthLabel || `+${stats?.newPatientsThisMonth || 0} this month`,
-    },
-    {
-      title: stats?.appointmentMetricLabel || "Today's Appointments",
-      value: statsError ? DATA_UNAVAILABLE : (stats?.todayAppointments || 0),
-      icon: Calendar,
-      color: 'bg-info/10 text-info',
-      subtitle: statsError
-        ? 'Data unavailable'
-        : stats?.appointmentMetricSubtitle || `${stats?.completedToday || 0} completed, ${stats?.cancelledToday || 0} cancelled`,
-    },
-    {
-      title: 'Active Staff',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.activeStaff || 0),
-      icon: UserCheck,
-      color: 'bg-success/10 text-success',
-      breakdown: statsError ? undefined : stats?.staffByRole,
-    },
-    {
-      title: 'Monthly Revenue',
-      value: statsError ? DATA_UNAVAILABLE : compactCurrency(stats?.monthlyRevenue || 0),
-      icon: DollarSign,
-      color: 'bg-warning/10 text-warning',
-      subtitle: statsError
-        ? 'Data unavailable'
-        : `${compactCurrency(stats?.pendingAmount || 0)} pending`,
-    },
-  ]), [stats, statsError]);
+  const mainStats = useMemo(
+    () => [
+      {
+        title: 'Total Patients',
+        value: statsError ? DATA_UNAVAILABLE : stats?.totalPatients || 0,
+        icon: Users,
+        color: 'bg-primary/10 text-primary',
+        subtitle: statsError
+          ? 'Data unavailable'
+          : stats?.patientGrowthLabel || `+${stats?.newPatientsThisMonth || 0} this month`,
+      },
+      {
+        title: stats?.appointmentMetricLabel || "Today's Appointments",
+        value: statsError ? DATA_UNAVAILABLE : stats?.todayAppointments || 0,
+        icon: Calendar,
+        color: 'bg-info/10 text-info',
+        subtitle: statsError
+          ? 'Data unavailable'
+          : stats?.appointmentMetricSubtitle ||
+            `${stats?.completedToday || 0} completed, ${stats?.cancelledToday || 0} cancelled`,
+      },
+      {
+        title: 'Active Staff',
+        value: statsError ? DATA_UNAVAILABLE : stats?.activeStaff || 0,
+        icon: UserCheck,
+        color: 'bg-success/10 text-success',
+        breakdown: statsError ? undefined : stats?.staffByRole,
+      },
+      {
+        title: 'Monthly Revenue',
+        value: statsError ? DATA_UNAVAILABLE : compactCurrency(stats?.monthlyRevenue || 0),
+        icon: DollarSign,
+        color: 'bg-warning/10 text-warning',
+        subtitle: statsError
+          ? 'Data unavailable'
+          : `${compactCurrency(stats?.pendingAmount || 0)} pending`,
+      },
+    ],
+    [stats, statsError]
+  );
 
-  const operationalStats = useMemo(() => ([
-    {
-      title: 'Queue Waiting',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.queueWaiting || 0),
-      icon: Clock,
-      color: 'bg-muted',
-    },
-    {
-      title: 'In Service',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.queueInService || 0),
-      icon: Activity,
-      color: 'bg-success/10',
-    },
-    {
-      title: 'Pending Rx',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.pendingPrescriptions || 0),
-      icon: Pill,
-      color: 'bg-pharmacy/10',
-    },
-    {
-      title: 'Pending Labs',
-      value: statsError ? DATA_UNAVAILABLE : (stats?.pendingLabOrders || 0),
-      icon: FlaskConical,
-      color: 'bg-laboratory/10',
-      alert: !statsError && (stats?.criticalLabOrders || 0) > 0,
-      alertText: `${stats?.criticalLabOrders} critical`,
-    },
-    {
-      title: 'Bed Occupancy',
-      value: statsError ? DATA_UNAVAILABLE : `${stats?.bedOccupancy || 0}%`,
-      icon: Bed,
-      color: 'bg-info/10',
-    },
-  ]), [stats, statsError]);
+  const operationalStats = useMemo(
+    () => [
+      {
+        title: 'Queue Waiting',
+        value: statsError ? DATA_UNAVAILABLE : stats?.queueWaiting || 0,
+        icon: Clock,
+        color: 'bg-muted',
+      },
+      {
+        title: 'In Service',
+        value: statsError ? DATA_UNAVAILABLE : stats?.queueInService || 0,
+        icon: Activity,
+        color: 'bg-success/10',
+      },
+      {
+        title: 'Pending Rx',
+        value: statsError ? DATA_UNAVAILABLE : stats?.pendingPrescriptions || 0,
+        icon: Pill,
+        color: 'bg-muted',
+      },
+      {
+        title: 'Pending Labs',
+        value: statsError ? DATA_UNAVAILABLE : stats?.pendingLabOrders || 0,
+        icon: FlaskConical,
+        color: 'bg-laboratory/10',
+        alert: !statsError && (stats?.criticalLabOrders || 0) > 0,
+        alertText: `${stats?.criticalLabOrders} critical`,
+      },
+      {
+        title: 'Bed Occupancy',
+        value: statsError ? DATA_UNAVAILABLE : `${stats?.bedOccupancy || 0}%`,
+        icon: Bed,
+        color: 'bg-info/10',
+      },
+    ],
+    [stats, statsError]
+  );
 
   const weeklyTrendData = useMemo(() => weeklyTrend || [], [weeklyTrend]);
 
@@ -160,12 +172,7 @@ export function AdminAnalytics() {
 
   return (
     <div className="space-y-6">
-      {statsError && (
-        <DataError
-          resource="admin statistics"
-          onRetry={() => void refetchStats()}
-        />
-      )}
+      {statsError && <DataError resource="admin statistics" onRetry={() => void refetchStats()} />}
 
       {/* Main Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -181,11 +188,13 @@ export function AdminAnalytics() {
                   )}
                   {stat.breakdown && Object.keys(stat.breakdown).length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-2">
-                      {Object.entries(stat.breakdown).slice(0, 3).map(([role, count]) => (
-                        <Badge key={role} variant="outline" className="text-xs capitalize">
-                          {role.replace('_', ' ')}: {count}
-                        </Badge>
-                      ))}
+                      {Object.entries(stat.breakdown)
+                        .slice(0, 3)
+                        .map(([role, count]) => (
+                          <Badge key={role} variant="outline" className="text-xs capitalize">
+                            {role.replace('_', ' ')}: {count}
+                          </Badge>
+                        ))}
                     </div>
                   )}
                 </div>
@@ -203,8 +212,12 @@ export function AdminAnalytics() {
         {operationalStats.map((stat) => (
           <Card key={stat.title} className={stat.color}>
             <CardContent className="p-4 flex items-center gap-3">
-              <div className={`p-2 rounded-lg ${stat.alert ? 'bg-destructive/10' : 'bg-background/50'}`}>
-                <stat.icon className={`h-5 w-5 ${stat.alert ? 'text-destructive' : 'text-muted-foreground'}`} />
+              <div
+                className={`p-2 rounded-lg ${stat.alert ? 'bg-destructive/10' : 'bg-background/50'}`}
+              >
+                <stat.icon
+                  className={`h-5 w-5 ${stat.alert ? 'text-destructive' : 'text-muted-foreground'}`}
+                />
               </div>
               <div>
                 <p className="text-2xl font-bold">{stat.value}</p>
@@ -235,7 +248,11 @@ export function AdminAnalytics() {
             {trendError ? (
               <DataError resource="this week's appointments" onRetry={() => void refetchTrend()} />
             ) : weeklyTrendData.length > 0 ? (
-              <WeeklyTrendChart data={weeklyTrendData} isLoading={rechartsLoading} Recharts={Recharts} />
+              <WeeklyTrendChart
+                data={weeklyTrendData}
+                isLoading={rechartsLoading}
+                Recharts={Recharts}
+              />
             ) : (
               <div className="h-[200px] flex items-center justify-center text-muted-foreground">
                 No appointment data this week
@@ -268,7 +285,9 @@ export function AdminAnalytics() {
                     </div>
                     <div className="flex-1">
                       <div className="flex justify-between items-center mb-1">
-                        <span className="text-sm font-medium capitalize">{role.replace('_', ' ')}</span>
+                        <span className="text-sm font-medium capitalize">
+                          {role.replace('_', ' ')}
+                        </span>
                         <span className="text-sm text-muted-foreground">{count}</span>
                       </div>
                       <Progress value={percentage} className="h-1.5" />
@@ -312,7 +331,15 @@ export function AdminAnalytics() {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Completion</span>
-                      <Badge variant={dept.completionRate >= 80 ? 'success' : dept.completionRate >= 50 ? 'warning' : 'destructive'}>
+                      <Badge
+                        variant={
+                          dept.completionRate >= 80
+                            ? 'success'
+                            : dept.completionRate >= 50
+                              ? 'warning'
+                              : 'destructive'
+                        }
+                      >
                         {dept.completionRate}%
                       </Badge>
                     </div>
@@ -349,8 +376,18 @@ function WeeklyTrendChart({
         <YAxis fontSize={12} />
         <Tooltip />
         <Legend />
-        <Bar dataKey="scheduled" name="Scheduled" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="completed" name="Completed" fill="hsl(var(--success))" radius={[4, 4, 0, 0]} />
+        <Bar
+          dataKey="scheduled"
+          name="Scheduled"
+          fill="hsl(var(--primary))"
+          radius={[4, 4, 0, 0]}
+        />
+        <Bar
+          dataKey="completed"
+          name="Completed"
+          fill="hsl(var(--success))"
+          radius={[4, 4, 0, 0]}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

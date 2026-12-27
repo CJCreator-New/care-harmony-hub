@@ -1,19 +1,19 @@
 /**
  * Health Check Hook
- * 
+ *
  * Provides readiness probes and liveness checks for clinical systems.
  * Ensures critical paths (patient access, prescriptions, lab results) are responsive.
- * 
+ *
  * Used for:
  * - Pre-operation validation (before allowing clinical workflows)
  * - Incident detection (automatic alerts if health degrades)
  * - Load balancer health checks
  * - Phase 4 performance baseline
- * 
+ *
  * Usage:
  * ```tsx
  * const { isHealthy, checkCriticalPath, getSystemStatus } = useHealthCheck();
- * 
+ *
  * if (!isHealthy('database')) {
  *   return <SystemDownnotice />;
  * }
@@ -64,7 +64,9 @@ export function useHealthCheck() {
    * Check a specific component's health
    */
   const checkComponent = useCallback(
-    async (component: keyof Omit<SystemHealth, 'timestamp' | 'overallStatus'>): Promise<ComponentHealth> => {
+    async (
+      component: keyof Omit<SystemHealth, 'timestamp' | 'overallStatus'>
+    ): Promise<ComponentHealth> => {
       const startTime = performance.now();
 
       try {
@@ -110,11 +112,19 @@ export function useHealthCheck() {
       checkComponent('storage'),
     ]);
 
-    const allHealthy = [database, api, cache, auth, storage].every((c) => c.status === HealthStatus.HEALTHY);
+    const allHealthy = [database, api, cache, auth, storage].every(
+      (c) => c.status === HealthStatus.HEALTHY
+    );
 
-    const anyUnhealthy = [database, api, cache, auth, storage].some((c) => c.status === HealthStatus.UNHEALTHY);
+    const anyUnhealthy = [database, api, cache, auth, storage].some(
+      (c) => c.status === HealthStatus.UNHEALTHY
+    );
 
-    const overallStatus = anyUnhealthy ? HealthStatus.UNHEALTHY : allHealthy ? HealthStatus.HEALTHY : HealthStatus.DEGRADED;
+    const overallStatus = anyUnhealthy
+      ? HealthStatus.UNHEALTHY
+      : allHealthy
+        ? HealthStatus.HEALTHY
+        : HealthStatus.DEGRADED;
 
     const newHealth: SystemHealth = {
       database,
@@ -147,10 +157,16 @@ export function useHealthCheck() {
     async (pathType: 'patient_access' | 'prescription' | 'lab_results' | 'billing') => {
       const checks = {
         patient_access: () => Promise.all([checkComponent('database'), checkComponent('cache')]),
-        prescription: () => Promise.all([checkComponent('database'), checkComponent('api'), checkComponent('cache')]),
+        prescription: () =>
+          Promise.all([checkComponent('database'), checkComponent('api'), checkComponent('cache')]),
         lab_results: () =>
-          Promise.all([checkComponent('database'), checkComponent('api'), checkComponent('storage')]),
-        billing: () => Promise.all([checkComponent('database'), checkComponent('api'), checkComponent('cache')]),
+          Promise.all([
+            checkComponent('database'),
+            checkComponent('api'),
+            checkComponent('storage'),
+          ]),
+        billing: () =>
+          Promise.all([checkComponent('database'), checkComponent('api'), checkComponent('cache')]),
       };
 
       const results = await checks[pathType]();
@@ -196,13 +212,13 @@ export function HealthStatusIndicator(): ReactNode {
   const getStatusColor = (status: HealthStatus) => {
     switch (status) {
       case HealthStatus.HEALTHY:
-        return 'bg-green-500';
+        return 'bg-success';
       case HealthStatus.DEGRADED:
-        return 'bg-yellow-500';
+        return 'bg-warning';
       case HealthStatus.UNHEALTHY:
-        return 'bg-red-500';
+        return 'bg-destructive';
       default:
-        return 'bg-gray-500';
+        return 'bg-muted-foreground';
     }
   };
 
@@ -217,7 +233,9 @@ export function HealthStatusIndicator(): ReactNode {
 /**
  * Pre-operation health check guard
  */
-export async function validateHealthBeforeOperation(requiredComponents: (keyof Omit<SystemHealth, 'timestamp' | 'overallStatus'>)[]): Promise<boolean> {
+export async function validateHealthBeforeOperation(
+  requiredComponents: (keyof Omit<SystemHealth, 'timestamp' | 'overallStatus'>)[]
+): Promise<boolean> {
   try {
     const response = await fetch('/api/health', {
       method: 'GET',

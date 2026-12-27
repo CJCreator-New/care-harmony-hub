@@ -1030,7 +1030,7 @@ ${formData.soap_plan || 'Not documented'}`;
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-foreground">Consultation Workflow</h1>
                   {consultation?.status === 'completed' && (
-                    <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1">
+                    <Badge className="bg-success hover:bg-success/90 text-success-foreground flex items-center gap-1">
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Finalized Record
                     </Badge>
@@ -1047,14 +1047,14 @@ ${formData.soap_plan || 'Not documented'}`;
                       }
                       className={
                         vitalEval.news2.riskLevel === 'high'
-                          ? 'bg-red-600 text-white font-bold animate-pulse'
+                          ? 'bg-destructive text-destructive-foreground font-bold animate-pulse'
                           : vitalEval.news2.riskLevel === 'medium' ||
                               vitalEval.news2.riskLevel === 'low_medium'
-                            ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300'
+                            ? 'bg-warning-subtle text-warning border-warning-border  '
+                            : 'bg-success-subtle text-success border-success-border  '
                       }
                     >
-                      <Activity className="h-3 w-3 mr-1" />
+                      <Activity className="h-3 w-3" />
                       NEWS2: {vitalEval.news2.totalScore} ({vitalEval.news2.riskLevel.toUpperCase()}
                       )
                     </Badge>
@@ -1074,15 +1074,13 @@ ${formData.soap_plan || 'Not documented'}`;
                         </span>
                       )}
                       {saveStatus === 'saved' && lastSavedAt && (
-                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                        <span className="flex items-center gap-1 text-success ">
                           <Check className="h-3 w-3" />
                           Draft saved
                         </span>
                       )}
                       {saveStatus === 'unsaved' && (
-                        <span className="text-amber-600 dark:text-amber-400 font-medium">
-                          Unsaved changes
-                        </span>
+                        <span className="text-warning font-medium">Unsaved changes</span>
                       )}
                     </div>
                   )}
@@ -1100,16 +1098,16 @@ ${formData.soap_plan || 'Not documented'}`;
           {vitalEval && (vitalEval.news2.totalScore >= 5 || vitalEval.news2.hasRedFlag) && (
             <div
               role={vitalEval.news2.riskLevel === 'high' ? 'alert' : 'status'}
-              className="rounded-lg border border-red-300 bg-red-50/90 p-4 dark:border-red-900/60 dark:bg-red-950/40"
+              className="rounded-lg border border-destructive-border bg-destructive-subtle p-4  "
             >
               <div className="flex items-start gap-3">
                 <AlertTriangle
-                  className="h-5 w-5 text-red-600 shrink-0 mt-0.5 animate-pulse motion-reduce:animate-none"
+                  className="h-5 w-5 text-destructive shrink-0 mt-0.5 animate-pulse motion-reduce:animate-none"
                   aria-hidden="true"
                 />
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-red-900 dark:text-red-200">
+                    <span className="font-semibold text-destructive ">
                       CLINICAL DETERIORATION ALERT — NEWS2 Score: {vitalEval.news2.totalScore} (
                       {vitalEval.news2.riskLevel.toUpperCase()} RISK)
                     </span>
@@ -1117,11 +1115,11 @@ ${formData.soap_plan || 'Not documented'}`;
                       URGENT ACTION
                     </Badge>
                   </div>
-                  <p className="text-xs text-red-800 dark:text-red-300">
+                  <p className="text-xs text-destructive ">
                     <strong>Recommended Clinical Protocol:</strong>{' '}
                     {vitalEval.news2.clinicalResponse}
                   </p>
-                  <p className="text-xs text-red-700 dark:text-red-400">
+                  <p className="text-xs text-destructive ">
                     Immediate actions: Perform urgent sepsis screening protocol, continuous
                     SpO₂/cardiac monitoring, order STAT ECG/labs if indicated, and alert senior
                     attending physician / Rapid Response Team.
@@ -1192,7 +1190,7 @@ ${formData.soap_plan || 'Not documented'}`;
           <Card>
             <CardContent className="pt-6">
               {!canEditConsultation && (
-                <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div className="mb-4 rounded-md border border-warning-border bg-warning-subtle px-4 py-3 text-sm text-warning">
                   Read-only mode: you can review this consultation, but only users with consultation
                   write access can change steps or complete the workflow.
                 </div>
@@ -1242,7 +1240,7 @@ ${formData.soap_plan || 'Not documented'}`;
           {/* Navigation Buttons */}
           <div className="flex justify-between">
             <Button variant="outline" onClick={handlePrevStep} disabled={activeStep === 1}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" />
               Previous
             </Button>
             <div className="flex gap-2">
@@ -1253,7 +1251,7 @@ ${formData.soap_plan || 'Not documented'}`;
                 className="px-3"
                 disabled={!canEditConsultation}
               >
-                <Layers className="h-4 w-4 mr-1" />
+                <Layers className="h-4 w-4" />
                 Template
               </Button>
               <Button
@@ -1268,9 +1266,9 @@ ${formData.soap_plan || 'Not documented'}`;
                 <Button
                   variant="default"
                   onClick={() => setAddendumOpen(true)}
-                  className="bg-purple-600 hover:bg-purple-700 text-white font-medium shadow-sm"
+                  className="bg-primary hover:bg-primary-hover text-primary-foreground font-medium shadow-sm"
                 >
-                  <PenTool className="mr-2 h-4 w-4" />
+                  <PenTool className="h-4 w-4" />
                   Add Signed Addendum
                 </Button>
               ) : (
@@ -1280,9 +1278,7 @@ ${formData.soap_plan || 'Not documented'}`;
                     onClick={handleSaveStep}
                     disabled={!canEditConsultation || updateConsultation.isPending}
                   >
-                    {updateConsultation.isPending && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    )}
+                    {updateConsultation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                     Save Progress
                   </Button>
                   <Button
@@ -1296,14 +1292,14 @@ ${formData.soap_plan || 'Not documented'}`;
                     }
                   >
                     {(updateConsultation.isPending || advanceStep.isPending || isCompleting) && (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                     )}
                     {activeStep === 5
                       ? isCompleting
                         ? 'Completing...'
                         : 'Complete Consultation'
                       : 'Next'}
-                    {activeStep < 5 && <ArrowRight className="ml-2 h-4 w-4" />}
+                    {activeStep < 5 && <ArrowRight className="h-4 w-4" />}
                   </Button>
                 </>
               )}
@@ -1331,7 +1327,7 @@ ${formData.soap_plan || 'Not documented'}`;
       <Dialog open={addendumOpen} onOpenChange={setAddendumOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-purple-700 dark:text-purple-400">
+            <DialogTitle className="flex items-center gap-2 text-primary ">
               <PenTool className="h-5 w-5" />
               Add Signed Clinical Addendum
             </DialogTitle>
@@ -1341,8 +1337,8 @@ ${formData.soap_plan || 'Not documented'}`;
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="rounded-md border border-purple-200 bg-purple-50/50 p-3 text-xs dark:border-purple-900/50 dark:bg-purple-950/30">
-              <div className="flex justify-between font-mono text-purple-800 dark:text-purple-300">
+            <div className="rounded-md border border-primary-border bg-primary-subtle p-3 text-xs  ">
+              <div className="flex justify-between font-mono text-primary ">
                 <span>
                   Signer: Dr.{' '}
                   {profile
@@ -1387,9 +1383,9 @@ ${formData.soap_plan || 'Not documented'}`;
             <Button
               onClick={handleSaveAddendum}
               disabled={isSavingAddendum || !addendumText.trim()}
-              className="bg-purple-600 hover:bg-purple-700 text-white"
+              className="bg-primary hover:bg-primary-hover text-primary-foreground"
             >
-              {isSavingAddendum && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isSavingAddendum && <Loader2 className="h-4 w-4 animate-spin" />}
               Sign & Append Addendum
             </Button>
           </DialogFooter>

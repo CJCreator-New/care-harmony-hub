@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { useHospitalRefillRequests, useUpdateRefillRequest } from '@/hooks/useRefillRequests';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -11,29 +18,58 @@ import { format, parseISO } from 'date-fns';
 
 export function RefillRequests() {
   const [refillTab, setRefillTab] = useState<'pending' | 'processed'>('pending');
-  const { data: pendingRefills = [], isLoading } = useHospitalRefillRequests(refillTab === 'pending' ? 'pending' : undefined);
+  const { data: pendingRefills = [], isLoading } = useHospitalRefillRequests(
+    refillTab === 'pending' ? 'pending' : undefined
+  );
   const updateRefillMutation = useUpdateRefillRequest();
 
-  const refillsToShow = refillTab === 'pending' 
-    ? pendingRefills.filter(r => r.status === 'pending')
-    : pendingRefills.filter(r => r.status !== 'pending');
+  const refillsToShow =
+    refillTab === 'pending'
+      ? pendingRefills.filter((r) => r.status === 'pending')
+      : pendingRefills.filter((r) => r.status !== 'pending');
 
-  const handleRefillAction = async (requestId: string, action: 'approved' | 'denied' | 'fulfilled') => {
+  const handleRefillAction = async (
+    requestId: string,
+    action: 'approved' | 'denied' | 'fulfilled'
+  ) => {
     await updateRefillMutation.mutateAsync({ id: requestId, status: action });
   };
 
   const getRefillStatusBadge = (status: string) => {
     switch (status) {
       case 'pending':
-        return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 font-normal">Pending</Badge>;
+        return (
+          <Badge variant="secondary" className="bg-warning-subtle text-warning font-normal">
+            Pending
+          </Badge>
+        );
       case 'approved':
-        return <Badge className="bg-blue-100 text-blue-800 border-blue-200 font-normal">Approved</Badge>;
+        return (
+          <Badge className="bg-info-subtle text-info border-info-border font-normal">
+            Approved
+          </Badge>
+        );
       case 'denied':
-        return <Badge variant="destructive" className="font-normal">Denied</Badge>;
+        return (
+          <Badge variant="destructive" className="font-normal">
+            Denied
+          </Badge>
+        );
       case 'fulfilled':
-        return <Badge variant="default" className="bg-green-100 text-green-800 border-green-200 font-normal">Fulfilled</Badge>;
+        return (
+          <Badge
+            variant="default"
+            className="bg-success-subtle text-success border-success-border font-normal"
+          >
+            Fulfilled
+          </Badge>
+        );
       default:
-        return <Badge variant="secondary" className="font-normal">{status}</Badge>;
+        return (
+          <Badge variant="secondary" className="font-normal">
+            {status}
+          </Badge>
+        );
     }
   };
 
@@ -85,16 +121,20 @@ export function RefillRequests() {
                       <p className="font-medium">
                         {(request as any).patient?.first_name} {(request as any).patient?.last_name}
                       </p>
-                      <p className="text-sm text-muted-foreground">{(request as any).patient?.mrn}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {(request as any).patient?.mrn}
+                      </p>
                     </div>
                   </TableCell>
                   <TableCell>
                     <div className="space-y-1">
-                      {(((request as any).prescription as any)?.prescription_items || []).slice(0, 2).map((item: any, idx: number) => (
-                        <p key={`item-${idx}`} className="text-xs">
-                          • {item.medication_name} ({item.dosage})
-                        </p>
-                      ))}
+                      {(((request as any).prescription as any)?.prescription_items || [])
+                        .slice(0, 2)
+                        .map((item: any, idx: number) => (
+                          <p key={`item-${idx}`} className="text-xs">
+                            • {item.medication_name} ({item.dosage})
+                          </p>
+                        ))}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -112,21 +152,21 @@ export function RefillRequests() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-green-200 text-green-700 hover:bg-green-50"
+                          className="h-8 border-success-border text-success hover:bg-success-subtle"
                           onClick={() => handleRefillAction(request.id, 'approved')}
                           disabled={updateRefillMutation.isPending}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                          <CheckCircle2 className="h-3.5 w-3.5" />
                           Approve
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-8 border-red-200 text-red-700 hover:bg-red-50"
+                          className="h-8 border-destructive-border text-destructive hover:bg-destructive-subtle"
                           onClick={() => handleRefillAction(request.id, 'denied')}
                           disabled={updateRefillMutation.isPending}
                         >
-                          <XCircle className="h-3.5 w-3.5 mr-1" />
+                          <XCircle className="h-3.5 w-3.5" />
                           Deny
                         </Button>
                       </div>
@@ -138,7 +178,7 @@ export function RefillRequests() {
                         onClick={() => handleRefillAction(request.id, 'fulfilled')}
                         disabled={updateRefillMutation.isPending}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         Mark Fulfilled
                       </Button>
                     )}

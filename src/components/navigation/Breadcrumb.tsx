@@ -160,40 +160,43 @@ export function Breadcrumb({ className, customItems }: BreadcrumbProps) {
     ];
   }
 
-  if (breadcrumbs.length <= 1) {
-    return null; // Don't show breadcrumbs if we're only at home
-  }
-
+  // Phones have room for the current page only.
   return (
-    <nav
-      className={cn('flex items-center space-x-1 text-sm text-muted-foreground', className)}
-      aria-label="Breadcrumb"
-    >
-      {breadcrumbs.map((item, index) => {
-        const isLast = index === breadcrumbs.length - 1;
-        const Icon = item.icon;
-
-        return (
-          <div key={`${item.href}-${index}`} className="flex items-center">
-            {index > 0 && <ChevronRight className="h-4 w-4 mx-1 text-muted-foreground/50" />}
-
-            {isLast ? (
-              <span className="font-medium text-foreground flex items-center gap-1">
-                {Icon && <Icon className="h-4 w-4" />}
-                {item.label}
-              </span>
-            ) : (
-              <Link
-                to={item.href}
-                className="flex items-center gap-1 hover:text-foreground transition-colors"
-              >
-                {Icon && <Icon className="h-4 w-4" />}
-                {item.label}
-              </Link>
-            )}
-          </div>
-        );
-      })}
+    <nav className={className} aria-label="Breadcrumb">
+      <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+        {breadcrumbs.map((item, index) => {
+          const isLast = index === breadcrumbs.length - 1;
+          const Icon = item.icon;
+          return (
+            <li
+              key={`${item.href}-${index}`}
+              className={cn(
+                'items-center gap-1.5',
+                isLast ? 'flex min-w-0' : 'hidden shrink-0 sm:flex'
+              )}
+            >
+              {index > 0 && (
+                <ChevronRight
+                  className="hidden size-3.5 text-muted-foreground sm:block"
+                  aria-hidden="true"
+                />
+              )}
+              {isLast ? (
+                <span aria-current="page" className="truncate font-medium">
+                  {breadcrumbs.length === 1 ? 'Dashboard' : item.label}
+                </span>
+              ) : (
+                <Link
+                  to={item.href}
+                  className="rounded-md text-muted-foreground transition-colors duration-press hover:text-foreground"
+                >
+                  {Icon ? <Icon className="size-4" aria-label={item.label} /> : item.label}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }

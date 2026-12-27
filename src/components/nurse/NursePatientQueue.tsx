@@ -168,10 +168,10 @@ export function NursePatientQueue({
       return <Badge className="bg-success">Ready for Doctor</Badge>;
     }
     if (entry.status === 'in_prep') {
-      return <Badge className="bg-blue-500">In Prep</Badge>;
+      return <Badge className="bg-info">In Prep</Badge>;
     }
     if (entry.status === 'called') {
-      return <Badge className="bg-orange-500">Called</Badge>;
+      return <Badge className="bg-warning">Called</Badge>;
     }
     return <Badge variant="secondary">Waiting</Badge>;
   };
@@ -181,7 +181,7 @@ export function NursePatientQueue({
       return <Badge variant="destructive">Emergency</Badge>;
     }
     if (priority === 'urgent') {
-      return <Badge className="bg-orange-500">Urgent</Badge>;
+      return <Badge className="bg-warning">Urgent</Badge>;
     }
     return null;
   };
@@ -241,7 +241,7 @@ export function NursePatientQueue({
                           {entry.notes?.includes('[ISOLATION REQUIRED]') && (
                             <Badge
                               variant="destructive"
-                              className="bg-red-600 hover:bg-red-700 text-white animate-pulse flex items-center gap-1 font-semibold"
+                              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground animate-pulse flex items-center gap-1 font-semibold"
                             >
                               <AlertCircle className="h-3 w-3" />
                               ISOLATION REQUIRED
@@ -249,9 +249,9 @@ export function NursePatientQueue({
                           )}
                           <Badge
                             variant="outline"
-                            className="text-xs bg-purple-50 text-purple-700 border-purple-200"
+                            className="text-xs bg-primary-subtle text-primary border-primary-border"
                           >
-                            <Activity className="h-3 w-3 mr-1" />
+                            <Activity className="h-3 w-3" />
                             AI Prioritized
                           </Badge>
                         </div>
@@ -269,7 +269,7 @@ export function NursePatientQueue({
                         </div>
 
                         {entry.notes && (
-                          <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs font-medium text-amber-800 dark:text-amber-300">
+                          <div className="p-2 rounded bg-warning-subtle border border-warning-border text-xs font-medium text-warning ">
                             {entry.notes}
                           </div>
                         )}
@@ -290,8 +290,8 @@ export function NursePatientQueue({
 
                         {entry.patient?.allergies && entry.patient.allergies.length > 0 && (
                           <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 text-red-500" />
-                            <span className="text-sm text-red-600">
+                            <AlertCircle className="h-4 w-4 text-destructive" />
+                            <span className="text-sm text-destructive">
                               Allergies: {entry.patient.allergies.join(', ')}
                             </span>
                           </div>
@@ -305,18 +305,18 @@ export function NursePatientQueue({
                             size="sm"
                             onClick={() => onRecordVitals(entry.patient)}
                           >
-                            <Heart className="mr-2 h-4 w-4" />
+                            <Heart className="h-4 w-4" />
                             Record Vitals
                           </Button>
                         )}
                         {isPrepCompleted(entry.id) ? (
                           <Button disabled className="bg-success">
-                            <CheckCircle className="mr-2 h-4 w-4" />
+                            <CheckCircle className="h-4 w-4" />
                             Completed
                           </Button>
                         ) : (
                           <Button onClick={() => setSelectedPatient(entry)} className="bg-primary">
-                            <Activity className="mr-2 h-4 w-4" />
+                            <Activity className="h-4 w-4" />
                             Start Prep
                           </Button>
                         )}

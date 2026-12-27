@@ -400,7 +400,7 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                   size="lg"
                   className="h-12 px-6"
                 >
-                  {createOrder.isPending && <Loader2 className="h-5 w-5 mr-2 animate-spin" />}
+                  {createOrder.isPending && <Loader2 className="h-5 w-5 animate-spin" />}
                   Create Lab Order
                 </Button>
               </div>

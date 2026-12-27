@@ -21,8 +21,12 @@ interface ImmunizationRecordsProps {
 }
 
 export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps) {
-  const upToDate = immunizations?.filter(i => !i.next_dose_due || new Date(i.next_dose_due) > new Date());
-  const dueOrOverdue = immunizations?.filter(i => i.next_dose_due && new Date(i.next_dose_due) <= new Date());
+  const upToDate = immunizations?.filter(
+    (i) => !i.next_dose_due || new Date(i.next_dose_due) > new Date()
+  );
+  const dueOrOverdue = immunizations?.filter(
+    (i) => i.next_dose_due && new Date(i.next_dose_due) <= new Date()
+  );
 
   return (
     <Card>
@@ -31,21 +35,19 @@ export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps)
           <Syringe className="h-5 w-5" />
           Immunization Records
         </CardTitle>
-        <CardDescription>
-          Your vaccination history and upcoming doses
-        </CardDescription>
+        <CardDescription>Your vaccination history and upcoming doses</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Alerts for due/overdue */}
         {dueOrOverdue && dueOrOverdue.length > 0 && (
-          <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+          <div className="p-4 bg-warning-subtle border border-warning-border rounded-lg">
             <div className="flex items-start gap-3">
-              <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
+              <AlertCircle className="h-5 w-5 text-warning mt-0.5" />
               <div>
-                <p className="font-medium text-yellow-900">
+                <p className="font-medium text-warning">
                   {dueOrOverdue.length} {dueOrOverdue.length === 1 ? 'dose' : 'doses'} due
                 </p>
-                <p className="text-sm text-yellow-700 mt-1">
+                <p className="text-sm text-warning mt-1">
                   Please schedule an appointment to receive your upcoming vaccinations
                 </p>
               </div>
@@ -55,9 +57,7 @@ export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps)
 
         {/* Immunization List */}
         {!immunizations || immunizations.length === 0 ? (
-          <p className="text-muted-foreground text-center py-8">
-            No immunization records found
-          </p>
+          <p className="text-muted-foreground text-center py-8">No immunization records found</p>
         ) : (
           <div className="space-y-3">
             {immunizations.map((imm) => {
@@ -67,7 +67,7 @@ export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps)
               return (
                 <div
                   key={imm.id}
-                  className={`p-4 border rounded-lg ${isDue ? 'border-yellow-300 bg-yellow-50' : ''}`}
+                  className={`p-4 border rounded-lg ${isDue ? 'border-warning-border bg-warning-subtle' : ''}`}
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
@@ -100,15 +100,13 @@ export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps)
                             <span className="font-medium">Site:</span> {imm.site}
                           </p>
                         )}
-                        {imm.lot_number && (
-                          <p className="text-xs">
-                            Lot: {imm.lot_number}
-                          </p>
-                        )}
+                        {imm.lot_number && <p className="text-xs">Lot: {imm.lot_number}</p>}
                       </div>
 
                       {imm.next_dose_due && !isComplete && (
-                        <div className={`mt-3 flex items-center gap-2 text-sm ${isDue ? 'text-yellow-700' : 'text-muted-foreground'}`}>
+                        <div
+                          className={`mt-3 flex items-center gap-2 text-sm ${isDue ? 'text-warning' : 'text-muted-foreground'}`}
+                        >
                           <Clock className="h-4 w-4" />
                           <span>
                             Next dose {isDue ? 'due' : 'scheduled for'}:{' '}
@@ -118,9 +116,7 @@ export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps)
                       )}
 
                       {imm.notes && (
-                        <p className="mt-2 text-sm text-muted-foreground italic">
-                          {imm.notes}
-                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground italic">{imm.notes}</p>
                       )}
                     </div>
                   </div>

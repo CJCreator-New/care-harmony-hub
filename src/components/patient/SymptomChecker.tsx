@@ -5,14 +5,39 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { AlertTriangle, Plus, Search, Clock, Activity, Heart, Thermometer, Weight, Droplets, Moon, Flame } from 'lucide-react';
+import {
+  AlertTriangle,
+  Plus,
+  Search,
+  Clock,
+  Activity,
+  Heart,
+  Thermometer,
+  Weight,
+  Droplets,
+  Moon,
+  Flame,
+} from 'lucide-react';
 import { useSymptomAnalysis } from '@/hooks/useSymptomAnalysis';
 import { Symptom, SymptomAnalysis, PossibleCondition } from '@/hooks/useSymptomAnalysis';
 import { toast } from 'sonner';
@@ -30,36 +55,86 @@ const SYMPTOM_CATEGORIES = [
 
 const COMMON_SYMPTOMS = {
   general: [
-    'Fatigue', 'Fever', 'Chills', 'Sweating', 'Weight loss', 'Weight gain',
-    'Loss of appetite', 'Nausea', 'Vomiting', 'Dizziness', 'Headache'
+    'Fatigue',
+    'Fever',
+    'Chills',
+    'Sweating',
+    'Weight loss',
+    'Weight gain',
+    'Loss of appetite',
+    'Nausea',
+    'Vomiting',
+    'Dizziness',
+    'Headache',
   ],
   cardiovascular: [
-    'Chest pain', 'Palpitations', 'Shortness of breath', 'Swelling in legs',
-    'High blood pressure', 'Irregular heartbeat', 'Fainting'
+    'Chest pain',
+    'Palpitations',
+    'Shortness of breath',
+    'Swelling in legs',
+    'High blood pressure',
+    'Irregular heartbeat',
+    'Fainting',
   ],
   respiratory: [
-    'Cough', 'Sore throat', 'Runny nose', 'Congestion', 'Wheezing',
-    'Difficulty breathing', 'Chest tightness'
+    'Cough',
+    'Sore throat',
+    'Runny nose',
+    'Congestion',
+    'Wheezing',
+    'Difficulty breathing',
+    'Chest tightness',
   ],
   neurological: [
-    'Headache', 'Dizziness', 'Confusion', 'Memory problems', 'Seizures',
-    'Numbness', 'Tingling', 'Weakness', 'Vision changes'
+    'Headache',
+    'Dizziness',
+    'Confusion',
+    'Memory problems',
+    'Seizures',
+    'Numbness',
+    'Tingling',
+    'Weakness',
+    'Vision changes',
   ],
   gastrointestinal: [
-    'Abdominal pain', 'Diarrhea', 'Constipation', 'Heartburn', 'Nausea',
-    'Vomiting', 'Blood in stool', 'Difficulty swallowing'
+    'Abdominal pain',
+    'Diarrhea',
+    'Constipation',
+    'Heartburn',
+    'Nausea',
+    'Vomiting',
+    'Blood in stool',
+    'Difficulty swallowing',
   ],
   musculoskeletal: [
-    'Joint pain', 'Muscle pain', 'Back pain', 'Neck pain', 'Stiffness',
-    'Swelling', 'Limited mobility', 'Muscle weakness'
+    'Joint pain',
+    'Muscle pain',
+    'Back pain',
+    'Neck pain',
+    'Stiffness',
+    'Swelling',
+    'Limited mobility',
+    'Muscle weakness',
   ],
   skin: [
-    'Rash', 'Itching', 'Redness', 'Swelling', 'Bruising', 'Ulcers',
-    'Hair loss', 'Nail changes'
+    'Rash',
+    'Itching',
+    'Redness',
+    'Swelling',
+    'Bruising',
+    'Ulcers',
+    'Hair loss',
+    'Nail changes',
   ],
   mental: [
-    'Anxiety', 'Depression', 'Insomnia', 'Mood changes', 'Confusion',
-    'Memory loss', 'Hallucinations', 'Suicidal thoughts'
+    'Anxiety',
+    'Depression',
+    'Insomnia',
+    'Mood changes',
+    'Confusion',
+    'Memory loss',
+    'Hallucinations',
+    'Suicidal thoughts',
   ],
 };
 
@@ -84,8 +159,8 @@ export function SymptomChecker() {
   const { data: categorySymptoms } = useQuery(getSymptomsByCategoryQuery(currentCategory));
 
   const handleSymptomSelect = (symptomName: string) => {
-    if (selectedSymptoms.find(s => s.name === symptomName)) {
-      setSelectedSymptoms(prev => prev.filter(s => s.name !== symptomName));
+    if (selectedSymptoms.find((s) => s.name === symptomName)) {
+      setSelectedSymptoms((prev) => prev.filter((s) => s.name !== symptomName));
     } else {
       const newSymptom: Symptom = {
         id: Date.now().toString(),
@@ -94,7 +169,7 @@ export function SymptomChecker() {
         severity: 'moderate',
         duration: '1-3 days',
       };
-      setSelectedSymptoms(prev => [...prev, newSymptom]);
+      setSelectedSymptoms((prev) => [...prev, newSymptom]);
     }
   };
 
@@ -107,7 +182,7 @@ export function SymptomChecker() {
         severity: 'moderate',
         duration: '1-3 days',
       };
-      setSelectedSymptoms(prev => [...prev, newSymptom]);
+      setSelectedSymptoms((prev) => [...prev, newSymptom]);
       setCustomSymptom('');
       toast.success('Custom symptom added');
     } else {
@@ -116,13 +191,11 @@ export function SymptomChecker() {
   };
 
   const handleSymptomUpdate = (id: string, field: keyof Symptom, value: any) => {
-    setSelectedSymptoms(prev =>
-      prev.map(s => s.id === id ? { ...s, [field]: value } : s)
-    );
+    setSelectedSymptoms((prev) => prev.map((s) => (s.id === id ? { ...s, [field]: value } : s)));
   };
 
   const handleRemoveSymptom = (id: string) => {
-    setSelectedSymptoms(prev => prev.filter(s => s.id !== id));
+    setSelectedSymptoms((prev) => prev.filter((s) => s.id !== id));
   };
 
   const handleAnalyze = () => {
@@ -130,7 +203,9 @@ export function SymptomChecker() {
 
     // Check for emergency symptoms
     if (checkForEmergency(selectedSymptoms)) {
-      alert('EMERGENCY: Your symptoms suggest a medical emergency. Please call 911 or go to the nearest emergency room immediately!');
+      alert(
+        'EMERGENCY: Your symptoms suggest a medical emergency. Please call 911 or go to the nearest emergency room immediately!'
+      );
       return;
     }
 
@@ -139,26 +214,36 @@ export function SymptomChecker() {
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
-      case 'mild': return 'bg-green-100 text-green-800';
-      case 'moderate': return 'bg-yellow-100 text-yellow-800';
-      case 'severe': return 'bg-red-100 text-red-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'mild':
+        return 'bg-success-subtle text-success';
+      case 'moderate':
+        return 'bg-warning-subtle text-warning';
+      case 'severe':
+        return 'bg-destructive-subtle text-destructive';
+      default:
+        return 'bg-muted text-foreground';
     }
   };
 
   const getUrgencyColor = (urgency: string) => {
     switch (urgency) {
-      case 'emergency': return 'bg-red-100 text-red-800 border-red-300';
-      case 'high': return 'bg-orange-100 text-orange-800 border-orange-300';
-      case 'medium': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-      case 'low': return 'bg-green-100 text-green-800 border-green-300';
-      default: return 'bg-gray-100 text-gray-800 border-gray-300';
+      case 'emergency':
+        return 'bg-destructive-subtle text-destructive border-destructive-border';
+      case 'high':
+        return 'bg-warning-subtle text-warning border-warning-border';
+      case 'medium':
+        return 'bg-warning-subtle text-warning border-warning-border';
+      case 'low':
+        return 'bg-success-subtle text-success border-success-border';
+      default:
+        return 'bg-muted text-foreground border-border';
     }
   };
 
-  const filteredSymptoms = categorySymptoms?.filter(symptom =>
-    symptom.name.toLowerCase().includes(searchTerm.toLowerCase())
-  ) || [];
+  const filteredSymptoms =
+    categorySymptoms?.filter((symptom) =>
+      symptom.name.toLowerCase().includes(searchTerm.toLowerCase())
+    ) || [];
 
   return (
     <div className="space-y-6">
@@ -169,8 +254,8 @@ export function SymptomChecker() {
             Symptom Checker
           </CardTitle>
           <CardDescription>
-            Describe your symptoms to get AI-powered analysis and triage recommendations.
-            This tool is for informational purposes only and does not replace professional medical advice.
+            Describe your symptoms to get AI-powered analysis and triage recommendations. This tool
+            is for informational purposes only and does not replace professional medical advice.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -228,7 +313,11 @@ export function SymptomChecker() {
                     {filteredSymptoms.map((symptom) => (
                       <Button
                         key={symptom.id}
-                        variant={selectedSymptoms.find(s => s.name === symptom.name) ? "default" : "outline"}
+                        variant={
+                          selectedSymptoms.find((s) => s.name === symptom.name)
+                            ? 'default'
+                            : 'outline'
+                        }
                         size="sm"
                         onClick={() => handleSymptomSelect(symptom.name)}
                         className="text-left justify-start h-auto py-2 px-3"
@@ -265,7 +354,9 @@ export function SymptomChecker() {
                         <Label>Severity</Label>
                         <Select
                           value={symptom.severity}
-                          onValueChange={(value) => handleSymptomUpdate(symptom.id, 'severity', value)}
+                          onValueChange={(value) =>
+                            handleSymptomUpdate(symptom.id, 'severity', value)
+                          }
                         >
                           <SelectTrigger>
                             <SelectValue />
@@ -281,7 +372,9 @@ export function SymptomChecker() {
                         <Label>Duration</Label>
                         <Select
                           value={symptom.duration}
-                          onValueChange={(value) => handleSymptomUpdate(symptom.id, 'duration', value)}
+                          onValueChange={(value) =>
+                            handleSymptomUpdate(symptom.id, 'duration', value)
+                          }
                         >
                           <SelectTrigger>
                             <SelectValue />
@@ -309,11 +402,7 @@ export function SymptomChecker() {
               ))}
 
               <div className="flex justify-end">
-                <Button
-                  onClick={handleAnalyze}
-                  disabled={isAnalyzing}
-                  className="min-w-32"
-                >
+                <Button onClick={handleAnalyze} disabled={isAnalyzing} className="min-w-32">
                   {isAnalyzing ? 'Analyzing...' : 'Analyze Symptoms'}
                 </Button>
               </div>
@@ -329,40 +418,29 @@ export function SymptomChecker() {
               <AlertTriangle className="h-5 w-5" />
               Analysis Results
             </CardTitle>
-            <CardDescription>
-              AI-powered analysis based on your reported symptoms
-            </CardDescription>
+            <CardDescription>AI-powered analysis based on your reported symptoms</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
               <Alert className={getUrgencyColor(lastAnalysis.urgency_level)}>
                 <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>
-                  {lastAnalysis.urgency_level.toUpperCase()} PRIORITY
-                </AlertTitle>
-                <AlertDescription>
-                  {getTriageRecommendation(lastAnalysis).action}
-                </AlertDescription>
+                <AlertTitle>{lastAnalysis.urgency_level.toUpperCase()} PRIORITY</AlertTitle>
+                <AlertDescription>{getTriageRecommendation(lastAnalysis).action}</AlertDescription>
               </Alert>
 
               <div>
                 <h4 className="font-semibold mb-3">Possible Conditions</h4>
                 <div className="space-y-3">
                   {lastAnalysis.possible_conditions.slice(0, 3).map((condition) => (
-                    <div
-                      key={condition.condition}
-                      className="p-4 border rounded-lg"
-                    >
+                    <div key={condition.condition} className="p-4 border rounded-lg">
                       <div className="flex justify-between items-start mb-2">
                         <h5 className="font-medium">{condition.condition}</h5>
                         <Badge variant="outline">
                           {Math.round(condition.probability * 100)}% probability
                         </Badge>
                       </div>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {condition.description}
-                      </p>
-                      <p className="text-sm font-medium text-blue-600">
+                      <p className="text-sm text-muted-foreground mb-2">{condition.description}</p>
+                      <p className="text-sm font-medium text-info">
                         Recommended: {condition.recommended_action}
                       </p>
                     </div>
@@ -375,7 +453,7 @@ export function SymptomChecker() {
                 <ul className="space-y-2">
                   {lastAnalysis.recommendations.map((rec) => (
                     <li key={rec} className="flex items-start gap-2">
-                      <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0" />
+                      <div className="w-2 h-2 bg-info rounded-full mt-2 flex-shrink-0" />
                       <span className="text-sm">{rec}</span>
                     </li>
                   ))}
@@ -385,9 +463,7 @@ export function SymptomChecker() {
               <Alert>
                 <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Important Disclaimer</AlertTitle>
-                <AlertDescription>
-                  {lastAnalysis.disclaimer}
-                </AlertDescription>
+                <AlertDescription>{lastAnalysis.disclaimer}</AlertDescription>
               </Alert>
             </div>
           </CardContent>
@@ -471,7 +547,9 @@ export function SymptomChecker() {
                   <h4 className="font-semibold mb-2">Recommendations</h4>
                   <ul className="space-y-1">
                     {selectedAnalysis.recommendations.map((rec) => (
-                      <li key={rec} className="text-sm">• {rec}</li>
+                      <li key={rec} className="text-sm">
+                        • {rec}
+                      </li>
                     ))}
                   </ul>
                 </div>

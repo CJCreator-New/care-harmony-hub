@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -26,7 +32,7 @@ export function RefillRequestModal({ open, onOpenChange, prescription }: RefillR
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     await (createRefillRequest as any).mutateAsync({
       prescriptionId: prescription.id,
       patientId: prescription.patient_id,
@@ -74,7 +80,7 @@ export function RefillRequestModal({ open, onOpenChange, prescription }: RefillR
               Cancel
             </Button>
             <Button type="submit" disabled={createRefillRequest.isPending}>
-              {createRefillRequest.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {createRefillRequest.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Submit Request
             </Button>
           </DialogFooter>

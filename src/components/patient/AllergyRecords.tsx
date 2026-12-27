@@ -24,9 +24,9 @@ const ALLERGY_ICONS = {
 };
 
 const SEVERITY_COLORS = {
-  mild: 'bg-yellow-100 text-yellow-800 border-yellow-300',
-  moderate: 'bg-orange-100 text-orange-800 border-orange-300',
-  severe: 'bg-red-100 text-red-800 border-red-300',
+  mild: 'bg-warning-subtle text-warning border-warning-border',
+  moderate: 'bg-warning-subtle text-warning border-warning-border',
+  severe: 'bg-destructive-subtle text-destructive border-destructive-border',
 };
 
 export function AllergyRecords({ allergies }: AllergyRecordsProps) {
@@ -41,9 +41,7 @@ export function AllergyRecords({ allergies }: AllergyRecordsProps) {
           <CardDescription>Your allergy information</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground text-center py-8">
-            No allergies recorded
-          </p>
+          <p className="text-muted-foreground text-center py-8">No allergies recorded</p>
         </CardContent>
       </Card>
     );
@@ -53,7 +51,7 @@ export function AllergyRecords({ allergies }: AllergyRecordsProps) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-red-500" />
+          <AlertTriangle className="h-5 w-5 text-destructive" />
           Allergies
         </CardTitle>
         <CardDescription>

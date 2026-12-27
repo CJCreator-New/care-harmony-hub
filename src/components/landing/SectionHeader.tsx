@@ -37,14 +37,14 @@ export function SectionHeader({
       className={cn(
         'mb-14 max-w-2xl',
         align === 'center' ? 'mx-auto text-center' : 'text-left',
-        className,
+        className
       )}
     >
       {eyebrow && <span className="eyebrow text-primary block mb-3">{eyebrow}</span>}
       <h2
         className={cn(
-          'font-display font-normal text-3xl md:text-4xl tracking-tight text-balance',
-          titleClassName,
+          'font-normal text-3xl md:text-4xl tracking-tight text-balance',
+          titleClassName
         )}
       >
         {title}

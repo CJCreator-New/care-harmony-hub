@@ -40,8 +40,8 @@ const activityIcons: Record<string, any> = {
 
 const activityColors: Record<string, string> = {
   patient_registered: 'bg-primary/10 text-primary',
-  consultation: 'bg-doctor/10 text-doctor',
-  prescription: 'bg-pharmacy/10 text-pharmacy',
+  consultation: 'bg-muted text-muted-foreground',
+  prescription: 'bg-muted text-muted-foreground',
   lab_order: 'bg-info/10 text-info',
   payment: 'bg-success/10 text-success',
   alert: 'bg-warning/10 text-warning',
@@ -55,7 +55,7 @@ const statusIcons: Record<string, any> = {
 
 export function RecentActivity({ activities: propActivities }: RecentActivityProps) {
   const { hospital } = useAuth();
-  
+
   const { data: fetchActivities } = useQuery({
     queryKey: ['recent-activities', hospital?.id],
     queryFn: async () => {
@@ -66,26 +66,36 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
         .eq('hospital_id', hospital.id)
         .order('created_at', { ascending: false })
         .limit(10);
-        
+
       if (!data) return [];
-      
+
       return data.map((log: any) => ({
         id: log.id,
         title: log.action_type?.replace(/_/g, ' ') || 'Activity',
-        description: typeof log.details === 'string' ? log.details : (log.details?.reason || log.details?.notes || log.entity_type || 'System action'),
+        description:
+          typeof log.details === 'string'
+            ? log.details
+            : log.details?.reason || log.details?.notes || log.entity_type || 'System action',
         time: formatDistanceToNow(new Date(log.created_at), { addSuffix: true }),
-        type: log.entity_type === 'patients' ? 'patient_registered' : 
-              log.entity_type === 'consultation' ? 'consultation' : 
-              log.entity_type === 'prescription' ? 'prescription' : 
-              log.entity_type === 'lab_order' ? 'lab_order' : 'alert',
-        status: log.severity === 'error' ? 'warning' : 'success'
+        type:
+          log.entity_type === 'patients'
+            ? 'patient_registered'
+            : log.entity_type === 'consultation'
+              ? 'consultation'
+              : log.entity_type === 'prescription'
+                ? 'prescription'
+                : log.entity_type === 'lab_order'
+                  ? 'lab_order'
+                  : 'alert',
+        status: log.severity === 'error' ? 'warning' : 'success',
       }));
     },
-    enabled: !!hospital?.id && (!propActivities || propActivities.length === 0)
+    enabled: !!hospital?.id && (!propActivities || propActivities.length === 0),
   });
 
-  const activities = (propActivities && propActivities.length > 0) ? propActivities : (fetchActivities || []);
-  
+  const activities =
+    propActivities && propActivities.length > 0 ? propActivities : fetchActivities || [];
+
   return (
     <div className="bg-card rounded-xl border border-border overflow-hidden">
       <div className="p-4 border-b border-border">
@@ -97,7 +107,9 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <Activity className="w-12 h-12 text-muted-foreground/50 mb-3" />
           <p className="text-muted-foreground font-medium">No recent activity</p>
-          <p className="text-sm text-muted-foreground/70">Activity will appear here as you use the system</p>
+          <p className="text-sm text-muted-foreground/70">
+            Activity will appear here as you use the system
+          </p>
         </div>
       ) : (
         <div className="divide-y divide-border max-h-[500px] overflow-y-auto">
@@ -106,10 +118,7 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
             const StatusIcon = activity.status ? statusIcons[activity.status] : null;
 
             return (
-              <div
-                key={activity.id}
-                className="flex gap-4 p-4 hover:bg-muted/50 transition-colors"
-              >
+              <div key={activity.id} className="flex gap-4 p-4 hover:bg-muted/50 transition-colors">
                 <div
                   className={cn(
                     'flex items-center justify-center w-10 h-10 rounded-lg shrink-0',
@@ -133,9 +142,7 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
                       />
                     )}
                   </div>
-                  <p className="text-sm text-muted-foreground truncate">
-                    {activity.description}
-                  </p>
+                  <p className="text-sm text-muted-foreground truncate">{activity.description}</p>
                 </div>
 
                 <span className="text-xs text-muted-foreground whitespace-nowrap">

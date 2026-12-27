@@ -11,11 +11,23 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useClinicalPharmacy } from '@/hooks/useClinicalPharmacy';
 import { useDrugUtilizationReview } from '@/hooks/useDrugUtilizationReview';
 import { formatCurrency } from '@/lib/currency';
@@ -64,21 +76,30 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
 
   const getSeverityColor = (severity: string) => {
     switch (severity) {
-      case 'critical': return 'destructive';
-      case 'high': return 'destructive';
-      case 'medium': return 'secondary';
-      case 'low': return 'outline';
-      default: return 'outline';
+      case 'critical':
+        return 'destructive';
+      case 'high':
+        return 'destructive';
+      case 'medium':
+        return 'secondary';
+      case 'low':
+        return 'outline';
+      default:
+        return 'outline';
     }
   };
 
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case 'critical':
-      case 'high': return <AlertTriangle className="h-4 w-4 text-red-500" />;
-      case 'medium': return <Clock className="h-4 w-4 text-yellow-500" />;
-      case 'low': return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-      default: return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+      case 'high':
+        return <AlertTriangle className="h-4 w-4 text-destructive" />;
+      case 'medium':
+        return <Clock className="h-4 w-4 text-warning" />;
+      case 'low':
+        return <CheckCircle2 className="h-4 w-4 text-success" />;
+      default:
+        return <CheckCircle2 className="h-4 w-4 text-success" />;
     }
   };
 
@@ -115,9 +136,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{clinicalStats?.total_interventions || 0}</div>
-            <p className="text-xs text-muted-foreground">
-              This month
-            </p>
+            <p className="text-xs text-muted-foreground">This month</p>
           </CardContent>
         </Card>
 
@@ -128,9 +147,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{clinicalStats?.therapy_reviews || 0}</div>
-            <p className="text-xs text-muted-foreground">
-              Completed this month
-            </p>
+            <p className="text-xs text-muted-foreground">Completed this month</p>
           </CardContent>
         </Card>
 
@@ -154,9 +171,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatCurrency(durStats?.cost_savings || 0)}</div>
-            <p className="text-xs text-muted-foreground">
-              This month
-            </p>
+            <p className="text-xs text-muted-foreground">This month</p>
           </CardContent>
         </Card>
       </div>
@@ -205,9 +220,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
                         <TableCell>
                           {intervention.patients?.first_name} {intervention.patients?.last_name}
                         </TableCell>
-                        <TableCell>
-                          {getMedicationSummary(intervention.prescriptions)}
-                        </TableCell>
+                        <TableCell>{getMedicationSummary(intervention.prescriptions)}</TableCell>
                         <TableCell>
                           <Badge variant="outline">
                             {intervention.intervention_type.replace('_', ' ')}
@@ -220,7 +233,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={intervention.resolved ? "default" : "secondary"}>
+                          <Badge variant={intervention.resolved ? 'default' : 'secondary'}>
                             {intervention.resolved ? 'Resolved' : 'Pending'}
                           </Badge>
                         </TableCell>
@@ -306,23 +319,33 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
                           {review.patients?.first_name} {review.patients?.last_name}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline">
-                            {review.review_type}
-                          </Badge>
+                          <Badge variant="outline">{review.review_type}</Badge>
                         </TableCell>
                         <TableCell>
                           <div className="flex gap-1">
-                            {review.effectiveness_evaluated && <Badge variant="secondary" className="text-xs">Effectiveness</Badge>}
-                            {review.safety_assessed && <Badge variant="secondary" className="text-xs">Safety</Badge>}
-                            {review.adherence_evaluated && <Badge variant="secondary" className="text-xs">Adherence</Badge>}
+                            {review.effectiveness_evaluated && (
+                              <Badge variant="secondary" className="text-xs">
+                                Effectiveness
+                              </Badge>
+                            )}
+                            {review.safety_assessed && (
+                              <Badge variant="secondary" className="text-xs">
+                                Safety
+                              </Badge>
+                            )}
+                            {review.adherence_evaluated && (
+                              <Badge variant="secondary" className="text-xs">
+                                Adherence
+                              </Badge>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <span className="text-sm">{review.recommendations?.length || 0} recommendations</span>
+                          <span className="text-sm">
+                            {review.recommendations?.length || 0} recommendations
+                          </span>
                         </TableCell>
-                        <TableCell>
-                          {format(new Date(review.created_at), 'MMM dd, yyyy')}
-                        </TableCell>
+                        <TableCell>{format(new Date(review.created_at), 'MMM dd, yyyy')}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -343,9 +366,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
             </CardHeader>
             <CardContent>
               {durFindings?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">
-                  No DUR findings found
-                </div>
+                <div className="text-center py-4 text-muted-foreground">No DUR findings found</div>
               ) : (
                 <Table>
                   <TableHeader>
@@ -364,13 +385,9 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
                         <TableCell>
                           {finding.patients?.first_name} {finding.patients?.last_name}
                         </TableCell>
+                        <TableCell>{getMedicationSummary(finding.prescriptions)}</TableCell>
                         <TableCell>
-                          {getMedicationSummary(finding.prescriptions)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">
-                            {finding.finding_type.replace('_', ' ')}
-                          </Badge>
+                          <Badge variant="outline">{finding.finding_type.replace('_', ' ')}</Badge>
                         </TableCell>
                         <TableCell>
                           <Badge variant={getSeverityColor(finding.severity)}>
@@ -379,7 +396,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={finding.resolved ? "default" : "secondary"}>
+                          <Badge variant={finding.resolved ? 'default' : 'secondary'}>
                             {finding.resolved ? 'Resolved' : 'Pending'}
                           </Badge>
                         </TableCell>
@@ -415,9 +432,7 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
             </CardHeader>
             <CardContent>
               {pendingReviews?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">
-                  No pending reviews
-                </div>
+                <div className="text-center py-4 text-muted-foreground">No pending reviews</div>
               ) : (
                 <Table>
                   <TableHeader>

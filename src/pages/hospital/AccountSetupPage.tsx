@@ -9,14 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { 
-  Building2, 
-  User, 
-  CheckCircle2, 
-  ArrowRight, 
-  ArrowLeft,
-  Users
-} from 'lucide-react';
+import { Building2, User, CheckCircle2, ArrowRight, ArrowLeft, Users } from 'lucide-react';
 
 type SetupStep = 'profile' | 'hospital' | 'role' | 'complete';
 
@@ -93,7 +86,11 @@ export default function AccountSetupPage() {
   const handleProfileSubmit = async () => {
     if (!user) return;
     if (!firstName.trim() || !lastName.trim()) {
-      toast({ title: 'Error', description: 'First and last name are required', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: 'First and last name are required',
+        variant: 'destructive',
+      });
       return;
     }
 
@@ -135,7 +132,11 @@ export default function AccountSetupPage() {
       setCurrentStep('hospital');
     } catch (error) {
       console.error('Profile error:', error);
-      toast({ title: 'Error', description: 'Failed to save profile. Please try again.', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: 'Failed to save profile. Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -167,7 +168,11 @@ export default function AccountSetupPage() {
       navigate('/hospital/role-setup');
     } catch (error) {
       console.error('Hospital error:', error);
-      toast({ title: 'Error', description: 'Failed to create hospital. Please try again.', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: 'Failed to create hospital. Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -198,15 +203,29 @@ export default function AccountSetupPage() {
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-2xl font-bold text-foreground">Account Setup</h1>
             <Badge variant="outline" className="text-sm">
-              Step {currentStep === 'profile' ? 1 : currentStep === 'hospital' ? 2 : currentStep === 'role' ? 3 : 4} of 4
+              Step{' '}
+              {currentStep === 'profile'
+                ? 1
+                : currentStep === 'hospital'
+                  ? 2
+                  : currentStep === 'role'
+                    ? 3
+                    : 4}{' '}
+              of 4
             </Badge>
           </div>
           <Progress value={stepProgress[currentStep]} className="h-2" />
           <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-            <span className={currentStep === 'profile' ? 'text-primary font-medium' : ''}>Profile</span>
-            <span className={currentStep === 'hospital' ? 'text-primary font-medium' : ''}>Hospital</span>
+            <span className={currentStep === 'profile' ? 'text-primary font-medium' : ''}>
+              Profile
+            </span>
+            <span className={currentStep === 'hospital' ? 'text-primary font-medium' : ''}>
+              Hospital
+            </span>
             <span className={currentStep === 'role' ? 'text-primary font-medium' : ''}>Role</span>
-            <span className={currentStep === 'complete' ? 'text-primary font-medium' : ''}>Complete</span>
+            <span className={currentStep === 'complete' ? 'text-primary font-medium' : ''}>
+              Complete
+            </span>
           </div>
         </div>
 
@@ -258,7 +277,7 @@ export default function AccountSetupPage() {
               <div className="flex justify-end pt-4">
                 <Button onClick={handleProfileSubmit} disabled={isSubmitting}>
                   {isSubmitting ? 'Saving...' : 'Continue'}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
             </CardContent>
@@ -358,12 +377,12 @@ export default function AccountSetupPage() {
               </div>
               <div className="flex justify-between pt-4">
                 <Button variant="outline" onClick={() => setCurrentStep('profile')}>
-                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  <ArrowLeft className="h-4 w-4" />
                   Back
                 </Button>
                 <Button onClick={handleHospitalSubmit} disabled={isSubmitting}>
                   {isSubmitting ? 'Creating...' : 'Continue'}
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
             </CardContent>
@@ -385,13 +404,16 @@ export default function AccountSetupPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-                Your account is ready, but role assignment is still pending. Continue to role setup to complete onboarding.
+                Your account is ready, but role assignment is still pending. Continue to role setup
+                to complete onboarding.
               </div>
               <div className="flex justify-end gap-3 pt-4">
-                <Button variant="outline" onClick={handleSignOut}>Sign out</Button>
+                <Button variant="outline" onClick={handleSignOut}>
+                  Sign out
+                </Button>
                 <Button onClick={handleGoToRoleSetup}>
                   Continue to Role Setup
-                  <ArrowRight className="ml-2 h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
             </CardContent>
@@ -401,8 +423,8 @@ export default function AccountSetupPage() {
         {currentStep === 'complete' && (
           <Card>
             <CardContent className="py-12 text-center">
-              <div className="mx-auto w-16 h-16 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mb-4">
-                <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" />
+              <div className="mx-auto w-16 h-16 bg-success-subtle rounded-full flex items-center justify-center mb-4">
+                <CheckCircle2 className="h-8 w-8 text-success " />
               </div>
               <h2 className="text-2xl font-bold mb-2">All Set!</h2>
               <p className="text-muted-foreground mb-6">

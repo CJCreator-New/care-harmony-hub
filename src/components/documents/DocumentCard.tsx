@@ -53,15 +53,15 @@ const documentTypeLabels: Record<string, string> = {
 };
 
 const documentTypeColors: Record<string, string> = {
-  lab_report: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300',
-  imaging: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300',
-  prescription: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-  consent: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-  referral: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300',
-  discharge: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
-  insurance: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-300',
-  identification: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300',
-  other: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300',
+  lab_report: 'bg-info-subtle text-info  ',
+  imaging: 'bg-primary-subtle text-primary  ',
+  prescription: 'bg-success-subtle text-success  ',
+  consent: 'bg-warning-subtle text-warning  ',
+  referral: 'bg-warning-subtle text-warning  ',
+  discharge: 'bg-destructive-subtle text-destructive  ',
+  insurance: 'bg-primary-subtle text-primary  ',
+  identification: 'bg-info-subtle text-info  ',
+  other: 'bg-muted text-foreground  ',
 };
 
 const formatFileSize = (bytes: number | null): string => {
@@ -87,20 +87,23 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
   const Icon = getFileIcon(document.mime_type);
 
   return (
-    <Card className="hover:shadow-md transition-shadow cursor-pointer group" onClick={() => onView(document)}>
+    <Card
+      className="hover:shadow-md transition-shadow cursor-pointer group"
+      onClick={() => onView(document)}
+    >
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <div className="p-2 bg-muted rounded-lg">
             <Icon className="h-8 w-8 text-muted-foreground" />
           </div>
-          
+
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h3 className="font-medium truncate">{document.title}</h3>
                 <p className="text-sm text-muted-foreground truncate">{document.file_name}</p>
               </div>
-              
+
               <DropdownMenu>
                 <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
                   <Button
@@ -113,27 +116,42 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onView(document); }}>
-                    <Eye className="mr-2 h-4 w-4" />
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onView(document);
+                    }}
+                  >
+                    <Eye className="h-4 w-4" />
                     View
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(document); }}>
-                    <Download className="mr-2 h-4 w-4" />
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDownload(document);
+                    }}
+                  >
+                    <Download className="h-4 w-4" />
                     Download
                   </DropdownMenuItem>
-                  <DropdownMenuItem 
-                    onClick={(e) => { e.stopPropagation(); onDelete(document); }}
+                  <DropdownMenuItem
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(document);
+                    }}
                     className="text-destructive"
                   >
-                    <Trash2 className="mr-2 h-4 w-4" />
+                    <Trash2 className="h-4 w-4" />
                     Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            
+
             <div className="flex flex-wrap items-center gap-2 mt-2">
-              <Badge className={documentTypeColors[document.document_type] || documentTypeColors.other}>
+              <Badge
+                className={documentTypeColors[document.document_type] || documentTypeColors.other}
+              >
                 {documentTypeLabels[document.document_type] || document.document_type}
               </Badge>
               {document.is_confidential && (
@@ -143,7 +161,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                 </Badge>
               )}
             </div>
-            
+
             <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
               <span>{format(new Date(document.created_at), 'MMM d, yyyy')}</span>
               {document.file_size && <span>{formatFileSize(document.file_size)}</span>}

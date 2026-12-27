@@ -1,8 +1,9 @@
-/* Fonts loaded via <link> in index.html for better performance */
-@import './styles/typography.css';
-@import './styles/spacing.css';
-@import './styles/colors.css';
-@import './styles/surfaces.css';
+/*
+ * Entry stylesheet. Colour lives in styles/tokens.css (generated), type and spacing scales in
+ * tailwind.config.ts, component looks in components/ui. See docs/product/DESIGN_SYSTEM.md.
+ */
+@import './styles/fonts.css';
+@import './styles/tokens.css';
 
 @tailwind base;
 @tailwind components;
@@ -10,381 +11,313 @@
 
 @layer base {
   :root {
-    /* Font Families */
-    --font-display: 'DM Serif Display', Georgia, serif;
-    --font-sans: 'Outfit', system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+    color-scheme: light;
 
-    /* Healthcare Primary - Teal */
-    --background: 0 0% 98%;
-    --foreground: 222 47% 11%;
+    /* Radius: controls 8, cards 12, overlays 16. An inner radius is the outer one minus its padding. */
+    --radius: 0.5rem;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    /* Shell geometry. Focus scrolling and sticky offsets read these. */
+    --header-height: 3.5rem;
+    --sidebar-width: 15rem;
+    --sidebar-width-collapsed: 4rem;
+    --tabbar-height: 0rem;
+    --dock-height: 0rem;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    /* Elevation. Borders separate resting surfaces; shadows mean "floating above". */
+    --shadow-color: 200 30% 12%;
+    --shadow-raised: 0 1px 2px hsl(var(--shadow-color) / 0.05);
+    --shadow-float:
+      0 2px 4px -1px hsl(var(--shadow-color) / 0.06),
+      0 8px 20px -4px hsl(var(--shadow-color) / 0.12);
+    --shadow-modal:
+      0 4px 10px -2px hsl(var(--shadow-color) / 0.08),
+      0 28px 56px -12px hsl(var(--shadow-color) / 0.24);
+    --highlight: 0 0% 100% / 0;
 
-    /* Primary - Teal Healthcare (contrast-tuned: white text on --primary is 5.5:1, --primary as text on white is 5.5:1) */
-    --primary: 173 65% 28%;
-    --primary-vivid: 173 70% 27%;
-    --primary-foreground: 0 0% 100%;
-
-    /* Secondary - Slate Blue */
-    --secondary: 215 25% 95%;
-    --secondary-foreground: 222 47% 11%;
-
-    --muted: 215 20% 94%;
-    --muted-foreground: 215 16% 44%; /* Darkened from 47% → 44% for WCAG AA 4.5:1 on white (now ~4.76:1) */
-
-    --accent: 215 25% 93%;
-    --accent-foreground: 222 47% 11%;
-
-    --destructive: 0 84% 47%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 215 20% 88%;
-    --input: 215 20% 88%;
-    --ring: 173 65% 28%;
-
-    /* Vivid accent - warm amber for CTAs, highlights, notifications */
-    --accent-vivid: 38 95% 52%;
-
-    /* Surface hierarchy */
-    --surface-0: 0 0% 100%;
-    --surface-1: 215 30% 98%;
-    --surface-2: 215 25% 95%;
-    --surface-3: 215 20% 90%;
-
-    --radius: 0.625rem;
-
-    /* Role-Based Colors */
-    --doctor: 217 91% 60%;
-    --doctor-light: 217 100% 95%;
-    --nurse: 142 76% 36%;
-    --nurse-light: 142 76% 95%;
-    --pharmacy: 271 70% 36%;
-    --pharmacy-light: 271 81% 95%;
-    --receptionist: 25 95% 53%;
-    --receptionist-light: 25 95% 95%;
-    --admin: 0 72% 51%;
-    --admin-light: 0 72% 95%;
-    --patient: 173 58% 39%;
-    --patient-light: 173 58% 95%;
-
-    /* Status Colors (light theme: every status colour is >= 5:1 against white,
-       so it passes as text on white/tinted surfaces and as solid fill with white text) */
-    --success: 142 76% 28%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 31%;
-    --warning-foreground: 0 0% 100%;
-    --info: 199 89% 35%;
-    --info-foreground: 0 0% 100%;
-    --critical: 0 84% 47%;
-    --critical-foreground: 0 0% 100%;
-
-    /* Priority Colors */
-    --priority-emergency: 0 84% 60%;
-    --priority-urgent: 25 95% 53%;
-    --priority-normal: 217 91% 60%;
-    --priority-low: 215 16% 47%;
-
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(173, 65%, 28%) 0%, hsl(199, 89%, 35%) 100%);
-    --gradient-hero:
-      radial-gradient(ellipse 120% 80% at 20% 50%, hsl(173 65% 42% / 0.9) 0%, transparent 60%),
-      radial-gradient(ellipse 80% 60% at 80% 20%, hsl(199 89% 48% / 0.6) 0%, transparent 50%),
-      linear-gradient(160deg, hsl(220 35% 8%) 0%, hsl(173 45% 15%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(0, 0%, 100%) 0%, hsl(215, 30%, 98%) 100%);
-    --gradient-subtle: linear-gradient(180deg, hsl(215 30% 98%) 0%, hsl(0 0% 100%) 100%);
-
-    /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(215 20% 11% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(215 20% 11% / 0.1), 0 2px 4px -2px hsl(215 20% 11% / 0.1);
-    --shadow-lg: 0 10px 15px -3px hsl(215 20% 11% / 0.1), 0 4px 6px -4px hsl(215 20% 11% / 0.1);
-    --shadow-xl: 0 20px 25px -5px hsl(215 20% 11% / 0.1), 0 8px 10px -6px hsl(215 20% 11% / 0.1);
-    --shadow-glow: 0 0 20px hsl(173 65% 42% / 0.35);
-    --shadow-glow-vivid: 0 8px 24px hsl(173 65% 42% / 0.4);
-
-    /* Hero panels: solid base so light text never depends on the gradient image */
-    --hero-background: 220 35% 8%;
-
-    /* Sidebar */
-    --sidebar-background: 220 35% 8%;
-    --sidebar-foreground: 215 20% 85%;
-    --sidebar-primary: 173 65% 28%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 35% 14%;
-    --sidebar-accent-foreground: 215 20% 92%;
-    --sidebar-border: 220 35% 16%;
-    --sidebar-ring: 173 65% 42%;
+    /* Motion. The spring is a linear() sampling with a bezier fallback for older engines. */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in: cubic-bezier(0.55, 0, 0.85, 0.35);
+    --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
   }
 
   .dark {
-    --background: 222 47% 6%;
-    --foreground: 215 20% 95%;
-
-    /* Dark-mode gradient — 3-layer mesh, dimmed for readability */
-    --gradient-hero:
-      radial-gradient(ellipse 120% 80% at 20% 50%, hsl(173 65% 30% / 0.8) 0%, transparent 60%),
-      radial-gradient(ellipse 80% 60% at 80% 20%, hsl(199 89% 35% / 0.5) 0%, transparent 50%),
-      linear-gradient(160deg, hsl(220 35% 5%) 0%, hsl(173 45% 10%) 100%);
-
-    --card: 222 47% 9%;
-    --card-foreground: 215 20% 95%;
-
-    --popover: 222 47% 9%;
-    --popover-foreground: 215 20% 95%;
-
-    /* Dark theme: primary is a light-enough teal to be text on the dark surface (7.7:1),
-       so solid fills use dark text (--primary-foreground) instead of white (white on it would be 2.5:1). */
-    --primary: 173 58% 45%;
-    --primary-vivid: 173 65% 52%;
-    --primary-foreground: 222 47% 6%;
-
-    --secondary: 222 47% 14%;
-    --secondary-foreground: 215 20% 95%;
-
-    --muted: 222 47% 14%;
-    --muted-foreground: 215 20% 60%;
-
-    --accent: 222 47% 14%;
-    --accent-foreground: 215 20% 95%;
-
-    --destructive: 0 84% 66%;
-    --destructive-foreground: 222 47% 6%;
-
-    /* Status colours, dark theme: light tints of each hue so they pass as text on the dark card (>= 5.8:1)
-       and, with dark text, as solid fills (>= 6:1). */
-    --success: 142 70% 48%;
-    --success-foreground: 222 47% 6%;
-    --warning: 38 92% 56%;
-    --warning-foreground: 222 47% 6%;
-    --info: 199 89% 56%;
-    --info-foreground: 222 47% 6%;
-    --pharmacy: 271 85% 72%;
-    --critical: 0 84% 66%;
-    --critical-foreground: 222 47% 6%;
-
-    --border: 222 47% 18%;
-    --input: 222 47% 18%;
-    --ring: 173 58% 45%;
-
-    --sidebar-background: 222 47% 6%;
-    --sidebar-foreground: 215 20% 85%;
-    --sidebar-primary: 173 58% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222 47% 12%;
-    --sidebar-accent-foreground: 215 20% 90%;
-    --sidebar-border: 222 47% 14%;
-    --sidebar-ring: 173 58% 45%;
+    color-scheme: dark;
+    --shadow-color: 0 0% 0%;
+    --shadow-raised: 0 1px 2px hsl(var(--shadow-color) / 0.3);
+    --shadow-float: 0 8px 24px -4px hsl(var(--shadow-color) / 0.5);
+    --shadow-modal: 0 28px 56px -12px hsl(var(--shadow-color) / 0.7);
+    /* Dark surfaces rise by getting lighter, plus a hairline of light on the top edge. */
+    --highlight: 0 0% 100% / 0.05;
   }
-}
 
-@layer base {
+  @media (max-width: 47.99rem) {
+    :root:has(.shell-tabbar) {
+      --tabbar-height: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+    }
+  }
+
+  @supports (animation-timing-function: linear(0, 1)) {
+    :root {
+      --ease-spring: linear(
+        0,
+        0.009,
+        0.035 2.1%,
+        0.141,
+        0.281 6.7%,
+        0.723 12.9%,
+        0.938 16.7%,
+        1.017,
+        1.041 22.4%,
+        1.046,
+        1.043 27.4%,
+        1.01 36%,
+        0.998 44%,
+        1
+      );
+    }
+  }
+
   * {
     @apply border-border;
   }
 
-  body {
-    @apply bg-background text-foreground font-sans antialiased;
-    font-family: var(--font-sans);
+  html {
+    /* Percentage, not px: the browser's own font-size setting has to keep working. */
+    font-size: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-block: calc(var(--header-height) + 1rem)
+      calc(var(--dock-height) + var(--tabbar-height) + 1rem);
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    @apply tracking-tight;
-    /* font-weight intentionally set to 700 in styles/typography.css */
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    overscroll-behavior-y: contain;
+    text-wrap: pretty;
+  }
+
+  /* Element defaults for unstyled markup. Any utility class overrides them. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  h1 {
+    @apply text-2xl;
+  }
+  h2 {
+    @apply text-xl;
+  }
+  h3 {
+    @apply text-lg;
+  }
+
+  table,
+  time,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: theme('fontFamily.mono');
+    font-feature-settings: normal;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+
+  /*
+   * One focus indicator for the whole product: a solid outline with a gap, so it reads on any
+   * neighbouring colour and survives forced-colors mode, which removes box-shadow rings.
+   */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* iOS zooms the page when a focused field is under 16px. */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(1rem, 16px);
+    }
+
+    /* 44px touch targets. Checkboxes, radios and switches widen their hit area instead. */
+    button:not([role='checkbox'], [role='radio'], [role='switch'], [data-compact]),
+    [role='tab'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='option'],
+    summary {
+      min-height: 2.75rem;
+    }
+
+    button,
+    a,
+    [role='button'] {
+      touch-action: manipulation;
+    }
+  }
+
+  /* One icon weight. */
+  .lucide {
+    stroke-width: 1.75;
   }
 }
 
 @layer components {
-  .glass-card {
-    @apply bg-card/80 backdrop-blur-sm border border-border/50 rounded-xl shadow-md;
+  .eyebrow {
+    @apply text-xs font-semibold text-muted-foreground;
   }
 
-  .gradient-primary {
-    background: var(--gradient-primary);
+  .lead {
+    @apply max-w-[60ch] text-lg text-muted-foreground;
   }
 
-  .gradient-hero {
-    background-color: hsl(var(--hero-background));
-    background-image: var(--gradient-hero);
+  /* Identifiers: MRN, invoice and batch numbers, doses. */
+  .identifier {
+    @apply font-mono text-[0.9286em] tabular-nums;
   }
 
-  .shadow-glow {
-    box-shadow: var(--shadow-glow);
+  /* Resting surface: hairline border, no shadow. */
+  .surface {
+    @apply rounded-xl border bg-card text-card-foreground;
+    box-shadow: inset 0 1px 0 hsl(var(--highlight));
   }
 
-  .animate-fade-in {
-    animation: fadeIn 0.5s ease-out forwards;
+  /* Menus, popovers, toasts. */
+  .surface-float {
+    @apply rounded-xl border bg-popover text-popover-foreground;
+    box-shadow:
+      var(--shadow-float),
+      inset 0 1px 0 hsl(var(--highlight));
   }
 
-  .animate-slide-up {
-    animation: slideUp 0.5s ease-out forwards;
+  /* Dialogs and sheets. */
+  .surface-modal {
+    @apply border bg-popover text-popover-foreground;
+    box-shadow:
+      var(--shadow-modal),
+      inset 0 1px 0 hsl(var(--highlight));
   }
 
-  /* ─── Surface Depth System ─────────────────────────────────── */
-
-  /* Noise texture overlay — adds tactile grain to hero/sidebar surfaces */
-  .surface-noise::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
-    pointer-events: none;
-    border-radius: inherit;
-    z-index: 0;
+  /*
+   * Priority glyphs. Each level has its own silhouette, so it survives greyscale printing and
+   * colour-blind vision. Drawn in currentColor.
+   */
+  .glyph-emergency,
+  .glyph-urgent,
+  .glyph-high,
+  .glyph-normal,
+  .glyph-low {
+    display: inline-block;
+    flex: none;
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    background: currentColor;
+    forced-color-adjust: none;
+  }
+  .glyph-emergency {
+    clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+  }
+  .glyph-urgent {
+    clip-path: polygon(50% 4%, 100% 96%, 0 96%);
+  }
+  .glyph-high {
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  }
+  .glyph-normal {
+    border-radius: 9999px;
+  }
+  .glyph-low {
+    border-radius: 9999px;
+    background: none;
+    border: 1.5px solid currentColor;
   }
 
-  /* Dot-grid overlay — subtle geometric pattern for hero panels */
-  .hero-panel-grid {
-    background-image: radial-gradient(circle, hsl(0 0% 100% / 0.07) 1px, transparent 1px);
-    background-size: 24px 24px;
+  /*
+   * Shell. The dock and the tab bar are fixed, so the page pads itself by their heights. On very
+   * short viewports (a phone on its side, or 400% zoom) fixed chrome would hide the content and the
+   * focused control, so everything returns to normal flow.
+   */
+  .shell-header {
+    @apply sticky top-0 z-header;
+  }
+  .shell-dock {
+    @apply fixed bottom-[var(--tabbar-height)] right-0 z-dock max-h-[45dvh] overflow-y-auto overscroll-contain;
+    left: var(--shell-inset, 0rem);
+    transition: left 240ms var(--ease-out);
+  }
+  .shell-dock > :not(:empty) {
+    box-shadow: 0 -8px 24px -8px hsl(var(--shadow-color) / 0.18);
+  }
+  .shell-content {
+    padding-left: var(--shell-inset, 0rem);
+    transition: padding-left 240ms var(--ease-out);
+  }
+  .shell-main {
+    padding-bottom: calc(var(--dock-height) + var(--tabbar-height) + 2rem);
+  }
+  @media (max-height: 26rem) {
+    .shell-header,
+    .shell-dock,
+    .shell-tabbar {
+      position: static;
+      max-height: none;
+    }
+    .shell-main {
+      padding-bottom: 2rem;
+    }
   }
 
-  /* Floating decorative circle — bottom-right ambient glow */
-  .hero-panel-circle-br::after {
-    content: '';
-    position: absolute;
-    bottom: -80px;
-    right: -80px;
-    width: 320px;
-    height: 320px;
-    border-radius: 50%;
-    background: radial-gradient(circle, hsl(199 89% 60% / 0.18) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  /* Floating decorative vertical line — top-right accent */
-  .hero-panel-line::before {
-    content: '';
-    position: absolute;
-    top: 8%;
-    right: 18%;
-    width: 1px;
-    height: 140px;
-    background: linear-gradient(to bottom, transparent, hsl(0 0% 100% / 0.25), transparent);
-    pointer-events: none;
-  }
-
-  /* Card elevation variants */
-  .card-flat {
-    box-shadow: 0 1px 3px hsl(215 20% 11% / 0.06);
-  }
-
-  .card-raised {
-    box-shadow: 0 4px 12px hsl(215 20% 11% / 0.08), 0 1px 3px hsl(215 20% 11% / 0.06);
-  }
-
-  .card-float {
-    box-shadow: 0 16px 40px hsl(215 20% 11% / 0.12), 0 4px 12px hsl(215 20% 11% / 0.08);
-  }
-
-  /* Card hover lift — apply with card-raised or card-float */
-  .card-interactive {
-    transition: transform 200ms ease, box-shadow 200ms ease;
-    cursor: pointer;
-  }
-
-  .card-interactive:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 20px 48px hsl(215 20% 11% / 0.14), 0 6px 16px hsl(215 20% 11% / 0.10);
-  }
-
-  /* Enhanced focus ring for inputs */
-  input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible {
-    border-color: hsl(var(--primary)) !important;
-    /* Solid 2px ring (no alpha) so the focus indicator meets WCAG 1.4.11 3:1 */
-    box-shadow: 0 0 0 2px hsl(var(--ring)) !important;
-    outline: none !important;
-    transition: box-shadow 150ms ease, border-color 150ms ease;
-  }
-
-  .animate-pulse-slow {
-    animation: pulse 3s ease-in-out infinite;
-  }
-
-  /* Fix Radix Collapsible visibility — use data-state instead of !important */
-  [data-radix-collapsible-content][data-state="closed"] {
-    display: none;
-  }
-
-  [data-radix-collapsible-content][data-state="open"] {
-    display: block;
-    overflow: visible; /* Allow nested dropdowns/popovers to escape container */
+  /* Enter animation for lists: opacity and transform only, capped at eight steps. */
+  .stagger > * {
+    animation: rise 320ms var(--ease-out) both;
+    animation-delay: calc(min(var(--i, 0), 8) * 30ms);
   }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
+  @supports (corner-shape: squircle) {
+    .rounded-xl,
+    .rounded-2xl {
+      corner-shape: squircle;
+    }
   }
 }
 
-/* Accessibility: Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
 
-/* Accessibility: Enhanced focus indicators */
-@layer base {
-  :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
-  }
-  
-  /* Skip link styles */
-  .skip-link {
-    @apply sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-primary focus:text-primary-foreground focus:rounded-md focus:shadow-lg;
-  }
-}
-
-/* High contrast mode support */
-@media (prefers-contrast: high) {
-  :root {
-    --border: 215 20% 40%;
-    --ring: 173 58% 25%;
-  }
-  
-  .dark {
-    --border: 222 47% 50%;
-    --ring: 173 58% 60%;
-  }
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.7;
+@media print {
+  aside,
+  header,
+  [data-shell-chrome] {
+    display: none !important;
   }
 }

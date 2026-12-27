@@ -3,70 +3,48 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActivityLog } from '@/hooks/useActivityLog';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { useCriticalLabAlerts } from '@/hooks/useCriticalLabAlerts';
+import { useTheme } from '@/contexts/ThemeContext';
 import { NotificationsSystem } from '@/components/common/NotificationsSystem';
-import { ThemeToggle } from '@/components/theme/ThemeToggle';
-import { GroupedSidebar } from './GroupedSidebar';
 import { Breadcrumb } from '@/components/navigation/Breadcrumb';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
 import { ConnectionStatusBanner } from '@/components/admin/ConnectionStatusBanner';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { CriticalLabAlertBanner } from '@/components/labs/CriticalLabAlertBanner';
 import { CriticalResultSafeguardBanner } from '@/components/safety/CriticalResultSafeguardBanner';
-import { useCriticalLabAlerts } from '@/hooks/useCriticalLabAlerts';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { GlobalSearchDialog } from '@/components/search/GlobalSearchDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { GlobalSearchDialog } from '@/components/search/GlobalSearchDialog';
+import { Kbd } from '@/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
-  Home,
-  Users,
-  Calendar,
-  Stethoscope,
-  Pill,
-  TestTube2,
-  CreditCard,
-  Bell,
-  BarChart3,
-  Package,
-  FileText,
-  ClipboardList,
-  Video,
-  Settings,
+  Activity,
   LogOut,
   Menu,
-  X,
-  Activity,
-  ChevronDown,
-  ChevronLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
-  Brain,
-  Target,
-  Clock,
-  Mic,
+  UserRound,
+  X,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
 import { clearDevTestRole, getDevTestRole, setDevTestRole } from '@/utils/devRoleSwitch';
-
-const roleColors: Record<UserRole, string> = {
-  admin: 'admin',
-  doctor: 'doctor',
-  nurse: 'nurse',
-  receptionist: 'receptionist',
-  pharmacist: 'pharmacy',
-  lab_technician: 'info',
-  patient: 'patient',
-};
+import { GroupedSidebar } from './GroupedSidebar';
+import { MobileTabBar } from './MobileTabBar';
+import { StatusDock } from './StatusDock';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -116,6 +94,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     }
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const { theme, setTheme } = useTheme();
   const { profile, hospital, primaryRole, roles, user, logout } = useAuth();
   const { logActivity } = useActivityLog();
   // Dynamic page title from route map; each page can override by calling
@@ -132,17 +111,30 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const persistedTestRole = getDevTestRole(roles);
 
-  // Detect macOS for keyboard shortcut display
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-
   // Session timeout is handled centrally in AuthContext — no duplicate here.
 
-  // Keyboard shortcut for search
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      try {
+        localStorage.setItem('sidebar-collapsed', String(!collapsed));
+      } catch {
+        // Private browsing: the choice lasts for this page only.
+      }
+      return !collapsed;
+    });
+  };
+
+  // Shortcuts always use a modifier: a bare letter would fire while someone dictates or scans a barcode.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+      if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setSearchOpen(true);
+        setSearchOpen((open) => !open);
+      }
+      if (mod && e.key.toLowerCase() === 'b' && !(e.target as HTMLElement).isContentEditable) {
+        e.preventDefault();
+        toggleSidebar();
       }
       // Escape closes the mobile sidebar
       if (e.key === 'Escape' && sidebarOpen) {
@@ -232,276 +224,214 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     window.location.reload();
   };
 
-  const getInitials = (firstName: string, lastName: string) => {
-    return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
-  };
+  const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ');
+  const initials = [profile?.first_name, profile?.last_name]
+    .map((name) => name?.charAt(0) ?? '')
+    .join('');
+  const shellInset = isNarrow
+    ? '0rem'
+    : `var(${sidebarCollapsed ? '--sidebar-width-collapsed' : '--sidebar-width'})`;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Mobile sidebar backdrop. Escape and the close button are the keyboard routes; this is pointer-only. */}
+    <div
+      className="min-h-dvh bg-background"
+      style={{ '--shell-inset': shellInset } as React.CSSProperties}
+    >
+      {/* Pointer-only. Escape and the close button are the keyboard routes. */}
       {sidebarOpen && (
         <button
           type="button"
           tabIndex={-1}
-          className="fixed inset-0 bg-foreground/20 backdrop-blur-sm z-40 lg:hidden cursor-default"
+          className="fixed inset-0 z-sidebar animate-fade-in cursor-default bg-overlay/40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-label="Dismiss navigation menu"
         />
       )}
 
-      {/* Sidebar. Off-canvas on narrow screens: inert while closed so its links are not reachable. */}
+      {/* Off-canvas on narrow screens: inert while closed so its links are not reachable. */}
       <aside
         id="app-sidebar"
         className={cn(
-          'fixed top-0 left-0 z-50 h-full bg-sidebar transform transition-all duration-300 ease-in-out motion-reduce:transition-none lg:translate-x-0 overflow-hidden',
-          sidebarCollapsed ? 'w-16' : 'w-64',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          'fixed inset-y-0 left-0 z-sidebar flex flex-col border-r border-sidebar-border bg-sidebar transition-[transform,width] duration-enter motion-reduce:transition-none lg:translate-x-0',
+          sidebarCollapsed && !isNarrow
+            ? 'w-[--sidebar-width-collapsed]'
+            : 'w-[min(18rem,85vw)] lg:w-[--sidebar-width]',
+          sidebarOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'
         )}
         aria-label="Application sidebar"
         {...inertProps(drawerInert)}
       >
-        {/* Ambient vertical accent line — right edge glow */}
-        <div
-          className="absolute top-0 right-0 w-px h-full bg-gradient-to-b from-transparent via-primary/30 to-transparent pointer-events-none"
-          aria-hidden="true"
-        />
-        <div className="flex flex-col h-full">
-          {/* Logo */}
-          <div className="flex items-center gap-2 px-3 h-16 border-b border-sidebar-border">
-            <Link to="/dashboard" className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary shrink-0">
-                <Activity className="w-5 h-5 text-primary-foreground" />
-              </div>
-              {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <h1 className="text-lg font-bold text-sidebar-primary-foreground">CareHarmony</h1>
-                  <p className="text-xs text-sidebar-foreground/60">HIMS</p>
-                </div>
-              )}
-            </Link>
-            {/* Desktop collapse toggle */}
-            <button
-              className="hidden lg:flex shrink-0 items-center justify-center w-8 h-8 rounded-md text-sidebar-foreground hover:text-sidebar-primary-foreground hover:bg-sidebar-accent transition-colors"
-              onClick={(e) => {
-                const next = !sidebarCollapsed;
-                setSidebarCollapsed(next);
-                try {
-                  localStorage.setItem('sidebar-collapsed', String(next));
-                } catch {
-                  /* ignore localStorage error */
-                }
-                // BUG-24: Blur the button after collapse so focus doesn't accidentally
-                // remain on it — preventing scroll/keyboard events from re-triggering shortcuts.
-                (e.currentTarget as HTMLButtonElement).blur();
-              }}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              <ChevronLeft
-                className={cn(
-                  'w-4 h-4 transition-transform duration-300 motion-reduce:transition-none',
-                  sidebarCollapsed && 'rotate-180'
-                )}
-              />
-            </button>
-            {/* Mobile close */}
-            <button
-              ref={drawerCloseRef}
-              type="button"
-              className="lg:hidden shrink-0 text-sidebar-foreground hover:text-sidebar-primary-foreground"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Close navigation menu"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Navigation */}
-          {/* GroupedSidebar renders the navigation landmark itself, so this wrapper is a plain scroll container. */}
-          <div className={cn('flex-1 overflow-y-auto py-4', sidebarCollapsed ? 'px-2' : 'px-3')}>
-            <GroupedSidebar
-              userRole={activeRole}
-              testRole={persistedTestRole}
-              collapsed={sidebarCollapsed}
-            />
-          </div>
-
-          {/* User card */}
-          <div className="p-3 border-t border-sidebar-border">
-            {sidebarCollapsed ? (
-              <div className="flex justify-center">
-                <Avatar className="h-9 w-9 border-2 border-sidebar-primary">
-                  <AvatarImage src={profile?.avatar_url || undefined} />
-                  <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground text-sm font-semibold">
-                    {profile ? getInitials(profile.first_name, profile.last_name) : 'U'}
-                  </AvatarFallback>
-                </Avatar>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3 p-3 rounded-lg bg-sidebar-accent">
-                <Avatar className="h-10 w-10 border-2 border-sidebar-primary">
-                  <AvatarImage src={profile?.avatar_url || undefined} />
-                  <AvatarFallback className="bg-sidebar-primary text-sidebar-primary-foreground text-sm font-semibold">
-                    {profile ? getInitials(profile.first_name, profile.last_name) : 'U'}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-sidebar-accent-foreground truncate">
-                    {profile?.first_name} {profile?.last_name}
-                  </p>
-                  <p className="text-xs text-sidebar-foreground/60 truncate">{hospital?.name}</p>
-                  {activeRole && (
-                    <span className="inline-flex items-center rounded-full px-2 py-0.5 mt-1 text-[10px] font-semibold bg-sidebar-primary/20 text-sidebar-primary-foreground">
-                      {getRoleLabel(activeRole)}
-                    </span>
-                  )}
-                </div>
-              </div>
+        <div className="flex h-[--header-height] shrink-0 items-center gap-2 px-3">
+          <Link
+            to="/dashboard"
+            aria-label="CareHarmony HIMS, go to dashboard"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 focus-visible:-outline-offset-2"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Activity className="size-[1.125rem]" aria-hidden="true" />
+            </span>
+            {(!sidebarCollapsed || isNarrow) && (
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold text-foreground">
+                  CareHarmony
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {hospital?.name ?? 'HIMS'}
+                </span>
+              </span>
             )}
-          </div>
+          </Link>
+          <Button
+            ref={drawerCloseRef}
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X />
+          </Button>
+        </div>
+
+        {/* GroupedSidebar renders the navigation landmark itself, so this wrapper is a plain scroll container. */}
+        <div className="flex-1 overflow-y-auto overscroll-contain px-2 py-3">
+          <GroupedSidebar
+            userRole={activeRole}
+            testRole={persistedTestRole}
+            collapsed={sidebarCollapsed && !isNarrow}
+          />
+        </div>
+
+        <div className="hidden shrink-0 border-t border-sidebar-border p-2 lg:block">
+          <Button
+            variant="ghost"
+            onClick={toggleSidebar}
+            className={cn(
+              'w-full text-muted-foreground',
+              sidebarCollapsed ? 'px-0' : 'justify-start px-3'
+            )}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            {!sidebarCollapsed && (
+              <>
+                <span className="flex-1 text-left">Collapse</span>
+                <Kbd keys={['mod', 'B']} />
+              </>
+            )}
+          </Button>
         </div>
       </aside>
 
-      {/* Realtime Connection Status Banner */}
-      <ConnectionStatusBanner logToDatabase={true} showOnlyWhenDisconnected={true} position="top" />
-      <OfflineBanner />
+      {/* Padding, not transform: a transformed parent would trap position:fixed overlays inside it (BUG-37). */}
+      <div className="shell-content" {...inertProps(backgroundInert)}>
+        <header className="shell-header flex h-[--header-height] items-center gap-2 border-b bg-background px-3 sm:px-4 lg:px-6">
+          <Button
+            ref={menuButtonRef}
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={sidebarOpen}
+            aria-controls="app-sidebar"
+          >
+            <Menu className="!size-5" />
+          </Button>
 
-      {/* Main content */}
-      {/* BUG-37: Use transition-[padding-left] instead of transition-all to avoid creating a GPU
-           compositing layer that can trap position:fixed overlay children (dialog backdrops). */}
-      <div
-        className={cn(
-          'transition-[padding-left] duration-300 motion-reduce:transition-none min-h-screen',
-          sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'
-        )}
-        {...inertProps(backgroundInert)}
-      >
-        {/* Header */}
-        <header className="sticky top-0 z-30 h-16 bg-card/80 backdrop-blur-md border-b border-border">
-          <div className="flex items-center justify-between h-full px-4 lg:px-6">
-            <div className="flex items-center gap-4">
-              <button
-                ref={menuButtonRef}
-                type="button"
-                className="lg:hidden p-2 rounded-lg hover:bg-accent"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Open navigation menu"
-                aria-expanded={sidebarOpen}
-                aria-controls="app-sidebar"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
+          <Breadcrumb className="min-w-0 flex-1" />
 
-              {/* Mobile search icon — visible only on small screens */}
-              <button
-                onClick={() => setSearchOpen(true)}
-                className="md:hidden p-2 rounded-lg hover:bg-accent"
-                aria-label="Open search dialog"
-              >
-                <Search className="w-5 h-5 text-muted-foreground" />
-              </button>
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search patients, orders and pages"
+            aria-keyshortcuts="Control+K Meta+K"
+            className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors duration-press hover:bg-accent touch:min-w-11 touch:justify-center md:w-56 md:border md:border-input md:bg-card md:px-3 md:hover:border-foreground/60 md:hover:bg-card xl:w-72"
+          >
+            <Search className="size-5 shrink-0 md:size-4" aria-hidden="true" />
+            <span className="hidden flex-1 truncate text-left md:inline">Search or jump to</span>
+            <Kbd keys={['mod', 'K']} className="hidden lg:inline-flex" />
+          </button>
 
-              {/* Search — full bar visible on md+ */}
-              <button
-                onClick={() => setSearchOpen(true)}
-                className="hidden md:flex items-center gap-2 px-4 py-2 bg-muted rounded-lg w-80 hover:bg-muted/80 transition-colors"
-                aria-label="Open search dialog"
-              >
-                <Search className="w-4 h-4 text-muted-foreground" />
-                <span className="flex-1 text-left text-sm text-muted-foreground">
-                  Search patients, appointments, Rx, labs…
-                </span>
-                <kbd className="hidden lg:inline-flex h-5 items-center gap-1 rounded border bg-background px-1.5 font-mono text-xs text-muted-foreground">
-                  {isMac ? '⌘K' : 'Ctrl K'}
-                </kbd>
-              </button>
-            </div>
+          <NotificationsSystem />
 
-            <div className="flex items-center gap-2">
-              {/* Role Switcher - Production only (hidden in dev mode to avoid conflicting with the dev role switcher) */}
-              {roles.length > 1 && !import.meta.env.DEV && (
-                <RoleSwitcher variant="default" currentRole={activeRole} />
-              )}
+          {/* One click, always visible on shared ward computers. On phones it is in the account menu. */}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleLogout}
+                  className="hidden sm:inline-flex"
+                  aria-label="Logout from application"
+                >
+                  <LogOut />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Sign out</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
 
-              {/* Theme Toggle */}
-              <ThemeToggle />
-
-              {/* Notifications */}
-              <NotificationsSystem />
-
-              {/* Logout Button */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                className="hidden sm:flex items-center gap-2 text-muted-foreground hover:text-destructive min-h-[48px]"
-                aria-label="Logout from application"
+                size="icon"
+                className="rounded-full"
+                aria-label={`Account menu, ${fullName || 'signed in'}`}
               >
-                <LogOut className="w-4 h-4" />
-                <span className="hidden lg:inline">Logout</span>
+                <Avatar className="size-8">
+                  <AvatarImage src={profile?.avatar_url || undefined} alt="" />
+                  <AvatarFallback>{initials || <UserRound className="size-4" />}</AvatarFallback>
+                </Avatar>
               </Button>
-
-              {/* User menu */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="flex items-center gap-2 pl-2 pr-3">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={profile?.avatar_url || undefined} />
-                      <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
-                        {profile ? getInitials(profile.first_name, profile.last_name) : 'U'}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="hidden md:block text-left">
-                      <p className="text-sm font-medium">
-                        {profile?.first_name} {profile?.last_name}
-                      </p>
-                    </div>
-                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel>
-                    <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium">
-                        {profile?.first_name} {profile?.last_name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{profile?.email}</p>
-                      {activeRole && (
-                        <Badge variant={roleColors[activeRole] as any} className="w-fit mt-1">
-                          {getRoleLabel(activeRole)}
-                        </Badge>
-                      )}
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/profile">
-                      <Settings className="w-4 h-4 mr-2" />
-                      Profile Settings
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={handleLogout}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Logout
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel className="font-normal">
+                <p className="truncate font-semibold">{fullName}</p>
+                <p className="truncate text-xs text-muted-foreground">{profile?.email}</p>
+                {activeRole && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Signed in as {getRoleLabel(activeRole)}
+                  </p>
+                )}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/profile">
+                  <UserRound aria-hidden="true" />
+                  Profile settings
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Appearance
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={theme}
+                onValueChange={(value) => setTheme(value as typeof theme)}
+              >
+                <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="system">Match this device</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleLogout}>
+                <LogOut aria-hidden="true" />
+                Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </header>
 
-        {/* S0-08 interim safeguard: unacknowledged critical results, independent of the escalation tables */}
-        <div className="px-4 lg:px-6 pt-2 empty:hidden">
+        {/* Before the page in reading order, so a critical result is reached first. */}
+        <StatusDock>
+          {/* S0-08 interim safeguard: unacknowledged critical results, independent of the escalation tables */}
           <CriticalResultSafeguardBanner />
-        </div>
-
-        {/* CLIN-002: Critical Lab Alert Banner for clinical roles */}
-        {!criticalLabsLoading && criticalLabAlerts.length > 0 && (
-          <div className="px-4 lg:px-6 pt-2 space-y-2">
-            {criticalLabAlerts.map((alert) => (
+          {/* CLIN-002: escalation-tracked critical results for clinical roles */}
+          {!criticalLabsLoading &&
+            criticalLabAlerts.map((alert) => (
               <CriticalLabAlertBanner
                 key={alert.id}
                 alert={alert}
@@ -509,29 +439,26 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 onResolve={(notes) => resolveAlert(alert.id, notes)}
               />
             ))}
-          </div>
-        )}
+          <OfflineBanner />
+          <ConnectionStatusBanner logToDatabase={true} showOnlyWhenDisconnected={true} />
+        </StatusDock>
 
-        {/* Page content */}
         {/* tabIndex -1 lets the skip link move keyboard focus here, not just scroll to it. */}
         <main
           id="main-content"
           tabIndex={-1}
-          className={cn('p-4 lg:p-6 focus:outline-none', import.meta.env.DEV && 'pb-24')}
+          className="shell-main px-4 pt-5 focus:outline-none sm:px-6 lg:pt-6"
         >
-          <div className="mb-4">
-            <Breadcrumb />
-          </div>
-          {children}
+          <div className="mx-auto w-full max-w-page">{children}</div>
         </main>
+
+        <MobileTabBar role={activeRole} />
       </div>
 
-      {/* Global Search Dialog */}
-      <GlobalSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      <GlobalSearchDialog open={searchOpen} onOpenChange={setSearchOpen} role={activeRole} />
 
-      {/* Role Switcher for Development */}
-      {import.meta.env.DEV && (
-        <div className="fixed bottom-4 right-4 z-50">
+      {import.meta.env.DEV && import.meta.env.MODE !== 'test' && (
+        <div className="fixed bottom-[calc(var(--dock-height)+var(--tabbar-height)+1rem)] right-4 z-dock">
           <RoleSwitcher
             variant="dev"
             roles={roles}

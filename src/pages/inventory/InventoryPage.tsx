@@ -99,7 +99,7 @@ export default function InventoryPage() {
           </div>
           {canAddMedication && (
             <Button onClick={() => setIsAddModalOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Add Medication
             </Button>
           )}
@@ -140,7 +140,7 @@ export default function InventoryPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
-              <Pill className="h-4 w-4 text-yellow-500" />
+              <Pill className="h-4 w-4 text-warning" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats?.expiringSoon || 0}</div>

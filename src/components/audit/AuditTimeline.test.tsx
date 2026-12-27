@@ -21,8 +21,7 @@ describe('AuditTimeline Component', () => {
     });
 
     render(<AuditTimeline recordId="rx_123" recordType="prescription" />);
-    // Skeleton uses the `motion-safe:animate-pulse` variant, so match the class substring.
-    expect(document.querySelectorAll('[class*="animate-pulse"]').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
   it('renders empty state when no amendments', () => {

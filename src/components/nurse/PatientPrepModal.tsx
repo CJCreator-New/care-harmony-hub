@@ -266,10 +266,10 @@ export function PatientPrepModal({
                     step="0.1"
                     value={vitals.temperature}
                     onChange={(e) => handleVitalChange('temperature', e.target.value)}
-                    className={errors.temperature ? 'border-red-500' : ''}
+                    className={errors.temperature ? 'border-destructive' : ''}
                   />
                   {errors.temperature && (
-                    <p className="text-xs text-red-500">{errors.temperature}</p>
+                    <p className="text-xs text-destructive">{errors.temperature}</p>
                   )}
                 </div>
 
@@ -282,9 +282,11 @@ export function PatientPrepModal({
                     type="number"
                     value={vitals.heart_rate}
                     onChange={(e) => handleVitalChange('heart_rate', e.target.value)}
-                    className={errors.heart_rate ? 'border-red-500' : ''}
+                    className={errors.heart_rate ? 'border-destructive' : ''}
                   />
-                  {errors.heart_rate && <p className="text-xs text-red-500">{errors.heart_rate}</p>}
+                  {errors.heart_rate && (
+                    <p className="text-xs text-destructive">{errors.heart_rate}</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -295,7 +297,7 @@ export function PatientPrepModal({
                       placeholder="Systolic"
                       value={vitals.blood_pressure_systolic}
                       onChange={(e) => handleVitalChange('blood_pressure_systolic', e.target.value)}
-                      className={errors.blood_pressure_systolic ? 'border-red-500' : ''}
+                      className={errors.blood_pressure_systolic ? 'border-destructive' : ''}
                     />
                     <span className="self-center">/</span>
                     <Input
@@ -305,11 +307,11 @@ export function PatientPrepModal({
                       onChange={(e) =>
                         handleVitalChange('blood_pressure_diastolic', e.target.value)
                       }
-                      className={errors.blood_pressure_diastolic ? 'border-red-500' : ''}
+                      className={errors.blood_pressure_diastolic ? 'border-destructive' : ''}
                     />
                   </div>
                   {(errors.blood_pressure_systolic || errors.blood_pressure_diastolic) && (
-                    <p className="text-xs text-red-500">
+                    <p className="text-xs text-destructive">
                       {errors.blood_pressure_systolic || errors.blood_pressure_diastolic}
                     </p>
                   )}
@@ -324,10 +326,10 @@ export function PatientPrepModal({
                     type="number"
                     value={vitals.oxygen_saturation}
                     onChange={(e) => handleVitalChange('oxygen_saturation', e.target.value)}
-                    className={errors.oxygen_saturation ? 'border-red-500' : ''}
+                    className={errors.oxygen_saturation ? 'border-destructive' : ''}
                   />
                   {errors.oxygen_saturation && (
-                    <p className="text-xs text-red-500">{errors.oxygen_saturation}</p>
+                    <p className="text-xs text-destructive">{errors.oxygen_saturation}</p>
                   )}
                 </div>
 
@@ -441,9 +443,9 @@ export function PatientPrepModal({
               Number(vitals.blood_pressure_systolic) > 180) ||
             (hasValue(vitals.heart_rate) && Number(vitals.heart_rate) > 120) ||
             (hasValue(vitals.oxygen_saturation) && Number(vitals.oxygen_saturation) < 95)) && (
-            <Alert className="border-red-500 bg-red-50">
-              <AlertTriangle className="h-4 w-4 text-red-500" />
-              <AlertDescription className="text-red-700">
+            <Alert className="border-destructive bg-destructive-subtle">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              <AlertDescription className="text-destructive">
                 <strong>Critical Values Detected:</strong> Please notify the doctor immediately.
               </AlertDescription>
             </Alert>
@@ -461,8 +463,8 @@ export function PatientPrepModal({
               disabled={isSubmitting}
               className="bg-success hover:bg-success/90"
             >
-              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              <Send className="mr-2 h-4 w-4" />
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              <Send className="h-4 w-4" />
               Complete Prep & Notify Doctor
             </Button>
           </div>

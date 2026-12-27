@@ -23,12 +23,12 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { 
-  Search, 
-  Upload, 
-  FileText, 
-  Image, 
-  File, 
+import {
+  Search,
+  Upload,
+  FileText,
+  Image,
+  File,
   FolderOpen,
   Grid3X3,
   List,
@@ -80,7 +80,7 @@ const DocumentsPage: React.FC = () => {
   const { getDocumentUrl, deleteDocument: deleteDocumentWithStorage } = useDocumentUpload();
   const allSkeletonKeys = ['doc-1', 'doc-2', 'doc-3', 'doc-4', 'doc-5', 'doc-6'];
   const typeSkeletonKeys = ['doc-type-1', 'doc-type-2', 'doc-type-3'];
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -91,30 +91,33 @@ const DocumentsPage: React.FC = () => {
 
   const filteredDocuments = useMemo(() => {
     if (!documents) return [];
-    
+
     return documents.filter((doc) => {
-      const matchesSearch = 
+      const matchesSearch =
         doc.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.file_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.patient?.first_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.patient?.last_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         doc.patient?.mrn.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       const matchesType = selectedType === 'all' || doc.document_type === selectedType;
-      
+
       return matchesSearch && matchesType;
     });
   }, [documents, searchQuery, selectedType]);
 
   const stats = useMemo(() => {
     if (!documents) return { total: 0, byType: {} };
-    
-    const byType = documents.reduce((acc, doc) => {
-      acc[doc.document_type] = (acc[doc.document_type] || 0) + 1;
-      return acc;
-    }, {} as Record<string, number>);
-    
+
+    const byType = documents.reduce(
+      (acc, doc) => {
+        acc[doc.document_type] = (acc[doc.document_type] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>
+    );
+
     return { total: documents.length, byType };
   }, [documents]);
 
@@ -153,7 +156,7 @@ const DocumentsPage: React.FC = () => {
             <p className="text-muted-foreground">Upload, organize, and manage patient documents</p>
           </div>
           <Button onClick={() => setIsUploadModalOpen(true)}>
-            <Upload className="mr-2 h-4 w-4" />
+            <Upload className="h-4 w-4" />
             Upload Document
           </Button>
         </div>
@@ -166,16 +169,18 @@ const DocumentsPage: React.FC = () => {
               <div className="text-sm text-muted-foreground">Total Documents</div>
             </CardContent>
           </Card>
-          {Object.entries(stats.byType).slice(0, 5).map(([type, count]) => (
-            <Card key={type}>
-              <CardContent className="p-4 text-center">
-                <div className="text-2xl font-bold">{count}</div>
-                <div className="text-sm text-muted-foreground capitalize">
-                  {type.replace('_', ' ')}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+          {Object.entries(stats.byType)
+            .slice(0, 5)
+            .map(([type, count]) => (
+              <Card key={type}>
+                <CardContent className="p-4 text-center">
+                  <div className="text-2xl font-bold">{count}</div>
+                  <div className="text-sm text-muted-foreground capitalize">
+                    {type.replace('_', ' ')}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
         </div>
 
         {/* Filters and Search */}
@@ -191,7 +196,7 @@ const DocumentsPage: React.FC = () => {
                   className="pl-10"
                 />
               </div>
-              
+
               <div className="flex gap-2">
                 <Select value={selectedType} onValueChange={setSelectedType}>
                   <SelectTrigger className="w-[180px]">
@@ -251,7 +256,13 @@ const DocumentsPage: React.FC = () => {
 
           <TabsContent value="all" className="space-y-4">
             {isLoading ? (
-              <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-4'}>
+              <div
+                className={
+                  viewMode === 'grid'
+                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                    : 'space-y-4'
+                }
+              >
                 {allSkeletonKeys.map((key) => (
                   <Card key={key}>
                     <CardContent className="p-4">
@@ -273,18 +284,24 @@ const DocumentsPage: React.FC = () => {
                   <FolderOpen className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                   <h3 className="text-lg font-medium mb-2">No documents found</h3>
                   <p className="text-muted-foreground mb-4">
-                    {searchQuery || selectedType !== 'all' 
+                    {searchQuery || selectedType !== 'all'
                       ? 'Try adjusting your search or filters'
                       : 'Upload your first document to get started'}
                   </p>
                   <Button onClick={() => setIsUploadModalOpen(true)}>
-                    <Upload className="mr-2 h-4 w-4" />
+                    <Upload className="h-4 w-4" />
                     Upload Document
                   </Button>
                 </CardContent>
               </Card>
             ) : (
-              <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-4'}>
+              <div
+                className={
+                  viewMode === 'grid'
+                    ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                    : 'space-y-4'
+                }
+              >
                 {filteredDocuments.map((doc) => (
                   <DocumentCard
                     key={doc.id}
@@ -301,7 +318,13 @@ const DocumentsPage: React.FC = () => {
           {['lab_report', 'imaging', 'prescription'].map((type) => (
             <TabsContent key={type} value={type} className="space-y-4">
               {isLoading ? (
-                <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-4'}>
+                <div
+                  className={
+                    viewMode === 'grid'
+                      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                      : 'space-y-4'
+                  }
+                >
                   {typeSkeletonKeys.map((key) => (
                     <Card key={key}>
                       <CardContent className="p-4">
@@ -321,11 +344,19 @@ const DocumentsPage: React.FC = () => {
                   <CardContent className="py-16 text-center">
                     <FileText className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                     <h3 className="text-lg font-medium mb-2">No {type.replace('_', ' ')}s found</h3>
-                    <p className="text-muted-foreground">Upload documents of this type to see them here</p>
+                    <p className="text-muted-foreground">
+                      Upload documents of this type to see them here
+                    </p>
                   </CardContent>
                 </Card>
               ) : (
-                <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-4'}>
+                <div
+                  className={
+                    viewMode === 'grid'
+                      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                      : 'space-y-4'
+                  }
+                >
                   {documentsByType[type]?.map((doc) => (
                     <DocumentCard
                       key={doc.id}
@@ -342,10 +373,7 @@ const DocumentsPage: React.FC = () => {
         </Tabs>
       </div>
 
-      <UploadDocumentModal
-        open={isUploadModalOpen}
-        onOpenChange={setIsUploadModalOpen}
-      />
+      <UploadDocumentModal open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen} />
 
       <DocumentViewer
         document={selectedDocument}
@@ -358,12 +386,16 @@ const DocumentsPage: React.FC = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Document</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete "{documentToDelete?.title}"? This action cannot be undone.
+              Are you sure you want to delete "{documentToDelete?.title}"? This action cannot be
+              undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

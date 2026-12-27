@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useWorkflowAutomation } from '@/hooks/useWorkflowAutomation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import {
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  MoreHorizontal
-} from 'lucide-react';
+import { Search, CheckCircle2, Clock, AlertCircle, MoreHorizontal } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -19,18 +20,22 @@ export function WorkflowTasks() {
   const [searchTerm, setSearchTerm] = useState('');
   const { roleTasks, isLoading, updateTaskStatus } = useWorkflowAutomation();
 
-  const filteredTasks = roleTasks?.filter(task =>
-    task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    task.description?.toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredTasks = roleTasks?.filter(
+    (task) =>
+      task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      task.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleTaskAction = async (taskId: string, action: 'approve' | 'reject' | 'complete') => {
     try {
       await (updateTaskStatus as any).mutateAsync({
         taskId,
-        status: action === 'complete' ? 'completed' : action === 'approve' ? 'in_progress' : 'cancelled'
+        status:
+          action === 'complete' ? 'completed' : action === 'approve' ? 'in_progress' : 'cancelled',
       });
-      toast.success(`Task ${action === 'complete' ? 'completed' : action === 'approve' ? 'started' : 'rejected'}`);
+      toast.success(
+        `Task ${action === 'complete' ? 'completed' : action === 'approve' ? 'started' : 'rejected'}`
+      );
     } catch (error) {
       toast.error(`Failed to ${action} task`);
     }
@@ -38,21 +43,43 @@ export function WorkflowTasks() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'pending': return <Badge variant="secondary" className="bg-yellow-100 text-yellow-800">Pending</Badge>;
-      case 'in_progress': return <Badge variant="secondary" className="bg-blue-100 text-blue-800">In Progress</Badge>;
-      case 'completed': return <Badge variant="default" className="bg-green-100 text-green-800">Completed</Badge>;
-      case 'cancelled': return <Badge variant="destructive">Cancelled</Badge>;
-      default: return <Badge variant="outline">{status}</Badge>;
+      case 'pending':
+        return (
+          <Badge variant="secondary" className="bg-warning-subtle text-warning">
+            Pending
+          </Badge>
+        );
+      case 'in_progress':
+        return (
+          <Badge variant="secondary" className="bg-info-subtle text-info">
+            In Progress
+          </Badge>
+        );
+      case 'completed':
+        return (
+          <Badge variant="default" className="bg-success-subtle text-success">
+            Completed
+          </Badge>
+        );
+      case 'cancelled':
+        return <Badge variant="destructive">Cancelled</Badge>;
+      default:
+        return <Badge variant="outline">{status}</Badge>;
     }
   };
 
   const getPriorityIcon = (priority: string) => {
     switch (priority) {
-      case 'urgent': return <AlertCircle className="h-4 w-4 text-red-500" />;
-      case 'high': return <AlertCircle className="h-4 w-4 text-orange-500" />;
-      case 'normal': return <Clock className="h-4 w-4 text-blue-500" />;
-      case 'low': return <Clock className="h-4 w-4 text-gray-500" />;
-      default: return <Clock className="h-4 w-4 text-gray-500" />;
+      case 'urgent':
+        return <AlertCircle className="h-4 w-4 text-destructive" />;
+      case 'high':
+        return <AlertCircle className="h-4 w-4 text-warning" />;
+      case 'normal':
+        return <Clock className="h-4 w-4 text-info" />;
+      case 'low':
+        return <Clock className="h-4 w-4 text-muted-foreground" />;
+      default:
+        return <Clock className="h-4 w-4 text-muted-foreground" />;
     }
   };
 

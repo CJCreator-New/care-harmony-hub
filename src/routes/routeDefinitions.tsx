@@ -1,3 +1,5 @@
+import { PageSkeleton } from '@/components/common/PageSkeleton';
+import { RouteFallback } from '@/components/common/RouteFallback';
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -91,17 +93,9 @@ export type RouteDefinition = {
   element: React.ReactNode;
 };
 
-function FullScreenSpinner() {
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-    </div>
-  );
-}
-
 /**
  * Where the MFA gate sends a signed-in user, or null when the route may render.
- * Loading renders a bare spinner (no DashboardLayout, so nothing app-level is
+ * Loading renders a static outline (no DashboardLayout, so nothing app-level is
  * fetched before the second factor is settled).
  */
 function mfaGateElement(decision: MfaGateDecision): React.ReactElement | null {
@@ -109,7 +103,7 @@ function mfaGateElement(decision: MfaGateDecision): React.ReactElement | null {
     case 'allow':
       return null;
     case 'loading':
-      return <FullScreenSpinner />;
+      return <RouteFallback />;
     case 'enroll':
       return <Navigate to={MFA_ENROLL_PATH} replace />;
     case 'challenge':
@@ -140,9 +134,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const persistedTestRole = getDevTestRole(roles);
   const effectiveRoleCount = persistedTestRole ? 1 : roles.length;
 
-  if (isLoading) return <FullScreenSpinner />;
+  if (isLoading) return <RouteFallback />;
   if (!isAuthenticated) return <Navigate to="/hospital/login" replace />;
-  if (!isProfileReady) return <FullScreenSpinner />;
+  if (!isProfileReady) return <RouteFallback />;
 
   // SECURITY: second factor before anything else renders. A user with a
   // verified TOTP factor must reach aal2; admin/doctor must have a factor.
@@ -194,9 +188,9 @@ function TwoFactorSetupRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isProfileReady } = useAuth();
   const { decision } = useMfaAssurance();
 
-  if (isLoading) return <FullScreenSpinner />;
+  if (isLoading) return <RouteFallback />;
   if (!isAuthenticated) return <Navigate to="/hospital/login" replace />;
-  if (!isProfileReady || decision === 'loading') return <FullScreenSpinner />;
+  if (!isProfileReady || decision === 'loading') return <RouteFallback />;
   if (decision === 'challenge') return <Navigate to={MFA_CHALLENGE_PATH} replace />;
   if (decision === 'allow') return <Navigate to="/dashboard" replace />;
 
@@ -208,9 +202,9 @@ function MfaChallengeRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isProfileReady } = useAuth();
   const { decision } = useMfaAssurance();
 
-  if (isLoading) return <FullScreenSpinner />;
+  if (isLoading) return <RouteFallback />;
   if (!isAuthenticated) return <Navigate to="/hospital/login" replace />;
-  if (!isProfileReady || decision === 'loading') return <FullScreenSpinner />;
+  if (!isProfileReady || decision === 'loading') return <RouteFallback />;
   if (decision === 'enroll') return <Navigate to={MFA_ENROLL_PATH} replace />;
   if (decision === 'allow') return <Navigate to="/dashboard" replace />;
 
@@ -221,9 +215,9 @@ function RoleSelectionRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isProfileReady, pendingRoleSelection } = useAuth();
   const { decision } = useMfaAssurance();
 
-  if (isLoading) return <FullScreenSpinner />;
+  if (isLoading) return <RouteFallback />;
   if (!isAuthenticated) return <Navigate to="/hospital/login" replace />;
-  if (!isProfileReady) return <FullScreenSpinner />;
+  if (!isProfileReady) return <RouteFallback />;
   const mfaRedirect = mfaGateElement(decision);
   if (mfaRedirect) return mfaRedirect;
   if (!pendingRoleSelection) return <Navigate to="/dashboard" replace />;
@@ -255,9 +249,7 @@ function FeatureFlagRoute({
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="min-h-[70vh] flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-        </div>
+        <PageSkeleton />
       </DashboardLayout>
     );
   }
@@ -276,7 +268,11 @@ function withRoleAccess(page: React.ReactNode, featureFlag?: FeatureFlagName) {
   // run before feature flags or role checks render anything (SECF-01).
   return (
     <ProtectedRoute>
-      {featureFlag ? <FeatureFlagRoute flagName={featureFlag}>{content}</FeatureFlagRoute> : content}
+      {featureFlag ? (
+        <FeatureFlagRoute flagName={featureFlag}>{content}</FeatureFlagRoute>
+      ) : (
+        content
+      )}
     </ProtectedRoute>
   );
 }

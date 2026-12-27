@@ -130,7 +130,10 @@ export function PrescriptionDispensingModal({
   // Controlled substance dual-witness states (A4)
   const [witnessName, setWitnessName] = useState('');
   const [dispenseConfirmOpen, setDispenseConfirmOpen] = useState(false);
-  const [pendingDispense, setPendingDispense] = useState<{ batchNumber: string; notes?: string } | null>(null);
+  const [pendingDispense, setPendingDispense] = useState<{
+    batchNumber: string;
+    notes?: string;
+  } | null>(null);
   const [witnessRole, setWitnessRole] = useState('Pharmacist');
   const [witnessVerified, setWitnessVerified] = useState(false);
   const [photoIdVerified, setPhotoIdVerified] = useState(false);
@@ -316,19 +319,19 @@ export function PrescriptionDispensingModal({
 
             {/* Controlled Substance / High Alert Banner (A4) */}
             {isControlledPrescription && (
-              <div className="rounded-lg border border-purple-300 bg-purple-50 p-3.5 dark:border-purple-900/60 dark:bg-purple-950/40">
+              <div className="rounded-lg border border-primary-border bg-primary-subtle p-3.5  ">
                 <div className="flex items-start gap-2.5">
-                  <ShieldAlert className="h-5 w-5 text-purple-700 dark:text-purple-400 shrink-0 mt-0.5" />
+                  <ShieldAlert className="h-5 w-5 text-primary shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-xs text-purple-900 dark:text-purple-200">
+                      <span className="font-semibold text-xs text-primary ">
                         CONTROLLED SUBSTANCE (SCHEDULE II-IV) / HIGH-ALERT MEDICATION
                       </span>
-                      <Badge className="bg-purple-600 text-white text-[10px] py-0">
+                      <Badge className="bg-primary text-primary-foreground text-xs py-0">
                         MANDATORY WITNESS
                       </Badge>
                     </div>
-                    <p className="text-xs text-purple-800 dark:text-purple-300">
+                    <p className="text-xs text-primary ">
                       Hospital Policy & DEA Compliance require patient photo identification and
                       dual-staff witness signoff before releasing this prescription.
                     </p>
@@ -347,7 +350,7 @@ export function PrescriptionDispensingModal({
                 {hasPartialDispense && (
                   <Badge
                     variant="secondary"
-                    className="bg-amber-100 text-amber-800 border-amber-300"
+                    className="bg-warning-subtle text-warning border-warning-border"
                   >
                     Partial Dispensation Active
                   </Badge>
@@ -360,9 +363,9 @@ export function PrescriptionDispensingModal({
                     key={`${status.item.medication_name}-${status.item.dosage}`}
                     className={`border rounded-lg p-3 space-y-2 ${
                       status.isExpired
-                        ? 'border-red-300 bg-red-50/50 dark:bg-red-950/20'
+                        ? 'border-destructive-border bg-destructive-subtle '
                         : status.isInsufficient
-                          ? 'border-amber-300 bg-amber-50/50 dark:bg-amber-950/20'
+                          ? 'border-warning-border bg-warning-subtle '
                           : 'border-border'
                     }`}
                   >
@@ -388,7 +391,7 @@ export function PrescriptionDispensingModal({
                           </Badge>
                         </div>
                         {status.isExpired && (
-                          <span className="text-[11px] text-red-600 font-bold block mt-0.5">
+                          <span className="text-xs text-destructive font-bold block mt-0.5">
                             LOT EXPIRED ({status.match?.expiry_date})
                           </span>
                         )}
@@ -404,7 +407,7 @@ export function PrescriptionDispensingModal({
                         {status.backorderQty > 0 && (
                           <Badge
                             variant="secondary"
-                            className="text-[10px] bg-amber-100 text-amber-900"
+                            className="text-xs bg-warning-subtle text-warning"
                           >
                             Backorder: {status.backorderQty}
                           </Badge>
@@ -472,8 +475,8 @@ export function PrescriptionDispensingModal({
 
             {/* Dual-Staff Witness Verification for Controlled Substances (A4) */}
             {isControlledPrescription && (
-              <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-3.5 space-y-3 dark:border-purple-900/50 dark:bg-purple-950/30">
-                <h4 className="font-semibold text-xs text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
+              <div className="rounded-lg border border-primary-border bg-primary-subtle p-3.5 space-y-3  ">
+                <h4 className="font-semibold text-xs text-primary flex items-center gap-1.5">
                   <Lock className="h-3.5 w-3.5" />
                   Secondary Clinical Witness Signoff (Mandatory)
                 </h4>
@@ -485,7 +488,7 @@ export function PrescriptionDispensingModal({
                       placeholder="e.g., Nurse Jane Doe / Dr. Smith"
                       value={witnessName}
                       onChange={(e) => setWitnessName(e.target.value)}
-                      className="h-8 text-xs bg-white dark:bg-background"
+                      className="h-8 text-xs bg-card dark:bg-background"
                     />
                   </div>
                   <div>
@@ -493,7 +496,7 @@ export function PrescriptionDispensingModal({
                       Witness Clinical Role *
                     </label>
                     <Select value={witnessRole} onValueChange={setWitnessRole}>
-                      <SelectTrigger className="h-8 text-xs bg-white dark:bg-background">
+                      <SelectTrigger className="h-8 text-xs bg-card dark:bg-background">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -506,7 +509,7 @@ export function PrescriptionDispensingModal({
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-1 border-t border-purple-200/60">
+                <div className="space-y-2 pt-1 border-t border-primary-border">
                   <div className="flex items-center gap-2.5">
                     <Checkbox
                       id="photoIdVerified"
@@ -515,7 +518,7 @@ export function PrescriptionDispensingModal({
                     />
                     <label
                       htmlFor="photoIdVerified"
-                      className="text-xs cursor-pointer text-purple-900 dark:text-purple-300"
+                      className="text-xs cursor-pointer text-primary "
                     >
                       Patient or designated representative presented valid government photo ID
                     </label>
@@ -528,7 +531,7 @@ export function PrescriptionDispensingModal({
                     />
                     <label
                       htmlFor="witnessVerified"
-                      className="text-xs cursor-pointer text-purple-900 dark:text-purple-300"
+                      className="text-xs cursor-pointer text-primary "
                     >
                       I, the secondary licensed witness, have verified the count, packaging, and
                       patient identity
@@ -600,12 +603,12 @@ export function PrescriptionDispensingModal({
                   hasInsufficientStock ||
                   (isControlledPrescription && !isWitnessValid)
                 }
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="bg-success hover:bg-success/90 text-success-foreground"
               >
                 {isLoading ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  <CheckCircle2 className="h-4 w-4" />
                 )}
                 {isLoading
                   ? 'Dispensing & Deducting…'
@@ -623,8 +626,9 @@ export function PrescriptionDispensingModal({
         title="Dispense this prescription?"
         description={
           <p>
-            Stock will be deducted and the prescription marked as {hasPartialDispense ? 'partially ' : ''}dispensed.
-            This cannot be reversed from this screen. The reason is saved in the audit history.
+            Stock will be deducted and the prescription marked as{' '}
+            {hasPartialDispense ? 'partially ' : ''}dispensed. This cannot be reversed from this
+            screen. The reason is saved in the audit history.
           </p>
         }
         confirmLabel={hasPartialDispense ? 'Partially dispense' : 'Dispense and deduct stock'}

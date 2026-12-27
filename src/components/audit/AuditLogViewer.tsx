@@ -53,10 +53,10 @@ const actionTypeLabels: Record<string, string> = {
 };
 
 const severityColors: Record<string, string> = {
-  info: 'bg-blue-100 text-blue-800',
-  warning: 'bg-yellow-100 text-yellow-800',
-  error: 'bg-red-100 text-red-800',
-  critical: 'bg-red-200 text-red-900',
+  info: 'bg-info-subtle text-info',
+  warning: 'bg-warning-subtle text-warning',
+  error: 'bg-destructive-subtle text-destructive',
+  critical: 'bg-destructive-subtle text-destructive',
 };
 
 export function AuditLogViewer() {
@@ -89,31 +89,35 @@ export function AuditLogViewer() {
     pageSize: 50,
   });
 
-  const auditLogs = (auditLogsRaw as unknown) as AuditLog[];
+  const auditLogs = auditLogsRaw as unknown as AuditLog[];
 
-  const filteredLogs = auditLogs.filter(log => {
+  const filteredLogs = auditLogs.filter((log) => {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
     return (
       log.user_email?.toLowerCase().includes(query) ||
       log.action_type?.toLowerCase().includes(query) ||
       log.entity_type?.toLowerCase().includes(query) ||
-      JSON.stringify(log.details || {}).toLowerCase().includes(query)
+      JSON.stringify(log.details || {})
+        .toLowerCase()
+        .includes(query)
     );
   });
 
   const exportAuditLogs = async () => {
     const csvContent = [
       ['Timestamp', 'User', 'Action', 'Entity', 'Severity', 'IP Address', 'Details'].join(','),
-      ...filteredLogs.map(log => [
-        format(new Date(log.created_at), 'yyyy-MM-dd HH:mm:ss'),
-        log.user_email || 'System',
-        actionTypeLabels[log.action_type] || log.action_type,
-        log.entity_type || '',
-        log.severity || 'info',
-        log.ip_address || '',
-        JSON.stringify(log.details || {}).replace(/"/g, '""')
-      ].join(','))
+      ...filteredLogs.map((log) =>
+        [
+          format(new Date(log.created_at), 'yyyy-MM-dd HH:mm:ss'),
+          log.user_email || 'System',
+          actionTypeLabels[log.action_type] || log.action_type,
+          log.entity_type || '',
+          log.severity || 'info',
+          log.ip_address || '',
+          JSON.stringify(log.details || {}).replace(/"/g, '""'),
+        ].join(',')
+      ),
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -136,7 +140,7 @@ export function AuditLogViewer() {
           <p className="text-muted-foreground">Security and activity monitoring</p>
         </div>
         <Button onClick={exportAuditLogs} disabled={filteredLogs.length === 0}>
-          <Download className="h-4 w-4 mr-2" />
+          <Download className="h-4 w-4" />
           Export CSV
         </Button>
       </div>
@@ -216,14 +220,14 @@ export function AuditLogViewer() {
                     </TableCell>
                     <TableCell>{log.entity_type || '—'}</TableCell>
                     <TableCell>
-                      <Badge className={severityColors[log.severity ?? 'info'] || severityColors.info}>
-                        {log.severity === 'critical' && <AlertTriangle className="h-3 w-3 mr-1" />}
+                      <Badge
+                        className={severityColors[log.severity ?? 'info'] || severityColors.info}
+                      >
+                        {log.severity === 'critical' && <AlertTriangle className="h-3 w-3" />}
                         {log.severity || 'info'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="font-mono text-sm">
-                      {log.ip_address || '—'}
-                    </TableCell>
+                    <TableCell className="font-mono text-sm">{log.ip_address || '—'}</TableCell>
                     <TableCell className="max-w-xs">
                       <span
                         className="block truncate"
@@ -236,7 +240,7 @@ export function AuditLogViewer() {
                 ))}
               </TableBody>
             </Table>
-            
+
             {totalPages > 1 && (
               <div className="p-4 border-t">
                 <Pagination

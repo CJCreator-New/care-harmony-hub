@@ -29,7 +29,7 @@ import { type PrescriptionItem } from '@/lib/hooks/pharmacy';
 
 /**
  * Phase 2B: Amendment Modal for Prescription Dosage Correction
- * 
+ *
  * Doctor can correct prescription dosage via amendment RPC function.
  * Amendment creates new audit record, links to original via amends_audit_id.
  * No changes to existing prescription or API.
@@ -166,7 +166,7 @@ export function AmendmentModal({
     const idx = parseInt(index, 10);
     setSelectedItemIndex(idx);
     const item = items[idx];
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       itemIndex: idx,
       originalDosage: item?.dosage || '',
@@ -180,7 +180,7 @@ export function AmendmentModal({
     field: keyof AmendmentFormData,
     value: string | number | undefined
   ) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       [field]: value,
     }));
@@ -200,11 +200,11 @@ export function AmendmentModal({
 
         <div className="space-y-6">
           {/* Alert: Amendment creates audit record */}
-          <div className="flex gap-2 p-3 bg-amber-50 rounded-lg border border-amber-200">
-            <AlertCircle className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
-            <div className="text-sm text-amber-800">
-              Amendment creates immutable audit record linked to original prescription.
-              Original prescription is not modified.
+          <div className="flex gap-2 p-3 bg-warning-subtle rounded-lg border border-warning-border">
+            <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
+            <div className="text-sm text-warning">
+              Amendment creates immutable audit record linked to original prescription. Original
+              prescription is not modified.
             </div>
           </div>
 
@@ -213,10 +213,7 @@ export function AmendmentModal({
             <Label htmlFor="item-select" className="text-sm font-medium">
               Select Medication
             </Label>
-            <Select
-              value={selectedItemIndex.toString()}
-              onValueChange={handleItemChange}
-            >
+            <Select value={selectedItemIndex.toString()} onValueChange={handleItemChange}>
               <SelectTrigger id="item-select">
                 <SelectValue />
               </SelectTrigger>
@@ -231,18 +228,14 @@ export function AmendmentModal({
           </div>
 
           {/* Current State */}
-          <div className="grid grid-cols-2 gap-4 p-3 bg-gray-50 rounded-lg">
+          <div className="grid grid-cols-2 gap-4 p-3 bg-muted rounded-lg">
             <div>
-              <Label className="text-xs font-medium text-gray-600">Current Dosage</Label>
-              <p className="text-sm font-semibold mt-1">
-                {currentItem?.dosage || 'N/A'}
-              </p>
+              <Label className="text-xs font-medium text-muted-foreground">Current Dosage</Label>
+              <p className="text-sm font-semibold mt-1">{currentItem?.dosage || 'N/A'}</p>
             </div>
             <div>
-              <Label className="text-xs font-medium text-gray-600">Current Quantity</Label>
-              <p className="text-sm font-semibold mt-1">
-                {currentItem?.quantity || 'N/A'} units
-              </p>
+              <Label className="text-xs font-medium text-muted-foreground">Current Quantity</Label>
+              <p className="text-sm font-semibold mt-1">{currentItem?.quantity || 'N/A'} units</p>
             </div>
           </div>
 
@@ -251,7 +244,7 @@ export function AmendmentModal({
             {/* Corrected Dosage */}
             <div className="space-y-2">
               <Label htmlFor="corrected-dosage" className="text-sm font-medium">
-                Corrected Dosage <span className="text-red-500">*</span>
+                Corrected Dosage <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="corrected-dosage"
@@ -260,7 +253,7 @@ export function AmendmentModal({
                 onChange={(e) => handleInputChange('correctedDosage', e.target.value)}
                 className="text-sm"
               />
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 Example: 500mg BID → 250mg BID (for renal function)
               </p>
             </div>
@@ -275,20 +268,21 @@ export function AmendmentModal({
                 type="number"
                 placeholder="e.g., 28"
                 value={formData.correctedQuantity || ''}
-                onChange={(e) => 
-                  handleInputChange('correctedQuantity', e.target.value ? parseInt(e.target.value, 10) : undefined)
+                onChange={(e) =>
+                  handleInputChange(
+                    'correctedQuantity',
+                    e.target.value ? parseInt(e.target.value, 10) : undefined
+                  )
                 }
                 className="text-sm"
               />
-              <p className="text-xs text-gray-500">
-                Leave blank if quantity unchanged
-              </p>
+              <p className="text-xs text-muted-foreground">Leave blank if quantity unchanged</p>
             </div>
 
             {/* Change Reason */}
             <div className="space-y-2">
               <Label htmlFor="change-reason" className="text-sm font-medium">
-                Change Reason <span className="text-red-500">*</span>
+                Change Reason <span className="text-destructive">*</span>
               </Label>
               <Select
                 value={formData.changeReason}
@@ -298,9 +292,15 @@ export function AmendmentModal({
                   <SelectValue placeholder="Select reason..." />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Drug interaction detected">Drug interaction detected</SelectItem>
-                  <SelectItem value="Renal function adjustment">Renal function adjustment</SelectItem>
-                  <SelectItem value="Hepatic function adjustment">Hepatic function adjustment</SelectItem>
+                  <SelectItem value="Drug interaction detected">
+                    Drug interaction detected
+                  </SelectItem>
+                  <SelectItem value="Renal function adjustment">
+                    Renal function adjustment
+                  </SelectItem>
+                  <SelectItem value="Hepatic function adjustment">
+                    Hepatic function adjustment
+                  </SelectItem>
                   <SelectItem value="Adverse reaction">Adverse reaction</SelectItem>
                   <SelectItem value="Clinical deterioration">Clinical deterioration</SelectItem>
                   <SelectItem value="Clinical improvement">Clinical improvement</SelectItem>
@@ -315,7 +315,7 @@ export function AmendmentModal({
             {/* Amendment Justification */}
             <div className="space-y-2">
               <Label htmlFor="justification" className="text-sm font-medium">
-                Clinical Justification <span className="text-red-500">*</span>
+                Clinical Justification <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="justification"
@@ -325,17 +325,18 @@ export function AmendmentModal({
                 rows={4}
                 className="text-sm resize-none"
               />
-              <p className="text-xs text-gray-500">
-                Required for audit trail. Example:
-                "Patient has Stage 2 CKD (eGFR 45); reduced dosage per renal function guidelines. Standard dose 500mg BID would exceed safe exposure."
+              <p className="text-xs text-muted-foreground">
+                Required for audit trail. Example: "Patient has Stage 2 CKD (eGFR 45); reduced
+                dosage per renal function guidelines. Standard dose 500mg BID would exceed safe
+                exposure."
               </p>
             </div>
           </div>
 
           {/* Summary */}
-          <div className="p-3 bg-blue-50 rounded-lg border border-blue-200">
-            <p className="text-sm font-semibold text-blue-900 mb-2">Amendment Summary</p>
-            <ul className="text-sm text-blue-800 space-y-1">
+          <div className="p-3 bg-info-subtle rounded-lg border border-info-border">
+            <p className="text-sm font-semibold text-info mb-2">Amendment Summary</p>
+            <ul className="text-sm text-info space-y-1">
               <li>• Original: {formData.originalDosage}</li>
               <li>• Corrected: {formData.correctedDosage || 'N/A'}</li>
               <li>• Reason: {formData.changeReason || 'None selected'}</li>

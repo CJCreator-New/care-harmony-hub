@@ -5,7 +5,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Clock, Users, Activity } from 'lucide-react';
+import {
+  TrendingUp,
+  TrendingDown,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Users,
+  Activity,
+} from 'lucide-react';
 import { useBottleneckDetection } from '@/hooks/useBottleneckDetection';
 
 export function WorkflowPerformanceMonitor() {
@@ -14,10 +22,9 @@ export function WorkflowPerformanceMonitor() {
   const { data: metrics, isLoading } = useQuery({
     queryKey: ['workflow-metrics', profile?.hospital_id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .rpc('get_workflow_performance_metrics', {
-          hospital_id_param: profile?.hospital_id,
-        });
+      const { data, error } = await supabase.rpc('get_workflow_performance_metrics', {
+        hospital_id_param: profile?.hospital_id,
+      });
       if (error) throw error;
       return data;
     },
@@ -30,10 +37,9 @@ export function WorkflowPerformanceMonitor() {
   const { data: rolePerformance = [] } = useQuery({
     queryKey: ['role-performance', profile?.hospital_id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .rpc('get_role_performance_stats', {
-          hospital_id_param: profile?.hospital_id,
-        });
+      const { data, error } = await supabase.rpc('get_role_performance_stats', {
+        hospital_id_param: profile?.hospital_id,
+      });
       if (error) throw error;
       return data;
     },
@@ -41,15 +47,17 @@ export function WorkflowPerformanceMonitor() {
   });
 
   const getTrendIcon = (trend: number) => {
-    if (trend > 0) return <TrendingUp className="h-4 w-4 text-green-500" aria-label="Improving trend" />;
-    if (trend < 0) return <TrendingDown className="h-4 w-4 text-red-500" aria-label="Declining trend" />;
-    return <Activity className="h-4 w-4 text-gray-500" aria-label="Stable trend" />;
+    if (trend > 0)
+      return <TrendingUp className="h-4 w-4 text-success" aria-label="Improving trend" />;
+    if (trend < 0)
+      return <TrendingDown className="h-4 w-4 text-destructive" aria-label="Declining trend" />;
+    return <Activity className="h-4 w-4 text-muted-foreground" aria-label="Stable trend" />;
   };
 
   const getPerformanceColor = (rate: number) => {
-    if (rate >= 90) return 'text-green-500';
-    if (rate >= 70) return 'text-yellow-500';
-    return 'text-red-500';
+    if (rate >= 90) return 'text-success';
+    if (rate >= 70) return 'text-warning';
+    return 'text-destructive';
   };
 
   const getPerformanceLabel = (rate: number) => {
@@ -70,17 +78,22 @@ export function WorkflowPerformanceMonitor() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-green-500" aria-label="Task completion metric" />
+              <CheckCircle2 className="h-4 w-4 text-success" aria-label="Task completion metric" />
               Task Completion Rate
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {metrics?.task_completion_rate ? `${(metrics.task_completion_rate * 100).toFixed(1)}%` : '--'}
+              {metrics?.task_completion_rate
+                ? `${(metrics.task_completion_rate * 100).toFixed(1)}%`
+                : '--'}
             </div>
             <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
               {getTrendIcon(metrics?.completion_trend || 0)}
-              <span>{metrics?.completion_trend > 0 ? '+' : ''}{metrics?.completion_trend?.toFixed(1)}% vs last week</span>
+              <span>
+                {metrics?.completion_trend > 0 ? '+' : ''}
+                {metrics?.completion_trend?.toFixed(1)}% vs last week
+              </span>
             </div>
           </CardContent>
         </Card>
@@ -88,7 +101,7 @@ export function WorkflowPerformanceMonitor() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Clock className="h-4 w-4 text-blue-500" />
+              <Clock className="h-4 w-4 text-info" />
               Avg Completion Time
             </CardTitle>
           </CardHeader>
@@ -98,7 +111,10 @@ export function WorkflowPerformanceMonitor() {
             </div>
             <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
               {getTrendIcon(-(metrics?.time_trend || 0))}
-              <span>{metrics?.time_trend < 0 ? 'Faster' : 'Slower'} by {Math.abs(metrics?.time_trend || 0).toFixed(0)}m</span>
+              <span>
+                {metrics?.time_trend < 0 ? 'Faster' : 'Slower'} by{' '}
+                {Math.abs(metrics?.time_trend || 0).toFixed(0)}m
+              </span>
             </div>
           </CardContent>
         </Card>
@@ -106,34 +122,26 @@ export function WorkflowPerformanceMonitor() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-orange-500" />
+              <AlertTriangle className="h-4 w-4 text-warning" />
               Overdue Tasks
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              {bottlenecks.length}
-            </div>
-            <div className="text-sm text-muted-foreground mt-2">
-              Require immediate attention
-            </div>
+            <div className="text-2xl font-bold">{bottlenecks.length}</div>
+            <div className="text-sm text-muted-foreground mt-2">Require immediate attention</div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <Users className="h-4 w-4 text-purple-500" />
+              <Users className="h-4 w-4 text-primary" />
               Active Staff
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
-              {metrics?.active_staff_count || '--'}
-            </div>
-            <div className="text-sm text-muted-foreground mt-2">
-              Currently working
-            </div>
+            <div className="text-2xl font-bold">{metrics?.active_staff_count || '--'}</div>
+            <div className="text-sm text-muted-foreground mt-2">Currently working</div>
           </CardContent>
         </Card>
       </div>
@@ -165,14 +173,23 @@ export function WorkflowPerformanceMonitor() {
                         <div className="flex-1">
                           <div className="flex items-center gap-2 mb-1">
                             <span className="font-medium">{item.stage_name}</span>
-                            <Badge variant={item.severity === 'critical' || item.severity === 'high' ? 'destructive' : 'secondary'}>
+                            <Badge
+                              variant={
+                                item.severity === 'critical' || item.severity === 'high'
+                                  ? 'destructive'
+                                  : 'secondary'
+                              }
+                            >
                               {item.severity}
                             </Badge>
                           </div>
                           <p className="text-xs text-muted-foreground mt-1">
-                            Avg wait: {Math.round(item.avg_wait_time)} min · Queue length: {item.queue_length}
+                            Avg wait: {Math.round(item.avg_wait_time)} min · Queue length:{' '}
+                            {item.queue_length}
                           </p>
-                          <p className="text-sm text-muted-foreground mt-2">{item.recommendation}</p>
+                          <p className="text-sm text-muted-foreground mt-2">
+                            {item.recommendation}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -195,7 +212,10 @@ export function WorkflowPerformanceMonitor() {
                     <div className="flex items-center justify-between">
                       <span className="font-medium capitalize">{role.role}</span>
                       <div className="flex items-center gap-2">
-                        <span className={`font-bold ${getPerformanceColor(role.completion_rate)}`} aria-label={`Performance: ${getPerformanceLabel(role.completion_rate)}`}>
+                        <span
+                          className={`font-bold ${getPerformanceColor(role.completion_rate)}`}
+                          aria-label={`Performance: ${getPerformanceLabel(role.completion_rate)}`}
+                        >
                           {role.completion_rate.toFixed(1)}%
                         </span>
                         <Badge variant="outline" className="text-xs">
@@ -241,8 +261,10 @@ export function WorkflowPerformanceMonitor() {
                     <p className="font-medium">Automation Success Rate</p>
                     <p className="text-sm text-muted-foreground">Last 7 days</p>
                   </div>
-                  <div className="text-2xl font-bold text-green-500">
-                    {metrics?.automation_success_rate ? `${(metrics.automation_success_rate * 100).toFixed(1)}%` : '--'}
+                  <div className="text-2xl font-bold text-success">
+                    {metrics?.automation_success_rate
+                      ? `${(metrics.automation_success_rate * 100).toFixed(1)}%`
+                      : '--'}
                   </div>
                 </div>
               </div>

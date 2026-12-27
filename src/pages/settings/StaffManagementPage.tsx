@@ -60,13 +60,13 @@ interface StaffMember {
 }
 
 const roleColors: Record<UserRole, string> = {
-  admin: 'bg-purple-500/10 text-purple-700 border-purple-500/20',
-  doctor: 'bg-blue-500/10 text-blue-700 border-blue-500/20',
-  nurse: 'bg-green-500/10 text-green-700 border-green-500/20',
-  receptionist: 'bg-amber-500/10 text-amber-700 border-amber-500/20',
-  pharmacist: 'bg-pink-500/10 text-pink-700 border-pink-500/20',
-  lab_technician: 'bg-cyan-500/10 text-cyan-700 border-cyan-500/20',
-  patient: 'bg-gray-500/10 text-gray-700 border-gray-500/20',
+  admin: 'bg-primary/10 text-primary border-primary',
+  doctor: 'bg-info/10 text-info border-info',
+  nurse: 'bg-success/10 text-success border-success',
+  receptionist: 'bg-warning/10 text-warning border-warning',
+  pharmacist: 'bg-primary/10 text-primary border-primary',
+  lab_technician: 'bg-info/10 text-info border-info',
+  patient: 'bg-muted-foreground text-foreground border-border-strong',
 };
 
 const invitationStatusColors = {
@@ -159,9 +159,7 @@ function StaffManagementPageContent() {
         email: p.email,
         phone: p.phone,
         avatar_url: p.avatar_url,
-        roles: roles
-          .filter(r => r.user_id === p.user_id)
-          .map(r => r.role as UserRole),
+        roles: roles.filter((r) => r.user_id === p.user_id).map((r) => r.role as UserRole),
         created_at: p.created_at,
       }));
 
@@ -220,17 +218,17 @@ function StaffManagementPageContent() {
   };
 
   const filteredStaff = staffMembers.filter(
-    member =>
+    (member) =>
       (member.first_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (member.last_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (member.email || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const filteredInvitations = invitations.filter(
-    inv => inv.email.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredInvitations = invitations.filter((inv) =>
+    inv.email.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const pendingCount = invitations.filter(i => i.status === 'pending').length;
+  const pendingCount = invitations.filter((i) => i.status === 'pending').length;
 
   return (
     <DashboardLayout>
@@ -239,12 +237,10 @@ function StaffManagementPageContent() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold">Staff Management</h1>
-            <p className="text-muted-foreground">
-              Manage your hospital staff and invitations
-            </p>
+            <p className="text-muted-foreground">Manage your hospital staff and invitations</p>
           </div>
           <Button onClick={() => setInviteModalOpen(true)}>
-            <UserPlus className="h-4 w-4 mr-2" />
+            <UserPlus className="h-4 w-4" />
             Invite Staff
           </Button>
         </div>
@@ -275,7 +271,7 @@ function StaffManagementPageContent() {
             </div>
             <div>
               <p className="text-2xl font-bold">
-                {invitations.filter(i => i.status === 'accepted').length}
+                {invitations.filter((i) => i.status === 'accepted').length}
               </p>
               <p className="text-sm text-muted-foreground">Accepted This Month</p>
             </div>
@@ -290,7 +286,7 @@ function StaffManagementPageContent() {
               size="sm"
               onClick={() => setActiveTab('staff')}
             >
-              <Users className="h-4 w-4 mr-2" />
+              <Users className="h-4 w-4" />
               Staff ({staffMembers.length})
             </Button>
             <Button
@@ -298,7 +294,7 @@ function StaffManagementPageContent() {
               size="sm"
               onClick={() => setActiveTab('invitations')}
             >
-              <Mail className="h-4 w-4 mr-2" />
+              <Mail className="h-4 w-4" />
               Invitations ({pendingCount})
             </Button>
           </div>
@@ -342,17 +338,11 @@ function StaffManagementPageContent() {
                       <TableCell className="font-medium">
                         {member.first_name} {member.last_name}
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {member.email}
-                      </TableCell>
+                      <TableCell className="text-muted-foreground">{member.email}</TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {member.roles.map((role) => (
-                            <Badge
-                              key={role}
-                              variant="outline"
-                              className={roleColors[role]}
-                            >
+                            <Badge key={role} variant="outline" className={roleColors[role]}>
                               {getRoleLabel(role)}
                             </Badge>
                           ))}
@@ -375,7 +365,7 @@ function StaffManagementPageContent() {
                                 setEditModalOpen(true);
                               }}
                             >
-                              <Edit className="h-4 w-4 mr-2" />
+                              <Edit className="h-4 w-4" />
                               Edit Details
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -385,7 +375,7 @@ function StaffManagementPageContent() {
                               }}
                               className="text-destructive focus:text-destructive"
                             >
-                              <UserX className="h-4 w-4 mr-2" />
+                              <UserX className="h-4 w-4" />
                               Deactivate
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -419,14 +409,9 @@ function StaffManagementPageContent() {
               <TableBody>
                 {filteredInvitations.map((invitation) => (
                   <TableRow key={invitation.id}>
-                    <TableCell className="font-medium">
-                      {invitation.email}
-                    </TableCell>
+                    <TableCell className="font-medium">{invitation.email}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={roleColors[invitation.role]}
-                      >
+                      <Badge variant="outline" className={roleColors[invitation.role]}>
                         {getRoleLabel(invitation.role)}
                       </Badge>
                     </TableCell>
@@ -450,33 +435,31 @@ function StaffManagementPageContent() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() => copyInviteLink(invitation.token)}
-                            >
+                            <DropdownMenuItem onClick={() => copyInviteLink(invitation.token)}>
                               {copiedToken === invitation.token ? (
-                                <Check className="h-4 w-4 mr-2 text-success" />
+                                <Check className="h-4 w-4 text-success" />
                               ) : (
-                                <Copy className="h-4 w-4 mr-2" />
+                                <Copy className="h-4 w-4" />
                               )}
                               Copy Link
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => window.open(getJoinLink(invitation.token), '_blank')}
                             >
-                              <ExternalLink className="h-4 w-4 mr-2" />
+                              <ExternalLink className="h-4 w-4" />
                               Open Link
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => handleResendInvitation(invitation.id)}
-                            >
-                              <RefreshCw className="h-4 w-4 mr-2" />
+                            <DropdownMenuItem onClick={() => handleResendInvitation(invitation.id)}>
+                              <RefreshCw className="h-4 w-4" />
                               Resend
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              onClick={() => setInviteToCancel({ id: invitation.id, email: invitation.email })}
+                              onClick={() =>
+                                setInviteToCancel({ id: invitation.id, email: invitation.email })
+                              }
                               className="text-destructive"
                             >
-                              <XCircle className="h-4 w-4 mr-2" />
+                              <XCircle className="h-4 w-4" />
                               Cancel
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -512,8 +495,8 @@ function StaffManagementPageContent() {
         title="Cancel this invitation?"
         description={
           <p>
-            The invitation sent to {inviteToCancel?.email} will stop working. You can send a new one later.
-            The reason is saved in the audit history.
+            The invitation sent to {inviteToCancel?.email} will stop working. You can send a new one
+            later. The reason is saved in the audit history.
           </p>
         }
         confirmLabel="Cancel invitation"

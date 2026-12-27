@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * Phase 2B: Audit Timeline Component
- * 
+ *
  * Visual timeline showing all amendments to a record with:
  * - Chronological events (original → amendment1 → amendment2 → current)
  * - Timestamp, actor, reason, before/after values
@@ -17,11 +17,11 @@ import { cn } from '@/lib/utils';
  * - Hover tooltips with full details
  * - Expandable detail view
  * - "View Full Details" link to forensic modal
- * 
+ *
  * @example
  * ```typescript
- * <AuditTimeline 
- *   recordId="rx_123" 
+ * <AuditTimeline
+ *   recordId="rx_123"
  *   recordType="prescription"
  *   onViewForensics={() => setShowForensicModal(true)}
  * />
@@ -42,10 +42,10 @@ export interface AuditTimelineProps {
 }
 
 const severityColors = {
-  CRITICAL: 'bg-red-50 border-red-200 text-red-900',
-  HIGH: 'bg-orange-50 border-orange-200 text-orange-900',
-  MEDIUM: 'bg-yellow-50 border-yellow-200 text-yellow-900',
-  LOW: 'bg-blue-50 border-blue-200 text-blue-900',
+  CRITICAL: 'bg-destructive-subtle border-destructive-border text-destructive',
+  HIGH: 'bg-warning-subtle border-warning-border text-warning',
+  MEDIUM: 'bg-warning-subtle border-warning-border text-warning',
+  LOW: 'bg-info-subtle border-info-border text-info',
 };
 
 const severityBadgeVariants = {
@@ -56,16 +56,16 @@ const severityBadgeVariants = {
 } as const;
 
 const changeTypeColors: Record<string, string> = {
-  CREATE: 'bg-green-100 text-green-800',
-  APPROVE: 'bg-blue-100 text-blue-800',
-  REJECT: 'bg-red-100 text-red-800',
-  AMEND: 'bg-orange-100 text-orange-800',
-  VERIFIED: 'bg-green-100 text-green-800',
-  CORRECTED: 'bg-yellow-100 text-yellow-800',
-  INVALIDATED: 'bg-red-100 text-red-800',
-  CRITICAL_ALERT: 'bg-red-100 text-red-800',
-  RESCHEDULE: 'bg-purple-100 text-purple-800',
-  CANCEL: 'bg-red-100 text-red-800',
+  CREATE: 'bg-success-subtle text-success',
+  APPROVE: 'bg-info-subtle text-info',
+  REJECT: 'bg-destructive-subtle text-destructive',
+  AMEND: 'bg-warning-subtle text-warning',
+  VERIFIED: 'bg-success-subtle text-success',
+  CORRECTED: 'bg-warning-subtle text-warning',
+  INVALIDATED: 'bg-destructive-subtle text-destructive',
+  CRITICAL_ALERT: 'bg-destructive-subtle text-destructive',
+  RESCHEDULE: 'bg-primary-subtle text-primary',
+  CANCEL: 'bg-destructive-subtle text-destructive',
 };
 
 export function AuditTimeline({
@@ -106,7 +106,7 @@ export function AuditTimeline({
       {/* Loading State */}
       {isLoading && (
         <div className="space-y-3">
-          {[1, 2, 3].map(i => (
+          {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />
           ))}
         </div>
@@ -114,9 +114,9 @@ export function AuditTimeline({
 
       {/* Error State */}
       {error && (
-        <div className="flex gap-2 p-3 bg-red-50 rounded-lg border border-red-200">
-          <AlertCircle className="w-4 h-4 text-red-700 flex-shrink-0 mt-0.5" />
-          <div className="text-xs text-red-800">
+        <div className="flex gap-2 p-3 bg-destructive-subtle rounded-lg border border-destructive-border">
+          <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0 mt-0.5" />
+          <div className="text-xs text-destructive">
             <p className="font-medium">Failed to load audit trail</p>
             <p>{String(error)}</p>
           </div>
@@ -125,7 +125,7 @@ export function AuditTimeline({
 
       {/* Empty State */}
       {!isLoading && !error && !hasAmendments && (
-        <div className="text-center py-6 text-gray-500 text-sm">
+        <div className="text-center py-6 text-muted-foreground text-sm">
           <p>No amendments yet</p>
         </div>
       )}
@@ -140,9 +140,7 @@ export function AuditTimeline({
               isFirst={idx === 0}
               isExpanded={expandedId === amendment.amendmentId}
               onToggleExpand={() =>
-                setExpandedId(
-                  expandedId === amendment.amendmentId ? null : amendment.amendmentId
-                )
+                setExpandedId(expandedId === amendment.amendmentId ? null : amendment.amendmentId)
               }
             />
           ))}
@@ -186,14 +184,9 @@ interface TimelineEventProps {
   onToggleExpand: () => void;
 }
 
-function TimelineEvent({
-  amendment,
-  isFirst,
-  isExpanded,
-  onToggleExpand,
-}: TimelineEventProps) {
+function TimelineEvent({ amendment, isFirst, isExpanded, onToggleExpand }: TimelineEventProps) {
   const severityClass = severityColors[amendment.severity];
-  const changeTypeClass = changeTypeColors[amendment.changeType] || 'bg-gray-100 text-gray-800';
+  const changeTypeClass = changeTypeColors[amendment.changeType] || 'bg-muted text-foreground';
 
   // Format values for display
   const originalDisplay = formatValue(amendment.originalValue);
@@ -207,18 +200,18 @@ function TimelineEvent({
           {/* Left: Timestamp & Actor */}
           <div className="flex-1 min-w-0 space-y-1">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-gray-600">
+              <span className="text-xs font-mono text-muted-foreground">
                 {formatDistance(new Date(amendment.timestamp), new Date(), {
                   addSuffix: true,
                 })}
               </span>
-              <span className="text-xs text-gray-500">
+              <span className="text-xs text-muted-foreground">
                 {format(new Date(amendment.timestamp), 'MMM d, yyyy h:mm a')}
               </span>
             </div>
 
             <div className="flex items-center gap-2 text-xs">
-              <User className="w-3 h-3 text-gray-600" />
+              <User className="w-3 h-3 text-muted-foreground" />
               <span className="font-medium">{amendment.amendedBy.name}</span>
               <Badge variant="outline" className="text-xs">
                 {amendment.amendedBy.role}
@@ -231,20 +224,14 @@ function TimelineEvent({
             <Badge variant={severityBadgeVariants[amendment.severity]} className="text-xs">
               {amendment.severity}
             </Badge>
-            {isExpanded ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
+            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </div>
         </div>
 
         {/* Change Type & Values Summary */}
         <div className="flex items-center gap-2 flex-wrap">
-          <Badge className={`text-xs ${changeTypeClass}`}>
-            {amendment.changeType}
-          </Badge>
-          <span className="text-xs text-gray-700">
+          <Badge className={`text-xs ${changeTypeClass}`}>{amendment.changeType}</Badge>
+          <span className="text-xs text-foreground">
             <span className="line-through">{originalDisplay}</span>
             {' → '}
             <span className="font-semibold">{amendedDisplay}</span>
@@ -258,25 +245,25 @@ function TimelineEvent({
           {/* Change Reason */}
           {amendment.reason && (
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-medium text-gray-700">
+              <div className="flex items-center gap-2 text-xs font-medium text-foreground">
                 <MessageSquare className="w-3 h-3" />
                 Reason
               </div>
-              <p className="text-xs text-gray-800 ml-5">{amendment.reason}</p>
+              <p className="text-xs text-foreground ml-5">{amendment.reason}</p>
             </div>
           )}
 
           {/* Detailed Values */}
           <div className="grid grid-cols-2 gap-3 p-2 bg-black/5 rounded text-xs">
             <div>
-              <p className="font-medium text-gray-700">Before</p>
-              <p className="text-gray-900 mt-0.5 whitespace-pre-wrap break-words">
+              <p className="font-medium text-foreground">Before</p>
+              <p className="text-foreground mt-0.5 whitespace-pre-wrap break-words">
                 {originalDisplay}
               </p>
             </div>
             <div>
-              <p className="font-medium text-gray-700">After</p>
-              <p className="text-gray-900 mt-0.5 whitespace-pre-wrap break-words">
+              <p className="font-medium text-foreground">After</p>
+              <p className="text-foreground mt-0.5 whitespace-pre-wrap break-words">
                 {amendedDisplay}
               </p>
             </div>
@@ -284,9 +271,9 @@ function TimelineEvent({
 
           {/* Approval Context */}
           {amendment.approvedBy && (
-            <div className="flex gap-2 text-xs p-2 bg-green-100/50 rounded">
-              <span className="font-medium text-green-900">✓ Reviewed by:</span>
-              <span className="text-green-900">
+            <div className="flex gap-2 text-xs p-2 bg-success-subtle rounded">
+              <span className="font-medium text-success">✓ Reviewed by:</span>
+              <span className="text-success">
                 {amendment.approvedBy.name} ({amendment.approvedBy.role})
               </span>
             </div>
@@ -294,13 +281,13 @@ function TimelineEvent({
 
           {/* Legal Hold Status */}
           {amendment.legalHoldAt && (
-            <div className="flex gap-2 text-xs p-2 bg-amber-100/50 rounded">
-              <span className="font-medium text-amber-900">🔒 Under Legal Hold</span>
+            <div className="flex gap-2 text-xs p-2 bg-warning-subtle rounded">
+              <span className="font-medium text-warning">🔒 Under Legal Hold</span>
             </div>
           )}
 
           {/* Audit ID for Forensics */}
-          <div className="text-xs text-gray-600 font-mono">
+          <div className="text-xs text-muted-foreground font-mono">
             Amendment ID: {amendment.amendmentId.substring(0, 16)}...
           </div>
         </div>

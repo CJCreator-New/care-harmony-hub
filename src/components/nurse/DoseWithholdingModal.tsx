@@ -179,7 +179,7 @@ export function DoseWithholdingModal({
           </div>
 
           {/* Doctor Alert Checkbox */}
-          <div className="rounded-lg border p-3 bg-amber-500/10 border-amber-500/20 flex items-start space-x-2.5">
+          <div className="rounded-lg border p-3 bg-warning/10 border-warning flex items-start space-x-2.5">
             <Checkbox
               id="alert-prescriber"
               checked={alertDoctor}
@@ -191,10 +191,10 @@ export function DoseWithholdingModal({
                 htmlFor="alert-prescriber"
                 className="text-xs font-bold text-foreground cursor-pointer flex items-center gap-1.5"
               >
-                <Bell className="h-3.5 w-3.5 text-amber-600" />
+                <Bell className="h-3.5 w-3.5 text-warning" />
                 Alert Attending Physician of Missed / Held Dose
               </label>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Flags the held dose in the doctor's rounding queue so therapeutic alternatives can
                 be ordered if needed.
               </p>
@@ -219,12 +219,12 @@ export function DoseWithholdingModal({
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Recording...
               </>
             ) : (
               <>
-                <AlertTriangle className="h-4 w-4 mr-1.5" />
+                <AlertTriangle className="h-4 w-4" />
                 Record {withholdType === 'refused' ? 'Patient Refusal' : 'Clinical Hold'}
               </>
             )}

@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Pagination, Pagination as PaginationComponent } from '@/components/ui/pagination';
 import { Button } from '@/components/ui/button';
@@ -46,9 +53,9 @@ export function OfflineVitalsHistory() {
         const offlineVitals: OfflineVital[] = cache.vitals.map((v: any, idx: number) => ({
           id: `offline-${Date.now()}-${idx}`,
           ...v,
-          synced: false
+          synced: false,
         }));
-        
+
         setVitals(offlineVitals);
       } catch (error) {
         console.error('Failed to load offline vitals:', error);
@@ -66,27 +73,27 @@ export function OfflineVitalsHistory() {
 
     // Filter by patient ID
     if (patientFilter.trim()) {
-      filtered = filtered.filter(v =>
+      filtered = filtered.filter((v) =>
         v.patient_id.toLowerCase().includes(patientFilter.toLowerCase())
       );
     }
 
     // Filter by date range
     if (startDate || endDate) {
-      filtered = filtered.filter(v => {
+      filtered = filtered.filter((v) => {
         const vitalDate = new Date(v.captured_at);
-        
+
         if (startDate && endDate) {
           return isWithinInterval(vitalDate, {
             start: startOfDay(new Date(startDate)),
-            end: endOfDay(new Date(endDate))
+            end: endOfDay(new Date(endDate)),
           });
         } else if (startDate) {
           return vitalDate >= startOfDay(new Date(startDate));
         } else if (endDate) {
           return vitalDate <= endOfDay(new Date(endDate));
         }
-        
+
         return true;
       });
     }
@@ -111,9 +118,17 @@ export function OfflineVitalsHistory() {
 
   const getPriorityBadge = (synced: boolean) => {
     if (synced) {
-      return <Badge variant="outline" className="bg-green-50">Synced</Badge>;
+      return (
+        <Badge variant="outline" className="bg-success-subtle">
+          Synced
+        </Badge>
+      );
     }
-    return <Badge variant="secondary" className="bg-yellow-50">Pending</Badge>;
+    return (
+      <Badge variant="secondary" className="bg-warning-subtle">
+        Pending
+      </Badge>
+    );
   };
 
   if (loading) {
@@ -124,9 +139,7 @@ export function OfflineVitalsHistory() {
     return (
       <Card>
         <CardContent className="pt-6">
-          <div className="text-center text-muted-foreground">
-            No offline vitals recorded yet
-          </div>
+          <div className="text-center text-muted-foreground">No offline vitals recorded yet</div>
         </CardContent>
       </Card>
     );
@@ -141,7 +154,7 @@ export function OfflineVitalsHistory() {
             {!isOnline && (
               <Badge variant="destructive" className="gap-1">
                 <Clock className="h-3 w-3" />
-                {vitals.filter(v => !v.synced).length} pending
+                {vitals.filter((v) => !v.synced).length} pending
               </Badge>
             )}
             <Button
@@ -160,7 +173,7 @@ export function OfflineVitalsHistory() {
         <div className="space-y-4">
           {/* Filter Panel */}
           {showFilters && (
-            <div className="border rounded-lg p-4 bg-slate-50 space-y-4">
+            <div className="border rounded-lg p-4 bg-muted space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="patient-filter" className="text-sm font-medium mb-2 block">
@@ -248,9 +261,7 @@ export function OfflineVitalsHistory() {
                     <TableCell className="text-sm text-muted-foreground">
                       {format(new Date(vital.captured_at), 'HH:mm:ss')}
                     </TableCell>
-                    <TableCell>
-                      {getPriorityBadge(vital.synced ?? false)}
-                    </TableCell>
+                    <TableCell>{getPriorityBadge(vital.synced ?? false)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -263,7 +274,7 @@ export function OfflineVitalsHistory() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
               >
                 Previous
@@ -274,7 +285,7 @@ export function OfflineVitalsHistory() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
               >
                 Next
@@ -284,7 +295,10 @@ export function OfflineVitalsHistory() {
 
           {/* Info Footer */}
           <div className="pt-4 border-t text-sm text-muted-foreground">
-            <p>Showing {paginatedVitals.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}-{Math.min(currentPage * ITEMS_PER_PAGE, vitals.length)} of {vitals.length} records</p>
+            <p>
+              Showing {paginatedVitals.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}-
+              {Math.min(currentPage * ITEMS_PER_PAGE, vitals.length)} of {vitals.length} records
+            </p>
             {cache.vitals.some((v: any) => v.chief_complaint) && (
               <p className="mt-1">💡 Chief complaints are recorded with each vital</p>
             )}

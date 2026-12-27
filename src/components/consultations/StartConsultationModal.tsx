@@ -356,7 +356,7 @@ function PatientCard({ patient, onStartConsultation, startingId }: PatientCardPr
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <>
-            <Play className="h-4 w-4 mr-2" />
+            <Play className="h-4 w-4" />
             Start
           </>
         )}

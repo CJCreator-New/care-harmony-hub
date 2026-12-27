@@ -54,12 +54,15 @@ function setQueries({
   } as unknown as ReturnType<typeof usePendingLabOrders>);
 }
 
-/** The value <h3> sits in the same stat card as the metric title. */
+/** The value is the <dd> that follows the metric's <dt>. */
 function statValue(title: string) {
-  const label = screen.getAllByText(title).find((el) => el.parentElement?.querySelector('h3'));
-  const h3 = label?.parentElement?.querySelector('h3');
-  if (!h3) throw new Error(`no value for ${title}`);
-  return h3 as HTMLElement;
+  const term = screen
+    .getAllByText(title)
+    .map((el) => el.closest('dt'))
+    .find(Boolean);
+  const value = term?.parentElement?.querySelector('dd [data-numeric]');
+  if (!value) throw new Error(`no value for ${title}`);
+  return value as HTMLElement;
 }
 
 describe('LabTechDashboard data states', () => {

@@ -36,7 +36,8 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
     const { data: latestScheduled } = useLatestScheduledAppointments();
 
     const fallbackAppointments = latestScheduled?.appointments || [];
-    const sourceAppointments = propAppointments || (dbAppointments.length > 0 ? dbAppointments : fallbackAppointments);
+    const sourceAppointments =
+      propAppointments || (dbAppointments.length > 0 ? dbAppointments : fallbackAppointments);
     const headerTitle =
       propAppointments || dbAppointments.length > 0
         ? "Today's Appointments"
@@ -52,19 +53,25 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
 
     const appointments: Appointment[] = sourceAppointments.map((apt: any) => ({
       id: apt.id,
-      patientName: apt.patient?.first_name ? `${apt.patient.first_name} ${apt.patient.last_name}` : 'Unknown Patient',
+      patientName: apt.patient?.first_name
+        ? `${apt.patient.first_name} ${apt.patient.last_name}`
+        : 'Unknown Patient',
       time: apt.scheduled_time?.slice(0, 5) || '12:00',
       duration: `${apt.duration_minutes || 30} min`,
       type: apt.appointment_type === 'video' ? 'video' : 'in-person',
       reason: apt.reason_for_visit || 'General Consultation',
-      status: (apt.status === 'scheduled' || apt.status === 'checked_in') ? 'confirmed' :
-              apt.status === 'cancelled' ? 'cancelled' : 'pending'
+      status:
+        apt.status === 'scheduled' || apt.status === 'checked_in'
+          ? 'confirmed'
+          : apt.status === 'cancelled'
+            ? 'cancelled'
+            : 'pending',
     }));
 
     const getInitials = (name: string) => {
       return name
         .split(' ')
-        .map(n => n.charAt(0))
+        .map((n) => n.charAt(0))
         .join('')
         .toUpperCase();
     };
@@ -76,15 +83,13 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
             <Calendar className="w-5 h-5 text-primary" />
             <div>
               <h3 className="font-semibold">{headerTitle}</h3>
-              <p className="text-sm text-muted-foreground">
-                {headerSubtitle}
-              </p>
+              <p className="text-sm text-muted-foreground">{headerSubtitle}</p>
             </div>
           </div>
           <Button variant="outline" size="sm" asChild>
             <Link to="/appointments">
               View Calendar
-              <ArrowRight className="w-4 h-4 ml-1" />
+              <ArrowRight className="w-4 h-4" />
             </Link>
           </Button>
         </div>
@@ -102,7 +107,9 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <Calendar className="w-12 h-12 text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No appointments available</p>
-            <p className="text-sm text-muted-foreground/70">Schedule appointments to see them here</p>
+            <p className="text-sm text-muted-foreground/70">
+              Schedule appointments to see them here
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -128,9 +135,7 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
 
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate">{appointment.patientName}</p>
-                  <p className="text-sm text-muted-foreground truncate">
-                    {appointment.reason}
-                  </p>
+                  <p className="text-sm text-muted-foreground truncate">{appointment.reason}</p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -167,4 +172,4 @@ export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingApp
     );
   }
 );
-UpcomingAppointments.displayName = "UpcomingAppointments";
+UpcomingAppointments.displayName = 'UpcomingAppointments';

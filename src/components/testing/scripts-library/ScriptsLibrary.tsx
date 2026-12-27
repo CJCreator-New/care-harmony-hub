@@ -3,9 +3,21 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import {
   Search,
   Filter,
@@ -19,7 +31,7 @@ import {
   CheckCircle,
   XCircle,
   FileText,
-  Tag
+  Tag,
 } from 'lucide-react';
 import { AutomationScript, TestCategoryType, TestExecutionResult } from '../../../types/testing';
 import { useTesting } from '../../../contexts/TestingContext';
@@ -56,7 +68,7 @@ export default function ScriptsLibrary({
   onScriptSelect,
   onScriptEdit,
   onScriptDelete,
-  onScriptRun
+  onScriptRun,
 }: ScriptsLibraryProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<TestCategoryType | 'all'>('all');
@@ -64,9 +76,10 @@ export default function ScriptsLibrary({
   const [selectedScript, setSelectedScript] = useState<AutomationScript | null>(null);
 
   const filteredAndSortedScripts = useMemo(() => {
-    let filtered = scripts.filter(script => {
-      const matchesSearch = script.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          script.category.toLowerCase().includes(searchTerm.toLowerCase());
+    let filtered = scripts.filter((script) => {
+      const matchesSearch =
+        script.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        script.category.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCategory = selectedCategory === 'all' || script.category === selectedCategory;
       return matchesSearch && matchesCategory;
     });
@@ -96,13 +109,13 @@ export default function ScriptsLibrary({
     if (!script.lastStatus) return null;
 
     return script.lastStatus === 'Passed' ? (
-      <Badge className="bg-green-100 text-green-800">
-        <CheckCircle className="h-3 w-3 mr-1" />
+      <Badge className="bg-success-subtle text-success">
+        <CheckCircle className="h-3 w-3" />
         Passed
       </Badge>
     ) : (
-      <Badge className="bg-red-100 text-red-800">
-        <XCircle className="h-3 w-3 mr-1" />
+      <Badge className="bg-destructive-subtle text-destructive">
+        <XCircle className="h-3 w-3" />
         Failed
       </Badge>
     );
@@ -137,20 +150,28 @@ export default function ScriptsLibrary({
                 />
               </div>
             </div>
-            <Select value={selectedCategory} onValueChange={(value: TestCategoryType | 'all') => setSelectedCategory(value)}>
+            <Select
+              value={selectedCategory}
+              onValueChange={(value: TestCategoryType | 'all') => setSelectedCategory(value)}
+            >
               <SelectTrigger className="w-full sm:w-64">
                 <SelectValue placeholder="Filter by category" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
-                {categoryOptions.map(option => (
+                {categoryOptions.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <Select value={sortBy} onValueChange={(value: 'name' | 'category' | 'lastRun' | 'created') => setSortBy(value)}>
+            <Select
+              value={sortBy}
+              onValueChange={(value: 'name' | 'category' | 'lastRun' | 'created') =>
+                setSortBy(value)
+              }
+            >
               <SelectTrigger className="w-full sm:w-48">
                 <SelectValue placeholder="Sort by" />
               </SelectTrigger>
@@ -174,13 +195,11 @@ export default function ScriptsLibrary({
                 <div className="flex-1">
                   <CardTitle className="text-lg line-clamp-2">{script.name}</CardTitle>
                   <Badge variant="outline" className="mt-1">
-                    <Tag className="h-3 w-3 mr-1" />
+                    <Tag className="h-3 w-3" />
                     {script.category}
                   </Badge>
                 </div>
-                <div className="flex gap-1">
-                  {getLastRunStatus(script)}
-                </div>
+                <div className="flex gap-1">{getLastRunStatus(script)}</div>
               </div>
             </CardHeader>
             <CardContent>
@@ -205,11 +224,7 @@ export default function ScriptsLibrary({
                 <div className="flex gap-2">
                   <Dialog>
                     <DialogTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setSelectedScript(script)}
-                      >
+                      <Button variant="outline" size="sm" onClick={() => setSelectedScript(script)}>
                         <Code className="h-4 w-4" />
                       </Button>
                     </DialogTrigger>
@@ -225,11 +240,7 @@ export default function ScriptsLibrary({
                     </DialogContent>
                   </Dialog>
 
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleDownload(script)}
-                  >
+                  <Button variant="outline" size="sm" onClick={() => handleDownload(script)}>
                     <Download className="h-4 w-4" />
                   </Button>
 
@@ -237,17 +248,13 @@ export default function ScriptsLibrary({
                     variant="outline"
                     size="sm"
                     onClick={() => onScriptRun && onScriptRun(script)}
-                    className="bg-blue-50 hover:bg-blue-100 border-blue-200"
+                    className="bg-info-subtle hover:bg-info-subtle border-info-border"
                   >
                     <Play className="h-4 w-4" />
                   </Button>
 
                   {onScriptEdit && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onScriptEdit(script)}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => onScriptEdit(script)}>
                       <Edit className="h-4 w-4" />
                     </Button>
                   )}
@@ -257,7 +264,7 @@ export default function ScriptsLibrary({
                       variant="outline"
                       size="sm"
                       onClick={() => onScriptDelete(script.id)}
-                      className="text-red-600 hover:text-red-700"
+                      className="text-destructive hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -277,9 +284,8 @@ export default function ScriptsLibrary({
               <h3 className="text-lg font-medium mb-2">No scripts found</h3>
               <p>
                 {scripts.length === 0
-                  ? "No automation scripts have been generated yet."
-                  : "Try adjusting your search or filter criteria."
-                }
+                  ? 'No automation scripts have been generated yet.'
+                  : 'Try adjusting your search or filter criteria.'}
               </p>
             </div>
           </CardContent>
@@ -296,19 +302,19 @@ export default function ScriptsLibrary({
             </div>
             <div>
               <div className="text-2xl font-bold">
-                {scripts.filter(s => s.lastStatus === 'Passed').length}
+                {scripts.filter((s) => s.lastStatus === 'Passed').length}
               </div>
               <div className="text-sm text-muted-foreground">Passing</div>
             </div>
             <div>
               <div className="text-2xl font-bold">
-                {scripts.filter(s => s.lastStatus === 'Failed').length}
+                {scripts.filter((s) => s.lastStatus === 'Failed').length}
               </div>
               <div className="text-sm text-muted-foreground">Failing</div>
             </div>
             <div>
               <div className="text-2xl font-bold">
-                {new Set(scripts.map(s => s.category)).size}
+                {new Set(scripts.map((s) => s.category)).size}
               </div>
               <div className="text-sm text-muted-foreground">Categories</div>
             </div>

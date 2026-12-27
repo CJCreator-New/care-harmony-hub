@@ -110,8 +110,11 @@ export default function RadiologyPage() {
               reports
             </p>
           </div>
-          <Button onClick={() => setIsCreateModalOpen(true)} className="bg-primary text-white">
-            <Plus className="mr-1.5 h-4 w-4" />
+          <Button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="bg-primary text-primary-foreground"
+          >
+            <Plus className="h-4 w-4" />
             Order Imaging Study
           </Button>
         </div>
@@ -133,7 +136,7 @@ export default function RadiologyPage() {
               return (
                 <div
                   key={alertOrder.id}
-                  className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-destructive/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  className="bg-card p-3 rounded-lg border border-destructive/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                 >
                   <div>
                     <span className="font-bold text-foreground">
@@ -142,13 +145,13 @@ export default function RadiologyPage() {
                     </span>
                     <span className="mx-2 text-muted-foreground">•</span>
                     <span className="font-semibold text-destructive">{alertOrder.test_name}</span>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       Indication:{' '}
                       {alertOrder.metadata?.clinicalIndication || 'Emergency acute finding'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Badge variant={sla.badgeVariant} className="text-[10px]">
+                    <Badge variant={sla.badgeVariant} className="text-xs">
                       {sla.statusLabel}
                     </Badge>
                     <Button
@@ -157,7 +160,7 @@ export default function RadiologyPage() {
                       className="h-7 text-xs"
                       onClick={() => setReportingModal({ open: true, order: alertOrder })}
                     >
-                      <PhoneCall className="h-3.5 w-3.5 mr-1" />
+                      <PhoneCall className="h-3.5 w-3.5" />
                       Document Read-Back
                     </Button>
                   </div>
@@ -174,11 +177,11 @@ export default function RadiologyPage() {
               <CardTitle className="text-xs font-medium text-muted-foreground">
                 Awaiting Pre-Scan Gate
               </CardTitle>
-              <ShieldCheck className="h-4 w-4 text-amber-500" />
+              <ShieldCheck className="h-4 w-4 text-warning" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{awaitingScanCount}</div>
-              <p className="text-[11px] text-muted-foreground">Ready for technician clearance</p>
+              <p className="text-xs text-muted-foreground">Ready for technician clearance</p>
             </CardContent>
           </Card>
 
@@ -187,13 +190,11 @@ export default function RadiologyPage() {
               <CardTitle className="text-xs font-medium text-muted-foreground">
                 In Scanning / Modality
               </CardTitle>
-              <Activity className="h-4 w-4 text-blue-500" />
+              <Activity className="h-4 w-4 text-info" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-                {inProgressCount}
-              </div>
-              <p className="text-[11px] text-muted-foreground">Acquiring image series</p>
+              <div className="text-2xl font-bold text-info ">{inProgressCount}</div>
+              <p className="text-xs text-muted-foreground">Acquiring image series</p>
             </CardContent>
           </Card>
 
@@ -202,13 +203,11 @@ export default function RadiologyPage() {
               <CardTitle className="text-xs font-medium text-muted-foreground">
                 Preliminary Wet Reads
               </CardTitle>
-              <Clock className="h-4 w-4 text-purple-500" />
+              <Clock className="h-4 w-4 text-primary" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-                {preliminaryCount}
-              </div>
-              <p className="text-[11px] text-muted-foreground">Awaiting final sign-off</p>
+              <div className="text-2xl font-bold text-primary ">{preliminaryCount}</div>
+              <p className="text-xs text-muted-foreground">Awaiting final sign-off</p>
             </CardContent>
           </Card>
 
@@ -217,13 +216,11 @@ export default function RadiologyPage() {
               <CardTitle className="text-xs font-medium text-muted-foreground">
                 Finalized Reports
               </CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-green-500" />
+              <CheckCircle2 className="h-4 w-4 text-success" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-green-600 dark:text-green-400">
-                {finalizedCount}
-              </div>
-              <p className="text-[11px] text-muted-foreground">Signed & archived in PACS</p>
+              <div className="text-2xl font-bold text-success ">{finalizedCount}</div>
+              <p className="text-xs text-muted-foreground">Signed & archived in PACS</p>
             </CardContent>
           </Card>
         </div>
@@ -308,7 +305,7 @@ export default function RadiologyPage() {
                             <p className="font-medium text-xs">
                               {order.patient?.first_name} {order.patient?.last_name}
                             </p>
-                            <p className="text-[10px] text-muted-foreground font-mono">
+                            <p className="text-xs text-muted-foreground font-mono">
                               {order.patient?.mrn}
                             </p>
                           </div>
@@ -316,20 +313,20 @@ export default function RadiologyPage() {
                         <TableCell>
                           <div>
                             <p className="font-semibold text-xs">{order.test_name}</p>
-                            <p className="text-[10px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               {format(new Date(order.ordered_at), 'dd MMM yyyy, HH:mm')}
                             </p>
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="text-[10px] capitalize font-mono">
+                          <Badge variant="outline" className="text-xs capitalize font-mono">
                             {order.metadata?.contrastProtocol?.replace('_', ' ') || 'Plain'}
                           </Badge>
                         </TableCell>
                         <TableCell>
                           <Badge
                             variant={isUrgent ? 'destructive' : 'secondary'}
-                            className="text-[10px] uppercase font-bold"
+                            className="text-xs uppercase font-bold"
                           >
                             {order.priority}
                           </Badge>
@@ -338,26 +335,23 @@ export default function RadiologyPage() {
                           {isFinalized ? (
                             <Badge
                               variant="default"
-                              className="bg-green-600 text-white text-[10px]"
+                              className="bg-success text-success-foreground text-xs"
                             >
                               Finalized
                             </Badge>
                           ) : hasPrelim ? (
                             <Badge
                               variant="secondary"
-                              className="bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 text-[10px]"
+                              className="bg-primary-subtle text-primary text-xs"
                             >
                               Prelim Read
                             </Badge>
                           ) : order.status === 'in_progress' ? (
-                            <Badge
-                              variant="outline"
-                              className="border-blue-400 text-blue-600 text-[10px]"
-                            >
+                            <Badge variant="outline" className="border-info text-info text-xs">
                               Scanning
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="text-[10px]">
+                            <Badge variant="outline" className="text-xs">
                               Ordered
                             </Badge>
                           )}
@@ -372,16 +366,16 @@ export default function RadiologyPage() {
                             </p>
                           ) : order.metadata?.preliminaryRead?.impression ? (
                             <p
-                              className="text-xs truncate text-purple-700 dark:text-purple-300 italic"
+                              className="text-xs truncate text-primary italic"
                               title={order.metadata.preliminaryRead.impression}
                             >
                               [Prelim] {order.metadata.preliminaryRead.impression}
                             </p>
                           ) : (
-                            <span className="text-[11px] text-muted-foreground">Unread</span>
+                            <span className="text-xs text-muted-foreground">Unread</span>
                           )}
                           {order.is_critical && (
-                            <span className="text-[10px] text-destructive font-bold flex items-center gap-0.5 mt-0.5">
+                            <span className="text-xs text-destructive font-bold flex items-center gap-0.5 mt-0.5">
                               <ShieldAlert className="h-3 w-3" /> Panic Alert
                             </span>
                           )}
@@ -393,11 +387,11 @@ export default function RadiologyPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-2 text-xs border-amber-400/50 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20"
+                                className="h-7 px-2 text-xs border-warning text-warning hover:bg-warning-subtle "
                                 onClick={() => setSafetyModal({ open: true, order })}
                                 title="Perform Pre-Scan Safety Check"
                               >
-                                <ShieldCheck className="h-3.5 w-3.5 mr-1" />
+                                <ShieldCheck className="h-3.5 w-3.5" />
                                 Safety Gate
                               </Button>
                             )}
@@ -406,11 +400,11 @@ export default function RadiologyPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 px-2 text-xs bg-slate-950 text-cyan-300 border-slate-700 hover:bg-slate-900"
+                              className="h-7 px-2 text-xs bg-foreground text-info border-border-strong hover:bg-foreground"
                               onClick={() => setViewerModal({ open: true, order })}
                               title="Open Diagnostic DICOM Viewport"
                             >
-                              <Eye className="h-3.5 w-3.5 mr-1 text-cyan-400" />
+                              <Eye className="h-3.5 w-3.5 text-info" />
                               PACS
                             </Button>
 
@@ -424,7 +418,7 @@ export default function RadiologyPage() {
                                 isFinalized ? 'View Final Report' : 'Write / Sign Diagnostic Report'
                               }
                             >
-                              <FileText className="h-3.5 w-3.5 mr-1" />
+                              <FileText className="h-3.5 w-3.5" />
                               {isFinalized ? 'View Report' : hasPrelim ? 'Finalize' : 'Report'}
                             </Button>
                           </div>

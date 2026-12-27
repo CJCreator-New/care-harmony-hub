@@ -79,7 +79,7 @@ export function PRNEffectivenessModal({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-primary">
-            <HeartPulse className="h-5 w-5 text-indigo-600" />
+            <HeartPulse className="h-5 w-5 text-info" />
             <span>Document PRN Medication Effectiveness</span>
           </DialogTitle>
           <DialogDescription>
@@ -103,7 +103,7 @@ export function PRNEffectivenessModal({
               </strong>
             </div>
             {administrationRecord.notes && (
-              <div className="text-[11px] text-muted-foreground pt-1 border-t">
+              <div className="text-xs text-muted-foreground pt-1 border-t">
                 Baseline Note: {administrationRecord.notes}
               </div>
             )}
@@ -174,18 +174,18 @@ export function PRNEffectivenessModal({
           </Button>
           <Button
             type="button"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            className="bg-info hover:bg-info/90 text-info-foreground"
             onClick={handleSubmit}
             disabled={isLoading || !postDoseScore.trim()}
           >
             {isLoading ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Saving...
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Save Outcome Reassessment
               </>
             )}

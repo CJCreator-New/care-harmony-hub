@@ -22,9 +22,9 @@ export function AdminMockup() {
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-sm font-bold text-foreground">Analytics Dashboard</h3>
-          <p className="text-[10px] text-muted-foreground">December 2024 Overview</p>
+          <p className="text-xs text-muted-foreground">December 2024 Overview</p>
         </div>
-        <Badge variant="secondary" className="text-[9px]">
+        <Badge variant="secondary" className="text-xs">
           Live
         </Badge>
       </div>
@@ -35,31 +35,35 @@ export function AdminMockup() {
           <Card key={stat.label} className="p-2">
             <div className="flex items-center justify-between mb-1">
               <stat.icon className="w-3.5 h-3.5 text-muted-foreground" />
-              <Badge 
-                variant="outline" 
-                className={`text-[7px] px-1 py-0 h-3.5 ${stat.up ? 'text-success border-success/30' : 'text-destructive border-destructive/30'}`}
+              <Badge
+                variant="outline"
+                className={`text-xs px-1 py-0 h-3.5 ${stat.up ? 'text-success border-success/30' : 'text-destructive border-destructive/30'}`}
               >
-                {stat.up ? <TrendingUp className="w-2 h-2 mr-0.5" /> : <TrendingDown className="w-2 h-2 mr-0.5" />}
+                {stat.up ? (
+                  <TrendingUp className="w-2 h-2" />
+                ) : (
+                  <TrendingDown className="w-2 h-2" />
+                )}
                 {stat.change}
               </Badge>
             </div>
             <p className="text-base font-bold text-foreground">{stat.value}</p>
-            <p className="text-[8px] text-muted-foreground">{stat.label}</p>
+            <p className="text-xs text-muted-foreground">{stat.label}</p>
           </Card>
         ))}
       </div>
 
       {/* Mini Chart Placeholder */}
       <Card className="p-2 mb-3">
-        <p className="text-[9px] font-medium text-foreground mb-2">Patient Volume (7 Days)</p>
+        <p className="text-xs font-medium text-foreground mb-2">Patient Volume (7 Days)</p>
         <div className="flex items-end justify-between h-12 gap-1">
           {[40, 65, 55, 80, 72, 90, 85].map((height, i) => (
-            <div 
-              key={`bar-${height}-${i}`} 
+            <div
+              key={`bar-${height}-${i}`}
               className="flex-1 bg-primary/20 rounded-t"
               style={{ height: `${height}%` }}
             >
-              <div 
+              <div
                 className="w-full bg-primary rounded-t transition-all"
                 style={{ height: `${height * 0.7}%` }}
               />
@@ -68,22 +72,24 @@ export function AdminMockup() {
         </div>
         <div className="flex justify-between mt-1">
           {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, i) => (
-            <span key={`${day}-${i}`} className="text-[7px] text-muted-foreground flex-1 text-center">{day}</span>
+            <span key={`${day}-${i}`} className="text-xs text-muted-foreground flex-1 text-center">
+              {day}
+            </span>
           ))}
         </div>
       </Card>
 
       {/* Recent Activity */}
       <Card className="flex-1 p-2 bg-muted/30">
-        <p className="text-[9px] font-medium text-foreground mb-2">Recent Activity</p>
+        <p className="text-xs font-medium text-foreground mb-2">Recent Activity</p>
         <div className="space-y-1.5">
           {recentActivity.map((item) => (
             <div key={`${item.action}-${item.time}`} className="flex items-center justify-between">
               <div>
-                <p className="text-[9px] text-foreground">{item.action}</p>
-                <p className="text-[8px] text-muted-foreground">{item.user}</p>
+                <p className="text-xs text-foreground">{item.action}</p>
+                <p className="text-xs text-muted-foreground">{item.user}</p>
               </div>
-              <span className="text-[8px] text-muted-foreground">{item.time}</span>
+              <span className="text-xs text-muted-foreground">{item.time}</span>
             </div>
           ))}
         </div>

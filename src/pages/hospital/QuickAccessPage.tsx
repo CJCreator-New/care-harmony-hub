@@ -79,7 +79,7 @@ export default function QuickAccessPage() {
           </Link>
           <Button variant="ghost" asChild>
             <Link to="/hospital">
-              <ArrowLeft className="w-4 h-4 mr-2" />
+              <ArrowLeft className="w-4 h-4" />
               Back to Home
             </Link>
           </Button>
@@ -92,7 +92,7 @@ export default function QuickAccessPage() {
           {/* Header Section */}
           <div className="text-center mb-12">
             <Badge variant="secondary" className="mb-4">
-              <Shield className="w-3 h-3 mr-1" />
+              <Shield className="w-3 h-3" />
               Staff Access Portal
             </Badge>
             <h1 className="text-3xl md:text-4xl font-bold mb-4">Quick Role Access</h1>

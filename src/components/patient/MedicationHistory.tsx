@@ -27,8 +27,8 @@ const STATUS_CONFIG = {
 };
 
 export function MedicationHistory({ medications }: MedicationHistoryProps) {
-  const activeMeds = medications?.filter(m => m.status === 'active') || [];
-  const pastMeds = medications?.filter(m => m.status !== 'active') || [];
+  const activeMeds = medications?.filter((m) => m.status === 'active') || [];
+  const pastMeds = medications?.filter((m) => m.status !== 'active') || [];
 
   return (
     <div className="space-y-6">
@@ -45,9 +45,7 @@ export function MedicationHistory({ medications }: MedicationHistoryProps) {
         </CardHeader>
         <CardContent>
           {activeMeds.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">
-              No active medications
-            </p>
+            <p className="text-muted-foreground text-center py-8">No active medications</p>
           ) : (
             <div className="space-y-3">
               {activeMeds.map((med) => {
@@ -79,7 +77,11 @@ export function MedicationHistory({ medications }: MedicationHistoryProps) {
                       {med.refills_remaining !== undefined && (
                         <p>
                           <span className="font-medium">Refills remaining:</span>{' '}
-                          <span className={med.refills_remaining === 0 ? 'text-red-600 font-semibold' : ''}>
+                          <span
+                            className={
+                              med.refills_remaining === 0 ? 'text-destructive font-semibold' : ''
+                            }
+                          >
                             {med.refills_remaining}
                           </span>
                         </p>
@@ -108,9 +110,7 @@ export function MedicationHistory({ medications }: MedicationHistoryProps) {
               <Pill className="h-5 w-5" />
               Medication History
             </CardTitle>
-            <CardDescription>
-              Previous medications
-            </CardDescription>
+            <CardDescription>Previous medications</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">

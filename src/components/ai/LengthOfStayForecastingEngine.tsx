@@ -5,13 +5,28 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAI, AIUnavailableError } from '@/hooks/useAI';
 import { usePatients, type Patient } from '@/lib/hooks/patients';
-import { AlertTriangle, TrendingUp, Clock, Users, Activity, BarChart3, Target, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  TrendingUp,
+  Clock,
+  Users,
+  Activity,
+  BarChart3,
+  Target,
+  Zap,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface LengthOfStayPrediction {
@@ -53,7 +68,7 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
     medianStay: 4.8,
     outlierRate: 12.5,
     predictionAccuracy: 87.3,
-    costSavings: 245000
+    costSavings: 245000,
   };
 
   const mockPrediction: LengthOfStayPrediction = {
@@ -64,20 +79,20 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
       'Age > 65 years',
       'Multiple comorbidities',
       'Previous extended stays',
-      'Complex surgical procedure'
+      'Complex surgical procedure',
     ],
     recommendations: [
       'Enhanced post-operative monitoring',
       'Early mobilization protocol',
       'Nutritional assessment and support',
-      'Family caregiver education'
+      'Family caregiver education',
     ],
     modelMetrics: {
       accuracy: 0.87,
       precision: 0.84,
       recall: 0.89,
-      f1Score: 0.86
-    }
+      f1Score: 0.86,
+    },
   };
 
   useEffect(() => {
@@ -100,7 +115,7 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
       const result = await predictLengthOfStay({
         patientData: patient,
-        context: customFactors || 'Length of stay forecasting'
+        context: customFactors || 'Length of stay forecasting',
       });
 
       if (result.success && result.data?.forecast) {
@@ -110,21 +125,23 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
         toast.error('Failed to generate prediction');
       }
     } catch (error) {
-      toast.error(error instanceof AIUnavailableError ? error.message : 'Failed to generate prediction');
+      toast.error(
+        error instanceof AIUnavailableError ? error.message : 'Failed to generate prediction'
+      );
       console.error('Prediction error:', error);
     }
   };
 
   const getRiskColor = (days: number) => {
-    if (days < 3) return 'text-green-600';
-    if (days < 7) return 'text-yellow-600';
-    return 'text-red-600';
+    if (days < 3) return 'text-success';
+    if (days < 7) return 'text-warning';
+    return 'text-destructive';
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence > 0.8) return 'text-green-600';
-    if (confidence > 0.6) return 'text-yellow-600';
-    return 'text-red-600';
+    if (confidence > 0.8) return 'text-success';
+    if (confidence > 0.6) return 'text-warning';
+    return 'text-destructive';
   };
 
   // Access is decided by the route policy in @/modules/rbac (admin, doctor), not here.
@@ -223,7 +240,9 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
                   <div className="text-center p-4 bg-muted rounded-lg">
                     <Target className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div className={`text-3xl font-bold ${getConfidenceColor(prediction.confidence)}`}>
+                    <div
+                      className={`text-3xl font-bold ${getConfidenceColor(prediction.confidence)}`}
+                    >
                       {(prediction.confidence * 100).toFixed(0)}%
                     </div>
                     <div className="text-sm text-muted-foreground">Confidence Level</div>
@@ -231,7 +250,7 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
                   <div className="text-center p-4 bg-muted rounded-lg">
                     <Activity className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div className="text-3xl font-bold text-blue-600">
+                    <div className="text-3xl font-bold text-info">
                       {prediction.riskFactors.length}
                     </div>
                     <div className="text-sm text-muted-foreground">Risk Factors</div>
@@ -241,13 +260,13 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <h4 className="font-semibold mb-3 flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-orange-500" />
+                      <AlertTriangle className="h-4 w-4 text-warning" />
                       Key Risk Factors
                     </h4>
                     <ul className="space-y-2">
                       {prediction.riskFactors.map((factor, idx) => (
                         <li key={`risk-${idx}`} className="flex items-center gap-2 text-sm">
-                          <div className="w-2 h-2 bg-orange-500 rounded-full" />
+                          <div className="w-2 h-2 bg-warning rounded-full" />
                           {factor}
                         </li>
                       ))}
@@ -256,13 +275,13 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
                   <div>
                     <h4 className="font-semibold mb-3 flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-green-500" />
+                      <Zap className="h-4 w-4 text-success" />
                       Clinical Recommendations
                     </h4>
                     <ul className="space-y-2">
                       {prediction.recommendations.map((rec, idx) => (
                         <li key={`rec-${idx}`} className="flex items-center gap-2 text-sm">
-                          <div className="w-2 h-2 bg-green-500 rounded-full" />
+                          <div className="w-2 h-2 bg-success rounded-full" />
                           {rec}
                         </li>
                       ))}
@@ -274,25 +293,25 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
                   <h4 className="font-semibold mb-3">Model Performance Metrics</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-blue-600">
+                      <div className="text-lg font-bold text-info">
                         {(prediction.modelMetrics.accuracy * 100).toFixed(1)}%
                       </div>
                       <div className="text-xs text-muted-foreground">Accuracy</div>
                     </div>
                     <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-green-600">
+                      <div className="text-lg font-bold text-success">
                         {(prediction.modelMetrics.precision * 100).toFixed(1)}%
                       </div>
                       <div className="text-xs text-muted-foreground">Precision</div>
                     </div>
                     <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-purple-600">
+                      <div className="text-lg font-bold text-primary">
                         {(prediction.modelMetrics.recall * 100).toFixed(1)}%
                       </div>
                       <div className="text-xs text-muted-foreground">Recall</div>
                     </div>
                     <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-orange-600">
+                      <div className="text-lg font-bold text-warning">
                         {(prediction.modelMetrics.f1Score * 100).toFixed(1)}%
                       </div>
                       <div className="text-xs text-muted-foreground">F1-Score</div>
@@ -335,7 +354,9 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-muted-foreground">Prediction Accuracy</p>
-                    <p className="text-2xl font-bold text-green-600">{metrics?.predictionAccuracy.toFixed(1)}%</p>
+                    <p className="text-2xl font-bold text-success">
+                      {metrics?.predictionAccuracy.toFixed(1)}%
+                    </p>
                   </div>
                   <Target className="h-8 w-8 text-muted-foreground" />
                 </div>
@@ -347,7 +368,9 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-muted-foreground">Annual Savings</p>
-                    <p className="text-2xl font-bold text-blue-600">${metrics?.costSavings.toLocaleString()}</p>
+                    <p className="text-2xl font-bold text-info">
+                      ${metrics?.costSavings.toLocaleString()}
+                    </p>
                   </div>
                   <TrendingUp className="h-8 w-8 text-muted-foreground" />
                 </div>
@@ -358,9 +381,7 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>Length of Stay Distribution</CardTitle>
-              <CardDescription>
-                Historical distribution of patient stay durations
-              </CardDescription>
+              <CardDescription>Historical distribution of patient stay durations</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -397,7 +418,8 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>Resource Optimization</AlertTitle>
             <AlertDescription>
-              Based on current predictions, optimize bed allocation and staffing for the next 7 days.
+              Based on current predictions, optimize bed allocation and staffing for the next 7
+              days.
             </AlertDescription>
           </Alert>
 
@@ -419,13 +441,13 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
                   <div className="flex justify-between items-center">
                     <span className="text-sm">Predicted Peak (Day 3)</span>
-                    <span className="font-semibold text-orange-600">92%</span>
+                    <span className="font-semibold text-warning">92%</span>
                   </div>
-                  <Progress value={92} className="bg-orange-100" />
+                  <Progress value={92} className="bg-warning-subtle" />
 
                   <div className="flex justify-between items-center">
                     <span className="text-sm">Recommended Buffer</span>
-                    <span className="font-semibold text-green-600">15 beds</span>
+                    <span className="font-semibold text-success">15 beds</span>
                   </div>
                 </div>
               </CardContent>

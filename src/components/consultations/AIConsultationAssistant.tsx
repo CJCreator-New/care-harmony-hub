@@ -125,23 +125,21 @@ export function AIConsultationAssistant({ formData, onApplyRecommendation }: Pro
                 exit={{ opacity: 0, scale: 0.9 }}
                 className={`p-3 rounded-lg border text-xs ${
                   rec.type === 'alert'
-                    ? 'bg-red-50 border-red-200 text-red-800'
-                    : 'bg-white border-primary/20 shadow-sm'
+                    ? 'bg-destructive-subtle border-destructive-border text-destructive'
+                    : 'bg-card border-primary/20 shadow-sm'
                 }`}
               >
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    {rec.type === 'diagnosis' && (
-                      <Stethoscope className="h-3.5 w-3.5 text-blue-600" />
+                    {rec.type === 'diagnosis' && <Stethoscope className="h-3.5 w-3.5 text-info" />}
+                    {rec.type === 'lab' && <Search className="h-3.5 w-3.5 text-primary" />}
+                    {rec.type === 'alert' && (
+                      <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
                     )}
-                    {rec.type === 'lab' && <Search className="h-3.5 w-3.5 text-purple-600" />}
-                    {rec.type === 'alert' && <AlertTriangle className="h-3.5 w-3.5 text-red-600" />}
-                    <span className="font-bold uppercase tracking-wider text-[10px]">
-                      {rec.title}
-                    </span>
+                    <span className="font-bold uppercase tracking-wider text-xs">{rec.title}</span>
                   </div>
                   {rec.confidence && (
-                    <Badge variant="outline" className="text-[9px] h-4 px-1">
+                    <Badge variant="outline" className="text-xs h-4 px-1">
                       {Math.round(rec.confidence * 100)}% Match
                     </Badge>
                   )}
@@ -154,10 +152,10 @@ export function AIConsultationAssistant({ formData, onApplyRecommendation }: Pro
                   <Button
                     variant="outline"
                     size="sm"
-                    className="w-full h-7 text-[10px] bg-primary/5 border-primary/20 hover:bg-primary/10"
+                    className="w-full h-7 text-xs bg-primary/5 border-primary/20 hover:bg-primary/10"
                     onClick={() => onApplyRecommendation(rec.type, rec.value)}
                   >
-                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    <CheckCircle2 className="h-3 w-3" />
                     {rec.action}
                   </Button>
                 )}
@@ -168,7 +166,7 @@ export function AIConsultationAssistant({ formData, onApplyRecommendation }: Pro
 
         {recommendations.length > 0 && (
           <div className="pt-2 border-t border-primary/10">
-            <div className="flex items-center gap-2 text-[10px] text-primary font-medium">
+            <div className="flex items-center gap-2 text-xs text-primary font-medium">
               <Lightbulb className="h-3 w-3" />
               <span>
                 Pro Tip: AI suggestions are for guidance only. Verifying clinical judgment is

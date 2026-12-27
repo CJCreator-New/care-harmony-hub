@@ -18,7 +18,7 @@ export default function WorkflowOptimizationPage() {
           </p>
         </div>
         <Badge variant="outline" className="text-sm">
-          <Activity className="h-3 w-3 mr-1" />
+          <Activity className="h-3 w-3" />
           Live
         </Badge>
       </div>

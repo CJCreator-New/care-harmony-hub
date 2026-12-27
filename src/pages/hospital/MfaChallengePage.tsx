@@ -150,7 +150,7 @@ export default function MfaChallengePage() {
                   onClick={handleVerify}
                   disabled={isBusy || code.length !== 6 || !factorId}
                 >
-                  {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {isBusy && <Loader2 className="h-4 w-4 animate-spin" />}
                   Verify
                 </Button>
               ) : (
@@ -159,7 +159,7 @@ export default function MfaChallengePage() {
                   onClick={handleBackupCode}
                   disabled={isBusy || !code.trim()}
                 >
-                  {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {isBusy && <Loader2 className="h-4 w-4 animate-spin" />}
                   Use backup code
                 </Button>
               )}

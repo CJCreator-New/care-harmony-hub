@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -17,7 +29,7 @@ import {
   FileText,
   Globe,
   MousePointer,
-  CheckCircle
+  CheckCircle,
 } from 'lucide-react';
 import { TestCase, TestCategoryType, ScriptTemplate } from '../../../types/testing';
 import { useTesting } from '../../../contexts/TestingContext';
@@ -62,10 +74,14 @@ def test_login_flow():
 
         browser.close()`,
     variables: [
-      { name: 'baseUrl', description: 'Base URL of the application', defaultValue: 'http://localhost:3000' },
+      {
+        name: 'baseUrl',
+        description: 'Base URL of the application',
+        defaultValue: 'http://localhost:3000',
+      },
       { name: 'email', description: 'Test user email', defaultValue: 'test@example.com' },
-      { name: 'password', description: 'Test user password', defaultValue: 'password123' }
-    ]
+      { name: 'password', description: 'Test user password', defaultValue: 'password123' },
+    ],
   },
   {
     id: 'form-submission',
@@ -99,11 +115,15 @@ def test_form_submission():
 
         browser.close()`,
     variables: [
-      { name: 'baseUrl', description: 'Base URL of the application', defaultValue: 'http://localhost:3000' },
+      {
+        name: 'baseUrl',
+        description: 'Base URL of the application',
+        defaultValue: 'http://localhost:3000',
+      },
       { name: 'patientName', description: 'Patient full name', defaultValue: 'John Doe' },
       { name: 'appointmentDate', description: 'Appointment date', defaultValue: '2024-01-15' },
-      { name: 'doctorId', description: 'Doctor ID', defaultValue: '1' }
-    ]
+      { name: 'doctorId', description: 'Doctor ID', defaultValue: '1' },
+    ],
   },
   {
     id: 'navigation',
@@ -139,8 +159,12 @@ def test_navigation_flow():
 
         browser.close()`,
     variables: [
-      { name: 'baseUrl', description: 'Base URL of the application', defaultValue: 'http://localhost:3000' }
-    ]
+      {
+        name: 'baseUrl',
+        description: 'Base URL of the application',
+        defaultValue: 'http://localhost:3000',
+      },
+    ],
   },
   {
     id: 'api-verification',
@@ -191,13 +215,22 @@ def test_api_endpoints():
 
         browser.close()`,
     variables: [
-      { name: 'baseUrl', description: 'Base URL of the application', defaultValue: 'http://localhost:3000' },
-      { name: 'apiEndpoint', description: 'API base endpoint', defaultValue: '/api' }
-    ]
-  }
+      {
+        name: 'baseUrl',
+        description: 'Base URL of the application',
+        defaultValue: 'http://localhost:3000',
+      },
+      { name: 'apiEndpoint', description: 'API base endpoint', defaultValue: '/api' },
+    ],
+  },
 ];
 
-export default function ScriptGenerator({ testCase, trigger, open, onOpenChange }: ScriptGeneratorProps) {
+export default function ScriptGenerator({
+  testCase,
+  trigger,
+  open,
+  onOpenChange,
+}: ScriptGeneratorProps) {
   const { addAutomationScript } = useTesting();
   const [selectedTemplate, setSelectedTemplate] = useState<ScriptTemplate | null>(null);
   const [generatedScript, setGeneratedScript] = useState('');
@@ -207,7 +240,7 @@ export default function ScriptGenerator({ testCase, trigger, open, onOpenChange 
   const handleTemplateSelect = (template: ScriptTemplate) => {
     setSelectedTemplate(template);
     const initialVars: Record<string, string> = {};
-    template.variables.forEach(v => {
+    template.variables.forEach((v) => {
       initialVars[v.name] = v.defaultValue || '';
     });
     setVariables(initialVars);
@@ -260,7 +293,7 @@ export default function ScriptGenerator({ testCase, trigger, open, onOpenChange 
       version: 1,
       createdAt: new Date(),
       lastModified: new Date(),
-      executionHistory: []
+      executionHistory: [],
     };
 
     addAutomationScript(script);
@@ -273,7 +306,7 @@ export default function ScriptGenerator({ testCase, trigger, open, onOpenChange 
       <DialogTrigger asChild>
         {trigger || (
           <Button>
-            <Code className="h-4 w-4 mr-2" />
+            <Code className="h-4 w-4" />
             Generate Script
           </Button>
         )}
@@ -340,10 +373,12 @@ export default function ScriptGenerator({ testCase, trigger, open, onOpenChange 
                       </label>
                       <Textarea
                         value={variables[variable.name] || ''}
-                        onChange={(e) => setVariables(prev => ({
-                          ...prev,
-                          [variable.name]: e.target.value
-                        }))}
+                        onChange={(e) =>
+                          setVariables((prev) => ({
+                            ...prev,
+                            [variable.name]: e.target.value,
+                          }))
+                        }
                         placeholder={variable.description}
                         rows={1}
                         className="mt-1"
@@ -351,7 +386,7 @@ export default function ScriptGenerator({ testCase, trigger, open, onOpenChange 
                     </div>
                   ))}
                   <Button onClick={generateScript} className="w-full">
-                    <Play className="h-4 w-4 mr-2" />
+                    <Play className="h-4 w-4" />
                     Generate Script
                   </Button>
                 </CardContent>

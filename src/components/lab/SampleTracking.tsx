@@ -4,10 +4,30 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useSampleTracking } from '@/hooks/useSampleTracking';
@@ -15,7 +35,18 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePatients } from '@/lib/hooks/patients';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
-import { Search, Plus, Clock, AlertTriangle, CheckCircle, XCircle, Thermometer, MapPin, User, Calendar } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Clock,
+  AlertTriangle,
+  CheckCircle,
+  XCircle,
+  Thermometer,
+  MapPin,
+  User,
+  Calendar,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface SampleTrackingProps {
@@ -40,12 +71,16 @@ export function SampleTracking({ className }: SampleTrackingProps) {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
   const [selectedSample, setSelectedSample] = useState<any>(null);
-  const [errors, setErrors] = useState<{ sample_id?: string; patient_id?: string; test_type?: string }>({});
+  const [errors, setErrors] = useState<{
+    sample_id?: string;
+    patient_id?: string;
+    test_type?: string;
+  }>({});
 
   // Generate Sample ID when modal opens (BUG-009)
   useEffect(() => {
     if (isCreateDialogOpen) {
-      setNewSample(prev => ({
+      setNewSample((prev) => ({
         ...prev,
         sample_id: `LAB-${new Date().getFullYear()}-${String((samples?.length || 0) + 1).padStart(3, '0')}`,
         patient_id: '',
@@ -154,17 +189,19 @@ export function SampleTracking({ className }: SampleTrackingProps) {
     setSelectedSample(null);
   };
 
-  const filteredSamples = samples?.filter(sample => {
-    const matchesSearch = searchTerm === '' ||
-      sample.sample_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sample.patient?.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sample.patient?.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      sample.test_type.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredSamples =
+    samples?.filter((sample) => {
+      const matchesSearch =
+        searchTerm === '' ||
+        sample.sample_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        sample.patient?.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        sample.patient?.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        sample.test_type.toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchesStatus = statusFilter === 'all' || sample.status === statusFilter;
+      const matchesStatus = statusFilter === 'all' || sample.status === statusFilter;
 
-    return matchesSearch && matchesStatus;
-  }) || [];
+      return matchesSearch && matchesStatus;
+    }) || [];
 
   const getStatusBadge = (status: string) => {
     const variants = {
@@ -174,7 +211,11 @@ export function SampleTracking({ className }: SampleTrackingProps) {
       completed: 'default',
       rejected: 'destructive',
     };
-    return <Badge variant={(variants[status as keyof typeof variants] || 'secondary') as any}>{status}</Badge>;
+    return (
+      <Badge variant={(variants[status as keyof typeof variants] || 'secondary') as any}>
+        {status}
+      </Badge>
+    );
   };
 
   const getPriorityBadge = (priority: string) => {
@@ -183,7 +224,11 @@ export function SampleTracking({ className }: SampleTrackingProps) {
       urgent: 'destructive',
       stat: 'destructive',
     };
-    return <Badge variant={(variants[priority as keyof typeof variants] || 'secondary') as any}>{priority.toUpperCase()}</Badge>;
+    return (
+      <Badge variant={(variants[priority as keyof typeof variants] || 'secondary') as any}>
+        {priority.toUpperCase()}
+      </Badge>
+    );
   };
 
   if (isLoading) {
@@ -205,7 +250,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
             <Button>
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               New Sample
             </Button>
           </DialogTrigger>
@@ -224,37 +269,44 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                     id="sample_id"
                     value={newSample.sample_id}
                     onChange={(e) => {
-                      setNewSample(prev => ({ ...prev, sample_id: e.target.value }));
-                      if (errors.sample_id) setErrors(prev => ({ ...prev, sample_id: undefined }));
+                      setNewSample((prev) => ({ ...prev, sample_id: e.target.value }));
+                      if (errors.sample_id)
+                        setErrors((prev) => ({ ...prev, sample_id: undefined }));
                     }}
                     placeholder={`LAB-${new Date().getFullYear()}-001`}
                     className={errors.sample_id ? 'border-destructive' : ''}
                   />
-                  {errors.sample_id && <p className="text-xs text-destructive mt-1">{errors.sample_id}</p>}
+                  {errors.sample_id && (
+                    <p className="text-xs text-destructive mt-1">{errors.sample_id}</p>
+                  )}
                 </div>
                 <div>
                   <Label htmlFor="patient_id">Patient *</Label>
                   <Select
                     value={newSample.patient_id}
                     onValueChange={(value) => {
-                      setNewSample(prev => ({ ...prev, patient_id: value }));
-                      if (errors.patient_id) setErrors(prev => ({ ...prev, patient_id: undefined }));
+                      setNewSample((prev) => ({ ...prev, patient_id: value }));
+                      if (errors.patient_id)
+                        setErrors((prev) => ({ ...prev, patient_id: undefined }));
                     }}
                   >
-                    <SelectTrigger id="patient_id" className={cn("w-full", errors.patient_id ? 'border-destructive' : '')}>
+                    <SelectTrigger
+                      id="patient_id"
+                      className={cn('w-full', errors.patient_id ? 'border-destructive' : '')}
+                    >
                       <SelectValue placeholder="Select patient" />
                     </SelectTrigger>
-                    <SelectContent className="max-h-[300px] z-[200]">
+                    <SelectContent className="max-h-[300px] z-popover">
                       <div className="p-2 border-b bg-muted/30 sticky top-0 bg-popover z-10">
                         <div className="relative">
                           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                          <Input 
-                            placeholder="Type to filter..." 
-                            className="pl-8 h-8 text-xs" 
+                          <Input
+                            placeholder="Type to filter..."
+                            className="pl-8 h-8 text-xs"
                             onChange={(e) => {
                               const val = e.target.value.toLowerCase();
                               const items = document.querySelectorAll('[role="option"]');
-                              items.forEach(item => {
+                              items.forEach((item) => {
                                 const text = item.textContent?.toLowerCase() || '';
                                 if (text.includes(val)) {
                                   (item as HTMLElement).style.display = 'flex';
@@ -273,7 +325,9 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                       ))}
                     </SelectContent>
                   </Select>
-                  {errors.patient_id && <p className="text-xs text-destructive mt-1">{errors.patient_id}</p>}
+                  {errors.patient_id && (
+                    <p className="text-xs text-destructive mt-1">{errors.patient_id}</p>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -283,17 +337,25 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                     id="test_type"
                     value={newSample.test_type}
                     onChange={(e) => {
-                      setNewSample(prev => ({ ...prev, test_type: e.target.value }));
-                      if (errors.test_type) setErrors(prev => ({ ...prev, test_type: undefined }));
+                      setNewSample((prev) => ({ ...prev, test_type: e.target.value }));
+                      if (errors.test_type)
+                        setErrors((prev) => ({ ...prev, test_type: undefined }));
                     }}
                     placeholder="CBC, Chemistry, etc."
                     className={errors.test_type ? 'border-destructive' : ''}
                   />
-                  {errors.test_type && <p className="text-xs text-destructive mt-1">{errors.test_type}</p>}
+                  {errors.test_type && (
+                    <p className="text-xs text-destructive mt-1">{errors.test_type}</p>
+                  )}
                 </div>
                 <div>
                   <Label htmlFor="priority">Priority</Label>
-                  <Select value={newSample.priority} onValueChange={(value: any) => setNewSample(prev => ({ ...prev, priority: value }))}>
+                  <Select
+                    value={newSample.priority}
+                    onValueChange={(value: any) =>
+                      setNewSample((prev) => ({ ...prev, priority: value }))
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -311,7 +373,9 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                   <Input
                     id="location"
                     value={newSample.location}
-                    onChange={(e) => setNewSample(prev => ({ ...prev, location: e.target.value }))}
+                    onChange={(e) =>
+                      setNewSample((prev) => ({ ...prev, location: e.target.value }))
+                    }
                     placeholder="Lab A, Room 101"
                   />
                 </div>
@@ -322,7 +386,9 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                     type="number"
                     step="0.1"
                     value={newSample.temperature}
-                    onChange={(e) => setNewSample(prev => ({ ...prev, temperature: e.target.value }))}
+                    onChange={(e) =>
+                      setNewSample((prev) => ({ ...prev, temperature: e.target.value }))
+                    }
                     placeholder="4.0"
                   />
                 </div>
@@ -331,7 +397,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                   <Input
                     id="volume"
                     value={newSample.volume}
-                    onChange={(e) => setNewSample(prev => ({ ...prev, volume: e.target.value }))}
+                    onChange={(e) => setNewSample((prev) => ({ ...prev, volume: e.target.value }))}
                     placeholder="5ml"
                   />
                 </div>
@@ -341,7 +407,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                 <Textarea
                   id="notes"
                   value={newSample.notes}
-                  onChange={(e) => setNewSample(prev => ({ ...prev, notes: e.target.value }))}
+                  onChange={(e) => setNewSample((prev) => ({ ...prev, notes: e.target.value }))}
                   placeholder="Additional notes..."
                 />
               </div>
@@ -350,9 +416,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
               <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleCreateSample}>
-                Create Sample
-              </Button>
+              <Button onClick={handleCreateSample}>Create Sample</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -363,7 +427,8 @@ export function SampleTracking({ className }: SampleTrackingProps) {
         <Alert>
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
-            {urgentSamples.length} urgent sample{urgentSamples.length > 1 ? 's' : ''} require{urgentSamples.length === 1 ? 's' : ''} immediate attention.
+            {urgentSamples.length} urgent sample{urgentSamples.length > 1 ? 's' : ''} require
+            {urgentSamples.length === 1 ? 's' : ''} immediate attention.
           </AlertDescription>
         </Alert>
       )}
@@ -372,7 +437,8 @@ export function SampleTracking({ className }: SampleTrackingProps) {
         <Alert>
           <Clock className="h-4 w-4" />
           <AlertDescription>
-            {overdueSamples.length} sample{overdueSamples.length > 1 ? 's are' : ' is'} overdue for processing.
+            {overdueSamples.length} sample{overdueSamples.length > 1 ? 's are' : ' is'} overdue for
+            processing.
           </AlertDescription>
         </Alert>
       )}
@@ -445,12 +511,16 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                       <TableRow key={sample.id}>
                         <TableCell className="font-medium">{sample.sample_id}</TableCell>
                         <TableCell>
-                          {sample.patient ? `${sample.patient.first_name} ${sample.patient.last_name}` : 'Unknown'}
+                          {sample.patient
+                            ? `${sample.patient.first_name} ${sample.patient.last_name}`
+                            : 'Unknown'}
                         </TableCell>
                         <TableCell>{sample.test_type}</TableCell>
                         <TableCell>{getStatusBadge(sample.status)}</TableCell>
                         <TableCell>{getPriorityBadge(sample.priority)}</TableCell>
-                        <TableCell>{format(new Date(sample.collected_at), 'MMM dd, HH:mm')}</TableCell>
+                        <TableCell>
+                          {format(new Date(sample.collected_at), 'MMM dd, HH:mm')}
+                        </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
                             <MapPin className="h-3 w-3" />
@@ -511,12 +581,17 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                     </TableRow>
                   ) : (
                     urgentSamples.map((sample) => {
-                      const timeSince = Math.floor((new Date().getTime() - new Date(sample.collected_at).getTime()) / (1000 * 60));
+                      const timeSince = Math.floor(
+                        (new Date().getTime() - new Date(sample.collected_at).getTime()) /
+                          (1000 * 60)
+                      );
                       return (
                         <TableRow key={sample.id}>
                           <TableCell className="font-medium">{sample.sample_id}</TableCell>
                           <TableCell>
-                            {sample.patient ? `${sample.patient.first_name} ${sample.patient.last_name}` : 'Unknown'}
+                            {sample.patient
+                              ? `${sample.patient.first_name} ${sample.patient.last_name}`
+                              : 'Unknown'}
                           </TableCell>
                           <TableCell>{sample.test_type}</TableCell>
                           <TableCell>{getStatusBadge(sample.status)}</TableCell>
@@ -576,16 +651,21 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                     </TableRow>
                   ) : (
                     overdueSamples.map((sample) => {
-                      const hoursOverdue = Math.floor((new Date().getTime() - new Date(sample.collected_at).getTime()) / (1000 * 60 * 60));
+                      const hoursOverdue = Math.floor(
+                        (new Date().getTime() - new Date(sample.collected_at).getTime()) /
+                          (1000 * 60 * 60)
+                      );
                       return (
                         <TableRow key={sample.id}>
                           <TableCell className="font-medium">{sample.sample_id}</TableCell>
                           <TableCell>
-                            {sample.patient ? `${sample.patient.first_name} ${sample.patient.last_name}` : 'Unknown'}
+                            {sample.patient
+                              ? `${sample.patient.first_name} ${sample.patient.last_name}`
+                              : 'Unknown'}
                           </TableCell>
                           <TableCell>{sample.test_type}</TableCell>
                           <TableCell>{getStatusBadge(sample.status)}</TableCell>
-                          <TableCell className="text-red-600">{hoursOverdue} hours</TableCell>
+                          <TableCell className="text-destructive">{hoursOverdue} hours</TableCell>
                           <TableCell>
                             <Button
                               variant="outline"
@@ -627,7 +707,12 @@ export function SampleTracking({ className }: SampleTrackingProps) {
           <div className="grid gap-4 py-4">
             <div>
               <Label htmlFor="status">Status</Label>
-              <Select value={updateData.status} onValueChange={(value: any) => setUpdateData(prev => ({ ...prev, status: value }))}>
+              <Select
+                value={updateData.status}
+                onValueChange={(value: any) =>
+                  setUpdateData((prev) => ({ ...prev, status: value }))
+                }
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -645,7 +730,9 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                 <Textarea
                   id="rejection_reason"
                   value={updateData.rejection_reason}
-                  onChange={(e) => setUpdateData(prev => ({ ...prev, rejection_reason: e.target.value }))}
+                  onChange={(e) =>
+                    setUpdateData((prev) => ({ ...prev, rejection_reason: e.target.value }))
+                  }
                   placeholder="Reason for rejection..."
                 />
               </div>
@@ -655,7 +742,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
               <Textarea
                 id="notes"
                 value={updateData.notes}
-                onChange={(e) => setUpdateData(prev => ({ ...prev, notes: e.target.value }))}
+                onChange={(e) => setUpdateData((prev) => ({ ...prev, notes: e.target.value }))}
                 placeholder="Additional notes..."
               />
             </div>
@@ -664,9 +751,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
             <Button variant="outline" onClick={() => setIsUpdateDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleUpdateSample}>
-              Update Sample
-            </Button>
+            <Button onClick={handleUpdateSample}>Update Sample</Button>
           </div>
         </DialogContent>
       </Dialog>

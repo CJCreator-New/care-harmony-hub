@@ -1,6 +1,13 @@
 import { useState, useEffect } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardFooter,
+} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,16 +18,16 @@ import { useActivityLog } from '@/hooks/useActivityLog';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { SettingsProtectedPage } from '@/components/auth/ProtectedPage';
-import { 
-  Building2, 
-  Phone, 
-  Mail, 
-  MapPin, 
-  FileText, 
+import {
+  Building2,
+  Phone,
+  Mail,
+  MapPin,
+  FileText,
   Bell,
   Save,
   Upload,
-  Loader2
+  Loader2,
 } from 'lucide-react';
 
 interface HospitalSettings {
@@ -92,7 +99,7 @@ function HospitalSettingsPageContent() {
 
   const loadSettings = async () => {
     if (!hospital?.id) return;
-    
+
     const { data } = await supabase
       .from('hospitals')
       .select('settings')
@@ -106,11 +113,11 @@ function HospitalSettingsPageContent() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleNotificationChange = (key: keyof HospitalSettings['notifications']) => {
-    setSettings(prev => ({
+    setSettings((prev) => ({
       ...prev,
       notifications: {
         ...prev.notifications,
@@ -149,14 +156,14 @@ function HospitalSettingsPageContent() {
       });
 
       toast({
-        title: "Settings saved",
-        description: "Hospital settings have been updated successfully.",
+        title: 'Settings saved',
+        description: 'Hospital settings have been updated successfully.',
       });
     } catch (error: any) {
       toast({
-        title: "Error",
-        description: error.message || "Failed to save settings",
-        variant: "destructive",
+        title: 'Error',
+        description: error.message || 'Failed to save settings',
+        variant: 'destructive',
       });
     } finally {
       setIsSaving(false);
@@ -380,10 +387,12 @@ function HospitalSettingsPageContent() {
                   id="start_time"
                   type="time"
                   value={settings.workingHours.start}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    workingHours: { ...prev.workingHours, start: e.target.value }
-                  }))}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      workingHours: { ...prev.workingHours, start: e.target.value },
+                    }))
+                  }
                 />
               </div>
               <div className="space-y-2">
@@ -392,10 +401,12 @@ function HospitalSettingsPageContent() {
                   id="end_time"
                   type="time"
                   value={settings.workingHours.end}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    workingHours: { ...prev.workingHours, end: e.target.value }
-                  }))}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      workingHours: { ...prev.workingHours, end: e.target.value },
+                    }))
+                  }
                 />
               </div>
               <div className="space-y-2">
@@ -407,10 +418,12 @@ function HospitalSettingsPageContent() {
                   max="120"
                   step="15"
                   value={settings.appointmentDuration}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    appointmentDuration: parseInt(e.target.value) || 30
-                  }))}
+                  onChange={(e) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      appointmentDuration: parseInt(e.target.value) || 30,
+                    }))
+                  }
                 />
                 <p className="text-xs text-muted-foreground">Minutes</p>
               </div>
@@ -423,12 +436,12 @@ function HospitalSettingsPageContent() {
           <Button onClick={handleSave} disabled={isSaving} size="lg">
             {isSaving ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Saving...
               </>
             ) : (
               <>
-                <Save className="mr-2 h-4 w-4" />
+                <Save className="h-4 w-4" />
                 Save Changes
               </>
             )}

@@ -11,13 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Download, FileText, Shield, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { sanitizeForLog } from '@/utils/sanitize';
@@ -56,30 +50,32 @@ export function DataExportTool() {
       await logActivity({
         actionType: 'patient_view' as ActionType, // Using a valid type for export logging
         entityType: selectedType,
-        details: { 
+        details: {
           action: 'data_export',
           exportType: selectedType,
           recordCount: data?.length || 0,
-          exportFormat: 'CSV'
+          exportFormat: 'CSV',
         },
       });
 
       // Generate CSV
       if (data && data.length > 0) {
-        const headers = Object.keys(data[0]).filter(key => 
-          !['hospital_id', 'created_at', 'updated_at'].includes(key)
+        const headers = Object.keys(data[0]).filter(
+          (key) => !['hospital_id', 'created_at', 'updated_at'].includes(key)
         );
-        
+
         const csvContent = [
           headers.join(','),
-          ...data.map(row => 
-            headers.map(header => {
-              const value = (row as Record<string, unknown>)[header];
-              if (value === null || value === undefined) return '';
-              if (typeof value === 'object') return sanitizeForLog(value).replace(/"/g, '""');
-              return String(value).replace(/"/g, '""');
-            }).join(',')
-          )
+          ...data.map((row) =>
+            headers
+              .map((header) => {
+                const value = (row as Record<string, unknown>)[header];
+                if (value === null || value === undefined) return '';
+                if (typeof value === 'object') return sanitizeForLog(value).replace(/"/g, '""');
+                return String(value).replace(/"/g, '""');
+              })
+              .join(',')
+          ),
         ].join('\n');
 
         const blob = new Blob([csvContent], { type: 'text/csv' });
@@ -104,9 +100,7 @@ export function DataExportTool() {
           <Shield className="h-5 w-5" />
           HIPAA-Compliant Data Export
         </CardTitle>
-        <CardDescription>
-          Securely export patient data with full audit trail
-        </CardDescription>
+        <CardDescription>Securely export patient data with full audit trail</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
@@ -128,20 +122,16 @@ export function DataExportTool() {
           </Select>
         </div>
 
-        <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg">
-          <Shield className="h-4 w-4 text-blue-600" />
-          <div className="text-sm text-blue-800">
+        <div className="flex items-center gap-2 p-3 bg-info-subtle rounded-lg">
+          <Shield className="h-4 w-4 text-info" />
+          <div className="text-sm text-info">
             <p className="font-medium">Security Notice</p>
             <p>All exports are logged and monitored for compliance</p>
           </div>
         </div>
 
-        <Button 
-          onClick={exportData} 
-          disabled={!selectedType || isExporting}
-          className="w-full"
-        >
-          <Download className="h-4 w-4 mr-2" />
+        <Button onClick={exportData} disabled={!selectedType || isExporting} className="w-full">
+          <Download className="h-4 w-4" />
           {isExporting ? 'Exporting...' : 'Export Data'}
         </Button>
 

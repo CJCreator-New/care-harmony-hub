@@ -1,22 +1,23 @@
-import { cn } from "@/lib/utils"
+import { cn } from '@/lib/utils';
 
-function Skeleton({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("motion-safe:animate-pulse rounded-md bg-muted", className)}
+      data-slot="skeleton"
+      className={cn(
+        "relative overflow-hidden rounded-md bg-accent after:absolute after:inset-0 after:-translate-x-full after:bg-gradient-to-r after:from-transparent after:via-card/60 after:to-transparent after:content-[''] motion-safe:after:animate-shimmer",
+        className
+      )}
       {...props}
     />
-  )
+  );
 }
 
 // Specialized skeleton components for common patterns
 
 function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn("rounded-lg border bg-card p-6", className)}>
+    <div className={cn('surface p-5', className)}>
       <Skeleton className="h-4 w-1/3 mb-4" />
       <Skeleton className="h-8 w-2/3 mb-2" />
       <Skeleton className="h-4 w-full mb-4" />
@@ -25,34 +26,29 @@ function SkeletonCard({ className }: { className?: string }) {
         <Skeleton className="h-10 w-24" />
       </div>
     </div>
-  )
+  );
 }
 
 function SkeletonStats({ count = 4 }: { count?: number }) {
-  const statKeys = Array.from({ length: count }, (_, i) => `stat-${i}`)
+  const statKeys = Array.from({ length: count }, (_, i) => `stat-${i}`);
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <div className="surface grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))]">
       {statKeys.map((key) => (
-        <div key={key} className="rounded-lg border bg-card p-6">
-          <div className="flex items-center gap-4">
-            <Skeleton className="h-12 w-12 rounded-full" />
-            <div className="flex-1">
-              <Skeleton className="h-4 w-20 mb-2" />
-              <Skeleton className="h-6 w-16" />
-            </div>
-          </div>
+        <div key={key} className="space-y-2 px-4 py-3">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-7 w-14" />
         </div>
       ))}
     </div>
-  )
+  );
 }
 
 function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
-  const headerKeys = Array.from({ length: columns }, (_, i) => `header-${i}`)
-  const rowKeys = Array.from({ length: rows }, (_, i) => `row-${i}`)
-  const columnKeys = Array.from({ length: columns }, (_, i) => `col-${i}`)
+  const headerKeys = Array.from({ length: columns }, (_, i) => `header-${i}`);
+  const rowKeys = Array.from({ length: rows }, (_, i) => `row-${i}`);
+  const columnKeys = Array.from({ length: columns }, (_, i) => `col-${i}`);
   return (
-    <div className="rounded-lg border">
+    <div className="surface overflow-hidden">
       {/* Header */}
       <div className="border-b bg-muted/50 p-4">
         <div className="flex gap-4">
@@ -72,15 +68,15 @@ function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: num
         ))}
       </div>
     </div>
-  )
+  );
 }
 
 function SkeletonList({ items = 5 }: { items?: number }) {
-  const itemKeys = Array.from({ length: items }, (_, i) => `item-${i}`)
+  const itemKeys = Array.from({ length: items }, (_, i) => `item-${i}`);
   return (
     <div className="space-y-3">
       {itemKeys.map((key) => (
-        <div key={key} className="flex items-center gap-4 rounded-lg border p-4">
+        <div key={key} className="surface flex items-center gap-4 p-4">
           <Skeleton className="h-10 w-10 rounded-full" />
           <div className="flex-1">
             <Skeleton className="h-4 w-1/3 mb-2" />
@@ -90,40 +86,40 @@ function SkeletonList({ items = 5 }: { items?: number }) {
         </div>
       ))}
     </div>
-  )
+  );
 }
 
 function SkeletonForm({ fields = 4 }: { fields?: number }) {
-  const fieldKeys = Array.from({ length: fields }, (_, i) => `field-${i}`)
+  const fieldKeys = Array.from({ length: fields }, (_, i) => `field-${i}`);
   return (
     <div className="space-y-4">
       {fieldKeys.map((key) => (
         <div key={key} className="space-y-2">
           <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-9 w-full" />
         </div>
       ))}
       <Skeleton className="h-10 w-32" />
     </div>
-  )
+  );
 }
 
 function SkeletonChart() {
-  const barKeys = Array.from({ length: 12 }, (_, i) => `bar-${i}`)
+  const barKeys = Array.from({ length: 12 }, (_, i) => `bar-${i}`);
   return (
-    <div className="rounded-lg border bg-card p-6">
+    <div className="surface p-5">
       <Skeleton className="h-6 w-1/4 mb-6" />
       <div className="flex items-end gap-2 h-48">
-        {barKeys.map((key) => (
+        {barKeys.map((key, index) => (
           <Skeleton
             key={key}
             className="flex-1"
-            style={{ height: `${Math.random() * 60 + 20}%` }}
+            style={{ height: `${40 + ((index * 23) % 50)}%` }}
           />
         ))}
       </div>
     </div>
-  )
+  );
 }
 
 function SkeletonDashboard() {
@@ -131,22 +127,22 @@ function SkeletonDashboard() {
     <div className="space-y-6">
       {/* Stats row */}
       <SkeletonStats count={4} />
-      
+
       {/* Charts row */}
       <div className="grid gap-6 md:grid-cols-2">
         <SkeletonChart />
         <SkeletonChart />
       </div>
-      
+
       {/* Table */}
       <SkeletonTable rows={5} columns={5} />
     </div>
-  )
+  );
 }
 
 function SkeletonAppointment() {
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div className="surface p-4">
       <div className="flex items-start gap-4">
         <Skeleton className="h-12 w-12 rounded-full" />
         <div className="flex-1">
@@ -157,12 +153,12 @@ function SkeletonAppointment() {
         <Skeleton className="h-8 w-24" />
       </div>
     </div>
-  )
+  );
 }
 
 function SkeletonPatientCard() {
   return (
-    <div className="rounded-lg border bg-card p-6">
+    <div className="surface p-5">
       <div className="flex items-center gap-4 mb-4">
         <Skeleton className="h-16 w-16 rounded-full" />
         <div className="flex-1">
@@ -177,7 +173,7 @@ function SkeletonPatientCard() {
         <Skeleton className="h-4 w-full" />
       </div>
     </div>
-  )
+  );
 }
 
 export {
@@ -191,4 +187,4 @@ export {
   SkeletonDashboard,
   SkeletonAppointment,
   SkeletonPatientCard,
-}
+};

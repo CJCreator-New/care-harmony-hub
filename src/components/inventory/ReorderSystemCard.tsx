@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Package, 
-  AlertTriangle, 
-  RefreshCw, 
+import {
+  Package,
+  AlertTriangle,
+  RefreshCw,
   Download,
   Mail,
   CheckCircle,
@@ -60,21 +60,28 @@ export function ReorderSystemCard() {
       return;
     }
 
-    const headers = ['Medication Name', 'Generic Name', 'Current Stock', 'Minimum Stock', 'Suggested Reorder', 'Status'];
-    const rows = lowStockMeds.map(med => [
+    const headers = [
+      'Medication Name',
+      'Generic Name',
+      'Current Stock',
+      'Minimum Stock',
+      'Suggested Reorder',
+      'Status',
+    ];
+    const rows = lowStockMeds.map((med) => [
       med.name,
       med.generic_name || '-',
       med.current_stock.toString(),
       med.minimum_stock.toString(),
       Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock).toString(),
-      med.current_stock === 0 ? 'OUT OF STOCK' : 
-        med.current_stock <= med.minimum_stock * 0.5 ? 'CRITICAL' : 'LOW',
+      med.current_stock === 0
+        ? 'OUT OF STOCK'
+        : med.current_stock <= med.minimum_stock * 0.5
+          ? 'CRITICAL'
+          : 'LOW',
     ]);
 
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(row => row.join(',')),
-    ].join('\n');
+    const csvContent = [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
@@ -87,9 +94,11 @@ export function ReorderSystemCard() {
     toast.success('Report downloaded');
   };
 
-  const outOfStock = lowStockMeds?.filter(m => m.current_stock === 0) || [];
-  const criticalStock = lowStockMeds?.filter(m => m.current_stock > 0 && m.current_stock <= m.minimum_stock * 0.5) || [];
-  const lowStock = lowStockMeds?.filter(m => m.current_stock > m.minimum_stock * 0.5) || [];
+  const outOfStock = lowStockMeds?.filter((m) => m.current_stock === 0) || [];
+  const criticalStock =
+    lowStockMeds?.filter((m) => m.current_stock > 0 && m.current_stock <= m.minimum_stock * 0.5) ||
+    [];
+  const lowStock = lowStockMeds?.filter((m) => m.current_stock > m.minimum_stock * 0.5) || [];
 
   return (
     <Card>
@@ -104,19 +113,15 @@ export function ReorderSystemCard() {
               Monitor stock levels and generate supplier notifications
             </CardDescription>
           </div>
-          <Button
-            onClick={handleGenerateReorderReport}
-            disabled={isGenerating}
-            size="sm"
-          >
+          <Button onClick={handleGenerateReorderReport} disabled={isGenerating} size="sm">
             {isGenerating ? (
               <>
-                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                <RefreshCw className="h-4 w-4 animate-spin" />
                 Checking...
               </>
             ) : (
               <>
-                <RefreshCw className="h-4 w-4 mr-2" />
+                <RefreshCw className="h-4 w-4" />
                 Check Stock
               </>
             )}
@@ -130,16 +135,34 @@ export function ReorderSystemCard() {
             <div className="text-2xl font-bold">{stats?.total || 0}</div>
             <div className="text-xs text-muted-foreground">Total Items</div>
           </div>
-          <div className={`text-center p-3 rounded-lg ${outOfStock.length > 0 ? 'bg-destructive/10' : 'bg-muted'}`}>
-            <div className={`text-2xl font-bold ${outOfStock.length > 0 ? 'text-destructive' : 'text-foreground'}`}>{outOfStock.length}</div>
+          <div
+            className={`text-center p-3 rounded-lg ${outOfStock.length > 0 ? 'bg-destructive/10' : 'bg-muted'}`}
+          >
+            <div
+              className={`text-2xl font-bold ${outOfStock.length > 0 ? 'text-destructive' : 'text-foreground'}`}
+            >
+              {outOfStock.length}
+            </div>
             <div className="text-xs text-muted-foreground">Out of Stock</div>
           </div>
-          <div className={`text-center p-3 rounded-lg ${criticalStock.length > 0 ? 'bg-orange-100 dark:bg-orange-900/20' : 'bg-muted'}`}>
-            <div className={`text-2xl font-bold ${criticalStock.length > 0 ? 'text-orange-600' : 'text-foreground'}`}>{criticalStock.length}</div>
+          <div
+            className={`text-center p-3 rounded-lg ${criticalStock.length > 0 ? 'bg-warning-subtle ' : 'bg-muted'}`}
+          >
+            <div
+              className={`text-2xl font-bold ${criticalStock.length > 0 ? 'text-warning' : 'text-foreground'}`}
+            >
+              {criticalStock.length}
+            </div>
             <div className="text-xs text-muted-foreground">Critical</div>
           </div>
-          <div className={`text-center p-3 rounded-lg ${lowStock.length > 0 ? 'bg-yellow-100 dark:bg-yellow-900/20' : 'bg-muted'}`}>
-            <div className={`text-2xl font-bold ${lowStock.length > 0 ? 'text-yellow-600' : 'text-foreground'}`}>{lowStock.length}</div>
+          <div
+            className={`text-center p-3 rounded-lg ${lowStock.length > 0 ? 'bg-warning-subtle ' : 'bg-muted'}`}
+          >
+            <div
+              className={`text-2xl font-bold ${lowStock.length > 0 ? 'text-warning' : 'text-foreground'}`}
+            >
+              {lowStock.length}
+            </div>
             <div className="text-xs text-muted-foreground">Low</div>
           </div>
         </div>
@@ -158,9 +181,9 @@ export function ReorderSystemCard() {
                     {med.current_stock === 0 ? (
                       <AlertTriangle className="h-4 w-4 text-destructive" />
                     ) : med.current_stock <= med.minimum_stock * 0.5 ? (
-                      <AlertTriangle className="h-4 w-4 text-orange-500" />
+                      <AlertTriangle className="h-4 w-4 text-warning" />
                     ) : (
-                      <Clock className="h-4 w-4 text-yellow-500" />
+                      <Clock className="h-4 w-4 text-warning" />
                     )}
                     <div>
                       <span className="font-medium">{med.name}</span>
@@ -175,16 +198,20 @@ export function ReorderSystemCard() {
                     </span>
                     <Badge
                       variant={
-                        med.current_stock === 0 ? 'destructive' :
-                        med.current_stock <= med.minimum_stock * 0.5 ? 'outline' : 'secondary'
+                        med.current_stock === 0
+                          ? 'destructive'
+                          : med.current_stock <= med.minimum_stock * 0.5
+                            ? 'outline'
+                            : 'secondary'
                       }
                       className={
                         med.current_stock <= med.minimum_stock * 0.5 && med.current_stock > 0
-                          ? 'border-orange-500 text-orange-500'
+                          ? 'border-warning text-warning'
                           : ''
                       }
                     >
-                      Reorder: {Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock)}
+                      Reorder:{' '}
+                      {Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock)}
                     </Badge>
                   </div>
                 </div>
@@ -198,7 +225,7 @@ export function ReorderSystemCard() {
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-8 text-center">
-            <CheckCircle className="h-12 w-12 text-green-500 mb-2" />
+            <CheckCircle className="h-12 w-12 text-success mb-2" />
             <h4 className="font-medium">All Stock Levels OK</h4>
             <p className="text-sm text-muted-foreground">
               No medications currently below minimum stock levels
@@ -222,7 +249,7 @@ export function ReorderSystemCard() {
               onClick={generateCSVReport}
               disabled={!lowStockMeds || lowStockMeds.length === 0}
             >
-              <Download className="h-4 w-4 mr-2" />
+              <Download className="h-4 w-4" />
               Export Report
             </Button>
           </div>

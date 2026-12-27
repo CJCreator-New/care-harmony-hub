@@ -21,7 +21,7 @@ export function DateRangePicker({
   value,
   onChange,
   maxDays = 365,
-  placeholder = 'Select date range',
+  placeholder = 'Any date',
   className,
 }: DateRangePickerProps) {
   const handleSelect = (range: DateRange | undefined) => {
@@ -39,8 +39,8 @@ export function DateRangePicker({
 
   const label = value?.from
     ? value.to
-      ? `${format(value.from, 'MMM dd, yyyy')} - ${format(value.to, 'MMM dd, yyyy')}`
-      : format(value.from, 'MMM dd, yyyy')
+      ? `${format(value.from, 'd MMM yyyy')} to ${format(value.to, 'd MMM yyyy')}`
+      : format(value.from, 'd MMM yyyy')
     : placeholder;
 
   return (
@@ -51,7 +51,7 @@ export function DateRangePicker({
           className={cn('justify-start text-left font-normal', className)}
           aria-label="Select date range"
         >
-          <CalendarIcon className="mr-2 h-4 w-4" />
+          <CalendarIcon />
           <span className={cn(!value?.from && 'text-muted-foreground')}>{label}</span>
         </Button>
       </PopoverTrigger>

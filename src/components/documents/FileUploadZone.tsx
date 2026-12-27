@@ -49,9 +49,12 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
 }) => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    setSelectedFiles(prev => [...prev, ...acceptedFiles].slice(0, maxFiles));
-  }, [maxFiles]);
+  const onDrop = useCallback(
+    (acceptedFiles: File[]) => {
+      setSelectedFiles((prev) => [...prev, ...acceptedFiles].slice(0, maxFiles));
+    },
+    [maxFiles]
+  );
 
   const { getRootProps, getInputProps, isDragActive, fileRejections } = useDropzone({
     onDrop,
@@ -62,7 +65,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
   });
 
   const removeFile = (index: number) => {
-    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleUpload = () => {
@@ -76,13 +79,13 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
   };
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn('space-y-4', className)}>
       <div
         {...getRootProps()}
         className={cn(
-          "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
-          isDragActive ? "border-primary bg-primary/5" : "border-muted-foreground/25",
-          isUploading && "pointer-events-none opacity-50"
+          'border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors',
+          isDragActive ? 'border-primary bg-primary/5' : 'border-muted-foreground/25',
+          isUploading && 'pointer-events-none opacity-50'
         )}
       >
         <input {...getInputProps()} />
@@ -92,9 +95,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
         ) : (
           <>
             <p className="text-lg font-medium">Drag & drop files here</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              or click to browse
-            </p>
+            <p className="text-sm text-muted-foreground mt-1">or click to browse</p>
             <p className="text-xs text-muted-foreground mt-2">
               Max {maxFiles} files, up to {formatFileSize(maxSize)} each
             </p>
@@ -106,7 +107,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
         <div className="text-sm text-destructive">
           {fileRejections.map(({ file, errors }) => (
             <p key={file.name}>
-              {file.name}: {errors.map(e => e.message).join(', ')}
+              {file.name}: {errors.map((e) => e.message).join(', ')}
             </p>
           ))}
         </div>
@@ -120,7 +121,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
               Clear All
             </Button>
           </div>
-          
+
           {selectedFiles.map((file, index) => {
             const Icon = getFileIcon(file.type);
             return (
@@ -150,15 +151,13 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
           {isUploading && (
             <div className="space-y-2">
               <Progress value={progress} />
-              <p className="text-sm text-center text-muted-foreground">
-                Uploading... {progress}%
-              </p>
+              <p className="text-sm text-center text-muted-foreground">Uploading... {progress}%</p>
             </div>
           )}
 
           {!isUploading && (
             <Button onClick={handleUpload} className="w-full">
-              <Upload className="mr-2 h-4 w-4" />
+              <Upload className="h-4 w-4" />
               Upload {selectedFiles.length} File{selectedFiles.length > 1 ? 's' : ''}
             </Button>
           )}
