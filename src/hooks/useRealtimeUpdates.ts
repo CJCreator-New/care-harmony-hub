@@ -23,13 +23,13 @@ export function useRealtimeUpdates() {
           event: '*',
           schema: 'public',
           table: 'patient_queue',
-          filter: `hospital_id=eq.${hospital.id}`
+          filter: `hospital_id=eq.${hospital.id}`,
         },
         (payload) => {
           devLog('Queue change detected:', payload.eventType);
           queryClient.invalidateQueries({ queryKey: ['queue'] });
           queryClient.invalidateQueries({ queryKey: ['patient-stats'] });
-          
+
           if (payload.eventType === 'INSERT') {
             toast.info('New patient added to queue');
           }
@@ -46,18 +46,11 @@ export function useRealtimeUpdates() {
           event: '*',
           schema: 'public',
           table: 'lab_orders',
-          filter: `hospital_id=eq.${hospital.id}`
+          filter: `hospital_id=eq.${hospital.id}`,
         },
         (payload) => {
           devLog('Lab order change detected:', payload.eventType);
           queryClient.invalidateQueries({ queryKey: ['lab-orders'] });
-          
-          if (payload.eventType === 'UPDATE') {
-            const newRecord = payload.new as any;
-            if (newRecord.status === 'completed') {
-              toast.success(`Lab results ready for patient: ${newRecord.patient_id}`);
-            }
-          }
         }
       )
       .subscribe();
@@ -71,7 +64,7 @@ export function useRealtimeUpdates() {
           event: '*',
           schema: 'public',
           table: 'prescriptions',
-          filter: `hospital_id=eq.${hospital.id}`
+          filter: `hospital_id=eq.${hospital.id}`,
         },
         (payload) => {
           devLog('Prescription change detected:', payload.eventType);
@@ -81,34 +74,11 @@ export function useRealtimeUpdates() {
       )
       .subscribe();
 
-    // 4. Critical Alerts Channel
-    const alertsChannel = supabase
-      .channel('public:critical_value_alerts')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'critical_value_alerts',
-          filter: `hospital_id=eq.${hospital.id}`
-        },
-        (payload) => {
-          const alert = payload.new as any;
-          toast.error(`CRITICAL ALERT: ${alert.message}`, {
-            duration: 10000,
-            id: alert.id
-          });
-          queryClient.invalidateQueries({ queryKey: ['critical-alerts'] });
-        }
-      )
-      .subscribe();
-
     return () => {
       devLog('Cleaning up real-time subscriptions');
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(labChannel);
       supabase.removeChannel(prescriptionChannel);
-      supabase.removeChannel(alertsChannel);
     };
   }, [hospital?.id, queryClient]);
 }

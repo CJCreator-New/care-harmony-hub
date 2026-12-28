@@ -1,60 +1,35 @@
-import { useState, memo } from 'react';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useAuth } from '@/contexts/AuthContext';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { addDays, format, isToday, parseISO } from 'date-fns';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Plus,
-  Search,
   Calendar as CalendarIcon,
-  List,
-  CheckCircle,
-  Clock,
-  User,
-  XCircle,
-  Loader2,
-  AlertTriangle,
-  MoreVertical,
   ChevronLeft,
   ChevronRight,
+  MoreHorizontal,
+  Plus,
 } from 'lucide-react';
-import { Calendar } from '@/components/ui/calendar';
-import { format, isSameDay, parseISO } from 'date-fns';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { AppointmentCalendar } from '@/components/appointments/AppointmentCalendar';
 import {
-  useCheckInAppointment,
-  useUpdateAppointment,
-  useAppointmentsRealtime,
-} from '@/lib/hooks/appointments';
-import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { APPOINTMENT_COLUMNS } from '@/lib/queryColumns';
-import { ScheduleAppointmentModal } from '@/components/appointments/ScheduleAppointmentModal';
-import { AuditTimeline } from '@/components/audit/AuditTimeline';
-import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';
+  ScheduleAppointmentModal,
+  type BookingPatient,
+} from '@/components/appointments/ScheduleAppointmentModal';
+import { appointmentStatus } from '@/components/appointments/appointmentStatus';
+import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
+import { DataError } from '@/components/common/DataStatus';
+import { PatientFacts } from '@/components/patients/PatientSearch';
+import { SearchField } from '@/components/ui/search-field';
+import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
+import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -62,42 +37,55 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Pagination } from '@/components/ui/pagination';
-import { cn } from '@/lib/utils';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
+import { phoneDigits } from '@/lib/format/phone';
+import {
+  localDay,
+  useAppointmentDay,
+  useAppointments,
+  useAppointmentsRealtime,
+  useUpdateAppointment,
+  type Appointment,
+} from '@/lib/hooks/appointments';
+import { usePatient } from '@/lib/hooks/patients';
 
-// Local type for appointment data returned by usePaginatedQuery
-type Appointment = {
-  id: string;
-  scheduled_date: string;
-  scheduled_time: string;
-  status: string;
-  appointment_type: string;
-  reason_for_visit?: string;
-  notes?: string;
-  queue_number?: number;
-  patient?: { id: string; first_name: string; last_name: string; mrn: string; phone?: string };
-  doctor?: { id: string; first_name: string; last_name: string };
-};
-const STATUS_CONFIG: Record<
-  string,
-  {
-    label: string;
-    variant: 'info' | 'warning' | 'secondary' | 'success' | 'destructive' | 'outline';
-    icon: React.FC<{ className?: string }>;
-  }
-> = {
-  scheduled: { label: 'Scheduled', variant: 'info', icon: Clock },
-  checked_in: { label: 'Checked In', variant: 'warning', icon: CheckCircle },
-  in_progress: { label: 'In Progress', variant: 'secondary', icon: User },
-  completed: { label: 'Completed', variant: 'success', icon: CheckCircle },
-  cancelled: { label: 'Cancelled', variant: 'destructive', icon: XCircle },
-  no_show: { label: 'No Show', variant: 'outline', icon: XCircle },
-};
+const STATUSES = [
+  'scheduled',
+  'checked_in',
+  'in_progress',
+  'completed',
+  'cancelled',
+  'no_show',
+] as const;
+
+const PARTS_OF_DAY = [
+  { label: 'Morning', from: 0, to: 12 },
+  { label: 'Afternoon', from: 12, to: 17 },
+  { label: 'Evening', from: 17, to: 24 },
+];
+
+const nameOf = (appointment: Appointment) =>
+  (appointment.patient && fullName(appointment.patient)) || 'Unknown patient';
+
+/** Which dialog is open, and for whom. */
+type Task =
+  | { name: 'book'; patient?: BookingPatient }
+  | { name: 'move' | 'checkIn' | 'cancel' | 'noShow'; appointment: Appointment };
 
 export default function AppointmentsPage() {
-  const { profile } = useAuth();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
   // Enable realtime updates
   useAppointmentsRealtime();
@@ -106,609 +94,383 @@ export default function AppointmentsPage() {
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
-  const [showAuditDialog, setShowAuditDialog] = useState(false);
-  const { alerts: amendmentAlerts } = useAmendmentAlerts(null);
+  const [task, setTask] = useState<Task | null>(null);
 
-  // Check if appointment has recent amendments
-  const getRecentAmendment = (aptId: string) => {
-    return amendmentAlerts.find(
-      (a) => a.recordId === aptId && a.recordType === 'appointment' && a.unread
+  // Global search links to one appointment. Open the day it is on, once.
+  const linkedId = searchParams.get('id');
+  const { data: linkedDay } = useAppointmentDay(linkedId);
+  const openedLink = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedDay || openedLink.current === linkedId) return;
+    openedLink.current = linkedId;
+    setSelectedDate(parseISO(linkedDay));
+  }, [linkedDay, linkedId]);
+
+  // Another page can send a patient along: the booking opens on them.
+  const carriedPatientId = (location.state as { patientId?: string } | null)?.patientId;
+  const { data: carriedPatient } = usePatient(carriedPatientId);
+  const openedPatient = useRef<string | null>(null);
+  useEffect(() => {
+    if (!carriedPatient || openedPatient.current === carriedPatient.id) return;
+    openedPatient.current = carriedPatient.id;
+    setTask({ name: 'book', patient: carriedPatient });
+  }, [carriedPatient]);
+
+  const dateString = localDay(selectedDate);
+  const dayQuery = useAppointments(dateString);
+  const appointments = dayQuery.data;
+  const updateAppointment = useUpdateAppointment();
+
+  const words = searchTerm.toLowerCase().split(' ').filter(Boolean);
+  const digits = phoneDigits(searchTerm);
+  const isMatch = (appointment: Appointment) => {
+    if (statusFilter !== 'all' && appointment.status !== statusFilter) return false;
+    if (digits.length >= 4 && phoneDigits(appointment.patient?.phone).includes(digits)) return true;
+    const text = `${nameOf(appointment)} ${appointment.patient?.mrn ?? ''}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
+  const isFiltered = searchTerm.trim() !== '' || statusFilter !== 'all';
+  const dayAppointments = (appointments ?? []).filter(isMatch);
+  const count = (status: string) =>
+    appointments?.filter((appointment) => appointment.status === status).length ?? 0;
+
+  const summary =
+    !appointments?.length || dayQuery.isError
+      ? undefined
+      : `${count('scheduled')} still to arrive, ${count('checked_in')} checked in, ${count('completed')} completed`;
+
+  const close = (open: boolean) => !open && setTask(null);
+  const moveDay = (days: number) => setSelectedDate((current) => addDays(current, days));
+
+  const renderRow = (appointment: Appointment) => {
+    const status = appointmentStatus(appointment.status);
+    const name = nameOf(appointment);
+    return (
+      <li
+        key={appointment.id}
+        className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 text-sm"
+      >
+        <p className="w-12 shrink-0 font-semibold tabular-nums">
+          {formatClock(appointment.scheduled_time)}
+        </p>
+        <div className="min-w-0 flex-1 basis-48">
+          <p className="break-words font-medium">{name}</p>
+          <p className="break-words text-muted-foreground">
+            {appointment.doctor ? `Dr ${fullName(appointment.doctor)}` : 'No doctor yet'}
+            {`, ${appointment.reason_for_visit || appointment.appointment_type}`}
+          </p>
+          {appointment.patient && <PatientFacts patient={appointment.patient} />}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {appointment.queue_number && (
+            <span className="font-semibold tabular-nums">
+              <span className="sr-only">Queue number </span>#{appointment.queue_number}
+            </span>
+          )}
+          <Badge variant={status.variant}>{status.label}</Badge>
+          {appointment.status === 'scheduled' && isToday(selectedDate) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setTask({ name: 'checkIn', appointment })}
+            >
+              Check in<span className="sr-only"> {name}</span>
+            </Button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label={`More actions for ${name}`}>
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {appointment.status === 'scheduled' && (
+                <DropdownMenuItem onSelect={() => setTask({ name: 'move', appointment })}>
+                  Change day or time
+                </DropdownMenuItem>
+              )}
+              {appointment.status === 'scheduled' && dateString <= localDay() && (
+                <DropdownMenuItem onSelect={() => setTask({ name: 'noShow', appointment })}>
+                  Did not come
+                </DropdownMenuItem>
+              )}
+              {appointment.status === 'scheduled' && (
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={() => setTask({ name: 'cancel', appointment })}
+                >
+                  Cancel appointment
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </li>
     );
   };
 
-  // Debounce search term for server-side filtering
-  const debouncedSearch = useDebouncedValue(searchTerm, 300);
+  const renderDay = () => {
+    if (dayQuery.isError)
+      return <DataError resource="appointments" onRetry={() => void dayQuery.refetch()} />;
+    if (!appointments)
+      return (
+        <div role="status" aria-label="Loading appointments" className="surface divide-y">
+          {Array.from({ length: 7 }, (_, index) => (
+            <div key={index} className="flex items-center gap-4 px-4 py-4">
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+          ))}
+        </div>
+      );
+    if (dayAppointments.length === 0)
+      return isFiltered ? (
+        <EmptyState
+          icon={CalendarIcon}
+          className="surface"
+          title="No appointment matches"
+          description="Only this day is searched. Check the name, or clear the filters."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearchTerm('');
+                setStatusFilter('all');
+              }}
+            >
+              Clear search and filters
+            </Button>
+          }
+        />
+      ) : (
+        <EmptyState
+          icon={CalendarIcon}
+          className="surface"
+          title="No appointments on this day"
+          description="Choose another day, or book one."
+        />
+      );
 
-  const dateString = format(selectedDate, 'yyyy-MM-dd');
+    // The line that says where the day has got to: above the first visit that is still ahead.
+    const now = format(new Date(), 'HH:mm');
+    const nextId = isToday(selectedDate)
+      ? dayAppointments.find((apt) => formatClock(apt.scheduled_time) >= now)?.id
+      : undefined;
 
-  // Build filters for the query
-  const filters = {
-    hospital_id: profile?.hospital_id,
-    ...(viewMode === 'list' && dateString && { scheduled_date: dateString }),
-    ...(statusFilter !== 'all' && { status: statusFilter }),
-  };
-
-  const {
-    data: rawAppointments,
-    isLoading,
-    isSearching,
-    currentPage,
-    totalPages,
-    count: totalCount,
-    nextPage,
-    prevPage,
-    goToPage,
-  } = usePaginatedQuery({
-    table: 'appointments',
-    select: `${APPOINTMENT_COLUMNS.list},patient:patients(id, first_name, last_name, mrn, phone),doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)`,
-    filters,
-    searchQuery: debouncedSearch,
-    searchColumn: 'patient.first_name,patient.last_name,patient.mrn',
-    orderBy: { column: 'scheduled_time', ascending: true },
-    pageSize: viewMode === 'calendar' ? 100 : 50, // Load more for calendar view
-  });
-
-  // Cast to proper type
-  const appointments = (rawAppointments || []) as unknown as Appointment[];
-
-  const checkIn = useCheckInAppointment();
-  const updateAppointment = useUpdateAppointment();
-
-  const handleCheckIn = (appointmentId: string) => {
-    checkIn.mutate(appointmentId);
-  };
-
-  // Rejects (keeping the confirmation open) when the update fails, so the reason is not lost.
-  const handleCancel = async (appointmentId: string, reason: string) => {
-    await updateAppointment.mutateAsync({
-      id: appointmentId,
-      status: 'cancelled',
-      cancellationReason: reason,
-    });
-  };
-
-  const handleMarkNoShow = (appointmentId: string) => {
-    updateAppointment.mutate({ id: appointmentId, status: 'no_show' });
-  };
-
-  const todayStats = {
-    total: appointments?.length || 0,
-    scheduled: appointments?.filter((a) => a.status === 'scheduled').length || 0,
-    checkedIn: appointments?.filter((a) => a.status === 'checked_in').length || 0,
-    completed: appointments?.filter((a) => a.status === 'completed').length || 0,
+    return (
+      <div data-testid="appointments-list" className="space-y-6">
+        {PARTS_OF_DAY.map(({ label, from, to }) => {
+          const rows = dayAppointments.filter((apt) => {
+            const hour = parseInt(apt.scheduled_time, 10);
+            return hour >= from && hour < to;
+          });
+          if (rows.length === 0) return null;
+          return (
+            <section key={label} aria-labelledby={`appointments-${label}`} className="space-y-2">
+              <h3
+                id={`appointments-${label}`}
+                className="text-sm font-medium text-muted-foreground"
+              >
+                {label} <span className="tabular-nums">({rows.length})</span>
+              </h3>
+              <ul className="surface divide-y">
+                {rows.map((appointment) => (
+                  <Fragment key={appointment.id}>
+                    {appointment.id === nextId && (
+                      <li className="flex items-center gap-4 bg-primary-subtle px-4 py-1.5 text-xs font-semibold text-primary">
+                        <span className="w-12 shrink-0 tabular-nums">{now}</span>
+                        Now
+                      </li>
+                    )}
+                    {renderRow(appointment)}
+                  </Fragment>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    );
   };
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Appointments</h1>
-            <p className="text-muted-foreground">
-              Schedule, manage, and track patient appointments
-            </p>
-          </div>
-          <Button onClick={() => setIsScheduleModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Schedule Appointment
-          </Button>
-        </div>
+        <PageHeader
+          title="Appointments"
+          description={summary}
+          actions={
+            <Button onClick={() => setTask({ name: 'book' })}>
+              <Plus />
+              Book appointment
+            </Button>
+          }
+        />
 
-        {/* Stats Cards */}
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Today</CardTitle>
-              <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{todayStats.total}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Scheduled</CardTitle>
-              <Clock className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{todayStats.scheduled}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Checked In</CardTitle>
-              <CheckCircle className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{todayStats.checkedIn}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Completed</CardTitle>
-              <CheckCircle className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{todayStats.completed}</div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* View Toggle, Filters and Content */}
-        <Tabs
+        <SegmentedControl
+          label="View"
           value={viewMode}
-          onValueChange={(v) => setViewMode(v as 'list' | 'calendar')}
-          className="space-y-4"
-        >
-          {/* Tab headers + search/filter row */}
-          <div className="flex flex-col sm:flex-row gap-4">
-            <TabsList>
-              <TabsTrigger value="list" className="gap-2">
-                <List className="h-4 w-4" />
-                List
-              </TabsTrigger>
-              <TabsTrigger value="calendar" className="gap-2">
-                <CalendarIcon className="h-4 w-4" />
-                Calendar
-              </TabsTrigger>
-            </TabsList>
+          onValueChange={setViewMode}
+          options={[
+            { value: 'list', label: 'Day' },
+            { value: 'calendar', label: 'Calendar' },
+          ]}
+        />
 
-            <div className="flex flex-1 gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        {viewMode === 'calendar' ? (
+          <AppointmentCalendar
+            day={selectedDate}
+            onOpenDay={(day) => {
+              setSelectedDate(day);
+              setViewMode('list');
+            }}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">{format(selectedDate, 'EEEE d MMM yyyy')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isToday(selectedDate) && (
+                  <Button variant="ghost" onClick={() => setSelectedDate(new Date())}>
+                    Today
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous day"
+                  onClick={() => moveDay(-1)}
+                >
+                  <ChevronLeft />
+                </Button>
                 <Input
-                  placeholder="Search by patient name or MRN..."
-                  className="pl-9"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  type="date"
+                  aria-label="Appointment date"
+                  className="w-40"
+                  value={dateString}
+                  onChange={(event) => {
+                    if (event.target.value) setSelectedDate(parseISO(event.target.value));
+                  }}
                 />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next day"
+                  onClick={() => moveDay(1)}
+                >
+                  <ChevronRight />
+                </Button>
               </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField
+                label="Search this day by name, MRN or phone"
+                placeholder="Search this day by name, MRN or phone"
+                className="min-w-0 flex-1 basis-60"
+                value={searchTerm}
+                onChange={setSearchTerm}
+              />
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[180px]" aria-label="Filter by appointment status">
-                  <SelectValue placeholder="Filter by status" />
+                <SelectTrigger
+                  className="min-w-0 flex-1 basis-40 sm:max-w-48"
+                  aria-label="Filter by appointment status"
+                >
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  {Object.entries(STATUS_CONFIG).map(([key, config]) => (
-                    <SelectItem key={key} value={key}>
-                      {config.label}
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {appointmentStatus(status).label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          </div>
-
-          {/* List View */}
-          <TabsContent value="list" className="m-0">
-            <Card className="flex-1">
-              <CardHeader className="pb-3">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">List view</p>
-                    <CardTitle className="text-lg">
-                      {format(selectedDate, 'EEEE, MMMM d, yyyy')}
-                    </CardTitle>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                          setSelectedDate(
-                            (current) =>
-                              new Date(
-                                current.getFullYear(),
-                                current.getMonth(),
-                                current.getDate() - 1
-                              )
-                          )
-                        }
-                        aria-label="Previous day"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                          setSelectedDate(
-                            (current) =>
-                              new Date(
-                                current.getFullYear(),
-                                current.getMonth(),
-                                current.getDate() + 1
-                              )
-                          )
-                        }
-                        aria-label="Next day"
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <Input
-                      type="date"
-                      className="w-full sm:w-[180px]"
-                      value={dateString}
-                      onChange={(event) => {
-                        if (event.target.value) {
-                          setSelectedDate(parseISO(event.target.value));
-                        }
-                      }}
-                    />
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead scope="col">Time</TableHead>
-                        <TableHead scope="col">Patient</TableHead>
-                        <TableHead scope="col" className="hidden md:table-cell">
-                          Type
-                        </TableHead>
-                        <TableHead scope="col" className="hidden md:table-cell">
-                          Doctor
-                        </TableHead>
-                        <TableHead scope="col">Status</TableHead>
-                        <TableHead scope="col" className="hidden sm:table-cell">
-                          Queue #
-                        </TableHead>
-                        <TableHead scope="col" className="text-right">
-                          Actions
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {isLoading || isSearching ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="text-center py-8">
-                            <div className="space-y-3">
-                              <div className="flex justify-center items-center gap-2">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                <span>
-                                  {isSearching ? 'Searching...' : 'Loading appointments...'}
-                                </span>
-                              </div>
-                              <div className="space-y-2">
-                                <Skeleton className="h-10 w-full" />
-                                <Skeleton className="h-10 w-full" />
-                                <Skeleton className="h-10 w-full" />
-                              </div>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ) : appointments?.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                            {searchTerm
-                              ? 'No appointments match your search'
-                              : 'No appointments for this date'}
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        appointments?.map((appointment) => (
-                          <AppointmentRow
-                            key={appointment.id}
-                            appointment={appointment}
-                            onCheckIn={handleCheckIn}
-                            onCancel={handleCancel}
-                            onMarkNoShow={handleMarkNoShow}
-                            isCheckingIn={checkIn.isPending}
-                            onViewAudit={(apt) => {
-                              setSelectedAppointment(apt);
-                              setShowAuditDialog(true);
-                            }}
-                          />
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                {totalPages > 1 && (
-                  <div className="mt-4">
-                    <Pagination
-                      currentPage={currentPage}
-                      totalPages={totalPages}
-                      onPageChange={goToPage}
-                      onPrevious={prevPage}
-                      onNext={nextPage}
-                      pageSize={viewMode === 'calendar' ? 100 : 50}
-                      totalCount={totalCount}
-                    />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Calendar View */}
-          <TabsContent value="calendar" className="m-0">
-            <CalendarView
-              selectedDate={selectedDate}
-              onDateSelect={setSelectedDate}
-              appointments={appointments || []}
-            />
-          </TabsContent>
-        </Tabs>
+            {renderDay()}
+          </>
+        )}
       </div>
 
       <ScheduleAppointmentModal
-        open={isScheduleModalOpen}
-        onOpenChange={setIsScheduleModalOpen}
+        open={task?.name === 'book' || task?.name === 'move'}
+        onOpenChange={close}
         selectedDate={selectedDate}
+        patient={
+          task?.name === 'book'
+            ? task.patient
+            : task?.name === 'move'
+              ? (task.appointment.patient as BookingPatient | undefined)
+              : undefined
+        }
+        appointment={task?.name === 'move' ? task.appointment : undefined}
       />
 
-      {/* Appointment Audit Dialog */}
-      <Dialog open={showAuditDialog} onOpenChange={setShowAuditDialog}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Appointment Audit History</DialogTitle>
-          </DialogHeader>
-          {selectedAppointment && (
-            <div className="space-y-4 py-4">
-              <div className="p-3 bg-muted rounded-lg space-y-2">
-                <h4 className="font-semibold">
-                  {selectedAppointment.patient?.first_name} {selectedAppointment.patient?.last_name}
-                </h4>
-                <p className="text-sm text-muted-foreground">
-                  {format(parseISO(selectedAppointment.scheduled_date), 'MMM d, yyyy')} at{' '}
-                  {selectedAppointment.scheduled_time.slice(0, 5)}
-                </p>
-              </div>
+      <PatientCheckInModal
+        open={task?.name === 'checkIn'}
+        onOpenChange={close}
+        patientId={task?.name === 'checkIn' ? task.appointment.patient_id : undefined}
+        appointmentId={task?.name === 'checkIn' ? task.appointment.id : undefined}
+        onBook={(patient) => setTask({ name: 'book', patient })}
+      />
 
-              {getRecentAmendment(selectedAppointment.id) && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-amber-800">
-                    Appointment was recently rescheduled or cancelled
-                  </p>
-                </div>
-              )}
+      <ConfirmDestructiveAction
+        open={task?.name === 'cancel'}
+        onOpenChange={close}
+        title="Cancel this appointment?"
+        description={
+          task?.name === 'cancel' && (
+            <p>
+              {nameOf(task.appointment)}, {formatDay(task.appointment.scheduled_date)} at{' '}
+              {formatClock(task.appointment.scheduled_time)}. The time is free again, and the
+              patient gets a message in the portal if they use it.
+            </p>
+          )
+        }
+        confirmLabel="Cancel appointment"
+        onConfirm={async (reason) => {
+          // Rejects when the update fails, so the confirmation stays open with the reason.
+          if (task?.name === 'cancel')
+            await updateAppointment.mutateAsync({
+              id: task.appointment.id,
+              status: 'cancelled',
+              cancellationReason: reason,
+            });
+        }}
+      />
 
-              <AuditTimeline recordId={selectedAppointment.id} recordType="appointment" />
-
+      <Dialog open={task?.name === 'noShow'} onOpenChange={close}>
+        <DialogContent>
+          {task?.name === 'noShow' && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Mark {nameOf(task.appointment)} as not come?</DialogTitle>
+                <DialogDescription>
+                  Booked at {formatClock(task.appointment.scheduled_time)}. If they still arrive,
+                  check them in as a walk-in.
+                </DialogDescription>
+              </DialogHeader>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setShowAuditDialog(false)}>
-                  Close
+                <Button variant="outline" onClick={() => setTask(null)}>
+                  Keep the booking
+                </Button>
+                <Button
+                  loading={updateAppointment.isPending}
+                  onClick={() =>
+                    updateAppointment.mutate(
+                      { id: task.appointment.id, status: 'no_show' },
+                      { onSuccess: () => setTask(null) }
+                    )
+                  }
+                >
+                  Did not come
                 </Button>
               </DialogFooter>
-            </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
     </DashboardLayout>
-  );
-}
-
-interface AppointmentRowProps {
-  appointment: Appointment;
-  onCheckIn: (id: string) => void;
-  onCancel: (id: string, reason: string) => Promise<void>;
-  onMarkNoShow: (id: string) => void;
-  isCheckingIn: boolean;
-  onViewAudit?: (appointment: Appointment) => void;
-}
-
-const AppointmentRow = memo(function AppointmentRow({
-  appointment,
-  onCheckIn,
-  onCancel,
-  onMarkNoShow,
-  isCheckingIn,
-  onViewAudit,
-}: AppointmentRowProps) {
-  const status = STATUS_CONFIG[appointment.status] || STATUS_CONFIG.scheduled;
-  // One dialog per row, opened from both the desktop button and the mobile menu item.
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const patientName =
-    `${appointment.patient?.first_name ?? ''} ${appointment.patient?.last_name ?? ''}`.trim();
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{appointment.scheduled_time.slice(0, 5)}</TableCell>
-      <TableCell>
-        <div>
-          <p className="font-medium">
-            {appointment.patient?.first_name} {appointment.patient?.last_name}
-          </p>
-          <p className="text-sm text-muted-foreground">{appointment.patient?.mrn}</p>
-        </div>
-      </TableCell>
-      <TableCell className="hidden md:table-cell capitalize">
-        {appointment.appointment_type}
-      </TableCell>
-      <TableCell className="hidden md:table-cell">
-        {appointment.doctor ? (
-          `Dr. ${appointment.doctor.first_name} ${appointment.doctor.last_name}`
-        ) : (
-          <span className="text-muted-foreground">Unassigned</span>
-        )}
-      </TableCell>
-      <TableCell>
-        <Badge variant={status.variant} className="gap-1">
-          <status.icon className="h-3 w-3" aria-hidden="true" />
-          <span>{status.label}</span>
-        </Badge>
-      </TableCell>
-      <TableCell className="hidden sm:table-cell">
-        {appointment.queue_number ? (
-          <Badge variant="outline">#{appointment.queue_number}</Badge>
-        ) : (
-          '-'
-        )}
-      </TableCell>
-      <TableCell className="text-right">
-        {/* Desktop: Individual buttons */}
-        <div className="hidden sm:flex justify-end gap-2">
-          {appointment.status === 'scheduled' && (
-            <>
-              <Button
-                size="sm"
-                variant="default"
-                onClick={() => onCheckIn(appointment.id)}
-                disabled={isCheckingIn}
-              >
-                Check In
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setCancelOpen(true)}>
-                Cancel
-              </Button>
-            </>
-          )}
-          {appointment.status === 'checked_in' && (
-            <Button size="sm" variant="outline" onClick={() => onMarkNoShow(appointment.id)}>
-              No Show
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onViewAudit?.(appointment)}
-            title="View appointment history and amendments"
-          >
-            History
-          </Button>
-        </div>
-
-        {/* Mobile: Dropdown menu */}
-        <div className="flex sm:hidden justify-end">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost">
-                <MoreVertical className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {appointment.status === 'scheduled' && (
-                <>
-                  <DropdownMenuItem
-                    onClick={() => onCheckIn(appointment.id)}
-                    disabled={isCheckingIn}
-                  >
-                    Check In
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setCancelOpen(true)}>Cancel</DropdownMenuItem>
-                </>
-              )}
-              {appointment.status === 'checked_in' && (
-                <DropdownMenuItem onClick={() => onMarkNoShow(appointment.id)}>
-                  No Show
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => onViewAudit?.(appointment)}>
-                View History
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <ConfirmDestructiveAction
-          open={cancelOpen}
-          onOpenChange={setCancelOpen}
-          title="Cancel this appointment?"
-          description={
-            <>
-              <p>
-                {patientName || 'This patient'}'s appointment at{' '}
-                {appointment.scheduled_time.slice(0, 5)} will be marked as cancelled and removed
-                from the queue.
-              </p>
-              <p>The reason is saved in the audit history.</p>
-            </>
-          }
-          confirmLabel="Cancel appointment"
-          onConfirm={(reason) => onCancel(appointment.id, reason)}
-        />
-      </TableCell>
-    </TableRow>
-  );
-});
-
-AppointmentRow.displayName = 'AppointmentRow';
-
-interface CalendarViewProps {
-  selectedDate: Date;
-  onDateSelect: (date: Date) => void;
-  appointments: Appointment[];
-}
-
-function CalendarView({ selectedDate, onDateSelect, appointments }: CalendarViewProps) {
-  const getAppointmentsForDate = (date: Date) => {
-    return appointments.filter((apt) => isSameDay(parseISO(apt.scheduled_date), date));
-  };
-
-  const dateAppointments = getAppointmentsForDate(selectedDate);
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardContent className="p-4">
-          <Calendar
-            mode="single"
-            selected={selectedDate}
-            onSelect={(date) => date && onDateSelect(date)}
-            className={cn('p-0 pointer-events-auto w-full')}
-            modifiers={{
-              hasAppointments: (date) => getAppointmentsForDate(date).length > 0,
-            }}
-            modifiersStyles={{
-              hasAppointments: {
-                fontWeight: 'bold',
-                backgroundColor: 'hsl(var(--primary) / 0.1)',
-              },
-            }}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{format(selectedDate, 'MMMM d, yyyy')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {dateAppointments.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">No appointments scheduled</p>
-          ) : (
-            <div className="space-y-3">
-              {dateAppointments
-                .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time))
-                .map((apt) => {
-                  const status = STATUS_CONFIG[apt.status];
-                  return (
-                    <div
-                      key={apt.id}
-                      className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="text-sm font-medium w-14">
-                          {apt.scheduled_time.slice(0, 5)}
-                        </div>
-                        <div>
-                          <p className="font-medium">
-                            {apt.patient?.first_name} {apt.patient?.last_name}
-                          </p>
-                          <p className="text-sm text-muted-foreground capitalize">
-                            {apt.appointment_type}
-                          </p>
-                        </div>
-                      </div>
-                      <Badge variant={status?.variant ?? 'outline'}>{status?.label}</Badge>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
   );
 }

@@ -135,26 +135,25 @@ describe('getAccessibleRoutes', () => {
     expect(routes).toContain('/billing');
     expect(routes).toContain('/laboratory');
     expect(routes).toContain('/settings/staff');
-    expect(routes).toContain('/ai-demo');
   });
 
   it('patient route set is limited to portal', () => {
     const routes = getAccessibleRoutes('patient');
-    expect(routes).toContain('/patient/portal');
+    expect(routes).toContain('/patient/appointments');
     expect(routes).not.toContain('/patients');
     expect(routes).not.toContain('/billing');
     expect(routes).not.toContain('/pharmacy');
   });
 
-  it('pharmacist routes include pharmacy but not lab automation', () => {
+  it('pharmacist routes include pharmacy but not the audit log', () => {
     const routes = getAccessibleRoutes('pharmacist');
     expect(routes).toContain('/pharmacy');
-    expect(routes).not.toContain('/laboratory/automation');
+    expect(routes).not.toContain('/settings/audit-logs');
   });
 
-  it('lab_technician routes include lab automation', () => {
+  it('lab_technician routes include the laboratory but not the pharmacy', () => {
     const routes = getAccessibleRoutes('lab_technician');
-    expect(routes).toContain('/laboratory/automation');
+    expect(routes).toContain('/laboratory');
     expect(routes).not.toContain('/pharmacy');
   });
 });

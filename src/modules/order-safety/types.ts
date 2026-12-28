@@ -1,7 +1,7 @@
 /**
  * Unified Clinical Order Safety Engine (`OrderSafetyEngine`) - Types
  *
- * Domain Context: CareSync HIMS
+ * Domain Context: CareHarmony HIMS
  * Invariants Enforced:
  * 1. Fail-Closed Clinical Decision Support (CDS)
  * 2. Multi-Tenant Hospital Isolation (actor.hospitalId === patient.hospitalId)

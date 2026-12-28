@@ -1,13 +1,14 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Calendar } from 'lucide-react';
+import { useLatestScheduledAppointments, useTodayAppointments } from '@/lib/hooks/appointments';
+import { DataError } from '@/components/common/DataStatus';
+import { appointmentStatus } from '@/components/appointments/appointmentStatus';
+import { formatClock, formatDay } from '@/components/patients/patientFormat';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Calendar, Clock, Video, MapPin, ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { useLatestScheduledAppointments, useTodayAppointments } from '@/lib/hooks/appointments';
-import { format, parseISO } from 'date-fns';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DataError } from '@/components/common/DataStatus';
 
 interface Appointment {
   id: string;
@@ -23,148 +24,100 @@ interface UpcomingAppointmentsProps {
   appointments?: Appointment[];
 }
 
-const statusStyles = {
-  confirmed: 'success',
-  pending: 'warning',
-  cancelled: 'destructive',
-} as const;
-
 export const UpcomingAppointments = React.forwardRef<HTMLDivElement, UpcomingAppointmentsProps>(
   ({ appointments: propAppointments }, ref) => {
-    const { data: dbAppointmentsData, isLoading, isError, refetch } = useTodayAppointments();
-    const dbAppointments = dbAppointmentsData ?? [];
-    const { data: latestScheduled } = useLatestScheduledAppointments();
+    const { data: today, isError, refetch } = useTodayAppointments();
+    const {
+      data: latestScheduled,
+      isPending: latestPending,
+      isError: latestFailed,
+    } = useLatestScheduledAppointments();
 
-    const fallbackAppointments = latestScheduled?.appointments || [];
-    const sourceAppointments = propAppointments || (dbAppointments.length > 0 ? dbAppointments : fallbackAppointments);
-    const headerTitle =
-      propAppointments || dbAppointments.length > 0
-        ? "Today's Appointments"
-        : latestScheduled?.date
-          ? `Appointments on ${format(parseISO(latestScheduled.date), 'MMM d')}`
-          : "Today's Appointments";
-    const headerSubtitle =
-      propAppointments || dbAppointments.length > 0
-        ? `${sourceAppointments.length} scheduled`
-        : latestScheduled?.date
-          ? `${sourceAppointments.length} from latest seeded schedule`
-          : `${sourceAppointments.length} scheduled`;
-
-    const appointments: Appointment[] = sourceAppointments.map((apt: any) => ({
-      id: apt.id,
-      patientName: apt.patient?.first_name ? `${apt.patient.first_name} ${apt.patient.last_name}` : 'Unknown Patient',
-      time: apt.scheduled_time?.slice(0, 5) || '12:00',
-      duration: `${apt.duration_minutes || 30} min`,
-      type: apt.appointment_type === 'video' ? 'video' : 'in-person',
-      reason: apt.reason_for_visit || 'General Consultation',
-      status: (apt.status === 'scheduled' || apt.status === 'checked_in') ? 'confirmed' :
-              apt.status === 'cancelled' ? 'cancelled' : 'pending'
-    }));
-
-    const getInitials = (name: string) => {
-      return name
-        .split(' ')
-        .map(n => n.charAt(0))
-        .join('')
-        .toUpperCase();
-    };
+    const isFallback = !propAppointments && today?.length === 0 && !!latestScheduled?.date;
+    const appointments: any[] =
+      propAppointments ?? (isFallback ? latestScheduled.appointments : today) ?? [];
+    // Wait for the fallback too, or the list says "none" and then fills up.
+    const isLoading =
+      !propAppointments && (!today || (today.length === 0 && latestPending && !latestFailed));
 
     return (
-      <div ref={ref} className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-primary" />
-            <div>
-              <h3 className="font-semibold">{headerTitle}</h3>
+      <section ref={ref} aria-labelledby="upcoming-appointments" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h2 id="upcoming-appointments" className="text-base font-semibold">
+              {isFallback
+                ? `Appointments on ${formatDay(latestScheduled.date)}`
+                : "Today's appointments"}
+            </h2>
+            {isFallback && (
               <p className="text-sm text-muted-foreground">
-                {headerSubtitle}
+                Nothing is booked today. This is the most recent day with bookings.
               </p>
-            </div>
+            )}
           </div>
-          <Button variant="outline" size="sm" asChild>
+          <Button variant="ghost" size="sm" asChild>
             <Link to="/appointments">
-              View Calendar
-              <ArrowRight className="w-4 h-4 ml-1" />
+              Open appointments
+              <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         </div>
 
         {!propAppointments && isError ? (
-          <div className="p-4">
-            <DataError resource="today's appointments" onRetry={() => refetch()} />
-          </div>
-        ) : !propAppointments && isLoading ? (
-          <div role="status" aria-label="Loading today's appointments" className="p-4 space-y-3">
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-          </div>
-        ) : appointments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <Calendar className="w-12 h-12 text-muted-foreground/50 mb-3" />
-            <p className="text-muted-foreground font-medium">No appointments available</p>
-            <p className="text-sm text-muted-foreground/70">Schedule appointments to see them here</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {appointments.map((appointment) => (
-              <div
-                key={appointment.id}
-                className="flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors"
-              >
-                <div className="flex flex-col items-center justify-center w-16 p-2 bg-muted rounded-lg text-center">
-                  <span className="text-lg font-bold text-foreground">
-                    {appointment.time.split(' ')[0] || ''}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {appointment.time.split(' ')[1] || ''}
-                  </span>
-                </div>
-
-                <Avatar className="h-10 w-10 border">
-                  <AvatarFallback className="text-sm font-medium">
-                    {getInitials(appointment.patientName)}
-                  </AvatarFallback>
-                </Avatar>
-
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{appointment.patientName}</p>
-                  <p className="text-sm text-muted-foreground truncate">
-                    {appointment.reason}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>{appointment.duration}</span>
-                  </div>
-
-                  {appointment.type === 'video' ? (
-                    <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-info/10 text-info">
-                      <Video className="w-4 h-4" />
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-muted text-muted-foreground">
-                      <MapPin className="w-4 h-4" />
-                    </div>
-                  )}
-
-                  <Badge variant={statusStyles[appointment.status]}>
-                    {appointment.status.charAt(0).toUpperCase() + appointment.status.slice(1)}
-                  </Badge>
-                </div>
+          <DataError resource="today's appointments" onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <div role="status" aria-label="Loading today's appointments" className="surface divide-y">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="flex gap-4 px-4 py-3">
+                <Skeleton className="h-4 w-12" />
+                <Skeleton className="h-4 flex-1" />
               </div>
             ))}
           </div>
+        ) : appointments.length === 0 ? (
+          <EmptyState
+            icon={Calendar}
+            size="sm"
+            className="surface"
+            title="No appointments today"
+            description="Booked visits appear here in time order."
+          />
+        ) : (
+          <ul className="surface divide-y">
+            {appointments.map((apt) => {
+              const status = appointmentStatus(apt.status);
+              return (
+                <li
+                  key={apt.id}
+                  className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 text-sm"
+                >
+                  <p className="w-12 shrink-0 font-semibold tabular-nums">
+                    {formatClock(apt.scheduled_time) || '—'}
+                  </p>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="break-words font-medium">
+                      {apt.patient?.first_name
+                        ? `${apt.patient.first_name} ${apt.patient.last_name}`
+                        : 'Unknown patient'}
+                    </p>
+                    <p className="break-words text-muted-foreground">
+                      {[
+                        apt.reason_for_visit || apt.appointment_type,
+                        `${apt.duration_minutes || 30} min`,
+                        apt.appointment_type === 'video' && 'video',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
+                  </div>
+                  <Badge variant={status.variant}>{status.label}</Badge>
+                </li>
+              );
+            })}
+          </ul>
         )}
-
-        <div className="p-4 bg-muted/30 border-t border-border">
-          <Button className="w-full" variant="outline" asChild>
-            <Link to="/appointments">+ Schedule New Appointment</Link>
-          </Button>
-        </div>
-      </div>
+      </section>
     );
   }
 );
-UpcomingAppointments.displayName = "UpcomingAppointments";
+UpcomingAppointments.displayName = 'UpcomingAppointments';

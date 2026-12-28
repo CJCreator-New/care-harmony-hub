@@ -1,475 +1,294 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { format, startOfDay } from 'date-fns';
+
+import { minutesWaited } from '@/components/queue/waitTime';
 import { useAuth } from '@/contexts/AuthContext';
-import { format, parseISO, startOfMonth, startOfWeek } from 'date-fns';
-import { useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { devLog } from '@/utils/sanitize';
+import { useActiveQueue } from '@/hooks/useQueue';
+import { useWaitingOrders } from '@/hooks/useWaitingOrders';
+import { supabase } from '@/integrations/supabase/client';
+import type { Tables } from '@/integrations/supabase/types';
+import { useDischarges, waitsFor } from '@/modules/discharge-pipeline';
 
-export interface AdminStats {
-  totalPatients: number;
-  newPatientsThisMonth: number;
-  patientGrowthLabel: string;
-  todayAppointments: number;
-  appointmentMetricLabel: string;
-  appointmentMetricSubtitle: string;
-  completedToday: number;
-  cancelledToday: number;
-  activeStaff: number;
-  staffByRole: Record<string, number>;
-  monthlyRevenue: number;
-  pendingInvoices: number;
-  pendingAmount: number;
-  avgWaitTime: number;
-  pendingPrescriptions: number;
-  pendingLabOrders: number;
-  queueWaiting: number;
-  queueInService: number;
-  bedOccupancy: number;
-  criticalLabOrders: number;
-}
+const REFRESH_MS = 60_000;
 
-export interface StaffOverview {
-  id: string;
+/** From this many minutes after check-in, a patient who is not with a doctor waits too long. */
+export const LONG_WAIT_MINUTES = 60;
+
+type Visit = Pick<
+  Tables<'patient_queue'>,
+  'department' | 'status' | 'check_in_time' | 'service_start_time'
+>;
+
+export interface DepartmentToday {
   name: string;
-  role: string;
-  status: 'online' | 'offline';
-  todayPatients: number;
-  lastActive: string | null;
+  patients: number;
+  completed: number;
+  /** Whole minutes from check-in to the start of the visit. Null when nobody has been seen. */
+  averageWait: number | null;
 }
 
-export interface DepartmentPerformance {
-  department: string;
-  patientsToday: number;
-  avgWaitTime: number;
-  completionRate: number;
+function averageWait(visits: Visit[]): number | null {
+  const waits = visits.flatMap(({ check_in_time, service_start_time }) => {
+    if (!service_start_time) return [];
+    const minutes = (Date.parse(service_start_time) - Date.parse(check_in_time)) / 60_000;
+    return minutes >= 0 ? [minutes] : [];
+  });
+  return waits.length === 0
+    ? null
+    : Math.round(waits.reduce((sum, minutes) => sum + minutes, 0) / waits.length);
 }
 
+function byDepartment(visits: Visit[]): DepartmentToday[] {
+  const groups = new Map<string, Visit[]>();
+  for (const visit of visits) {
+    const name = visit.department || 'No department';
+    groups.set(name, [...(groups.get(name) ?? []), visit]);
+  }
+  return [...groups]
+    .map(([name, group]) => ({
+      name,
+      patients: group.length,
+      completed: group.filter((visit) => visit.status === 'completed').length,
+      averageWait: averageWait(group),
+    }))
+    .sort((a, b) => b.patients - a.patients || a.name.localeCompare(b.name));
+}
+
+/** What has happened today, by the clock of this computer. Every figure is counted from its rows. */
 export function useAdminStats() {
   const { hospital } = useAuth();
-  const queryClient = useQueryClient();
-
-  // Set up real-time subscriptions like nurse dashboard
-  useEffect(() => {
-    if (!hospital?.id) return;
-
-    const channel = supabase
-      .channel('admin-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'patients',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'appointments',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'payments',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'patient_queue',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      channel.unsubscribe();
-    };
-  }, [hospital?.id, queryClient]);
 
   return useQuery({
     queryKey: ['admin-stats', hospital?.id],
-    queryFn: async (): Promise<AdminStats> => {
-      if (!hospital?.id) {
-        // Return default stats instead of throwing to prevent error boundary triggers
-        return {
-          totalPatients: 0,
-          newPatientsThisMonth: 0,
-          patientGrowthLabel: '+0 this month',
-          todayAppointments: 0,
-          appointmentMetricLabel: "Today's Appointments",
-          appointmentMetricSubtitle: '0 completed, 0 cancelled',
-          completedToday: 0,
-          cancelledToday: 0,
-          activeStaff: 0,
-          staffByRole: {},
-          monthlyRevenue: 0,
-          pendingInvoices: 0,
-          pendingAmount: 0,
-          avgWaitTime: 15,
-          pendingPrescriptions: 0,
-          pendingLabOrders: 0,
-          queueWaiting: 0,
-          queueInService: 0,
-          bedOccupancy: 0,
-          criticalLabOrders: 0,
-        };
-      }
-
-      // FIX BUG-DATA-SYNC-001: Query live data for critical KPIs first
-      // Client-side timezone-aware queries ensure consistency across dashboard/appointments/queue modules
-      const today = new Date().toISOString().split('T')[0];
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-      const todayStart = `${today}T00:00:00`;
-
-      // Fetch critical KPI data directly (not via stale RPC)
-      const [
-        { count: patientsCount },
-        { count: newPatientsCount },
-        { data: apptsData },
-        { data: latestAppointmentRows },
-        { data: queueData },
-        { data: labsData },
-        { data: staffProfiles },
-        { data: staffRoles },
-        { data: invoiceData },
-        { data: pendingInvoicesData },
-      ] = await Promise.all([
-        supabase.from('patients').select('*', { count: 'exact', head: true }).eq('hospital_id', hospital.id).eq('is_active', true),
-        supabase.from('patients').select('*', { count: 'exact', head: true }).eq('hospital_id', hospital.id).gte('created_at', monthStart),
-        supabase.from('appointments').select('id, status').eq('hospital_id', hospital.id).eq('scheduled_date', today),
-        supabase.from('appointments').select('scheduled_date').eq('hospital_id', hospital.id).order('scheduled_date', { ascending: false }).limit(1),
-        supabase.from('patient_queue').select('status').eq('hospital_id', hospital.id).gte('created_at', todayStart),
-        supabase.from('lab_orders').select('status, is_critical').eq('hospital_id', hospital.id),
-        supabase.from('profiles').select('id, user_id').eq('hospital_id', hospital.id).eq('is_staff', true),
-        supabase.from('user_roles').select('user_id, role').eq('hospital_id', hospital.id),
-        supabase.from('invoices').select('paid_amount').eq('hospital_id', hospital.id).gte('created_at', monthStart),
-        supabase.from('invoices').select('id, total, paid_amount').eq('hospital_id', hospital.id).eq('status', 'pending'),
+    queryFn: async () => {
+      const now = new Date();
+      const midnight = startOfDay(now).toISOString();
+      const [appointments, queue, payments, unpaid] = await Promise.all([
+        supabase
+          .from('appointments')
+          .select('status')
+          .eq('hospital_id', hospital!.id)
+          .eq('scheduled_date', format(now, 'yyyy-MM-dd')),
+        supabase
+          .from('patient_queue')
+          .select('department, status, check_in_time, service_start_time')
+          .eq('hospital_id', hospital!.id)
+          .gte('check_in_time', midnight),
+        supabase
+          .from('payments')
+          .select('amount')
+          .eq('hospital_id', hospital!.id)
+          .gte('payment_date', midnight),
+        supabase
+          .from('invoices')
+          .select('id', { count: 'exact', head: true })
+          .eq('hospital_id', hospital!.id)
+          .in('status', ['pending', 'partial']),
       ]);
 
-      const staffUserIds = new Set((staffProfiles || []).map((profile: any) => profile.user_id).filter(Boolean));
-      const liveStaffByRole = (staffRoles || []).reduce<Record<string, number>>((acc, role: any) => {
-        if (!staffUserIds.has(role.user_id)) return acc;
-        acc[role.role] = (acc[role.role] || 0) + 1;
-        return acc;
-      }, {});
+      // A failed read must not look like a real 0.
+      for (const { error } of [appointments, queue, payments, unpaid]) if (error) throw error;
+      if (unpaid.count === null) throw new Error('The database did not return a total.');
 
-      const liveMonthlyRevenue = (invoiceData || []).reduce(
-        (sum: number, invoice: any) => sum + Number(invoice.paid_amount || 0),
-        0,
-      );
-      const livePendingAmount = (pendingInvoicesData || []).reduce(
-        (sum: number, invoice: any) => sum + Math.max(0, Number(invoice.total || 0) - Number(invoice.paid_amount || 0)),
-        0,
-      );
-
-      let appointmentMetricLabel = "Today's Appointments";
-      let appointmentMetricSubtitle = `${apptsData?.filter((a: any) => a.status === 'completed').length || 0} completed, ${apptsData?.filter((a: any) => a.status === 'cancelled').length || 0} cancelled`;
-      let appointmentRows = apptsData || [];
-      const latestAppointmentDate = latestAppointmentRows?.[0]?.scheduled_date as string | undefined;
-
-      if (appointmentRows.length === 0 && latestAppointmentDate && latestAppointmentDate !== today) {
-        const { data: fallbackAppointments } = await supabase
-          .from('appointments')
-          .select('id, status')
-          .eq('hospital_id', hospital.id)
-          .eq('scheduled_date', latestAppointmentDate);
-
-        appointmentRows = fallbackAppointments || [];
-        appointmentMetricLabel = 'Latest Scheduled Appointments';
-        appointmentMetricSubtitle = `Showing ${format(parseISO(latestAppointmentDate), 'MMM d')} seeded activity`;
-      }
-
-      const patientGrowthLabel = (newPatientsCount || 0) > 0
-        ? `+${newPatientsCount || 0} this month`
-        : (patientsCount || 0) > 0
-          ? 'Seeded from earlier months'
-          : '+0 this month';
-
-      // Build live stats object with correct counts
-      const liveStats = {
-        totalPatients: patientsCount || 0,
-        newPatientsThisMonth: newPatientsCount || 0,
-        patientGrowthLabel,
-        todayAppointments: appointmentRows.length || 0,
-        appointmentMetricLabel,
-        appointmentMetricSubtitle,
-        completedToday: appointmentRows.filter((a: any) => a.status === 'completed').length || 0,
-        cancelledToday: appointmentRows.filter((a: any) => a.status === 'cancelled').length || 0,
-        activeStaff: staffProfiles?.length || 0,
-        staffByRole: liveStaffByRole,
-        monthlyRevenue: liveMonthlyRevenue,
-        pendingInvoices: pendingInvoicesData?.length || 0,
-        pendingAmount: livePendingAmount,
-        queueWaiting: queueData?.filter((q: any) => q.status === 'waiting').length || 0,
-        queueInService: queueData?.filter((q: any) => q.status === 'in_service').length || 0,
-        pendingLabOrders: labsData?.filter((l: any) => l.status === 'pending').length || 0,
-        criticalLabOrders: labsData?.filter((l: any) => l.status === 'pending' && l.is_critical).length || 0,
-      };
-
-      // Fetch auxiliary data from RPC for additional stats (revenue, staff, etc.)
-      // These are less critical and can tolerate slight stale-ness
-      let rpcStats: any = {};
-      try {
-        const { data, error } = await supabase
-          .rpc('get_dashboard_stats', { p_hospital_id: hospital.id });
-
-        if (!error && data) {
-          rpcStats = data;
-        } else {
-          devLog('get_dashboard_stats RPC failed, using minimal fallback. Code:', error?.code);
-        }
-      } catch (e) {
-        devLog('RPC exception, using minimal fallback:', e);
-      }
-
-      // Merge: live-queried critical stats override RPC results for consistency
+      const booked: Pick<Tables<'appointments'>, 'status'>[] = appointments.data ?? [];
+      const visits: Visit[] = queue.data ?? [];
+      const received: Pick<Tables<'payments'>, 'amount'>[] = payments.data ?? [];
+      const inStatus = (status: string) => booked.filter((row) => row.status === status).length;
       return {
-        totalPatients: liveStats.totalPatients,
-        newPatientsThisMonth: liveStats.newPatientsThisMonth,
-        patientGrowthLabel: liveStats.patientGrowthLabel,
-        todayAppointments: liveStats.todayAppointments,
-        appointmentMetricLabel: liveStats.appointmentMetricLabel,
-        appointmentMetricSubtitle: liveStats.appointmentMetricSubtitle,
-        completedToday: liveStats.completedToday,
-        cancelledToday: liveStats.cancelledToday,
-        activeStaff: liveStats.activeStaff,
-        staffByRole: Object.keys(liveStats.staffByRole).length > 0 ? liveStats.staffByRole : (rpcStats.staffByRole || {}),
-        monthlyRevenue: liveStats.monthlyRevenue,
-        pendingInvoices: liveStats.pendingInvoices,
-        pendingAmount: liveStats.pendingAmount,
-        avgWaitTime: typeof rpcStats.avgWaitTime === 'number' ? rpcStats.avgWaitTime : 0,
-        pendingPrescriptions: rpcStats.pendingPrescriptions || 0,
-        pendingLabOrders: liveStats.pendingLabOrders,
-        queueWaiting: liveStats.queueWaiting,
-        queueInService: liveStats.queueInService,
-        bedOccupancy: typeof rpcStats.bedOccupancy === 'number' ? rpcStats.bedOccupancy : 0,
-        criticalLabOrders: liveStats.criticalLabOrders,
+        appointments: booked.length,
+        completed: inStatus('completed'),
+        cancelled: inStatus('cancelled'),
+        checkedIn: visits.length,
+        inService: visits.filter((visit) => visit.status === 'in_service').length,
+        averageWait: averageWait(visits),
+        collected: received.reduce((sum, { amount }) => sum + Number(amount), 0),
+        unpaidBills: unpaid.count,
+        departments: byDepartment(visits),
       };
     },
     enabled: !!hospital?.id,
-    // OPTIMIZED: Increased stale time to reduce unnecessary refetches
-    // Real-time subscriptions handle updates, polling is backup only
-    staleTime: 30000, // 30 seconds
-    refetchInterval: 30000, // 30 seconds backup polling (reduced from 5 seconds)
-    // OPTIMIZED: Keep previous data while fetching to prevent UI flicker
-    placeholderData: (previousData) => previousData,
+    refetchInterval: REFRESH_MS,
   });
 }
 
-export function useStaffOverview() {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['staff-overview', hospital?.id],
-    queryFn: async (): Promise<StaffOverview[]> => {
-      if (!hospital?.id) return [];
-
-      const today = format(new Date(), 'yyyy-MM-dd');
-
-      // Get all staff with their roles
-      const { data: staff, error } = await supabase
-        .from('profiles')
-        .select('id, user_id, first_name, last_name')
-        .eq('hospital_id', hospital.id)
-        .eq('is_staff', true);
-
-      if (error) throw error;
-
-      // Get user roles
-      const { data: userRoles } = await supabase
-        .from('user_roles')
-        .select('user_id, role')
-        .eq('hospital_id', hospital.id);
-
-      const roleMap = new Map<string, string>();
-      for (const ur of userRoles || []) {
-        roleMap.set(ur.user_id, ur.role);
-      }
-
-      // Get today's consultations per doctor
-      const { data: consultations } = await supabase
-        .from('consultations')
-        .select('doctor_id')
-        .eq('hospital_id', hospital.id)
-        .gte('created_at', today);
-
-      const consultationCounts = new Map<string, number>();
-      for (const c of consultations || []) {
-        if (c.doctor_id) {
-          consultationCounts.set(c.doctor_id, (consultationCounts.get(c.doctor_id) || 0) + 1);
-        }
-      }
-
-      return (staff || []).map(s => ({
-        id: s.id,
-        name: `${s.first_name} ${s.last_name}`,
-        role: roleMap.get(s.user_id) || 'staff',
-        status: 'online' as const,
-          todayPatients: consultationCounts.get(s.id) || 0,
-        lastActive: null,
-      }));
-    },
-    enabled: !!hospital?.id,
-  });
+export interface AttentionItem {
+  /** Names the figure when it could not be loaded, for example "critical results". */
+  resource: string;
+  path: string;
+  /** Someone can come to harm. */
+  isUrgent?: boolean;
+  /** Undefined until it has loaded. Null when there is nothing to do. */
+  text: string | null | undefined;
+  /** Since when, for the one that has waited longest. */
+  since?: string | null;
+  isError: boolean;
+  refetch: () => void;
 }
 
-export function useDepartmentPerformance() {
+const many = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
+const oldest = (times: (string | undefined)[]) =>
+  times.filter((time): time is string => !!time).sort()[0];
+
+/** Work that has waited too long or that nobody else will pick up, the most harmful first. */
+export function useAdminAttention(): AttentionItem[] {
   const { hospital } = useAuth();
+  const hospitalId = hospital?.id;
+  const queue = useActiveQueue();
+  const discharges = useDischarges();
+  const atPharmacy = useWaitingOrders().filter((order) => order.path === '/pharmacy');
 
-  return useQuery({
-    queryKey: ['department-performance', hospital?.id],
-    queryFn: async (): Promise<DepartmentPerformance[]> => {
-      if (!hospital?.id) return [];
-
-      const today = format(new Date(), 'yyyy-MM-dd');
-
-      // Get departments
-      const { data: departments, error: deptError } = await supabase
-        .from('departments')
-        .select('id, name')
-        .eq('hospital_id', hospital.id)
-        .eq('is_active', true);
-
-      if (deptError) throw deptError;
-
-      // Get today's queue entries by department
-      const { data: queueEntries } = await supabase
-        .from('patient_queue')
-        .select('department, status, check_in_time, service_start_time, service_end_time')
-        .eq('hospital_id', hospital.id)
-        .gte('created_at', today);
-
-      const deptStats = new Map<string, { total: number; completed: number; waitTimes: number[] }>();
-
-      for (const entry of queueEntries || []) {
-        const dept = entry.department || 'General';
-        const existing = deptStats.get(dept) || { total: 0, completed: 0, waitTimes: [] };
-        existing.total++;
-        
-        if (entry.status === 'completed') {
-          existing.completed++;
-        }
-
-        if (entry.check_in_time && entry.service_start_time) {
-          const waitTime = (new Date(entry.service_start_time).getTime() - new Date(entry.check_in_time).getTime()) / (1000 * 60);
-          if (waitTime > 0 && waitTime < 300) {
-            existing.waitTimes.push(waitTime);
-          }
-        }
-
-        deptStats.set(dept, existing);
-      }
-
-      const result: DepartmentPerformance[] = [];
-
-      for (const dept of departments || []) {
-        const stats = deptStats.get(dept.name) || { total: 0, completed: 0, waitTimes: [] };
-        const avgWait = stats.waitTimes.length > 0 
-          ? Math.round(stats.waitTimes.reduce((a, b) => a + b, 0) / stats.waitTimes.length)
-          : 0;
-        const completionRate = stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0;
-
-        result.push({
-          department: dept.name,
-          patientsToday: stats.total,
-          avgWaitTime: avgWait,
-          completionRate,
-        });
-      }
-
-      if (!result.find(r => r.department === 'General')) {
-        const generalStats = deptStats.get('General');
-        if (generalStats && generalStats.total > 0) {
-          const avgWait = generalStats.waitTimes.length > 0
-            ? Math.round(generalStats.waitTimes.reduce((a, b) => a + b, 0) / generalStats.waitTimes.length)
-            : 0;
-          result.push({
-            department: 'General',
-            patientsToday: generalStats.total,
-            avgWaitTime: avgWait,
-            completionRate: generalStats.total > 0 ? Math.round((generalStats.completed / generalStats.total) * 100) : 0,
-          });
-        }
-      }
-
-      return result.sort((a, b) => b.patientsToday - a.patientsToday);
-    },
-    enabled: !!hospital?.id,
-  });
-}
-
-export function useWeeklyAppointmentTrend() {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['weekly-appointment-trend', hospital?.id],
+  const critical = useQuery({
+    queryKey: ['admin-attention', hospitalId, 'critical'],
     queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      const weekStart = startOfWeek(new Date());
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 7);
-
-      // OPTIMIZED: Single query instead of 21 separate queries
-      const { data, error } = await supabase
-        .from('appointments')
-        .select('scheduled_date, status', { count: 'exact' })
-        .eq('hospital_id', hospital.id)
-        .gte('scheduled_date', format(weekStart, 'yyyy-MM-dd'))
-        .lt('scheduled_date', format(weekEnd, 'yyyy-MM-dd'));
-
+      const { data, count, error } = await supabase
+        .from('lab_orders')
+        .select('completed_at', { count: 'exact' })
+        .eq('hospital_id', hospitalId!)
+        .eq('is_critical', true)
+        .neq('status', 'cancelled')
+        // As `needsReadBack` in lab/labOrder.ts: only a confirmed read-back closes a critical result.
+        .or(
+          'results->acknowledgment->>verbalReadBackConfirmed.is.null,' +
+            'results->acknowledgment->>verbalReadBackConfirmed.neq.true'
+        )
+        .order('completed_at', { ascending: true })
+        .limit(1);
       if (error) throw error;
-
-      // Aggregate results in JavaScript (much faster than 21 database queries)
-      const dayStats = new Map<string, { scheduled: number; completed: number; cancelled: number }>();
-      
-      for (let i = 0; i < 7; i++) {
-        const date = new Date(weekStart);
-        date.setDate(weekStart.getDate() + i);
-        const dateStr = format(date, 'yyyy-MM-dd');
-        const dayLabel = format(date, 'EEE');
-        dayStats.set(dayLabel, { scheduled: 0, completed: 0, cancelled: 0 });
-      }
-
-      for (const appointment of data || []) {
-        const dayLabel = format(new Date(appointment.scheduled_date), 'EEE');
-        const stats = dayStats.get(dayLabel);
-        if (stats) {
-          stats.scheduled++;
-          if (appointment.status === 'completed') stats.completed++;
-          if (appointment.status === 'cancelled') stats.cancelled++;
-        }
-      }
-
-      return Array.from(dayStats.entries()).map(([day, stats]) => ({
-        day,
-        ...stats
-      }));
+      if (count === null) throw new Error('The database did not return a total.');
+      const [first]: Pick<Tables<'lab_orders'>, 'completed_at'>[] = data ?? [];
+      return { count, since: first?.completed_at };
     },
-    enabled: !!hospital?.id,
+    enabled: !!hospitalId,
+    refetchInterval: REFRESH_MS,
   });
+
+  const stock = useQuery({
+    queryKey: ['admin-attention', hospitalId, 'stock'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('medications')
+        .select('current_stock, minimum_stock')
+        .eq('hospital_id', hospitalId!)
+        .eq('is_active', true);
+      if (error) throw error;
+      const medicines: Pick<Tables<'medications'>, 'current_stock' | 'minimum_stock'>[] =
+        data ?? [];
+      const inStock = medicines.filter((medicine) => medicine.current_stock > 0);
+      return {
+        out: medicines.length - inStock.length,
+        low: inStock.filter((medicine) => medicine.current_stock <= medicine.minimum_stock).length,
+      };
+    },
+    enabled: !!hospitalId,
+    refetchInterval: REFRESH_MS,
+  });
+
+  const invitations = useQuery({
+    queryKey: ['admin-attention', hospitalId, 'invitations'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('staff_invitations')
+        .select('expires_at')
+        .eq('hospital_id', hospitalId!)
+        .eq('status', 'pending');
+      if (error) throw error;
+      const open: Pick<Tables<'staff_invitations'>, 'expires_at'>[] = data ?? [];
+      return {
+        open: open.length,
+        expired: open.filter((row) => Date.parse(row.expires_at) <= Date.now()).length,
+      };
+    },
+    enabled: !!hospitalId,
+    refetchInterval: REFRESH_MS,
+  });
+
+  /** Undefined while loading, null for none, else the sentence. */
+  const sentence = (count: number | undefined, text: (count: number) => string) =>
+    count === undefined ? undefined : count === 0 ? null : text(count);
+
+  const longWaits = queue.data?.filter(
+    (entry) =>
+      entry.status !== 'in_service' && minutesWaited(entry.check_in_time) >= LONG_WAIT_MINUTES
+  );
+  const unpaid = discharges.open?.filter((discharge) => waitsFor(discharge).includes('billing'));
+
+  const items: AttentionItem[] = [
+    {
+      resource: 'critical results',
+      path: '/laboratory',
+      isUrgent: true,
+      text: sentence(
+        critical.data?.count,
+        (count) =>
+          `${many(count, 'critical result is', 'critical results are')} not acknowledged yet`
+      ),
+      since: critical.data?.since,
+      isError: critical.isError,
+      refetch: () => void critical.refetch(),
+    },
+    {
+      resource: 'waiting patients',
+      path: '/queue',
+      isUrgent: true,
+      text: sentence(
+        longWaits?.length,
+        (count) => `${many(count, 'patient has', 'patients have')} waited an hour or more`
+      ),
+      since: longWaits && oldest(longWaits.map((entry) => entry.check_in_time)),
+      isError: queue.isError,
+      refetch: () => void queue.refetch(),
+    },
+    {
+      resource: 'prescriptions',
+      path: '/pharmacy',
+      text: sentence(
+        atPharmacy.some((order) => order.count === undefined)
+          ? undefined
+          : atPharmacy.reduce((sum, order) => sum + (order.count ?? 0), 0),
+        (count) => `${many(count, 'prescription waits', 'prescriptions wait')} at the pharmacy`
+      ),
+      since: oldest(atPharmacy.map((order) => order.since)),
+      isError: atPharmacy.some((order) => order.isError),
+      refetch: () => atPharmacy.forEach((order) => order.refetch()),
+    },
+    {
+      resource: 'medicine stock',
+      path: '/inventory',
+      text: sentence(stock.data && stock.data.out + stock.data.low, () =>
+        [
+          stock.data!.out &&
+            `${many(stock.data!.out, 'medicine is', 'medicines are')} out of stock`,
+          stock.data!.low && `${many(stock.data!.low, 'medicine is', 'medicines are')} running low`,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      ),
+      isError: stock.isError,
+      refetch: () => void stock.refetch(),
+    },
+    {
+      resource: 'discharges',
+      path: '/workflow/discharge',
+      text: sentence(
+        unpaid?.length,
+        (count) => `${many(count, 'discharge waits', 'discharges wait')} for the bill to be cleared`
+      ),
+      since: unpaid && oldest(unpaid.map((discharge) => discharge.updated_at)),
+      isError: discharges.isError,
+      refetch: () => void discharges.refetch(),
+    },
+    {
+      resource: 'staff invitations',
+      path: '/settings/staff',
+      text: sentence(invitations.data?.open, (count) => {
+        const { expired } = invitations.data!;
+        const links = expired > 0 ? `, ${many(expired, 'link has', 'links have')} expired` : '';
+        return `${many(count, 'staff invitation is', 'staff invitations are')} not accepted yet${links}`;
+      }),
+      isError: invitations.isError,
+      refetch: () => void invitations.refetch(),
+    },
+  ];
+  // Without its database update there can be no discharges, and the discharge page says so.
+  return items.filter((item) => item.resource !== 'discharges' || !discharges.isSetupMissing);
 }

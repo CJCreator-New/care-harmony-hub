@@ -1,5 +1,4 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { sanitizeLogMessage } from '@/utils/sanitize';
 import { captureError, captureException } from '@/lib/monitoring/sentry';
@@ -102,64 +101,65 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       const correlationId = getCorrelationId();
+      const showDetails =
+        import.meta.env.DEV && this.state.error && !window.location.pathname.startsWith('/patient');
       return (
-        <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-          <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-6 text-center">
-            <div className="flex justify-center mb-4">
-              <AlertTriangle className="h-12 w-12 text-red-500" />
-            </div>
-            
-            <h1 className="text-xl font-semibold text-gray-900 mb-2">
-              Something went wrong
-            </h1>
-            
-            <p className="text-gray-600 mb-6">
-              We're sorry, but something unexpected happened. Please try refreshing the page or contact support if the problem persists.
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center px-4 py-16 focus:outline-none"
+        >
+          <div role="alert">
+            <h1 className="text-2xl font-semibold">Something went wrong</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This page stopped working. If you were saving something, check whether it was saved
+              before you enter it again. If this keeps happening, tell your administrator and give
+              them the reference.
             </p>
 
-            {correlationId && (
-              <div className="mb-6 p-3 bg-blue-50 rounded-lg">
-                <p className="text-xs text-blue-600 font-semibold mb-1">Support Reference ID</p>
-                <p className="text-xs text-blue-700 font-mono break-all">{correlationId}</p>
-              </div>
-            )}
-
-            {import.meta.env.DEV && this.state.error && !window.location.pathname.startsWith('/patient') && (
-              <div className="mb-6 p-4 bg-red-50 rounded-lg text-left">
-                <h3 className="font-medium text-red-800 mb-2">Error Details (Development)</h3>
-                <p className="text-sm text-red-700 font-mono break-all">
-                  {this.state.error.message}
-                </p>
-                {this.state.errorInfo?.componentStack && (
-                  <details className="mt-2">
-                    <summary className="text-sm text-red-700 cursor-pointer">Component Stack</summary>
-                    <pre className="text-xs text-red-600 mt-1 whitespace-pre-wrap">
-                      {this.state.errorInfo.componentStack}
-                    </pre>
-                  </details>
-                )}
-              </div>
-            )}
-
-            <div className="flex gap-3 justify-center">
-              <Button onClick={this.handleReset} variant="outline">
-                Try Again
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Button size="lg" onClick={this.handleReload}>
+                Reload page
               </Button>
-              <Button onClick={this.handleReload} className="flex items-center gap-2">
-                <RefreshCw className="h-4 w-4" />
-                Reload Page
+              <Button size="lg" variant="outline" onClick={this.handleReset}>
+                Try again
+              </Button>
+              <Button size="lg" variant="ghost" asChild>
+                {/* A full page load, so no broken state is carried over. */}
+                <a href="/">Go to start page</a>
               </Button>
             </div>
+
+            {correlationId && (
+              <dl className="mt-8 border-t pt-4 text-sm">
+                <dt className="text-muted-foreground">Support reference ID</dt>
+                <dd className="identifier mt-1 select-all break-all">{correlationId}</dd>
+              </dl>
+            )}
+
+            {showDetails && (
+              <details className="mt-6 text-sm">
+                <summary className="cursor-pointer text-muted-foreground">
+                  Error details (development)
+                </summary>
+                <p className="mt-2 break-all font-mono text-destructive">
+                  {this.state.error?.message}
+                </p>
+                {this.state.errorInfo?.componentStack && (
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                    {this.state.errorInfo.componentStack}
+                  </pre>
+                )}
+              </details>
+            )}
           </div>
-        </div>
+        </main>
       );
     }
 
     return (
       // key forces a full child remount after every reset, preventing stale error state
-      <React.Fragment key={this.state.resetKey}>
-        {this.props.children}
-      </React.Fragment>
+      <React.Fragment key={this.state.resetKey}>{this.props.children}</React.Fragment>
     );
   }
 }

@@ -23,12 +23,9 @@ describe('consultation form hydration (CLIN-06)', () => {
 describe('consultation read columns (CLIN-05 / CLIN-06)', () => {
   const cols = (s: string) => s.split(',').map((c) => c.trim());
 
-  it.each(['detail', 'detailWithoutHpi'] as const)(
-    '%s selects the diagnoses and encryption_metadata columns the form needs',
-    (preset) => {
-      expect(cols(CONSULTATION_COLUMNS[preset])).toEqual(
-        expect.arrayContaining(['diagnoses', 'encryption_metadata'])
-      );
-    }
-  );
+  it('selects the diagnoses and encryption_metadata columns the form needs', () => {
+    expect(cols(CONSULTATION_COLUMNS.detail)).toEqual(
+      expect.arrayContaining(['diagnoses', 'encryption_metadata'])
+    );
+  });
 });

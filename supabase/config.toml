@@ -107,9 +107,6 @@ verify_jwt = true
 [functions.store-2fa-secret]
 verify_jwt = true
 
-[functions.symptom-analysis]
-verify_jwt = true
-
 [functions.system-monitoring]
 verify_jwt = true
 
@@ -123,7 +120,4 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.verify-2fa]
-verify_jwt = true
-
-[functions.workflow-automation]
 verify_jwt = true

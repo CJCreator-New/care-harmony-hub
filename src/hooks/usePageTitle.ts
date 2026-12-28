@@ -3,44 +3,47 @@ import { useLocation } from 'react-router-dom';
 
 const BASE_TITLE = 'CareHarmony HIMS';
 
-const ROUTE_TITLES: Record<string, string> = {
+/** The name of each page, for the browser tab and the breadcrumb. Matches the page's own heading. */
+export const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/patients': 'Patients',
   '/appointments': 'Appointments',
   '/consultations': 'Consultations',
   '/pharmacy': 'Pharmacy',
-  '/pharmacy/clinical': 'Clinical Pharmacy',
   '/laboratory': 'Laboratory',
-  '/laboratory/automation': 'Lab Automation',
   '/billing': 'Billing',
   '/inventory': 'Inventory',
   '/reports': 'Reports',
-  '/queue': 'Queue Management',
-  '/scheduler': 'Smart Scheduler',
+  '/queue': 'Queue',
   '/telemedicine': 'Telemedicine',
-  '/voice-clinical-notes': 'Voice Clinical Notes',
   '/messages': 'Messages',
   '/notifications': 'Notifications',
   '/documents': 'Documents',
-  '/settings': 'Hospital Settings',
-  '/settings/staff': 'Staff Management',
-  '/settings/performance': 'Staff Performance',
-  '/settings/activity': 'Activity Logs',
-  '/settings/monitoring': 'System Monitoring',
-  '/profile': 'My Profile',
-  '/patient/portal': 'My Health Portal',
-  '/patient/appointments': 'My Appointments',
-  '/patient/prescriptions': 'My Prescriptions',
-  '/patient/lab-results': 'Lab Results',
-  '/patient/medical-history': 'Medical History',
-  '/ai-demo': 'AI Demo',
-  '/differential-diagnosis': 'Differential Diagnosis',
-  '/treatment-recommendations': 'Treatment Recommendations',
-  '/treatment-plan-optimization': 'Treatment Plan Optimization',
-  '/predictive-analytics': 'Predictive Analytics',
-  '/length-of-stay-forecasting': 'Length of Stay Forecasting',
-  '/resource-utilization-optimization': 'Resource Utilization',
-  '/integration/workflow': 'Workflow Dashboard',
+  '/settings': 'Hospital settings',
+  '/settings/staff': 'Staff management',
+  '/profile': 'My profile',
+  '/patient/appointments': 'My appointments',
+  '/patient/prescriptions': 'My prescriptions',
+  '/patient/lab-results': 'Lab results',
+  '/patient/medical-history': 'Medical history',
+  '/integration/workflow': 'Hand-offs',
+  '/hospital/nurse/medications': 'Medication administration',
+  '/radiology': 'Radiology',
+  '/patient/messages': 'Messages',
+  '/settings/health': 'System health',
+  '/settings/audit-logs': 'Audit log',
+  '/suppliers': 'Suppliers',
+  '/scheduling': 'Doctor schedules',
+  '/workflow/discharge': 'Discharge',
+};
+
+/**
+ * Pages about one patient. Their heading is the patient's name; the browser tab does not show it,
+ * because tabs and history on a shared ward computer are seen by others.
+ */
+const RECORD_TITLES: Record<string, string> = {
+  '/patients': 'Patient record',
+  '/consultations': 'Consultation',
 };
 
 /**
@@ -49,7 +52,7 @@ const ROUTE_TITLES: Record<string, string> = {
  * instead of separate `document.title =` calls per page.
  *
  * @param custom - Optional override; pass a page-specific title from a page component
- *                 (e.g. a patient name after it loads) to replace the route default.
+ *                 (never a patient's name) to replace the route default.
  */
 export function usePageTitle(custom?: string): void {
   const { pathname } = useLocation();
@@ -72,7 +75,7 @@ export function usePageTitle(custom?: string): void {
       .sort((a, b) => b.length - a.length)[0];
 
     if (prefix) {
-      document.title = `${ROUTE_TITLES[prefix]} | ${BASE_TITLE}`;
+      document.title = `${RECORD_TITLES[prefix] ?? ROUTE_TITLES[prefix]} | ${BASE_TITLE}`;
     } else {
       document.title = BASE_TITLE;
     }

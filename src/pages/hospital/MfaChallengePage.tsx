@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, Loader2, ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { AuthField, AuthLayout } from '@/components/auth/AuthLayout';
+import { DataError } from '@/components/common/DataStatus';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SkeletonForm } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
+import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { useMfaAssurance } from '@/lib/hooks/auth/useMfaAssurance';
 import { MFA_REENROLL_LOGIN_STATE, redeemBackupCode, verifyTotpCode } from '@/lib/auth/mfa';
@@ -73,129 +74,74 @@ export default function MfaChallengePage() {
     navigate('/hospital/login', { replace: true });
   };
 
+  const isTotp = mode === 'totp';
+  const canSubmit = isTotp ? code.length === 6 && !!factorId : !!code.trim();
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4 py-10">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            {assurance.status === 'error' ? (
-              <ShieldAlert className="h-5 w-5 text-destructive" />
-            ) : mode === 'backup' ? (
-              <KeyRound className="h-5 w-5 text-primary" />
-            ) : (
-              <ShieldCheck className="h-5 w-5 text-primary" />
-            )}
-            {mode === 'backup' ? 'Use a backup code' : 'Two-factor authentication'}
-          </CardTitle>
-          <CardDescription>
-            {assurance.status === 'error'
-              ? 'We could not confirm the security status of your sign-in.'
-              : mode === 'backup'
-                ? 'Enter one of your backup codes. Your authenticator will be removed and you will set up a new one after signing in again.'
-                : 'Enter the 6-digit code from your authenticator app to continue.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {assurance.status === 'error' && (
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={refresh} disabled={isBusy}>
-                Try again
-              </Button>
-              <Button variant="outline" onClick={handleSignOut} disabled={isBusy}>
-                Sign out
-              </Button>
-            </div>
-          )}
+    <AuthLayout
+      title={isTotp ? 'Two-factor authentication' : 'Use a backup code'}
+      description={
+        assurance.status === 'error'
+          ? undefined
+          : isTotp
+            ? 'Enter the 6-digit code from your authenticator app to continue.'
+            : 'Enter one of your backup codes. Your authenticator will be removed and you will set up a new one after signing in again.'
+      }
+      topLink={
+        <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={isBusy}>
+          Sign out
+        </Button>
+      }
+    >
+      {assurance.status === 'error' && (
+        <DataError resource="the security status of your sign-in" onRetry={refresh} />
+      )}
 
-          {assurance.status === 'loading' && (
-            <div className="flex justify-center py-6">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-            </div>
-          )}
+      {assurance.status === 'loading' && <SkeletonForm fields={1} />}
 
-          {assurance.status === 'ready' && (
-            <>
-              <div className="space-y-2">
-                <Label htmlFor="mfa-code">{mode === 'backup' ? 'Backup code' : 'Code'}</Label>
-                <Input
-                  id="mfa-code"
-                  type="text"
-                  inputMode={mode === 'totp' ? 'numeric' : 'text'}
-                  autoComplete="one-time-code"
-                  maxLength={mode === 'totp' ? 6 : 64}
-                  placeholder={mode === 'totp' ? '000000' : 'Backup code'}
-                  value={code}
-                  autoFocus
-                  className="text-center text-lg tracking-widest font-mono"
-                  onChange={(e) =>
-                    setCode(mode === 'totp' ? e.target.value.replace(/\D/g, '') : e.target.value)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' || isBusy) return;
-                    if (mode === 'totp' && code.length === 6) void handleVerify();
-                    if (mode === 'backup' && code.trim()) void handleBackupCode();
-                  }}
-                />
-              </div>
+      {assurance.status === 'ready' && (
+        <form
+          noValidate
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (isBusy || !canSubmit) return;
+            void (isTotp ? handleVerify() : handleBackupCode());
+          }}
+        >
+          <AuthField id="mfa-code" label={isTotp ? 'Code' : 'Backup code'} error={error}>
+            <Input
+              key={mode}
+              type="text"
+              inputMode={isTotp ? 'numeric' : 'text'}
+              autoComplete="one-time-code"
+              maxLength={isTotp ? 6 : 64}
+              value={code}
+              autoFocus
+              className={cn('h-12 text-center font-mono text-xl', isTotp && 'tracking-[0.3em]')}
+              onChange={(e) => setCode(isTotp ? e.target.value.replace(/\D/g, '') : e.target.value)}
+            />
+          </AuthField>
 
-              {error && (
-                <p className="text-sm text-destructive" role="alert">
-                  {error}
-                </p>
-              )}
+          <Button type="submit" size="lg" className="w-full" loading={isBusy} disabled={!canSubmit}>
+            {isTotp ? 'Verify' : 'Use backup code'}
+          </Button>
 
-              {mode === 'totp' ? (
-                <Button
-                  className="w-full"
-                  onClick={handleVerify}
-                  disabled={isBusy || code.length !== 6 || !factorId}
-                >
-                  {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Verify
-                </Button>
-              ) : (
-                <Button
-                  className="w-full"
-                  onClick={handleBackupCode}
-                  disabled={isBusy || !code.trim()}
-                >
-                  {isBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Use backup code
-                </Button>
-              )}
-
-              <div className="flex items-center justify-between text-sm">
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-                  onClick={() => {
-                    setMode(mode === 'totp' ? 'backup' : 'totp');
-                    setCode('');
-                    setError(null);
-                  }}
-                >
-                  {mode === 'totp' ? (
-                    'Use a backup code'
-                  ) : (
-                    <>
-                      <ArrowLeft className="h-3 w-3" />
-                      Back to authenticator app
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={handleSignOut}
-                  disabled={isBusy}
-                >
-                  Sign out
-                </button>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto px-0"
+            disabled={isBusy}
+            onClick={() => {
+              setMode(isTotp ? 'backup' : 'totp');
+              setCode('');
+              setError(null);
+            }}
+          >
+            {isTotp ? 'Lost your phone? Use a backup code' : 'Back to the authenticator app'}
+          </Button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

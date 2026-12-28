@@ -1,347 +1,167 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
-import { withRateLimit } from "../_shared/rateLimit.ts";
-import { getAuthorizedActor } from "../_shared/authorize.ts";
-import { getCorsHeaders } from "../_shared/cors.ts";
+/**
+ * Optional AI suggestions for a doctor during a consultation.
+ *
+ * Off unless the hospital's administrator switched it on (feature_flags row
+ * "ai_assistance") and an ANTHROPIC_API_KEY secret is set. The doctor must confirm
+ * for each request that the patient agreed. The reply is shown to the doctor and is
+ * never written to the record by this function.
+ */
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { z } from 'https://deno.land/x/zod@v3.22.4/mod.ts';
+import Anthropic from 'npm:@anthropic-ai/sdk@1.25.0';
+import { withRateLimit } from '../_shared/rateLimit.ts';
+import { getAuthorizedActor } from '../_shared/authorize.ts';
+import { getCorsHeaders } from '../_shared/cors.ts';
+import { findInHospital, type TenantDb } from '../_shared/tenantScope.ts';
+import {
+  AI_ASSISTANCE_FLAG,
+  AI_MODEL,
+  describeVisit,
+  readSuggestions,
+  SUGGESTIONS_SCHEMA,
+  SYSTEM_PROMPT,
+} from '../_shared/aiSuggestions.ts';
 
-// EDGE-18: the request contract is declared here. The previous import of
-// validateAIClinicalRequest matched no export in _shared/validation.ts, so the module
-// failed to load on every request. CORS headers are passed to each helper per request
-// (no module-level headers).
-const clinicalDataSchema = z.object({
-  symptoms: z.array(z.string()).default([]),
-  vital_signs: z.record(z.number()).default({}),
-  medical_history: z.array(z.string()).default([]),
-  medications: z.array(z.string()).default([]),
-  lab_results: z.record(z.number()).optional(),
+const shortText = z.string().max(300);
+const longText = z.string().max(6000);
+
+const requestSchema = z.object({
+  consultation_id: z.string().uuid(),
+  patient_agreed: z.literal(true),
+  visit: z.object({
+    age: z.number().min(0).max(130).nullable(),
+    sex: z.string().max(40).nullable(),
+    chief_complaint: longText,
+    history: longText,
+    symptoms: z.array(shortText).max(50),
+    examination: longText,
+    vitals: z.array(shortText).max(30),
+    conditions: z.array(shortText).max(50),
+    medicines: z.array(shortText).max(50),
+    allergies: z.array(shortText).max(50),
+  }),
 });
-
-const aiClinicalRequestSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("analyze_symptoms"),
-    data: z.object({ clinical_data: clinicalDataSchema }),
-  }),
-  z.object({
-    action: z.literal("drug_interaction_check"),
-    data: z.object({ medications: z.array(z.string()).min(1) }),
-  }),
-  z.object({
-    action: z.literal("risk_assessment"),
-    data: z.object({ patient_id: z.string().uuid() }),
-  }),
-  z.object({
-    action: z.literal("treatment_recommendations"),
-    data: z.object({
-      diagnosis: z.string().min(1),
-      patient_data: z.record(z.unknown()).optional(),
-    }),
-  }),
-]);
-
-interface ClinicalData {
-  symptoms: string[];
-  vital_signs: { [key: string]: number };
-  medical_history: string[];
-  medications: string[];
-  lab_results?: { [key: string]: number };
-}
-
-interface DiagnosisRecommendation {
-  condition: string;
-  confidence: number;
-  reasoning: string[];
-  recommended_tests: string[];
-  treatment_options: string[];
-  risk_factors: string[];
-}
 
 const handler = async (req: Request): Promise<Response> => {
   const corsHeaders = getCorsHeaders(req);
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+  const reply = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
 
-  // Rate limiting is applied by withRateLimit at serve() below. The inline call that was
-  // here passed the request as the bucket key and returned a plain object, not a Response (EDGE-11).
+  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
-  // Check authorization
-  const { actor, response: authResponse } = await getAuthorizedActor(req, ["doctor", "admin"]);
+  const { actor, response: authResponse } = await getAuthorizedActor(req, ['doctor']);
   if (authResponse || !actor) return authResponse!;
 
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  );
+
+  // The switch is checked here as well as in the app, so a hospital that is off stays off.
+  const { data: flag, error: flagError } = await supabase
+    .from('feature_flags')
+    .select('enabled')
+    .eq('hospital_id', actor.hospitalId)
+    .eq('flag_name', AI_ASSISTANCE_FLAG)
+    .maybeSingle();
+  if (flagError) return reply(500, { code: 'failed' });
+  if (!flag?.enabled) return reply(403, { code: 'switched_off' });
+
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!apiKey) return reply(503, { code: 'not_set_up' });
+
+  const parsed = requestSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return reply(400, { code: 'invalid_request' });
+  const { consultation_id, visit } = parsed.data;
+
+  const db = supabase as unknown as TenantDb;
+  const consultation = await findInHospital<{ patient_id: string }>(
+    db,
+    'consultations',
+    consultation_id,
+    actor.hospitalId,
+    { select: 'id, patient_id, hospital_id' }
+  );
+  if (!consultation) return reply(404, { code: 'invalid_request' });
+  // Read only to strip it from the text. Without it the name could leave, so stop.
+  const patient = await findInHospital<{ first_name: string; last_name: string }>(
+    db,
+    'patients',
+    consultation.patient_id,
+    actor.hospitalId,
+    { select: 'id, first_name, last_name, hospital_id' }
+  );
+  if (!patient) return reply(404, { code: 'invalid_request' });
+
+  // Who asked, for which visit, and that the patient agreed. Never what was sent or returned.
+  const log = (action_type: string, details: Record<string, unknown>) =>
+    supabase.from('activity_logs').insert({
+      user_id: actor.userId,
+      hospital_id: actor.hospitalId,
+      action_type,
+      entity_type: 'consultation',
+      entity_id: consultation_id,
+      details,
+    });
+  // Written first: if the request cannot be recorded, nothing is sent.
+  const { error: auditError } = await log('ai_suggestions_requested', { patient_agreed: true });
+  if (auditError) return reply(500, { code: 'failed' });
+
+  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 1 });
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const message = await client.beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 16000,
+      system: SYSTEM_PROMPT,
+      messages: [
+        { role: 'user', content: describeVisit(visit, [patient.first_name, patient.last_name]) },
+      ],
+      output_config: {
+        effort: 'medium',
+        format: { type: 'json_schema', schema: SUGGESTIONS_SCHEMA },
+      },
+      // If the model declines a clinical question, the service answers it with another one.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+    });
 
-    // S0-06: hospital comes from the verified actor (never null).
-    const callerHospitalId: string = actor.hospitalId;
+    const suggestions = readSuggestions(message);
 
-    const body = await req.json();
-    
-    // Validate input
-    const validation = aiClinicalRequestSchema.safeParse(body);
-    if (!validation.success) {
-      return new Response(
-        JSON.stringify({ error: 'Invalid input', details: validation.error.errors }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
+    await log('ai_suggestions_returned', {
+      model: message.model,
+      outcome: suggestions ? 'answered' : (message.stop_reason ?? 'unknown'),
+      input_tokens: message.usage.input_tokens,
+      output_tokens: message.usage.output_tokens,
+    });
+    if (!suggestions) return reply(502, { code: 'no_answer' });
 
-    const request = validation.data;
+    // Keep a code only when it is in the hospital's own ICD-10 list.
+    const codes = suggestions.diagnoses.map((d) => d.icd10).filter(Boolean);
+    const { data: known } = codes.length
+      ? await supabase.from('icd10_codes').select('code, short_description').in('code', codes)
+      : { data: [] };
+    const descriptions = new Map((known ?? []).map((row) => [row.code, row.short_description]));
 
-    switch (request.action) {
-      case 'analyze_symptoms':
-        return await analyzeSymptoms(supabase, request.data, callerHospitalId, corsHeaders);
-      case 'drug_interaction_check':
-        return await checkDrugInteractions(supabase, request.data, corsHeaders);
-      case 'risk_assessment':
-        return await assessPatientRisk(supabase, request.data, callerHospitalId, corsHeaders);
-      case 'treatment_recommendations':
-        return await getTreatmentRecommendations(supabase, request.data, corsHeaders);
-      default:
-        throw new Error('Invalid action');
-    }
+    return reply(200, {
+      suggestions: {
+        ...suggestions,
+        diagnoses: suggestions.diagnoses.map((d) => ({
+          ...d,
+          icd10: descriptions.has(d.icd10) ? d.icd10 : '',
+          icd10_description: descriptions.get(d.icd10) ?? '',
+        })),
+      },
+    });
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: 'Internal server error' }),
-      { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
-    );
+    if (error instanceof Anthropic.AuthenticationError) return reply(503, { code: 'not_set_up' });
+    if (error instanceof Anthropic.RateLimitError) return reply(503, { code: 'busy' });
+    if (error instanceof Anthropic.APIError) return reply(502, { code: 'no_answer' });
+    return reply(500, { code: 'failed' });
   }
 };
-
-async function analyzeSymptoms(supabase: any, { clinical_data }: { clinical_data: ClinicalData }, hospitalId: string | null, corsHeaders: Record<string, string>) {
-  // AI-powered symptom analysis (simplified rule-based system)
-  const recommendations: DiagnosisRecommendation[] = [];
-
-  // Cardiovascular conditions
-  if (clinical_data.symptoms.includes('chest_pain') && 
-      clinical_data.vital_signs.blood_pressure_systolic > 140) {
-    recommendations.push({
-      condition: 'Hypertensive Crisis',
-      confidence: 0.85,
-      reasoning: ['Chest pain with elevated blood pressure', 'Requires immediate attention'],
-      recommended_tests: ['ECG', 'Cardiac enzymes', 'Chest X-ray'],
-      treatment_options: ['Antihypertensive medication', 'Cardiac monitoring'],
-      risk_factors: ['High blood pressure', 'Chest pain']
-    });
-  }
-
-  // Respiratory conditions
-  if (clinical_data.symptoms.includes('shortness_of_breath') && 
-      clinical_data.vital_signs.oxygen_saturation < 95) {
-    recommendations.push({
-      condition: 'Respiratory Distress',
-      confidence: 0.78,
-      reasoning: ['Low oxygen saturation', 'Breathing difficulties'],
-      recommended_tests: ['Arterial blood gas', 'Chest X-ray', 'Pulmonary function tests'],
-      treatment_options: ['Oxygen therapy', 'Bronchodilators'],
-      risk_factors: ['Low oxygen levels', 'Respiratory symptoms']
-    });
-  }
-
-  // Infectious conditions
-  if (clinical_data.symptoms.includes('fever') && 
-      clinical_data.vital_signs.temperature > 38.5) {
-    recommendations.push({
-      condition: 'Infectious Process',
-      confidence: 0.72,
-      reasoning: ['High fever', 'Systemic symptoms'],
-      recommended_tests: ['Complete blood count', 'Blood cultures', 'Urinalysis'],
-      treatment_options: ['Antipyretics', 'Antibiotics if bacterial'],
-      risk_factors: ['High fever', 'Potential infection']
-    });
-  }
-
-  // Store analysis in database
-  const analysisId = crypto.randomUUID();
-  await supabase.from('ai_clinical_analyses').insert({
-    id: analysisId,
-    hospital_id: hospitalId,
-    clinical_data,
-    recommendations,
-    analysis_type: 'symptom_analysis',
-    created_at: new Date().toISOString(),
-  });
-
-  return new Response(
-    JSON.stringify({ analysis_id: analysisId, recommendations }),
-    { headers: { "Content-Type": "application/json", ...corsHeaders } }
-  );
-}
-
-async function checkDrugInteractions(supabase: any, { medications }: { medications: string[] }, corsHeaders: Record<string, string>) {
-  // Drug interaction database (simplified)
-  const interactions = [
-    {
-      drugs: ['warfarin', 'aspirin'],
-      severity: 'high',
-      description: 'Increased bleeding risk',
-      recommendation: 'Monitor INR closely, consider alternative'
-    },
-    {
-      drugs: ['metformin', 'contrast_dye'],
-      severity: 'medium',
-      description: 'Risk of lactic acidosis',
-      recommendation: 'Hold metformin 48 hours before and after contrast'
-    },
-    {
-      drugs: ['digoxin', 'furosemide'],
-      severity: 'medium',
-      description: 'Hypokalemia may increase digoxin toxicity',
-      recommendation: 'Monitor potassium levels and digoxin levels'
-    }
-  ];
-
-  const detectedInteractions = interactions.filter(interaction =>
-    interaction.drugs.every(drug => 
-      medications.some(med => med.toLowerCase().includes(drug))
-    )
-  );
-
-  return new Response(
-    JSON.stringify({ 
-      interactions_found: detectedInteractions.length,
-      interactions: detectedInteractions 
-    }),
-    { headers: { "Content-Type": "application/json", ...corsHeaders } }
-  );
-}
-
-async function assessPatientRisk(supabase: any, { patient_id }: { patient_id: string }, hospitalId: string, corsHeaders: Record<string, string>) {
-  // S0-06 / EDGE-13: the patient (and the embedded rows) must be in the caller's hospital.
-  const { data: patient } = await supabase
-    .from('patients')
-    .select(`
-      *,
-      consultations(*),
-      vital_signs(*),
-      prescriptions(*)
-    `)
-    .eq('id', patient_id)
-    .eq('hospital_id', hospitalId)
-    .maybeSingle();
-
-  if (!patient || patient.hospital_id !== hospitalId) {
-    return new Response(
-      JSON.stringify({ error: 'Patient not found' }),
-      { status: 404, headers: { "Content-Type": "application/json", ...corsHeaders } }
-    );
-  }
-
-  // Calculate risk scores
-  const riskFactors = {
-    cardiovascular: calculateCardiovascularRisk(patient),
-    diabetes: calculateDiabetesRisk(patient),
-    fall_risk: calculateFallRisk(patient),
-    readmission: calculateReadmissionRisk(patient)
-  };
-
-  const overallRisk = Object.values(riskFactors).reduce((sum, risk) => sum + risk, 0) / 4;
-
-  return new Response(
-    JSON.stringify({
-      patient_id,
-      overall_risk_score: Math.round(overallRisk * 100) / 100,
-      risk_factors: riskFactors,
-      risk_level: overallRisk > 0.7 ? 'high' : overallRisk > 0.4 ? 'medium' : 'low',
-      recommendations: generateRiskRecommendations(riskFactors)
-    }),
-    { headers: { "Content-Type": "application/json", ...corsHeaders } }
-  );
-}
-
-async function getTreatmentRecommendations(supabase: any, { diagnosis, patient_data }: any, corsHeaders: Record<string, string>) {
-  // Treatment guidelines database (simplified)
-  const treatmentGuidelines: { [key: string]: any } = {
-    'hypertension': {
-      first_line: ['ACE inhibitors', 'ARBs', 'Calcium channel blockers', 'Thiazide diuretics'],
-      lifestyle: ['Low sodium diet', 'Regular exercise', 'Weight management'],
-      monitoring: ['Blood pressure checks', 'Kidney function tests'],
-      target_bp: '< 130/80 mmHg'
-    },
-    'diabetes_type_2': {
-      first_line: ['Metformin', 'Lifestyle modifications'],
-      second_line: ['SGLT2 inhibitors', 'GLP-1 agonists', 'Insulin'],
-      lifestyle: ['Carbohydrate counting', 'Regular exercise', 'Weight management'],
-      monitoring: ['HbA1c every 3 months', 'Annual eye exam', 'Foot care'],
-      target_hba1c: '< 7%'
-    }
-  };
-
-  const recommendations = treatmentGuidelines[diagnosis.toLowerCase()] || {
-    message: 'No specific guidelines available for this condition'
-  };
-
-  return new Response(
-    JSON.stringify({ diagnosis, recommendations }),
-    { headers: { "Content-Type": "application/json", ...corsHeaders } }
-  );
-}
-
-function calculateCardiovascularRisk(patient: any): number {
-  let risk = 0;
-  const age = new Date().getFullYear() - new Date(patient.date_of_birth).getFullYear();
-  
-  if (age > 65) risk += 0.3;
-  if (patient.gender === 'male') risk += 0.2;
-  
-  // Check for hypertension in vital signs
-  const latestVitals = patient.vital_signs?.[0];
-  if (latestVitals?.blood_pressure_systolic > 140) risk += 0.4;
-  
-  return Math.min(risk, 1);
-}
-
-function calculateDiabetesRisk(patient: any): number {
-  let risk = 0;
-  const age = new Date().getFullYear() - new Date(patient.date_of_birth).getFullYear();
-  
-  if (age > 45) risk += 0.3;
-  if (patient.medical_history?.includes('family_history_diabetes')) risk += 0.4;
-  
-  return Math.min(risk, 1);
-}
-
-function calculateFallRisk(patient: any): number {
-  let risk = 0;
-  const age = new Date().getFullYear() - new Date(patient.date_of_birth).getFullYear();
-  
-  if (age > 75) risk += 0.5;
-  if (patient.prescriptions?.some((p: any) => p.medication_name.includes('sedative'))) risk += 0.3;
-  
-  return Math.min(risk, 1);
-}
-
-function calculateReadmissionRisk(patient: any): number {
-  let risk = 0;
-  const recentConsultations = patient.consultations?.filter((c: any) => 
-    new Date(c.created_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
-  ).length || 0;
-  
-  if (recentConsultations > 2) risk += 0.4;
-  if (patient.medical_history?.length > 3) risk += 0.3;
-  
-  return Math.min(risk, 1);
-}
-
-function generateRiskRecommendations(riskFactors: any): string[] {
-  const recommendations = [];
-  
-  if (riskFactors.cardiovascular > 0.6) {
-    recommendations.push('Consider cardiology referral and cardiac risk stratification');
-  }
-  if (riskFactors.diabetes > 0.6) {
-    recommendations.push('Implement diabetes prevention program and lifestyle counseling');
-  }
-  if (riskFactors.fall_risk > 0.6) {
-    recommendations.push('Assess home safety and consider physical therapy evaluation');
-  }
-  if (riskFactors.readmission > 0.6) {
-    recommendations.push('Enhance discharge planning and follow-up care coordination');
-  }
-  
-  return recommendations;
-}
 
 serve((req) => withRateLimit(req, handler, { maxRequests: 10, windowMs: 60000 }));

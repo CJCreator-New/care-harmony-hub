@@ -72,8 +72,8 @@ describe('JoinPage invitation errors (FUNC-21 / EDGE-23)', () => {
     await screen.findAllByText('Join CareSync General');
     await user.type(screen.getByLabelText('First Name'), 'Alex');
     await user.type(screen.getByLabelText('Last Name'), 'Rivers');
-    await user.type(screen.getByLabelText('Password'), 'StrongP@ss1');
-    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss1');
+    await user.type(screen.getByLabelText('Password'), 'StrongP@ss12');
+    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss12');
     await user.click(screen.getByRole('button', { name: /Join Team/i }));
 
     await waitFor(() => {

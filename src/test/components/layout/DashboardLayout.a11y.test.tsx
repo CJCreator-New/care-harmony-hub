@@ -28,18 +28,9 @@ vi.mock('@/components/layout/GroupedSidebar', () => ({
 }));
 vi.mock('@/components/navigation/Breadcrumb', () => ({ Breadcrumb: () => null }));
 vi.mock('@/components/auth/RoleSwitcher', () => ({ RoleSwitcher: () => null }));
-vi.mock('@/components/admin/ConnectionStatusBanner', () => ({ ConnectionStatusBanner: () => null }));
-vi.mock('@/components/labs/CriticalLabAlertBanner', () => ({ CriticalLabAlertBanner: () => null }));
+vi.mock('@/components/layout/LiveUpdatesBanner', () => ({ LiveUpdatesBanner: () => null }));
 vi.mock('@/components/safety/CriticalResultSafeguardBanner', () => ({
   CriticalResultSafeguardBanner: () => null,
-}));
-vi.mock('@/hooks/useCriticalLabAlerts', () => ({
-  useCriticalLabAlerts: () => ({
-    alerts: [],
-    isLoading: false,
-    acknowledgeAlert: vi.fn(),
-    resolveAlert: vi.fn(),
-  }),
 }));
 vi.mock('@/components/search/GlobalSearchDialog', () => ({ GlobalSearchDialog: () => null }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn() } }));
@@ -68,7 +59,7 @@ function renderLayout() {
       <DashboardLayout>
         <p>Page body</p>
       </DashboardLayout>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -99,7 +90,7 @@ describe('DashboardLayout accessibility semantics (A11Y-04, A11Y-12)', () => {
     expect(getSidebar(container)).not.toHaveAttribute('inert');
     expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute(
       'aria-expanded',
-      'true',
+      'true'
     );
     expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveFocus();
   });

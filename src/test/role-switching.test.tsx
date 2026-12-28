@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/react';
 import { render } from '@/test/test-utils';
-import { isValidRoleTransition } from '@/utils/roleInterconnectionValidator';
+import { isValidRoleTransition } from '@/components/auth/roleTransition';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -64,11 +64,7 @@ describe('Role Switching Tests', () => {
     const onSwitchRole = vi.fn();
 
     render(
-      <RoleSwitcher
-        roles={['admin', 'doctor']}
-        currentRole="admin"
-        onSwitchRole={onSwitchRole}
-      />
+      <RoleSwitcher roles={['admin', 'doctor']} currentRole="admin" onSwitchRole={onSwitchRole} />
     );
 
     await user.click(screen.getByRole('button'));
@@ -80,13 +76,7 @@ describe('Role Switching Tests', () => {
   it('shows empty state when no alternative roles exist', async () => {
     const user = userEvent.setup();
 
-    render(
-      <RoleSwitcher
-        roles={['admin']}
-        currentRole="admin"
-        onSwitchRole={vi.fn()}
-      />
-    );
+    render(<RoleSwitcher roles={['admin']} currentRole="admin" onSwitchRole={vi.fn()} />);
 
     await user.click(screen.getByRole('button'));
 

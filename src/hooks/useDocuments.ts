@@ -1,135 +1,52 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { useQuery } from '@tanstack/react-query';
+
+import type { ClinicalDocument } from '@/components/documents/documentTypes';
 import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import { hasAnyAllowedRole } from '@/lib/permissions';
+import type { UserRole } from '@/types/auth';
 
-interface Document {
-  id: string;
-  hospital_id: string;
-  patient_id: string | null;
-  consultation_id: string | null;
-  uploaded_by: string;
-  document_type: string;
-  title: string;
-  description: string | null;
-  file_name: string;
-  file_path: string;
-  file_size: number | null;
-  mime_type: string | null;
-  is_confidential: boolean | null;
-  tags: string[] | null;
-  created_at: string;
-  updated_at: string;
-  patient?: {
-    first_name: string;
-    last_name: string;
-    mrn: string;
-  };
-  uploader?: {
-    first_name: string;
-    last_name: string;
-  };
-}
+/** The front desk may add documents, but the database gives them none to read, without an error. */
+const READS_DOCUMENTS: UserRole[] = ['admin', 'doctor', 'nurse'];
 
+/** The hospital's documents, newest first, or those of one patient. */
 export const useDocuments = (patientId?: string) => {
-  const { profile } = useAuth();
+  const { profile, roles } = useAuth();
   const hospitalId = profile?.hospital_id;
-  const queryClient = useQueryClient();
+  const canRead = hasAnyAllowedRole(roles, READS_DOCUMENTS);
 
-  const { data: documents, isLoading } = useQuery({
+  const {
+    data: documents,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['documents', hospitalId, patientId],
-    queryFn: async () => {
-      if (!hospitalId) return [];
-      
+    queryFn: async (): Promise<ClinicalDocument[]> => {
       let query = supabase
         .from('documents')
-        .select(`
+        .select(
+          `
           *,
           patient:patients(first_name, last_name, mrn),
           uploader:profiles!documents_uploaded_by_fkey(first_name, last_name)
-        `)
-        .eq('hospital_id', hospitalId)
+        `
+        )
+        .eq('hospital_id', hospitalId!)
         .order('created_at', { ascending: false });
-
-      if (patientId) {
-        query = query.eq('patient_id', patientId);
-      }
+      if (patientId) query = query.eq('patient_id', patientId);
 
       const { data, error } = await query;
       if (error) throw error;
-      return data as Document[];
+      return data as ClinicalDocument[];
     },
-    enabled: !!hospitalId,
+    enabled: !!hospitalId && canRead,
   });
 
-  const uploadDocument = useMutation({
-    mutationFn: async (doc: {
-      patient_id?: string;
-      consultation_id?: string;
-      document_type: string;
-      title: string;
-      description?: string;
-      file_name: string;
-      file_path: string;
-      file_size?: number;
-      mime_type?: string;
-      is_confidential?: boolean;
-      tags?: string[];
-    }) => {
-      if (!hospitalId || !profile) throw new Error('No hospital or profile');
-      
-      const { data, error } = await supabase
-        .from('documents')
-        .insert({
-          ...doc,
-          hospital_id: hospitalId,
-          uploaded_by: profile.id,
-        })
-        .select()
-        .single();
+  const documentsByType: Record<string, ClinicalDocument[]> = {};
+  for (const document of documents ?? []) {
+    (documentsByType[document.document_type] ??= []).push(document);
+  }
 
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['documents'] });
-      toast.success('Document uploaded successfully');
-    },
-    onError: (error) => {
-      toast.error('Failed to upload document: ' + error.message);
-    },
-  });
-
-  const deleteDocument = useMutation({
-    mutationFn: async (documentId: string) => {
-      const { error } = await supabase
-        .from('documents')
-        .delete()
-        .eq('id', documentId);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['documents'] });
-      toast.success('Document deleted');
-    },
-    onError: (error) => {
-      toast.error('Failed to delete document: ' + error.message);
-    },
-  });
-
-  const documentsByType = documents?.reduce((acc, doc) => {
-    const type = doc.document_type;
-    if (!acc[type]) acc[type] = [];
-    acc[type].push(doc);
-    return acc;
-  }, {} as Record<string, Document[]>) || {};
-
-  return {
-    documents,
-    documentsByType,
-    isLoading,
-    uploadDocument,
-    deleteDocument,
-  };
+  return { canRead, documents, documentsByType, isLoading, isError, refetch };
 };

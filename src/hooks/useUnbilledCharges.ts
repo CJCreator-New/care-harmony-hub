@@ -1,176 +1,210 @@
-/**
- * useUnbilledCharges.ts
- * Clinical Charge Capture Hook
- *
- * Queries unbilled completed lab orders, dispensed medications,
- * consultations, and bed days for a selected patient.
- */
-
+import { subDays } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-import { resolveTariffRate } from '@/lib/clinical/billingCycleRules';
 
-export interface UnbilledChargeItem {
+import { fullName } from '@/components/patients/patientFormat';
+import { useAuth } from '@/contexts/AuthContext';
+import { NOW_OR_NEVER } from '@/hooks/useBilling';
+import { supabase } from '@/integrations/supabase/client';
+import type { UserRole } from '@/types/auth';
+
+type Source = 'lab' | 'medication' | 'consultation';
+
+/** Work done for a patient that is on no invoice. */
+export interface UnbilledCharge {
+  /** Id of the lab order, prescription item or consultation. */
   id: string;
-  sourceType: 'lab' | 'medication' | 'consultation' | 'bed';
-  sourceId: string;
-  code: string;
+  source: Source;
   description: string;
-  quantity: number;
-  unitPrice: number;
-  total: number;
+  /** `null`: the record does not say how many. */
+  quantity: number | null;
+  /** `null`: the app holds no price for it. */
+  unitPrice: number | null;
   date: string;
-  statusBadge: string;
+  /** The test has a result, the medicine was handed over, the consultation has ended. */
+  isDone: boolean;
+  /** An older invoice that names the same thing without a link to this record. */
+  maybeOn?: string;
 }
 
-export function useUnbilledCharges(patientId: string | undefined) {
-  const { hospital } = useAuth();
+const DAYS_BACK = 90;
+
+/**
+ * Who may read lab orders, prescriptions and consultations. Anyone else gets an empty answer
+ * without an error, which must not be shown as "nothing to bill".
+ */
+const MAY_READ_WORK: UserRole[] = ['admin', 'doctor', 'nurse'];
+
+const RESOURCES: Record<Source, string> = {
+  lab: 'lab tests',
+  medication: 'medicines',
+  consultation: 'consultations',
+};
+
+// The client does not know the foreign keys and types a many-to-one embed as a list. It is one object.
+interface MedicineRow {
+  id: string;
+  medication_name: string;
+  dosage: string | null;
+  quantity: number | null;
+  is_dispensed: boolean | null;
+  created_at: string;
+  medication: { unit_price: number | null } | null;
+  prescription: { status: string };
+}
+interface VisitRow {
+  id: string;
+  completed_at: string | null;
+  created_at: string;
+  doctor: { first_name: string; last_name: string } | null;
+}
+
+async function readLabOrders(hospitalId: string, patientId: string, since: string) {
+  const { data, error } = await supabase
+    .from('lab_orders')
+    .select('id, test_name, status, created_at')
+    .eq('hospital_id', hospitalId)
+    .eq('patient_id', patientId)
+    .neq('status', 'cancelled')
+    .gte('created_at', since)
+    .order('created_at');
+  if (error) throw error;
+  return data.map((order): UnbilledCharge => ({
+    id: order.id,
+    source: 'lab',
+    description: order.test_name,
+    quantity: 1,
+    unitPrice: null,
+    date: order.created_at,
+    isDone: order.status === 'completed',
+  }));
+}
+
+async function readMedicines(hospitalId: string, patientId: string, since: string) {
+  const { data, error } = await supabase
+    .from('prescription_items')
+    .select(
+      'id, medication_name, dosage, quantity, is_dispensed, created_at, medication:medications(unit_price), prescription:prescriptions!inner(patient_id, status)'
+    )
+    .eq('hospital_id', hospitalId)
+    .eq('prescription.patient_id', patientId)
+    .neq('prescription.status', 'cancelled')
+    .gte('created_at', since)
+    .order('created_at');
+  if (error) throw error;
+  return (data as unknown as MedicineRow[]).map((item): UnbilledCharge => ({
+    id: item.id,
+    source: 'medication',
+    description: [item.medication_name, item.dosage].filter(Boolean).join(' '),
+    quantity: item.quantity,
+    unitPrice: item.medication?.unit_price ?? null,
+    date: item.created_at,
+    isDone: !!item.is_dispensed || item.prescription.status === 'dispensed',
+  }));
+}
+
+async function readConsultations(hospitalId: string, patientId: string, since: string) {
+  const { data, error } = await supabase
+    .from('consultations')
+    .select(
+      'id, completed_at, created_at, doctor:profiles!consultations_doctor_id_fkey(first_name, last_name)'
+    )
+    .eq('hospital_id', hospitalId)
+    .eq('patient_id', patientId)
+    .eq('status', 'completed')
+    .gte('created_at', since)
+    .order('created_at');
+  if (error) throw error;
+  return (data as unknown as VisitRow[]).map((visit): UnbilledCharge => ({
+    id: visit.id,
+    source: 'consultation',
+    description: visit.doctor
+      ? `Consultation, Dr ${fullName(visit.doctor).replace(/^Dr\.?\s+/i, '')}`
+      : 'Consultation',
+    quantity: 1,
+    unitPrice: null,
+    date: visit.completed_at ?? visit.created_at,
+    isDone: true,
+  }));
+}
+
+/** What is on the invoices of this patient that count. */
+async function readBilled(hospitalId: string, patientId: string) {
+  const { data, error } = await supabase
+    .from('invoices')
+    .select(
+      'invoice_number, consultation_id, created_at, items:invoice_items(id, description, item_type)'
+    )
+    .eq('hospital_id', hospitalId)
+    .eq('patient_id', patientId)
+    .neq('status', 'cancelled');
+  if (error) throw error;
+  return data;
+}
+
+type Billed = Awaited<ReturnType<typeof readBilled>>;
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Items from before the id of an item was the id of the work can only be compared by name. A match
+ * is shown to the cashier to decide on; it never hides a charge.
+ */
+function findByName(charge: UnbilledCharge, billed: Billed, known: Set<string>) {
+  const day = charge.date.slice(0, 10);
+  const name = charge.source === 'consultation' ? 'consultation' : plain(charge.description);
+  return billed.find(
+    (invoice) =>
+      invoice.created_at.slice(0, 10) >= day &&
+      invoice.items.some((item) => !known.has(item.id) && plain(item.description).includes(name))
+  )?.invoice_number;
+}
+
+/**
+ * Lab tests, medicines and consultations of the last 90 days that are on no invoice.
+ *
+ * `isHidden`: this person may not read that work, so nothing is known about it.
+ * Fails as a whole when the invoices cannot be read: without them, everything looks unbilled. A
+ * list that cannot be read is named in `failed`, so nobody takes a short list for a full one.
+ */
+export function useUnbilledCharges(patientId: string | null | undefined) {
+  const { hospital, roles } = useAuth();
+  const mayRead = roles.some((role) => MAY_READ_WORK.includes(role));
 
   return useQuery({
-    queryKey: ['unbilled-charges', hospital?.id, patientId],
-    queryFn: async (): Promise<UnbilledChargeItem[]> => {
-      if (!hospital?.id || !patientId) return [];
+    queryKey: ['unbilled-charges', hospital?.id, patientId, mayRead],
+    queryFn: async () => {
+      if (!mayRead) return { charges: [], failed: [], isHidden: true };
+      const ids = [hospital!.id, patientId!] as const;
+      const since = subDays(new Date(), DAYS_BACK).toISOString();
+      const billed = await readBilled(...ids);
+      const reads = await Promise.allSettled([
+        readLabOrders(...ids, since),
+        readMedicines(...ids, since),
+        readConsultations(...ids, since),
+      ]);
+      const sources = Object.keys(RESOURCES) as Source[];
+      const failed = sources.filter((_, i) => reads[i].status === 'rejected');
+      const found = reads.flatMap((read) => (read.status === 'fulfilled' ? read.value : []));
 
-      const unbilledItems: UnbilledChargeItem[] = [];
-
-      try {
-        // 1. Fetch completed lab orders
-        const { data: labs } = await supabase
-          .from('lab_orders')
-          .select('id, test_name, status, created_at')
-          .eq('hospital_id', hospital.id)
-          .eq('patient_id', patientId)
-          .eq('status', 'completed')
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (labs) {
-          for (const lab of labs) {
-            const tariff = resolveTariffRate(lab.test_name, 'lab');
-            unbilledItems.push({
-              id: `lab-${lab.id}`,
-              sourceType: 'lab',
-              sourceId: lab.id,
-              code: tariff.code,
-              description: `Lab Test: ${tariff.name}`,
-              quantity: 1,
-              unitPrice: tariff.unitPrice,
-              total: tariff.unitPrice,
-              date: lab.created_at,
-              statusBadge: 'Lab Completed',
-            });
-          }
-        }
-      } catch {
-        // non-blocking fallback
-      }
-
-      try {
-        // 2. Fetch prescriptions (dispensed / active)
-        const { data: rxList } = await supabase
-          .from('prescriptions')
-          .select('id, medication_name, dosage, quantity, status, created_at')
-          .eq('hospital_id', hospital.id)
-          .eq('patient_id', patientId)
-          .order('created_at', { ascending: false })
-          .limit(10);
-
-        if (rxList) {
-          for (const rx of rxList) {
-            const tariff = resolveTariffRate(rx.medication_name, 'medication');
-            const qty = rx.quantity && Number(rx.quantity) > 0 ? Number(rx.quantity) : 1;
-            unbilledItems.push({
-              id: `rx-${rx.id}`,
-              sourceType: 'medication',
-              sourceId: rx.id,
-              code: tariff.code,
-              description: `Pharmacy: ${tariff.name} (${rx.dosage || 'standard dose'})`,
-              quantity: qty,
-              unitPrice: tariff.unitPrice,
-              total: tariff.unitPrice * qty,
-              date: rx.created_at,
-              statusBadge: rx.status === 'dispensed' ? 'Dispensed' : 'Prescribed',
-            });
-          }
-        }
-      } catch {
-        // non-blocking fallback
-      }
-
-      try {
-        // 3. Fetch completed consultations
-        const { data: consultations } = await supabase
-          .from('consultations')
-          .select('id, chief_complaint, status, completed_at, created_at')
-          .eq('hospital_id', hospital.id)
-          .eq('patient_id', patientId)
-          .eq('status', 'completed')
-          .order('created_at', { ascending: false })
-          .limit(5);
-
-        if (consultations) {
-          for (const c of consultations) {
-            const tariff = resolveTariffRate('General OPD Consultation', 'consultation');
-            unbilledItems.push({
-              id: `con-${c.id}`,
-              sourceType: 'consultation',
-              sourceId: c.id,
-              code: tariff.code,
-              description: `Consultation: ${c.chief_complaint || tariff.name}`,
-              quantity: 1,
-              unitPrice: tariff.unitPrice,
-              total: tariff.unitPrice,
-              date: c.completed_at || c.created_at,
-              statusBadge: 'Consultation Complete',
-            });
-          }
-        }
-      } catch {
-        // non-blocking fallback
-      }
-
-      try {
-        // 4. Fetch admissions for bed charges
-        const { data: admissions } = await supabase
-          .from('admissions')
-          .select('id, ward, room_number, admission_date, discharge_date, status')
-          .eq('hospital_id', hospital.id)
-          .eq('patient_id', patientId)
-          .order('admission_date', { ascending: false })
-          .limit(2);
-
-        if (admissions) {
-          for (const adm of admissions) {
-            const admDate = new Date(adm.admission_date);
-            const disDate = adm.discharge_date ? new Date(adm.discharge_date) : new Date();
-            const days = Math.max(
-              1,
-              Math.ceil((disDate.getTime() - admDate.getTime()) / (1000 * 60 * 60 * 24))
-            );
-            const tariff = resolveTariffRate(adm.ward || 'General Ward Bed', 'bed');
-
-            unbilledItems.push({
-              id: `bed-${adm.id}`,
-              sourceType: 'bed',
-              sourceId: adm.id,
-              code: tariff.code,
-              description: `Inpatient Bed: ${adm.ward || 'General Ward'} (${days} days)`,
-              quantity: days,
-              unitPrice: tariff.unitPrice,
-              total: tariff.unitPrice * days,
-              date: adm.admission_date,
-              statusBadge: adm.status === 'discharged' ? 'Discharged Bed' : 'Active Inpatient',
-            });
-          }
-        }
-      } catch {
-        // non-blocking fallback
-      }
-
-      return unbilledItems;
+      const known = new Set(found.map((charge) => charge.id));
+      const onInvoice = new Set(
+        billed.flatMap((invoice) => [invoice.consultation_id, ...invoice.items.map((i) => i.id)])
+      );
+      return {
+        charges: found
+          .filter((charge) => !onInvoice.has(charge.id))
+          .map((charge) => ({ ...charge, maybeOn: findByName(charge, billed, known) })),
+        failed: failed.map((source) => RESOURCES[source]),
+        isHidden: false,
+      };
     },
     enabled: !!hospital?.id && !!patientId,
-    staleTime: 30 * 1000,
+    // Read when an invoice is being made: an older answer could offer what was billed since.
+    staleTime: 0,
+    ...NOW_OR_NEVER,
   });
 }

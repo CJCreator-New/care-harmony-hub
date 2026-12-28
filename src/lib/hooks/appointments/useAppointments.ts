@@ -2,14 +2,18 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActivityLog } from '@/hooks/useActivityLog';
+import { format, parseISO, subDays } from 'date-fns';
 import { toast } from 'sonner';
 import { useEffect } from 'react';
 import { APPOINTMENT_COLUMNS } from '@/lib/queryColumns';
 import { createClinicalSpan, recordClinicalMetric } from '@/utils/telemetry';
 import { getCorrelationId } from '@/utils/correlationId';
 import { captureException } from '@/lib/monitoring/sentry';
+import { queueDayStart } from '@/hooks/useQueue';
+import { assertMayChangeSlot, noticeText, releaseSlot, tellPatient } from './appointmentEffects';
 
-export type AppointmentStatus = 'scheduled' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
+export type AppointmentStatus =
+  'scheduled' | 'checked_in' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
 export type PriorityLevel = 'low' | 'normal' | 'high' | 'urgent' | 'emergency';
 
 export interface Appointment {
@@ -39,6 +43,8 @@ export interface Appointment {
     last_name: string;
     mrn: string;
     phone: string | null;
+    date_of_birth: string;
+    gender: string;
   };
   doctor?: {
     id: string;
@@ -47,54 +53,75 @@ export interface Appointment {
   };
 }
 
-export interface AppointmentInsert {
-  patient_id: string;
-  doctor_id?: string | null;
-  scheduled_date: string;
-  scheduled_time: string;
-  duration_minutes?: number;
-  appointment_type: string;
-  priority?: PriorityLevel;
-  reason_for_visit?: string;
-  notes?: string;
-}
+const APPOINTMENT_WITH_PEOPLE = `
+  ${APPOINTMENT_COLUMNS.list}, reason_for_visit, notes,
+  patient:patients(id, first_name, last_name, mrn, phone, date_of_birth, gender),
+  doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)
+`;
 
-export function useAppointments(date?: string) {
+/** The server never returns more rows than this at once. */
+const PAGE = 1000;
+
+/**
+ * The appointments of one day, or from one day to another. Without a day: the last 30 days and
+ * everything ahead. Years of old visits would hide the coming ones behind the row limit.
+ */
+export function useAppointments(day?: string | { from: string; to: string }) {
   const { hospital } = useAuth();
 
   return useQuery({
-    queryKey: ['appointments', hospital?.id, date],
+    queryKey: ['appointments', hospital?.id, day],
     queryFn: async () => {
       if (!hospital?.id) return [];
 
-      let query = supabase
-        .from('appointments')
-        .select(`
-          ${APPOINTMENT_COLUMNS.list},
-          patient:patients(id, first_name, last_name, mrn, phone),
-          doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)
-        `)
-        .eq('hospital_id', hospital.id)
-        .order('scheduled_date', { ascending: true })
-        .order('scheduled_time', { ascending: true });
+      const all: Appointment[] = [];
+      for (;;) {
+        let query = supabase
+          .from('appointments')
+          .select(APPOINTMENT_WITH_PEOPLE)
+          .eq('hospital_id', hospital.id)
+          .order('scheduled_date', { ascending: true })
+          .order('scheduled_time', { ascending: true });
+        if (typeof day === 'string') query = query.eq('scheduled_date', day);
+        else if (day) query = query.gte('scheduled_date', day.from).lte('scheduled_date', day.to);
+        else query = query.gte('scheduled_date', localDay(subDays(new Date(), 30)));
 
-      if (date) {
-        query = query.eq('scheduled_date', date);
+        const { data, error } = await query.range(all.length, all.length + PAGE - 1);
+        if (error) throw error;
+        all.push(...(data as unknown as Appointment[]));
+        if (data.length < PAGE) return all;
       }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      return data as unknown as Appointment[];
     },
     enabled: !!hospital?.id,
     staleTime: 60 * 1000, // 1 minute - appointments updated via realtime
   });
 }
 
+/** Today at the hospital. In UTC, "today" is still yesterday until 05:30 in India. */
+export const localDay = (date = new Date()) => format(date, 'yyyy-MM-dd');
+
 export function useTodayAppointments() {
-  const today = new Date().toISOString().split('T')[0];
-  return useAppointments(today);
+  return useAppointments(localDay());
+}
+
+/** The day of one appointment, for a link that names only the appointment. */
+export function useAppointmentDay(appointmentId: string | null) {
+  const { hospital } = useAuth();
+
+  return useQuery({
+    queryKey: ['appointments', 'day-of', hospital?.id, appointmentId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('scheduled_date')
+        .eq('hospital_id', hospital!.id)
+        .eq('id', appointmentId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data?.scheduled_date ?? null;
+    },
+    enabled: !!hospital?.id && !!appointmentId,
+  });
 }
 
 export function useLatestScheduledAppointments(limit: number = 10) {
@@ -129,11 +156,7 @@ export function useLatestScheduledAppointments(limit: number = 10) {
 
       const { data, error } = await supabase
         .from('appointments')
-        .select(`
-          ${APPOINTMENT_COLUMNS.list},
-          patient:patients(id, first_name, last_name, mrn, phone),
-          doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)
-        `)
+        .select(APPOINTMENT_WITH_PEOPLE)
         .eq('hospital_id', hospital.id)
         .eq('scheduled_date', latestDate)
         .order('scheduled_time', { ascending: true })
@@ -151,150 +174,57 @@ export function useLatestScheduledAppointments(limit: number = 10) {
   });
 }
 
-export function useUpcomingAppointments(limit: number = 10) {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['appointments', 'upcoming', hospital?.id, limit],
-    queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      const today = new Date().toISOString().split('T')[0];
-
-      const { data, error } = await supabase
-        .from('appointments')
-        .select(`
-          *,
-          patient:patients(id, first_name, last_name, mrn, phone),
-          doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)
-        `)
-        .eq('hospital_id', hospital.id)
-        .gte('scheduled_date', today)
-        .in('status', ['scheduled', 'checked_in'])
-        .order('scheduled_date', { ascending: true })
-        .order('scheduled_time', { ascending: true })
-        .limit(limit);
-
-      if (error) throw error;
-      return data as Appointment[];
-    },
-    enabled: !!hospital?.id,
-    staleTime: 60 * 1000, // 1 minute
-  });
-}
-
-export function useCreateAppointment() {
-  const queryClient = useQueryClient();
-  const { hospital, profile } = useAuth();
-  const { logActivity } = useActivityLog();
-
-  return useMutation({
-    mutationFn: async (appointmentData: AppointmentInsert) => {
-      if (!hospital?.id) throw new Error('No hospital context');
-
-      const span = createClinicalSpan('appointment.create', {
-        'hospital.id': hospital.id,
-        'patient.id': appointmentData.patient_id,
-        'appointment.type': appointmentData.appointment_type,
-      });
-
-      try {
-        const { data, error } = await supabase
-          .from('appointments')
-          .insert({
-            ...appointmentData,
-            hospital_id: hospital.id,
-            created_by: profile?.id,
-          })
-          .select(`
-            *,
-            patient:patients(id, first_name, last_name, mrn, phone)
-          `)
-          .single();
-
-        if (error) throw error;
-        return data as unknown as Appointment;
-      } catch (error) {
-        span.recordException(error as Error);
-        captureException(error as Error, {
-          context: 'appointment.create',
-          severity: 'error',
-          attributes: {
-            entityType: 'appointment',
-          },
-        });
-        throw error;
-      } finally {
-        span.end();
-      }
-    },
-    onSuccess: async (data) => {
-      queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      
-      const duration = Date.now() - (data.created_at ? new Date(data.created_at).getTime() : 0);
-      recordClinicalMetric('appointment.create.latency', duration, {
-        'hospital.id': hospital?.id || 'unknown',
-        'status': 'success',
-      });
-      
-      // Log activity
-      await logActivity({
-        actionType: 'appointment_create',
-        entityType: 'appointment',
-        entityId: data.id,
-        details: {
-          patient_name: `${(data.patient as any)?.first_name || ''} ${(data.patient as any)?.last_name || ''}`.trim(),
-          patient_mrn: (data.patient as any)?.mrn,
-          scheduled_date: data.scheduled_date,
-          scheduled_time: data.scheduled_time,
-          appointment_type: data.appointment_type,
-          correlation_id: getCorrelationId(hospital?.id),
-        }
-      });
-      
-      toast.success('Appointment scheduled successfully');
-    },
-    onError: (error: Error) => {
-      recordClinicalMetric('appointment.create.latency', 0, {
-        'hospital.id': hospital?.id || 'unknown',
-        'status': 'error',
-      });
-      toast.error(`Failed to schedule appointment: ${error.message}`);
-    },
-  });
-}
-
+/** Changes the status. Cancelling also frees the time and tells the patient. */
 export function useUpdateAppointment() {
   const queryClient = useQueryClient();
-  const { hospital } = useAuth();
+  const { hospital, user, roles } = useAuth();
   const { logActivity } = useActivityLog();
 
   return useMutation({
-    // cancellationReason is audit-only: it is written to the activity log, not to the appointment row.
     mutationFn: async ({
       id,
-      cancellationReason: _cancellationReason,
+      cancellationReason,
       ...updates
-    }: Partial<Appointment> & { id: string; cancellationReason?: string }) => {
+    }: Pick<Appointment, 'id' | 'status'> & { cancellationReason?: string }) => {
       const span = createClinicalSpan('appointment.update', {
         'hospital.id': hospital?.id,
         'appointment.id': id,
-        'status': updates.status,
+        status: updates.status,
       });
 
       try {
+        if (updates.status === 'cancelled') await assertMayChangeSlot(roles, { appointmentId: id });
         const { data, error } = await supabase
           .from('appointments')
-          .update(updates)
+          .update({
+            ...updates,
+            ...(cancellationReason ? { cancellation_reason: cancellationReason } : {}),
+          })
           .eq('id', id)
-          .select(`
+          .select(
+            `
             *,
-            patient:patients(id, first_name, last_name, mrn, phone)
-          `)
+            patient:patients(id, first_name, last_name, mrn, phone, date_of_birth, gender)
+          `
+          )
           .single();
 
+        // An old visit cannot take its time back when somebody else has it now.
+        if (error?.code === '23P01')
+          throw new Error('That time is booked for another visit now. Choose another time.');
         if (error) throw error;
-        return data as unknown as Appointment;
+        const saved = data as unknown as Appointment;
+        if (updates.status !== 'cancelled') return { ...saved, notice: undefined };
+
+        await releaseSlot(id);
+        const notice = await tellPatient({
+          patientId: saved.patient_id,
+          hospitalId: saved.hospital_id,
+          senderId: user?.id,
+          title: 'Your appointment is cancelled',
+          message: `The appointment on ${format(parseISO(saved.scheduled_date), 'EEEE d MMM yyyy')} at ${saved.scheduled_time.slice(0, 5)} is cancelled. Contact the front desk to book another.`,
+        });
+        return { ...saved, notice };
       } catch (error) {
         span.recordException(error as Error);
         captureException(error as Error, {
@@ -312,12 +242,12 @@ export function useUpdateAppointment() {
     },
     onSuccess: async (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      
+
       recordClinicalMetric('appointment.update.latency', 0, {
         'hospital.id': hospital?.id || 'unknown',
-        'status': 'success',
+        status: 'success',
       });
-      
+
       // Log activity. Cancellations carry the user-entered reason (UX-02).
       const isCancellation = data.status === 'cancelled';
       await logActivity({
@@ -325,155 +255,155 @@ export function useUpdateAppointment() {
         entityType: 'appointment',
         entityId: data.id,
         details: {
-          patient_name: `${(data.patient as any)?.first_name || ''} ${(data.patient as any)?.last_name || ''}`.trim(),
+          patient_name: `${data.patient?.first_name ?? ''} ${data.patient?.last_name ?? ''}`.trim(),
           status: data.status,
           updated_fields: Object.keys(data),
           correlation_id: getCorrelationId(hospital?.id),
           ...(isCancellation ? { reason: variables.cancellationReason?.trim() || null } : {}),
-        }
+        },
       });
-      
-      toast.success('Appointment updated');
+
+      if (!isCancellation) toast.success('Appointment updated');
+      else if (data.notice === 'told')
+        toast.success('Appointment cancelled. The patient has a message in the portal.');
+      else
+        toast.warning('Appointment cancelled', {
+          description: noticeText(data.notice!),
+          duration: 10_000,
+        });
     },
     onError: (error: Error) => {
       recordClinicalMetric('appointment.update.latency', 0, {
         'hospital.id': hospital?.id || 'unknown',
-        'status': 'error',
+        status: 'error',
       });
-      toast.error(`Failed to update appointment: ${error.message}`);
+      toast.error(`The appointment did not change. ${error.message}`);
     },
   });
 }
 
+export interface AppointmentCheckIn {
+  appointmentId: string;
+  /** Raises or lowers the priority the appointment was booked with. */
+  priority?: PriorityLevel;
+  notes?: string | null;
+}
+
+const ACTIVE_QUEUE = ['waiting', 'called', 'in_prep', 'in_service'];
+
+/**
+ * Puts a booked patient in the queue, then marks the appointment as checked in.
+ * In that order, a failure can never leave a patient "checked in" but in nobody's queue,
+ * and pressing the button again finishes the job without a second queue entry.
+ */
 export function useCheckInAppointment() {
   const queryClient = useQueryClient();
   const { hospital } = useAuth();
 
   return useMutation({
-    mutationFn: async (appointmentId: string) => {
+    mutationFn: async ({ appointmentId, priority, notes }: AppointmentCheckIn) => {
       const span = createClinicalSpan('appointment.checkin', {
         'hospital.id': hospital?.id,
         'appointment.id': appointmentId,
       });
 
       try {
-        if (!hospital?.id) throw new Error('No hospital context');
+        if (!hospital?.id) throw new Error('Your account is not linked to a hospital.');
 
-        // Get the appointment first to get patient info
-        const { data: appointment, error: aptError } = await supabase
+        const { data: appointment, error: appointmentError } = await supabase
           .from('appointments')
-          .select(`
-            patient_id, 
-            priority, 
-            doctor_id,
-            patient:patients(first_name, last_name)
-          `)
+          .select('patient_id, priority, doctor_id')
           .eq('id', appointmentId)
           .single();
+        if (appointmentError) throw appointmentError;
 
-        if (aptError) throw aptError;
+        const { data: active, error: activeError } = await supabase
+          .from('patient_queue')
+          .select('*')
+          .eq('hospital_id', hospital.id)
+          .eq('patient_id', appointment.patient_id)
+          .in('status', ACTIVE_QUEUE)
+          .gte('created_at', queueDayStart())
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (activeError) throw activeError;
 
-        // Get next queue number
-        const { data: queueNumber, error: queueError } = await supabase
-          .rpc('get_next_queue_number', { p_hospital_id: hospital.id });
+        let entry = active?.[0];
+        if (entry && !entry.appointment_id) {
+          // Already waiting as a walk-in: tie the visit to its appointment instead of adding a second one.
+          const { data: linked, error } = await supabase
+            .from('patient_queue')
+            .update({ appointment_id: appointmentId })
+            .eq('id', entry.id)
+            .select('id')
+            .maybeSingle();
+          if (error) throw error;
+          if (!linked) throw new Error('The patient is waiting already, without this appointment.');
+        }
 
-        if (queueError) throw queueError;
+        if (!entry) {
+          const { data: queueNumber, error: numberError } = await supabase.rpc(
+            'get_next_queue_number',
+            { p_hospital_id: hospital.id }
+          );
+          if (numberError) throw numberError;
 
-        // Update appointment status
-        const { data, error } = await supabase
+          const { data: added, error: queueError } = await supabase
+            .from('patient_queue')
+            .insert({
+              hospital_id: hospital.id,
+              patient_id: appointment.patient_id,
+              appointment_id: appointmentId,
+              queue_number: queueNumber,
+              priority: priority ?? appointment.priority ?? 'normal',
+              notes: notes ?? null,
+              status: 'waiting',
+              assigned_to: appointment.doctor_id,
+            })
+            .select()
+            .single();
+          if (queueError) throw queueError;
+          entry = added;
+        }
+
+        const { data: marked, error: updateError } = await supabase
           .from('appointments')
           .update({
             status: 'checked_in' as AppointmentStatus,
             check_in_time: new Date().toISOString(),
-            queue_number: queueNumber,
+            queue_number: entry.queue_number,
           })
           .eq('id', appointmentId)
-          .select()
-          .single();
-
-        if (error) throw error;
-
-        // Add patient to the queue, but keep check-in idempotent for repeated clicks
-        // or realtime retries.
-        const today = new Date().toISOString().split('T')[0];
-        const { data: existingQueueEntry, error: existingQueueError } = await supabase
-          .from('patient_queue')
-          .select('id, queue_number')
-          .eq('hospital_id', hospital.id)
-          .eq('patient_id', appointment.patient_id)
-          .in('status', ['waiting', 'called', 'in_prep', 'in_service'])
-          .gte('created_at', `${today}T00:00:00`)
+          .select('id')
           .maybeSingle();
-
-        if (existingQueueError) throw existingQueueError;
-
-        if (existingQueueEntry) {
-          await supabase
-            .from('appointments')
-            .update({ queue_number: existingQueueEntry.queue_number })
-            .eq('id', appointmentId);
-          return {
-            ...data,
-            queue_number: existingQueueEntry.queue_number,
-            patientName: `${(appointment.patient as any)?.first_name || ''} ${(appointment.patient as any)?.last_name || ''}`.trim(),
-          } as Appointment & { patientName: string };
+        if (updateError) throw updateError;
+        if (!marked) {
+          throw new Error(
+            'The patient is in the queue, but the appointment still shows as not arrived.'
+          );
         }
 
-        const { error: queueInsertError } = await supabase
-          .from('patient_queue')
-          .insert({
-            hospital_id: hospital.id,
-            patient_id: appointment.patient_id,
-            appointment_id: appointmentId,
-            queue_number: queueNumber,
-            priority: appointment.priority || 'normal',
-            status: 'waiting',
-            assigned_to: appointment.doctor_id,
-          });
-
-        if (queueInsertError) throw queueInsertError;
-
-        // Record metrics
-        recordClinicalMetric('appointment.checkin.latency', 0, {
-          'hospital.id': hospital.id,
-          'status': 'success',
-        });
-
-        // Return with patient name for notifications
-        return {
-          ...data,
-          patientName: `${(appointment.patient as any)?.first_name || ''} ${(appointment.patient as any)?.last_name || ''}`.trim(),
-        } as Appointment & { patientName: string };
+        return entry;
       } catch (error) {
         span.recordException(error as Error);
         captureException(error as Error, {
           context: 'appointment.checkin',
           severity: 'error',
-          attributes: {
-            entityType: 'appointment',
-            entityId: appointmentId,
-          },
+          attributes: { entityType: 'appointment', entityId: appointmentId },
         });
         throw error;
       } finally {
         span.end();
       }
     },
-    onSuccess: (data) => {
+    onSettled: (_entry, error) => {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['scheduled-appointments-today'] });
       queryClient.invalidateQueries({ queryKey: ['queue'] });
       recordClinicalMetric('appointment.checkin.latency', 0, {
         'hospital.id': hospital?.id || 'unknown',
-        'status': 'success',
+        status: error ? 'error' : 'success',
       });
-      toast.success(`Patient checked in - Queue #${data.queue_number}`);
-    },
-    onError: (error: Error) => {
-      recordClinicalMetric('appointment.checkin.latency', 0, {
-        'hospital.id': hospital?.id || 'unknown',
-        'status': 'error',
-      });
-      toast.error(`Failed to check in: ${error.message}`);
     },
   });
 }

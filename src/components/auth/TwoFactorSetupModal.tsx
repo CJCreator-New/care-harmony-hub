@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -17,29 +17,43 @@ interface TwoFactorSetupModalProps {
 /**
  * Optional (self-service) TOTP enrolment from the profile page. Uses the same
  * Supabase Auth MFA flow as the mandatory enrolment page. Closing the dialog
- * unmounts TwoFactorSetup, which removes any unverified factor.
+ * unmounts TwoFactorSetup, which removes any unverified factor. Once the backup
+ * codes are on screen, only a button closes it: a stray click would lose them.
  */
 export const TwoFactorSetupModal: React.FC<TwoFactorSetupModalProps> = ({
   open,
   onOpenChange,
   onSuccess,
 }) => {
+  const [isVerified, setIsVerified] = useState(false);
+  const change = (next: boolean) => {
+    if (!next) setIsVerified(false);
+    onOpenChange(next);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+    <Dialog open={open} onOpenChange={change}>
+      <DialogContent
+        className="max-w-md"
+        onInteractOutside={(event) => isVerified && event.preventDefault()}
+        onEscapeKeyDown={(event) => isVerified && event.preventDefault()}
+      >
         <DialogHeader>
-          <DialogTitle>Enable two-factor authentication</DialogTitle>
+          <DialogTitle>
+            {isVerified ? 'Two-factor authentication is on' : 'Set up two-factor authentication'}
+          </DialogTitle>
           <DialogDescription>
             Protect your account with a code from an authenticator app.
           </DialogDescription>
         </DialogHeader>
         {open && (
           <TwoFactorSetup
-            onEnabled={() => {
-              onOpenChange(false);
+            onVerified={() => {
+              setIsVerified(true);
               onSuccess?.();
             }}
-            onCancel={() => onOpenChange(false)}
+            onEnabled={() => change(false)}
+            onCancel={() => change(false)}
           />
         )}
       </DialogContent>

@@ -59,17 +59,31 @@ export interface OfflineSyncStore {
   open(userId: string): Promise<void>;
   /** Clears memory, deletes every record, the key and the database. */
   wipe(): Promise<void>;
-  queueAction(type: PendingActionType, table: string, data: Record<string, unknown>): PendingAction | null;
+  /**
+   * Keeps a write until the server accepts it. Returns null, with an event that says why, when it
+   * could not be kept. `label` is what a person sees in the waiting list, such as the patient.
+   */
+  queueAction(
+    type: PendingActionType,
+    table: string,
+    data: Record<string, unknown>,
+    label?: string
+  ): PendingAction | null;
+  /** Removes one waiting write, at the person's explicit request. */
+  removeAction(id: string): Promise<void>;
   cacheData(kind: OfflineCacheKind, data: Record<string, unknown>): void;
   sync(): Promise<void>;
   clearPendingActions(): Promise<void>;
   setOnline(online: boolean): void;
-  attachNetworkListeners(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void;
+  attachNetworkListeners(
+    target: Pick<Window, 'addEventListener' | 'removeEventListener'>
+  ): () => void;
   /** Resolves once all persistence work queued so far has completed. */
   flush(): Promise<void>;
 }
 
-const byteLength = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+const byteLength = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
 
 export function createOfflineSyncStore(options: OfflineSyncStoreOptions): OfflineSyncStore {
   const { adapter, executor } = options;
@@ -82,7 +96,11 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
   let isOnline = options.initialOnline ?? true;
   let syncStatus: SyncStatus = 'synced';
   let pending: PendingAction[] = [];
-  let entries: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+  let entries: Record<OfflineCacheKind, CacheEntry[]> = {
+    patientData: [],
+    vitals: [],
+    medications: [],
+  };
   let snapshot: OfflineSnapshot = buildSnapshot();
 
   const listeners = new Set<() => void>();
@@ -142,13 +160,9 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
           for (const id of ids) await removeNow(id);
         });
 
-  /** Applies size limits; returns ids of records that fell off. */
+  /** Applies the cache limits; returns ids of records that fell off. Waiting writes never do. */
   function trim(): string[] {
     const dropped: string[] = [];
-    if (pending.length > MAX_PENDING_ACTIONS) {
-      dropped.push(...pending.slice(0, pending.length - MAX_PENDING_ACTIONS).map((a) => a.id));
-      pending = pending.slice(-MAX_PENDING_ACTIONS);
-    }
     for (const kind of CACHE_KINDS) {
       const limit = CACHE_LIMITS[kind];
       if (entries[kind].length > limit) {
@@ -172,7 +186,11 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
     }
 
     const loadedActions: PendingAction[] = [];
-    const loadedEntries: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+    const loadedEntries: Record<OfflineCacheKind, CacheEntry[]> = {
+      patientData: [],
+      vitals: [],
+      medications: [],
+    };
     let key: CryptoKey;
     const stored = await adapter.readKey();
     if (stored && stored.ownerHash === ownerHash) {
@@ -181,7 +199,8 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         try {
           const payload = await decryptRecord<Payload>(key, record);
           if (payload.kind === 'action') loadedActions.push({ ...payload.action, id: record.id });
-          else loadedEntries[payload.kind].push({ id: record.id, at: payload.at, data: payload.data });
+          else
+            loadedEntries[payload.kind].push({ id: record.id, at: payload.at, data: payload.data });
         } catch {
           await adapter.remove(record.id); // undecryptable or tampered
         }
@@ -201,15 +220,29 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
     const memoryEntries = entries;
     const legacy = readLegacyOfflineData(legacyStorage);
     const legacyActions = (legacy?.pendingActions ?? []).map((a) => ({ ...a, id: randomId() }));
-    for (const a of [...memoryActions, ...legacyActions]) toWrite.push([a.id, { kind: 'action', action: a }]);
+    for (const a of [...memoryActions, ...legacyActions])
+      toWrite.push([a.id, { kind: 'action', action: a }]);
 
-    const merged: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+    const merged: Record<OfflineCacheKind, CacheEntry[]> = {
+      patientData: [],
+      vitals: [],
+      medications: [],
+    };
     for (const kind of CACHE_KINDS) {
-      const fromLegacy = (legacy?.items[kind] ?? []).map((data, i) => ({ id: randomId(), at: i, data }));
-      for (const e of [...fromLegacy, ...memoryEntries[kind]]) toWrite.push([e.id, { kind, at: e.at, data: e.data }]);
-      merged[kind] = [...loadedEntries[kind], ...fromLegacy, ...memoryEntries[kind]].sort((a, b) => a.at - b.at);
+      const fromLegacy = (legacy?.items[kind] ?? []).map((data, i) => ({
+        id: randomId(),
+        at: i,
+        data,
+      }));
+      for (const e of [...fromLegacy, ...memoryEntries[kind]])
+        toWrite.push([e.id, { kind, at: e.at, data: e.data }]);
+      merged[kind] = [...loadedEntries[kind], ...fromLegacy, ...memoryEntries[kind]].sort(
+        (a, b) => a.at - b.at
+      );
     }
-    pending = [...loadedActions, ...legacyActions, ...memoryActions].sort((a, b) => a.timestamp - b.timestamp);
+    pending = [...loadedActions, ...legacyActions, ...memoryActions].sort(
+      (a, b) => a.timestamp - b.timestamp
+    );
     entries = merged;
     if (pending.length > 0 && syncStatus === 'synced') syncStatus = 'pending';
 
@@ -301,9 +334,15 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
       return enqueue(() => adapter.destroy());
     },
 
-    queueAction(type, table, data) {
+    queueAction(type, table, data, label) {
       if (byteLength({ type, table, data }) > MAX_ACTION_BYTES) {
         emit({ type: 'action-too-large' });
+        return null;
+      }
+      if (pending.length >= MAX_PENDING_ACTIONS) {
+        // Refuse the new one while the person is still looking at it. Dropping the oldest would
+        // lose a reading that they were told is kept.
+        emit({ type: 'queue-full' });
         return null;
       }
       const action: PendingAction = {
@@ -314,13 +353,13 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         timestamp: Date.now(),
         retryCount: 0,
         maxRetries: MAX_RETRY_ATTEMPTS,
+        ...(label ? { label } : {}),
       };
       pending = [...pending, action];
       syncStatus = 'pending';
-      const dropped = trim();
       changed();
-      void persist(action.id, { kind: 'action', action });
-      void unpersist(dropped);
+      // A failed write is reported as a persist-error event.
+      persist(action.id, { kind: 'action', action }).catch(() => undefined);
       if (isOnline) void store.sync();
       else emit({ type: 'queued', action });
       return action;
@@ -341,6 +380,14 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         syncing = null;
       });
       return syncing;
+    },
+
+    async removeAction(id) {
+      if (!pending.some((a) => a.id === id)) return;
+      pending = pending.filter((a) => a.id !== id);
+      if (pending.length === 0) syncStatus = 'synced';
+      changed();
+      await unpersist([id]);
     },
 
     async clearPendingActions() {

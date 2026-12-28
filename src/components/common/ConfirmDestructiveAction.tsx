@@ -128,7 +128,7 @@ export function ConfirmDestructiveAction({
               id={helpId}
               className={cn(
                 'text-xs',
-                showReasonError ? 'text-destructive' : 'text-muted-foreground',
+                showReasonError ? 'text-destructive' : 'text-muted-foreground'
               )}
             >
               At least {MIN_REASON_LENGTH} characters, not counting leading or trailing spaces.
@@ -142,14 +142,13 @@ export function ConfirmDestructiveAction({
             type="button"
             variant="destructive"
             onClick={() => void handleConfirm()}
-            disabled={!reasonValid || busy}
+            disabled={!reasonValid}
+            loading={busy}
           >
-            {busy ? 'Working...' : confirmLabel}
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
 }
-
-export default ConfirmDestructiveAction;

@@ -85,62 +85,6 @@ export const MODALITY_CONFIGS: Record<ImagingModality, ModalityConfig> = {
 };
 
 /**
- * DICOM / PACS Window / Level Presets (Hounsfield Units for CT & Grayscale Density)
- */
-export interface WindowLevelPreset {
-  id: string;
-  name: string;
-  windowWidth: number;
-  windowCenter: number; // Level
-  description: string;
-}
-
-export const DICOM_WINDOW_PRESETS: Record<string, WindowLevelPreset> = {
-  lung: {
-    id: 'lung',
-    name: 'Lung',
-    windowWidth: 1500,
-    windowCenter: -600,
-    description: 'Parenchymal lung tissue, nodules, infiltrates',
-  },
-  bone: {
-    id: 'bone',
-    name: 'Bone',
-    windowWidth: 2000,
-    windowCenter: 300,
-    description: 'Cortical and trabecular osseous architecture, fractures',
-  },
-  soft_tissue: {
-    id: 'soft_tissue',
-    name: 'Soft Tissue',
-    windowWidth: 400,
-    windowCenter: 40,
-    description: 'Mediastinum, abdominal viscera, muscle, lymph nodes',
-  },
-  brain: {
-    id: 'brain',
-    name: 'Brain',
-    windowWidth: 80,
-    windowCenter: 40,
-    description: 'Gray-white differentiation, edema, masses',
-  },
-  stroke: {
-    id: 'stroke',
-    name: 'Stroke / Ischemia',
-    windowWidth: 40,
-    windowCenter: 40,
-    description: 'High-contrast early ischemic acute stroke detection',
-  },
-  liver: {
-    id: 'liver',
-    name: 'Liver / Contrast',
-    windowWidth: 150,
-    windowCenter: 30,
-    description: 'Hepatic parenchyma and contrast enhancement wash-in/out',
-  },
-};
-
-/**
  * Pre-Scan Safety Screening Parameters
  */
 export interface PreScanSafetyChecklist {
@@ -184,12 +128,10 @@ export function validatePreScanSafety(
     checklist.patientAge <= 55
   ) {
     if (!checklist.pregnancyScreenResult || checklist.pregnancyScreenResult === 'not_applicable') {
-      blockers.push(
-        'Mandatory pregnancy verification required for women of childbearing age (12-55) prior to ionizing radiation.'
-      );
+      blockers.push('Ask about pregnancy first. This scan uses radiation.');
     } else if (checklist.pregnancyScreenResult === 'pregnant') {
       blockers.push(
-        'Patient is confirmed PREGNANT. Ionizing radiation is contraindicated without emergent obstetrician/radiologist risk-benefit waiver.'
+        'The patient is pregnant and this scan uses radiation. Do not scan. Speak to the ordering doctor.'
       );
     }
   }
@@ -202,26 +144,24 @@ export function validatePreScanSafety(
 
   if (isContrastScan && config.requiresRenalScreeningForContrast) {
     if (checklist.egfrValue === undefined) {
-      warnings.push(
-        'Recent eGFR / Serum Creatinine not recorded. Renal function clearance strongly advised prior to IV contrast administration.'
-      );
+      warnings.push('No recent eGFR or creatinine. Check the kidneys before IV contrast.');
     } else {
       if (checklist.modality === 'ct') {
         // Iodinated contrast thresholds
         if (checklist.egfrValue < 30) {
           blockers.push(
-            `Severe renal impairment (eGFR ${checklist.egfrValue} mL/min). IV iodinated contrast contraindicated due to high acute Contrast-Induced Nephropathy (CIN) risk.`
+            `The kidneys work poorly (eGFR ${checklist.egfrValue}, below 30). IV contrast can damage them further. Do not give it. Speak to the ordering doctor.`
           );
         } else if (checklist.egfrValue < 45) {
           warnings.push(
-            `Moderate renal impairment (eGFR ${checklist.egfrValue} mL/min). Administer IV pre-hydration protocol and monitor post-scan creatinine.`
+            `The kidneys work less well (eGFR ${checklist.egfrValue}, 30 to 44). Ask the doctor about fluids before the contrast, and check creatinine after the scan.`
           );
         }
       } else if (checklist.modality === 'mri') {
         // Gadolinium contrast thresholds (Nephrogenic Systemic Fibrosis)
         if (checklist.egfrValue < 30) {
           blockers.push(
-            `Severe renal failure (eGFR ${checklist.egfrValue} mL/min). Gadolinium contrast contraindicated due to Nephrogenic Systemic Fibrosis (NSF) risk.`
+            `The kidneys work poorly (eGFR ${checklist.egfrValue}, below 30). Gadolinium contrast can harden the skin and organs (NSF). Do not give it. Speak to the ordering doctor.`
           );
         }
       }
@@ -232,22 +172,20 @@ export function validatePreScanSafety(
   if (config.requiresFerromagneticScreening) {
     if (checklist.hasPacemaker) {
       blockers.push(
-        'Patient has cardiac PACEMAKER. MRI contraindicated due to lethal RF heating/lead dislocation risk unless certified MR-Conditional.'
+        'The patient has a pacemaker. Do not scan, unless its card says it is safe for MRI (MR conditional).'
       );
     }
     if (checklist.hasCochlearImplant) {
-      blockers.push(
-        'Patient has COCHLEAR IMPLANT. MRI contraindicated due to internal magnet displacement.'
-      );
+      blockers.push('The patient has a cochlear implant. The MRI magnet can move it. Do not scan.');
     }
     if (checklist.hasAneurysmClip) {
       blockers.push(
-        'Patient has ferromagnetic CEREBRAL ANEURYSM CLIP. High torque displacement risk.'
+        'The patient has a metal clip in the brain. The MRI magnet can move it. Do not scan.'
       );
     }
     if (checklist.hasFerromagneticForeignBody) {
       blockers.push(
-        'Suspected intraocular or metallic foreign body. Plain orbits X-ray clearance required before entering MRI zone 4.'
+        'There may be metal in the eye or body. Take an X-ray to rule it out before the patient enters the MRI room.'
       );
     }
   }
@@ -313,82 +251,3 @@ export const CRITICAL_RADIOLOGY_FINDINGS: CriticalRadiologyFinding[] = [
     recommendedAction: 'Urgent general surgery consult & broad-spectrum IV antibiotics',
   },
 ];
-
-/**
- * Closed-Loop Verbal Read-Back Validation for Critical Findings
- */
-export interface CriticalReadBackDetails {
-  orderingDoctorName: string;
-  doctorPhoneNumber: string;
-  readBackConfirmed: boolean;
-  calledAt: string;
-  radiologistName: string;
-}
-
-export function validateCriticalReadBack(details: CriticalReadBackDetails): {
-  valid: boolean;
-  error?: string;
-} {
-  if (!details.orderingDoctorName || details.orderingDoctorName.trim().length < 3) {
-    return {
-      valid: false,
-      error: 'Ordering physician name is required for closed-loop read-back.',
-    };
-  }
-  if (!details.doctorPhoneNumber || details.doctorPhoneNumber.trim().length < 7) {
-    return { valid: false, error: 'Direct telephone number called is required.' };
-  }
-  if (!details.readBackConfirmed) {
-    return {
-      valid: false,
-      error:
-        'Physician verbal read-back confirmation is required under Joint Commission / ACR standards.',
-    };
-  }
-  return { valid: true };
-}
-
-/**
- * 30-Minute SLA Evaluation for Critical Finding Notification
- */
-export function evaluateCriticalAlertSla(
-  findingTime: string | Date,
-  notifiedTime?: string | Date | null,
-  referenceNow: Date = new Date()
-): {
-  slaMinutesRemaining: number;
-  isBreached: boolean;
-  isCompleted: boolean;
-  statusLabel: string;
-  badgeVariant: 'default' | 'secondary' | 'destructive';
-} {
-  const startMs = new Date(findingTime).getTime();
-  const endMs = notifiedTime ? new Date(notifiedTime).getTime() : referenceNow.getTime();
-  const elapsedMinutes = Math.floor((endMs - startMs) / (1000 * 60));
-
-  if (notifiedTime) {
-    const isBreached = elapsedMinutes > 30;
-    return {
-      slaMinutesRemaining: Math.max(0, 30 - elapsedMinutes),
-      isBreached,
-      isCompleted: true,
-      statusLabel: isBreached
-        ? `Read-Back Completed (${elapsedMinutes}m - SLA Breached)`
-        : `Closed-Loop Confirmed (${elapsedMinutes}m)`,
-      badgeVariant: isBreached ? 'destructive' : 'default',
-    };
-  }
-
-  const remaining = 30 - elapsedMinutes;
-  const isBreached = remaining < 0;
-
-  return {
-    slaMinutesRemaining: Math.max(0, remaining),
-    isBreached,
-    isCompleted: false,
-    statusLabel: isBreached
-      ? `SLA BREACHED (${Math.abs(remaining)}m overdue)`
-      : `${remaining}m remaining to notify physician`,
-    badgeVariant: isBreached ? 'destructive' : 'secondary',
-  };
-}

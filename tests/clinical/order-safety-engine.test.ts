@@ -12,6 +12,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  allergiesAgainst,
   HeadlessOrderSafetyEngine,
   InMemoryLocalDdiAdapter,
   MockRxNormAdapter,
@@ -35,13 +36,6 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
     hospitalId: 'hospital-alpha',
     role: 'doctor',
     licenseNumber: 'MD-12345',
-  };
-
-  const mockPharmacist: ClinicalActor = {
-    userId: 'pharmacist-uuid-1',
-    hospitalId: 'hospital-alpha',
-    role: 'pharmacist',
-    licenseNumber: 'PH-98765',
   };
 
   const safeAdultPatient: PatientClinicalContext = {
@@ -234,14 +228,6 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
   // 4. AAP Pediatric Dosing & Adult Ceiling Invariants
   // ============================================================================
   describe('AAP Pediatric Dosing Engine', () => {
-    const pediatricPatient: PatientClinicalContext = {
-      patientId: 'pediatric-child-1',
-      hospitalId: 'hospital-alpha',
-      ageYears: 5,
-      weightKg: 20, // 20kg child
-      allergies: [],
-    };
-
     it('caps pediatric dose at standard adult maximum single dose', async () => {
       // 40kg adolescent calculated at 45 mg/kg for Amoxicillin would be 1800mg/dose, but adult cap is 1000mg
       const adolescent: PatientClinicalContext = {
@@ -358,6 +344,33 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
   // 5. Drug-Drug Interactions & Physiological Invariants
   // ============================================================================
   describe('Drug-Drug Interactions & Physiological Invariants', () => {
+    it('stops a pair the hospital never allows, though the built-in rule asks for a reason only', async () => {
+      const request = {
+        actor: mockDoctor,
+        patient: { ...safeAdultPatient, activeMedications: [{ drugName: 'Warfarin' }] },
+        items: [
+          {
+            clientItemId: 'rx-0',
+            drugName: 'Aspirin 75 mg',
+            doseMg: 75,
+            route: 'PO',
+            frequency: 'OD',
+          },
+        ] as OrderItemIntent[],
+      };
+      expect((await engine.evaluate(request)).verdict).toBe('REQUIRES_OVERRIDE');
+
+      const rule = {
+        primaryDrug: 'Aspirin',
+        interactingDrug: 'Warfarin',
+        clinicalRecommendation: '',
+      };
+      localDdiAdapter.addContraindication({ ...rule, severity: 'serious' });
+      expect((await engine.evaluate(request)).verdict).toBe('REQUIRES_OVERRIDE');
+      localDdiAdapter.addContraindication({ ...rule, severity: 'contraindicated' });
+      expect((await engine.evaluate(request)).verdict).toBe('HARD_STOP');
+    });
+
     it('blocks Sildenafil + Nitroglycerin as unbypassable HARD_STOP', async () => {
       const patient: PatientClinicalContext = {
         ...safeAdultPatient,
@@ -572,5 +585,17 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
       expect(auditLogger.loggedEvents.length).toBe(1);
       expect(auditLogger.loggedEvents[0].details.overridesCount).toBe(1);
     });
+  });
+});
+
+describe('allergiesAgainst: the second look at the bedside', () => {
+  it.each([
+    ['Amoxicillin', ['Penicillin'], ['Penicillin']],
+    ['Amoxicillin', ['PCN allergy', 'Dust'], ['PCN allergy']],
+    ['Paracetamol', ['Penicillin'], []],
+    ['Paracetamol', null, []],
+    ['Aspirin', ['NSAIDs'], ['NSAIDs']],
+  ])('%s with %j on the record finds %j', (medicine, onRecord, expected) => {
+    expect(allergiesAgainst(medicine, onRecord)).toEqual(expected);
   });
 });

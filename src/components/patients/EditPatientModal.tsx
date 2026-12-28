@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -6,27 +6,38 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Form } from '@/components/ui/form';
+import { FormField } from '@/components/common/FormField';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2 } from 'lucide-react';
+import { ESTIMATED_BIRTH_DATE } from '@/components/patients/PatientRegistrationRules';
+import { RecordListsEditor } from '@/components/patients/RecordListsEditor';
+import { canEditRecordLists, useRecordListsEdit } from '@/components/patients/useRecordListsEdit';
+import { PhoneInput } from '@/components/ui/phone-input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useUpdatePatient, type Patient } from '@/lib/hooks/patients';
 import { usePermissions } from '@/hooks/usePermissions';
 
 const editPatientSchema = z.object({
-  first_name: z.string().min(2, 'First name must be at least 2 characters'),
-  last_name: z.string().min(2, 'Last name must be at least 2 characters'),
+  first_name: z.string().trim().min(1, 'Enter the name the patient uses'),
+  /** Many people have one name. */
+  last_name: z.string().trim(),
+  date_of_birth: z
+    .string()
+    .min(1, 'Enter the date of birth')
+    .refine((day) => new Date(day) <= new Date(), { error: 'This date is in the future' }),
+  gender: z.enum(['female', 'male', 'other', 'prefer_not_to_say'], { error: 'Choose one' }),
   phone: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
   address: z.string().optional(),
@@ -51,37 +62,41 @@ interface EditPatientModalProps {
 }
 
 export function EditPatientModal({ open, onOpenChange, patient }: EditPatientModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="sm:max-w-xl"
+        // A stray tap beside the form must not throw away what was typed.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        {patient && (
+          <EditPatientForm key={patient.id} patient={patient} onClose={() => onOpenChange(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted when the dialog opens. It keeps the record as it was then, so a refresh cannot undo typing. */
+function EditPatientForm({ patient: current, onClose }: { patient: Patient; onClose: () => void }) {
   const permissions = usePermissions();
   const updatePatient = useUpdatePatient();
+  const [patient] = useState(current);
+  /** The version of the record that these details belong to. */
+  const version = useRef(patient.updated_at);
+  const lists = useRecordListsEdit(patient);
+  const [isSaving, setIsSaving] = useState(false);
 
   const canEditDemographics = permissions.can('patients:write');
+  const canEditLists = canEditRecordLists(permissions.actingRole);
 
   const form = useForm<EditPatientFormData>({
     resolver: zodResolver(editPatientSchema),
     defaultValues: {
-      first_name: '',
-      last_name: '',
-      phone: '',
-      email: '',
-      address: '',
-      city: '',
-      state: '',
-      zip: '',
-      emergency_contact_name: '',
-      emergency_contact_phone: '',
-      emergency_contact_relationship: '',
-      insurance_provider: '',
-      insurance_policy_number: '',
-      insurance_group_number: '',
-      notes: '',
-    },
-  });
-
-  useEffect(() => {
-    if (!patient) return;
-    form.reset({
       first_name: patient.first_name || '',
       last_name: patient.last_name || '',
+      date_of_birth: patient.date_of_birth?.slice(0, 10) || '',
+      gender: patient.gender,
       phone: patient.phone || '',
       email: patient.email || '',
       address: patient.address || '',
@@ -95,17 +110,46 @@ export function EditPatientModal({ open, onOpenChange, patient }: EditPatientMod
       insurance_policy_number: patient.insurance_policy_number || '',
       insurance_group_number: patient.insurance_group_number || '',
       notes: patient.notes || '',
-    });
-  }, [patient, form]);
+    },
+  });
+  const { isDirty } = form.formState;
 
-  const onSubmit = async (data: EditPatientFormData) => {
-    if (!patient?.id) return;
+  /** Allergies and medicines go first: if the other details then fail, these are safe. */
+  const save = async (data?: EditPatientFormData) => {
+    setIsSaving(true);
+    try {
+      if (canEditLists) {
+        const saved = await lists.save();
+        if (!saved) return;
+        // Only when nobody else changed the record since it was opened.
+        if (saved !== true && saved.before === version.current) version.current = saved.version;
+      }
+      if (data) await saveDetails(data);
+      onClose();
+    } catch {
+      // useUpdatePatient has said why. What was typed stays here.
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const saveDetails = async (data: EditPatientFormData) => {
+    // A corrected date of birth is no longer an estimate, so the note about it goes.
+    const notes =
+      data.date_of_birth === patient.date_of_birth
+        ? data.notes
+        : data.notes
+            ?.split('\n')
+            .filter((line) => !line.startsWith(ESTIMATED_BIRTH_DATE))
+            .join('\n');
 
     await updatePatient.mutateAsync({
       id: patient.id,
-      updated_at: patient.updated_at,
+      updated_at: version.current,
       first_name: data.first_name,
       last_name: data.last_name,
+      date_of_birth: data.date_of_birth,
+      gender: data.gender,
       phone: data.phone || null,
       email: data.email || null,
       address: data.address || null,
@@ -118,193 +162,126 @@ export function EditPatientModal({ open, onOpenChange, patient }: EditPatientMod
       insurance_provider: data.insurance_provider || null,
       insurance_policy_number: data.insurance_policy_number || null,
       insurance_group_number: data.insurance_group_number || null,
-      notes: data.notes || null,
+      notes: notes || null,
     });
-
-    onOpenChange(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Edit Patient Details</DialogTitle>
-          <DialogDescription>
-            Update demographic, contact, and insurance details for this patient.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit patient details</DialogTitle>
+        <DialogDescription>
+          {patient.first_name} {patient.last_name}, MRN{' '}
+          <span className="identifier">{patient.mrn}</span>
+        </DialogDescription>
+      </DialogHeader>
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+      <Form {...form}>
+        <form
+          onSubmit={(event) => {
+            // Untouched details are not checked: an old record with gaps must not block an allergy.
+            if (isDirty) return void form.handleSubmit(save)(event);
+            event.preventDefault();
+            void save();
+          }}
+          className="space-y-6"
+        >
+          {canEditLists && <RecordListsEditor edit={lists} />}
+          <fieldset disabled={!canEditDemographics} className="min-w-0 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField control={form.control} name="first_name" label="First name" required>
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
+              <FormField control={form.control} name="last_name" label="Last name">
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
               <FormField
                 control={form.control}
-                name="first_name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>First Name</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+                name="date_of_birth"
+                label="Date of birth"
+                description={
+                  patient.notes?.includes(ESTIMATED_BIRTH_DATE)
+                    ? 'Estimated from the age given. Correct it when you know it.'
+                    : undefined
+                }
+                required
+              >
+                {(field, controlProps) => <Input type="date" {...field} {...controlProps} />}
+              </FormField>
+              <FormField control={form.control} name="gender" label="Sex" required>
+                {(field, controlProps) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger {...controlProps}>
+                      <SelectValue placeholder="Choose one" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="prefer_not_to_say">Not stated</SelectItem>
+                    </SelectContent>
+                  </Select>
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="last_name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Last Name</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+              </FormField>
+              <FormField control={form.control} name="phone" label="Phone">
+                {(field, controlProps) => (
+                  <PhoneInput {...field} {...controlProps} autoComplete="off" />
                 )}
-              />
+              </FormField>
+              <FormField control={form.control} name="email" label="Email">
+                {(field, controlProps) => (
+                  <Input type="email" autoComplete="off" {...field} {...controlProps} />
+                )}
+              </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Phone</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+            <FormField control={form.control} name="address" label="Address">
+              {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+            </FormField>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField control={form.control} name="city" label="City">
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
+              <FormField control={form.control} name="state" label="State">
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
+              <FormField control={form.control} name="zip" label="PIN code">
+                {(field, controlProps) => (
+                  <Input inputMode="numeric" autoComplete="off" {...field} {...controlProps} />
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input type="email" {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              </FormField>
             </div>
 
-            <FormField
-              control={form.control}
-              name="address"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Address</FormLabel>
-                  <FormControl>
-                    <Input {...field} disabled={!canEditDemographics} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="grid grid-cols-3 gap-4">
-              <FormField
-                control={form.control}
-                name="city"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="state"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>State</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="zip"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>ZIP</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="insurance_provider"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Insurance Provider</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField control={form.control} name="insurance_provider" label="Insurer">
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
               <FormField
                 control={form.control}
                 name="insurance_policy_number"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Number</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+                label="Policy number"
+              >
+                {(field, controlProps) => (
+                  <Input className="identifier" autoComplete="off" {...field} {...controlProps} />
                 )}
-              />
+              </FormField>
             </div>
 
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Notes</FormLabel>
-                  <FormControl>
-                    <Textarea rows={3} {...field} disabled={!canEditDemographics} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <FormField control={form.control} name="notes" label="Notes">
+              {(field, controlProps) => <Textarea rows={3} {...field} {...controlProps} />}
+            </FormField>
+          </fieldset>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!canEditDemographics || updatePatient.isPending}>
-                {updatePatient.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                Save Changes
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={isSaving} disabled={!canEditDemographics || isSaving}>
+              Save changes
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
+    </>
   );
 }

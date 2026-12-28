@@ -1,47 +1,73 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
+import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 
-import { cn } from "@/lib/utils";
+import { cn } from '@/lib/utils';
 
+const soft = {
+  neutral: 'border-border bg-secondary text-foreground',
+  brand: 'border-primary-border bg-primary-subtle text-primary',
+  success: 'border-success-border bg-success-subtle text-success',
+  warning: 'border-warning-border bg-warning-subtle text-warning',
+  info: 'border-info-border bg-info-subtle text-info',
+  critical: 'border-destructive-border bg-destructive-subtle text-destructive',
+};
+
+/**
+ * `emergency`, `urgent`, `normal` and `low` carry a shape as well as a colour (see `.glyph-*` in
+ * index.css). Role badges are neutral on purpose: a role is not a status.
+ */
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  'inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium [&_svg]:size-3 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
-        secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
-        outline: "text-foreground",
-        success: "border-transparent bg-success/10 text-success dark:bg-success/20",
-        warning: "border-transparent bg-warning/10 text-warning dark:bg-warning/20",
-        info: "border-transparent bg-info/10 text-info dark:bg-info/20",
-        // A11Y-15: the infinite pulse only runs when the user has not asked for reduced motion.
-        emergency: "border-transparent bg-destructive/10 text-destructive dark:bg-destructive/20 motion-safe:animate-pulse",
-        urgent: "border-transparent bg-warning/10 text-warning dark:bg-warning/20",
-        normal: "border-transparent bg-info/10 text-info dark:bg-info/20",
-        low: "border-transparent bg-muted text-muted-foreground",
-        doctor: "border-transparent bg-info/10 text-info dark:bg-info/20",
-        nurse: "border-transparent bg-success/10 text-success dark:bg-success/20",
-        pharmacy: "border-transparent bg-pharmacy/10 text-pharmacy dark:bg-pharmacy/20",
-        receptionist: "border-transparent bg-warning/10 text-warning dark:bg-warning/20",
-        admin: "border-transparent bg-destructive/10 text-destructive dark:bg-destructive/20",
-        patient: "border-transparent bg-primary/10 text-primary dark:bg-primary/20",
+        default: soft.brand,
+        secondary: soft.neutral,
+        destructive: soft.critical,
+        outline: 'border-border-strong bg-transparent text-foreground',
+        success: soft.success,
+        warning: soft.warning,
+        info: soft.info,
+        emergency: 'border-transparent bg-destructive font-semibold text-destructive-foreground',
+        urgent: soft.warning,
+        normal: soft.neutral,
+        low: 'border-border bg-transparent text-muted-foreground',
+        doctor: soft.neutral,
+        nurse: soft.neutral,
+        pharmacy: soft.neutral,
+        receptionist: soft.neutral,
+        admin: soft.neutral,
+        patient: soft.neutral,
       },
     },
     defaultVariants: {
-      variant: "default",
+      variant: 'default',
     },
-  },
-);
-
-export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
-
-const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
-  ({ className, variant, ...props }, ref) => {
-    return <span ref={ref} className={cn(badgeVariants({ variant }), className)} {...props} />;
   }
 );
-Badge.displayName = "Badge";
+
+const GLYPH: Partial<Record<NonNullable<VariantProps<typeof badgeVariants>['variant']>, string>> = {
+  emergency: 'glyph-emergency',
+  urgent: 'glyph-urgent',
+  normal: 'glyph-normal',
+  low: 'glyph-low',
+};
+
+export interface BadgeProps
+  extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
+
+const Badge = React.forwardRef<HTMLSpanElement, BadgeProps>(
+  ({ className, variant, children, ...props }, ref) => {
+    const glyph = variant ? GLYPH[variant] : undefined;
+    return (
+      <span ref={ref} className={cn(badgeVariants({ variant }), className)} {...props}>
+        {glyph && <span aria-hidden="true" className={glyph} />}
+        {children}
+      </span>
+    );
+  }
+);
+Badge.displayName = 'Badge';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export { Badge, badgeVariants };

@@ -1,201 +1,195 @@
-import { renderHook, waitFor, act } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { usePatients, usePatient, useCreatePatient, useSearchPatients } from '@/lib/hooks/patients';
-import { mockSupabaseClient } from '../mocks/supabase';
-import { createMockAuthContext, mockProfile, mockHospital } from '../mocks/auth';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  useCreatePatient,
+  usePatient,
+  usePatients,
+  useSearchPatients,
+  useUpdatePatient,
+} from '@/lib/hooks/patients';
+import { schemaProblems } from '../../../tests/support/schema';
+import { createMockAuthContext, mockHospital } from '../mocks/auth';
 
-vi.mock('@/integrations/supabase/client', async () => {
-  const { mockSupabaseClient } = await import('../mocks/supabase');
-  return { supabase: mockSupabaseClient };
-});
-const mockUseAuth = vi.hoisted(() => vi.fn());
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: mockUseAuth }));
-vi.mock('@/hooks/useDataProtection', () => ({
-  useHIPAACompliance: () => ({
-    encryptPHI: vi.fn().mockResolvedValue({ data: {}, metadata: {} }),
-    decryptPHI: vi.fn().mockResolvedValue({}),
-  }),
-}));
+const db = await vi.hoisted(async () =>
+  (await import('../frontdesk/recordingSupabase')).recordingSupabase()
+);
+const auth = vi.hoisted(() => vi.fn());
+vi.mock('@/integrations/supabase/client', () => ({ supabase: db.client }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: auth }));
 
-const createWrapper = () => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  );
-};
-
-const mockPatient = {
+const row = {
   id: 'patient-1',
   hospital_id: mockHospital.id,
   mrn: 'MRN-001',
-  first_name: 'John',
-  last_name: 'Doe',
-  date_of_birth: '1990-01-01',
-  gender: 'male',
+  first_name: 'Lakshmi',
+  last_name: 'Devi',
+  date_of_birth: '1964-05-02',
+  gender: 'female',
+  phone: '98400 12345',
+  email: null,
+  allergies: ['Penicillin'],
   is_active: true,
-  allergies: [],
-  chronic_conditions: [],
-  current_medications: [],
-  created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
 
-describe('usePatients', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+/** One client per hook, so that nothing leaks between tests. */
+const hookWrapper = () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+};
 
-  it('returns empty result when no hospital', async () => {
-    mockUseAuth.mockReturnValue(createMockAuthContext({ hospital: null }));
-    const { result } = renderHook(() => usePatients(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-  });
+beforeEach(() => {
+  db.reset();
+  auth.mockReturnValue(createMockAuthContext({ primaryRole: 'receptionist' }));
+});
 
-  it('fetches patients with pagination', async () => {
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockResolvedValue({ data: [mockPatient], error: null, count: 1 }),
-    });
+/** The live table has no `encryption_metadata`: naming it in a select fails the whole read. */
+const namesMissingColumn = (columns?: string) => /encryption_metadata/.test(columns ?? '');
 
+describe('reading patients', () => {
+  it('never names a column that the live table does not have', async () => {
+    db.respond((call) =>
+      namesMissingColumn(call.columns) ? { error: new Error('42703') } : { data: [row], count: 1 }
+    );
     const { result } = renderHook(() => usePatients({ page: 1, limit: 50 }), {
-      wrapper: createWrapper(),
+      wrapper: hookWrapper(),
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.patients).toBeDefined();
+    expect(result.current.data?.patients).toEqual([row]);
+    expect(result.current.data?.total).toBe(1);
+    expect(db.calls.some((call) => namesMissingColumn(call.columns))).toBe(false);
   });
 
-  it('throws on Supabase error', async () => {
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockResolvedValue({ data: null, error: { message: 'DB error' }, count: null }),
-    });
-
-    const { result } = renderHook(() => usePatients(), { wrapper: createWrapper() });
+  it('reports a failed read instead of an empty list', async () => {
+    db.respond(() => ({ error: new Error('offline') }));
+    const { result } = renderHook(() => usePatients(), { wrapper: hookWrapper() });
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+
+  it('never shows the storage token of an old encrypted row', async () => {
+    db.respond(() => ({ data: { ...row, phone: '__ENCRYPTED__v1' } }));
+    const { result } = renderHook(() => usePatient('patient-1'), { wrapper: hookWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.phone).toBe('[Encrypted]');
+    expect(result.current.data?.allergies).toEqual(['Penicillin']);
   });
 });
 
-describe('usePatient', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+describe('searching patients', () => {
+  const orFilters = () =>
+    db
+      .find('patients', 'select')[0]
+      .filters.filter(([method]) => method === 'or')
+      .map(([, value]) => String(value));
+
+  it('finds a full name, one word at a time', async () => {
+    db.respond(() => ({ data: [row] }));
+    const { result } = renderHook(() => useSearchPatients('Lakshmi Devi'), {
+      wrapper: hookWrapper(),
+    });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(orFilters()).toHaveLength(2);
+    expect(orFilters()[0]).toContain('first_name.ilike.%Lakshmi%');
+    expect(orFilters()[1]).toContain('last_name.ilike.%Devi%');
   });
 
-  it('is disabled when no patientId', () => {
-    const { result } = renderHook(() => usePatient(undefined), { wrapper: createWrapper() });
+  it.each(['9840012345', '+91 98400 12345', '12345'])(
+    'finds a phone number however it was typed or saved: %s',
+    async (typed) => {
+      db.respond(() => ({
+        data: [row, { ...row, id: 'other', mrn: 'MRN-2', phone: '91234 98765' }],
+      }));
+      const { result } = renderHook(() => useSearchPatients(typed), { wrapper: hookWrapper() });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(result.current.data?.map((patient) => patient.id)).toEqual(['patient-1']);
+    }
+  );
+
+  it('keeps an MRN match when the search is digits only', async () => {
+    db.respond(() => ({ data: [{ ...row, mrn: 'MRN-2610418', phone: null }] }));
+    const { result } = renderHook(() => useSearchPatients('2610418'), { wrapper: hookWrapper() });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+  });
+
+  it('waits for two characters', () => {
+    const { result } = renderHook(() => useSearchPatients('L'), { wrapper: hookWrapper() });
     expect(result.current.fetchStatus).toBe('idle');
   });
+});
 
-  it('fetches single patient', async () => {
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: mockPatient, error: null }),
+describe('writing patients', () => {
+  const saveNew = async (
+    patient: Parameters<ReturnType<typeof useCreatePatient>['mutateAsync']>[0]
+  ) => {
+    db.respondRpc(() => ({ data: 'MRN-002' }));
+    db.respond((call) =>
+      call.operation === 'insert' ? { data: { ...row, ...call.payload } } : undefined
+    );
+    const { result } = renderHook(() => useCreatePatient(), { wrapper: hookWrapper() });
+    await act(async () => void (await result.current.mutateAsync(patient)));
+    return db.find('patients', 'insert')[0].payload!;
+  };
+
+  it('saves what was entered, in the shape the live table takes', async () => {
+    const payload = await saveNew({
+      first_name: 'Raju',
+      date_of_birth: '1985-07-01',
+      gender: 'male',
+      phone: '98400 12345',
+      allergies: ['Penicillin'],
     });
-
-    const { result } = renderHook(() => usePatient('patient-1'), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.id).toBe('patient-1');
-  });
-});{
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
-  }
-
-describe('useCreatePatient', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
-  });
-
-  it('calls rpc generate_mrn then inserts patient with encryption_metadata', async () => {
-    const insertMock = vi.fn().mockReturnThis();
-    const selectMock = vi.fn().mockReturnThis();
-    const singleMock = vi.fn().mockResolvedValue({ data: mockPatient, error: null });
-
-    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: 'MRN-002', error: null });
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      insert: insertMock,
-      select: selectMock,
-      single: singleMock,
+    expect(schemaProblems('patients', payload)).toEqual([]);
+    expect(payload).toMatchObject({
+      last_name: '',
+      date_of_birth: '1985-07-01',
+      phone: '98400 12345',
+      allergies: ['Penicillin'],
+      mrn: 'MRN-002',
     });
+    expect(JSON.stringify(payload)).not.toContain('__ENCRYPTED__');
+  });
 
-    const { result } = renderHook(() => useCreatePatient(), { wrapper: createWrapper() });
+  it('writes the registration to the activity log', async () => {
+    await saveNew({ first_name: 'Raju', date_of_birth: '1985-07-01', gender: 'male' });
+    expect(db.find('activity_logs', 'insert')[0].payload).toMatchObject({
+      action_type: 'patient_create',
+      entity_id: 'patient-1',
+    });
+  });
 
+  it('updates only the fields that were edited', async () => {
+    db.respond((call) =>
+      call.operation === 'update' ? { data: { ...row, phone: '90000 11111' } } : { data: row }
+    );
+    const { result } = renderHook(() => useUpdatePatient(), { wrapper: hookWrapper() });
+    await act(
+      async () =>
+        void (await result.current.mutateAsync({
+          id: 'patient-1',
+          phone: '90000 11111',
+          updated_at: row.updated_at,
+        }))
+    );
+    const [update] = db.find('patients', 'update');
+    expect(schemaProblems('patients', update.payload!, 'update')).toEqual([]);
+    expect(Object.keys(update.payload!).sort()).toEqual(['phone', 'updated_at']);
+    expect(update.filters).toContainEqual(['eq', 'updated_at', row.updated_at]);
+  });
+
+  it('says so when someone else changed the record first', async () => {
+    db.respond(() => ({ data: null }));
+    const { result } = renderHook(() => useUpdatePatient(), { wrapper: hookWrapper() });
     await act(async () => {
-      await result.current.mutateAsync({
-        first_name: 'Jane',
-        last_name: 'Smith',
-        date_of_birth: '1985-05-15',
-        gender: 'female',
-        user_id: null,
-        email: null,
-        phone: null,
-        address: null,
-        city: null,
-        state: null,
-        zip: null,
-        emergency_contact_name: null,
-        emergency_contact_phone: null,
-        emergency_contact_relationship: null,
-        insurance_provider: null,
-        insurance_policy_number: null,
-        insurance_group_number: null,
-        allergies: [],
-        chronic_conditions: [],
-        current_medications: [],
-        blood_type: null,
-        notes: null,
-        is_active: true,
-      });
+      await expect(
+        result.current.mutateAsync({ id: 'patient-1', phone: '1', updated_at: row.updated_at })
+      ).rejects.toThrow(/changed by someone else/i);
     });
-
-    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('generate_mrn', {
-      hospital_id: mockHospital.id,
-    });
-    expect(insertMock).toHaveBeenCalled();
-  });
-});{
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
-  }
-
-describe('useSearchPatients', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('is disabled when searchTerm < 2 chars', () => {
-    const { result } = renderHook(() => useSearchPatients('a'), { wrapper: createWrapper() });
-    expect(result.current.fetchStatus).toBe('idle');
-  });
-
-  it('queries with sanitized search term', async () => {
-    const orMock = vi.fn().mockReturnThis();
-    const limitMock = vi.fn().mockResolvedValue({ data: [mockPatient], error: null });
-
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      or: orMock,
-      order: vi.fn().mockReturnThis(),
-      limit: limitMock,
-    });
-
-    const { result } = renderHook(() => useSearchPatients('John'), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(orMock).toHaveBeenCalled();
   });
 });

@@ -127,7 +127,7 @@ const MIGRATIONS = [
     slug: 'state-machines',
     task: 'S1-02 (DB-10, CLIN-11, CLIN-17, CLIN-20)',
     gate:
-      'Behaviour change. Prescription approval is pharmacist-only for end users, and pending to dispensed is refused. The client flows that still do this (PrescriptionDispensingEngine, usePrescriptions dispense, admin approve in the client state machine) fail after this part. Do not run this part until those code paths are fixed (20261105000007.README.md, code paths that violate the machine).',
+      'Behaviour change. Prescription approval is pharmacist-only for end users, and pending to dispensed is refused. Run 20261228_doctor.sql straight after this part: without it the doctor cannot answer a question from the pharmacy, and the pharmacist cannot ask one after the check.',
     what: 'BEFORE UPDATE triggers that enforce the prescription approval, prescription status and discharge workflow state machines; partially_dispensed and completed_ama added to the status checks.',
     after: 'No ERROR expected. 99-verify must show the sm_* functions.',
     extraTables: [],

@@ -12,6 +12,8 @@ export interface PendingAction {
   timestamp: number;
   retryCount: number;
   maxRetries: number;
+  /** What a person sees in the waiting list, such as the patient's name. Never sent. */
+  label?: string;
 }
 
 /** Read-side caches kept for offline viewing. */
@@ -42,6 +44,7 @@ export type OfflineEvent =
   | { type: 'offline' }
   | { type: 'queued'; action: PendingAction }
   | { type: 'action-too-large' }
+  | { type: 'queue-full' }
   | { type: 'synced'; count: number }
   | { type: 'action-failed'; action: PendingAction }
   | { type: 'persist-error'; error: unknown };

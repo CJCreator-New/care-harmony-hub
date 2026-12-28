@@ -131,3 +131,14 @@ export function evaluateAllergyConflicts(
 
   return findings;
 }
+
+/** The recorded allergies that speak against this medicine, as they are written on the record. */
+export function allergiesAgainst(
+  drugName: string,
+  patientAllergies: readonly string[] | null | undefined
+): string[] {
+  const item = { clientItemId: drugName, drugName } as OrderItemIntent;
+  return evaluateAllergyConflicts([item], patientAllergies ?? []).map(
+    (finding) => finding.interactingSubject ?? drugName
+  );
+}

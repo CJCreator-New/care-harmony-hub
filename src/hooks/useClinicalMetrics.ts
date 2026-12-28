@@ -8,21 +8,14 @@
 
 import { useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { createClinicalSpan, recordClinicalMetric, recordEvent } from '@/utils/telemetry';
-import { getCorrelationId, getTraceContext, logClinicalEvent } from '@/utils/correlationId';
+import { createClinicalSpan, recordClinicalMetric } from '@/utils/telemetry';
+import { getCorrelationId, logClinicalEvent } from '@/utils/correlationId';
 import { captureException } from '@/lib/monitoring/sentry';
 
 interface ClinicalMetricsOptions {
   workflowType?: 'prescription' | 'lab' | 'appointment' | 'vital' | 'consultation' | 'billing';
   operationName: string;
   attributes?: Record<string, string | number | boolean>;
-}
-
-interface MetricRecordOptions {
-  metricName: string;
-  value: number;
-  attributes?: Record<string, string | number | boolean>;
-  unit?: string;
 }
 
 export function useClinicalMetrics() {
@@ -36,9 +29,8 @@ export function useClinicalMetrics() {
     async <T>(options: ClinicalMetricsOptions, operation: () => Promise<T>): Promise<T> => {
       const startTime = performance.now();
       const correlationId = getCorrelationId(hospital?.id);
-      const traceContext = getTraceContext();
 
-      const span = createClinicalSpan(options.operationName, {
+      createClinicalSpan(options.operationName, {
         'workflow.type': options.workflowType || 'unknown',
         'hospital.id': hospital?.id || 'unknown',
         'user.role': primaryRole || 'unknown',
@@ -111,90 +103,5 @@ export function useClinicalMetrics() {
     [hospital?.id, profile?.id, primaryRole]
   );
 
-  /**
-   * Record a metric with optional unit and attributes
-   */
-  const recordMetric = useCallback(
-    (options: MetricRecordOptions) => {
-      recordClinicalMetric(options.metricName, options.value, {
-        'hospital.id': hospital?.id || 'unknown',
-        'user.role': primaryRole || 'unknown',
-        ...options.attributes,
-      });
-    },
-    [hospital?.id, primaryRole]
-  );
-
-  /**
-   * Record a custom event (e.g., "prescription_approved", "lab_critical_value_detected")
-   */
-  const recordCustomEvent = useCallback(
-    (eventName: string, properties?: Record<string, any>) => {
-      recordEvent(eventName, {
-        'hospital.id': hospital?.id || 'unknown',
-        'user.role': primaryRole || 'unknown',
-        'user.id': profile?.id || 'unknown',
-        'correlation.id': getCorrelationId(hospital?.id),
-        ...properties,
-      });
-    },
-    [hospital?.id, profile?.id, primaryRole]
-  );
-
-  /**
-   * Manually log an error with context
-   */
-  const recordError = useCallback(
-    (
-      error: Error | string,
-      context?: Record<string, any>,
-      level: 'error' | 'warning' = 'error'
-    ) => {
-      const errorObj = typeof error === 'string' ? new Error(error) : error;
-
-      captureException(errorObj, {
-        context: 'clinical.metrics.recordError',
-        severity: 'error',
-        attributes: {
-          hospitalId: hospital?.id,
-          userRole: primaryRole,
-          correlationId: getCorrelationId(hospital?.id),
-          ...context,
-        },
-      });
-
-      logClinicalEvent(
-        'error.recorded',
-        {
-          error: errorObj.message,
-          level,
-          ...context,
-        },
-        level === 'warning' ? 'warn' : 'error'
-      );
-    },
-    [hospital?.id, primaryRole]
-  );
-
-  /**
-   * Get current correlation ID for propagation to external services
-   */
-  const getCorrelation = useCallback(
-    () => ({
-      id: getCorrelationId(hospital?.id),
-      context: getTraceContext(),
-      hospitalId: hospital?.id,
-      userId: profile?.id,
-      userRole: primaryRole,
-    }),
-    [hospital?.id, profile?.id, primaryRole]
-  );
-
-  return {
-    recordOperation,
-    recordMetric,
-    recordCustomEvent,
-    recordError,
-    getCorrelation,
-  };
+  return { recordOperation };
 }

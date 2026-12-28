@@ -1,580 +1,441 @@
-import { useState, lazy, Suspense } from 'react';
-import { VideoModal } from '@/components/landing/VideoModal';
-import { Link } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { Check, Minus, OctagonAlert } from 'lucide-react';
 import { Helmet } from 'react-helmet-async';
-import { motion, MotionConfig } from 'framer-motion';
-import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
+
+import { BrandLink } from '@/components/auth/AuthLayout';
+import { HeroDashboardMockup } from '@/components/landing/HeroDashboardMockup';
 import { NavigationHeader } from '@/components/landing/NavigationHeader';
-import { SectionHeader } from '@/components/landing/SectionHeader';
-import { Testimonial } from '@/components/ui/design-testimonial';
-import { Skeleton } from '@/components/ui/skeleton';
-
+import { PatientJourney } from '@/components/landing/PatientJourney';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
 import {
-  Shield,
-  Pill,
-  TestTube2,
-  CheckCircle2,
-  ArrowRight,
-  CalendarCheck,
-  Play,
-  IdCard,
-  Bed,
-  BarChart3,
-} from 'lucide-react';
+  ED_AFTER_MIN,
+  ON_CALL_AFTER_MIN,
+  stageInstruction,
+  type SafeguardStage,
+} from '@/lib/clinical/criticalResultSafeguard';
+import { cn } from '@/lib/utils';
+import { decideRouteAccess } from '@/modules/rbac';
+import { getRoleLabel, type UserRole } from '@/types/rbac';
 
-// Lazy loaded components for better performance
-const LogoCarousel = lazy(() =>
-  import('@/components/landing/LogoCarousel').then((m) => ({ default: m.LogoCarousel }))
-);
-const WorkflowTabs = lazy(() =>
-  import('@/components/landing/WorkflowTabs').then((m) => ({ default: m.WorkflowTabs }))
-);
-const MetricsSection = lazy(() =>
-  import('@/components/landing/MetricsSection').then((m) => ({ default: m.MetricsSection }))
-);
-const PricingSection = lazy(() =>
-  import('@/components/landing/PricingSection').then((m) => ({ default: m.PricingSection }))
-);
-const FAQSection = lazy(() =>
-  import('@/components/landing/FAQSection').then((m) => ({ default: m.FAQSection }))
-);
-const EnhancedFooter = lazy(() =>
-  import('@/components/landing/EnhancedFooter').then((m) => ({ default: m.EnhancedFooter }))
-);
-const FloatingCTA = lazy(() =>
-  import('@/components/landing/FloatingCTA').then((m) => ({ default: m.FloatingCTA }))
-);
-const HeroDashboardMockup = lazy(() =>
-  import('@/components/landing/HeroDashboardMockup').then((m) => ({
-    default: m.HeroDashboardMockup,
-  }))
-);
-const ScrollProgress = lazy(() =>
-  import('@/components/landing/ScrollProgress').then((m) => ({ default: m.ScrollProgress }))
-);
+const TITLE = 'CareHarmony HIMS | Modern Hospital Management System';
+const DESCRIPTION =
+  'Hospital software for reception, nursing, doctors, laboratory, pharmacy and billing, with a portal for patients.';
 
-// Skeletons for Suspense
-const SectionSkeleton = () => (
-  <div className="py-20 container mx-auto px-4">
-    <Skeleton className="h-[400px] w-full rounded-xl" />
-  </div>
-);
+const CONTAINER = 'mx-auto max-w-page px-4 sm:px-6 lg:px-8';
 
-const features = [
+const STAFF_ROLES: { role: UserRole; work: string }[] = [
+  { role: 'receptionist', work: 'Registers patients, books, checks in and bills' },
+  { role: 'nurse', work: 'Triages, records vitals and gives medicines' },
+  { role: 'doctor', work: 'Consults, orders tests and prescribes' },
+  { role: 'lab_technician', work: 'Processes samples and records results' },
+  { role: 'pharmacist', work: 'Approves, dispenses and keeps stock' },
+  { role: 'admin', work: 'Manages staff, settings, reports and the audit log' },
+];
+
+const AREAS = [
+  { label: 'Patients', path: '/patients' },
+  { label: 'Queue', path: '/queue' },
+  { label: 'Consultations', path: '/consultations' },
+  { label: 'Laboratory', path: '/laboratory' },
+  { label: 'Pharmacy', path: '/pharmacy' },
+  { label: 'Billing', path: '/billing' },
+  { label: 'Reports', path: '/reports' },
+  { label: 'Audit log', path: '/settings/audit-logs' },
+];
+
+const ESCALATION: { stage: SafeguardStage; after: number; label: string; seenBy: string }[] = [
   {
-    icon: IdCard,
-    title: 'Unified Patient Records',
-    description:
-      'A single electronic medical record accessible across every department. Reduce redundant data entry by 70%.',
+    stage: 'primary',
+    after: 0,
+    label: 'Notify ordering clinician',
+    seenBy: 'The doctor who ordered the test, the laboratory and administrators',
   },
   {
-    icon: Bed,
-    title: 'OP/IP & OT Management',
-    description:
-      'Streamlined outpatient queues, inpatient admission, and OR scheduling. Cut wait times and optimize bed utilization.',
+    stage: 'on_call',
+    after: ON_CALL_AFTER_MIN,
+    label: 'Escalate to on-call (5 min)',
+    seenBy: 'Every doctor and nurse in the hospital as well',
   },
   {
-    icon: BarChart3,
-    title: 'Smart Revenue Cycle',
-    description:
-      'Automated billing, insurance claims, and AR tracking. Improve cash flow and reduce revenue leakage.',
-  },
-  {
-    icon: Pill,
-    title: 'Pharmacy & Lab Integration',
-    description:
-      'Connect pharmacy systems and diagnostic equipment with real-time inventory and test-result management.',
-  },
-  {
-    icon: Shield,
-    title: 'Compliance & Security',
-    description:
-      'Enterprise-grade encryption, role-based access, and audit logs. Built for HIPAA and NABH compliance.',
-  },
-  {
-    icon: TestTube2,
-    title: 'Analytics & Reporting',
-    description:
-      'Real-time dashboards for KPIs, revenue, and patient metrics. Make data-driven decisions instantly.',
+    stage: 'ed',
+    after: ED_AFTER_MIN,
+    label: 'Escalate to ED (10 min)',
+    seenBy: 'The same people. The bar now asks for the Emergency Department',
   },
 ];
 
-const trustBadges = ['ISO 27001', 'HIPAA Ready', 'NABH Compliant', '99.9% Uptime'];
-
-const securityFeatures = [
-  'End-to-end encryption for all data',
-  'Role-based access control (RBAC)',
-  'Complete, immutable audit logging',
-  'HIPAA-compliant infrastructure',
-  'Regular security audits & penetration testing',
-  'Automated backup & disaster recovery',
+const AUDIT_ENTRIES = [
+  { time: '10:42', who: 'Doctor', what: 'Opened a patient record', where: 'MRN-2610492' },
+  { time: '10:47', who: 'Pharmacist', what: 'Dispensed a prescription', where: 'MRN-2610492' },
+  { time: '10:51', who: 'Nurse', what: 'Refused: no permission', where: '/billing' },
+  { time: '10:58', who: 'Administrator', what: 'Invited a staff member', where: 'Nurse' },
 ];
 
-const complianceBadges = ['ISO', 'HIPAA', 'SOC2', 'NABH'];
+const SETUP_STEPS = [
+  { name: 'Hospital', text: 'Address, contact details and licence number' },
+  { name: 'Administrator', text: 'Your sign-in, with an authenticator app' },
+  { name: 'First steps', text: 'Departments, staff and medicines, from your dashboard' },
+];
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
-};
+function Section({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  id: string;
+  title: string;
+  lead: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="border-t">
+      <div className={cn(CONTAINER, 'py-16 lg:py-24')}>
+        <h2 id={`${id}-title`} className="max-w-[24ch] text-balance text-3xl font-semibold">
+          {title}
+        </h2>
+        <p className="lead mt-4">{lead}</p>
+        {children}
+      </div>
+    </section>
+  );
+}
 
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
+function AccountButtons({ signedIn }: { signedIn: boolean }) {
+  return (
+    <div className="mt-8 flex flex-wrap gap-3">
+      {signedIn ? (
+        <Button asChild size="xl">
+          <Link to="/dashboard">Go to dashboard</Link>
+        </Button>
+      ) : (
+        <>
+          <Button asChild size="xl">
+            <Link to="/hospital/signup">Register your hospital</Link>
+          </Button>
+          <Button asChild size="xl" variant="outline">
+            <Link to="/hospital/login">Sign in</Link>
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RoleMatrix() {
+  return (
+    <div className="cq mt-10">
+      <table className="block w-full border-b text-left cq-lg:table">
+        <caption className="sr-only">Areas of the app that each role can open</caption>
+        <thead className="hidden cq-lg:table-header-group">
+          <tr className="text-sm text-muted-foreground">
+            <th scope="col" className="py-3 pr-4 font-medium">
+              Role
+            </th>
+            {AREAS.map(({ label }) => (
+              <th key={label} scope="col" className="px-2 py-3 text-center font-medium">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="block cq-lg:table-row-group">
+          {STAFF_ROLES.map(({ role, work }) => (
+            <tr key={role} className="block border-t py-4 cq-lg:table-row cq-lg:py-0">
+              <th scope="row" className="block font-normal cq-lg:table-cell cq-lg:py-4 cq-lg:pr-4">
+                <span className="block font-semibold">{getRoleLabel(role)}</span>
+                <span className="block text-sm text-muted-foreground">{work}</span>
+              </th>
+              {AREAS.map(({ label, path }) => {
+                const { allowed } = decideRouteAccess(path, role);
+                return (
+                  <td
+                    key={path}
+                    className={cn(
+                      'cq-lg:table-cell cq-lg:px-2 cq-lg:text-center cq-lg:align-middle',
+                      allowed ? 'mr-4 mt-2 inline-flex items-center gap-1.5 text-sm' : 'hidden'
+                    )}
+                  >
+                    {allowed ? (
+                      <Check className="size-4 text-success cq-lg:mx-auto" aria-hidden="true" />
+                    ) : (
+                      <Minus className="mx-auto size-4 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    <span className="cq-lg:hidden">{label}</span>
+                    <span className="sr-only">{allowed ? 'Yes' : 'No'}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          <tr className="block border-t py-4 cq-lg:table-row cq-lg:py-0">
+            <th scope="row" className="block font-normal cq-lg:table-cell cq-lg:py-4 cq-lg:pr-4">
+              <span className="block font-semibold">{getRoleLabel('patient')}</span>
+              <span className="block text-sm text-muted-foreground">Signs in separately</span>
+            </th>
+            <td
+              colSpan={AREAS.length}
+              className="mt-2 block text-sm text-muted-foreground cq-lg:table-cell cq-lg:px-2 cq-lg:align-middle"
+            >
+              The patient portal only: own appointments, prescriptions, lab results, medical history
+              and messages.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function LandingPage() {
-  const [isVideoOpen, setIsVideoOpen] = useState(false);
-  const openVideoModal = () => setIsVideoOpen(true);
-  const closeVideoModal = () => setIsVideoOpen(false);
+  const signedIn = !!useAuth().user;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div id="main-content" tabIndex={-1} className="min-h-screen bg-background">
-        <Helmet>
-          <title>CareHarmony HIMS | Modern Hospital Management System</title>
-          <meta
-            name="description"
-            content="Streamline your hospital operations with CareHarmony HIMS. Unified EMR, OP/IP management, smart billing, and AI-powered healthcare workflows."
-          />
-          <meta
-            name="keywords"
-            content="hospital management system, HIMS, EMR, healthcare software, clinic management, medical records"
-          />
-          <link rel="canonical" href="/hospital" />
-          <meta property="og:url" content="/hospital" />
-          <meta
-            property="og:title"
-            content="CareHarmony HIMS | Modern Hospital Management System"
-          />
-          <meta
-            property="og:description"
-            content="Unified EMR, OP/IP management, smart billing, and AI-powered healthcare workflows."
-          />
-          <script type="application/ld+json">
-            {JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'SoftwareApplication',
-              name: 'CareHarmony HIMS',
-              applicationCategory: 'HealthApplication',
-              operatingSystem: 'Web',
-              offers: { '@type': 'Offer', price: '0.00', priceCurrency: 'USD' },
-              description:
-                'Enterprise-grade Hospital Management System for modern healthcare facilities.',
-            })}
-          </script>
-          <script type="application/ld+json">
-            {JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'FAQPage',
-              mainEntity: [
-                {
-                  '@type': 'Question',
-                  name: 'What modules are included in the platform?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Our platform includes comprehensive modules for OPD/IPD management, appointment scheduling, electronic medical records, pharmacy integration, laboratory management, billing and revenue cycle, telemedicine, and advanced analytics dashboards.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: "Can we customize workflows for our hospital's specific processes?",
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Yes, our platform is highly configurable. You can customize consultation workflows, approval processes, notification rules, and form templates to match your existing processes.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'Does it work with our existing EMR or HIS system?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'We offer integration capabilities with most major EMR/HIS systems through our API. We also support HL7 FHIR standards for healthcare data exchange.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'Where is patient data stored? Is it compliant with Indian regulations?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'All patient data is stored in secure, SOC 2 certified data centers located in India, ensuring compliance with Indian data localization requirements and DPDP Act guidelines.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'How is patient data encrypted and protected?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'We use AES-256 encryption for data at rest and TLS 1.3 for data in transit. All access is controlled through role-based permissions, and every action is logged in immutable audit trails.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'What happens in case of system downtime or disaster?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'We maintain a 99.9% uptime SLA with automatic failover to redundant systems. Daily encrypted backups are stored in geographically separate locations with point-in-time recovery.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'How long does implementation typically take?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'For a standard hospital setup, implementation takes 4-8 weeks. Enterprise implementations with custom integrations may take 8-12 weeks.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'What if we need to migrate data from our old system?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'We have an experienced data migration team that has handled migrations from all major legacy systems with validation checks and parallel running before cutover.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'What training and support do you provide?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'We provide comprehensive training including on-site sessions, video tutorials, and documentation, plus a support portal and knowledge base.',
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: 'What if we encounter technical issues?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: 'Hospital and Enterprise plans include priority support with response times under 4 hours for critical issues, plus 24/7 emergency support for system-down situations.',
-                  },
-                },
-              ],
-            })}
-          </script>
-        </Helmet>
+    <div className="min-h-dvh bg-background">
+      <Helmet>
+        <title>{TITLE}</title>
+        <meta name="description" content={DESCRIPTION} />
+        <link rel="canonical" href="/hospital" />
+        <meta property="og:url" content="/hospital" />
+        <meta property="og:title" content={TITLE} />
+        <meta property="og:description" content={DESCRIPTION} />
+      </Helmet>
 
-        {/* Scroll Progress Indicator */}
-        <Suspense fallback={null}>
-          <ScrollProgress />
-        </Suspense>
+      <NavigationHeader />
 
-        {/* Floating CTA */}
-        <Suspense fallback={null}>
-          <FloatingCTA />
-        </Suspense>
-
-        {/* Navigation Header */}
-        <NavigationHeader />
-
-        {/* ── Hero ─────────────────────────────────────────────── */}
-        <section className="relative overflow-hidden bg-background pt-28 lg:pt-32 pb-16 lg:pb-24">
-          {/* Single, theme-aware radial mesh — one cohesive background treatment */}
-          <div
-            aria-hidden
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: [
-                'radial-gradient(ellipse 90% 60% at 12% 0%, hsl(var(--primary) / 0.10) 0%, transparent 70%)',
-                'radial-gradient(ellipse 60% 50% at 88% 95%, hsl(var(--info) / 0.08) 0%, transparent 60%)',
-              ].join(', '),
-            }}
-          />
-
-          <div className="container relative mx-auto px-4">
-            <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
-              {/* Left: copy */}
-              <motion.div
-                className="text-center lg:text-left"
-                variants={containerVariants}
-                initial="hidden"
-                animate="visible"
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
+        <div
+          className={cn(
+            CONTAINER,
+            'grid gap-12 py-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-16 lg:py-20'
+          )}
+        >
+          <div>
+            <h1 className="text-balance text-4xl font-semibold sm:text-5xl">
+              One record from <span className="whitespace-nowrap">check-in</span> to discharge
+            </h1>
+            <p className="lead mt-6">
+              CareHarmony HIMS is hospital software for reception, nursing, doctors, laboratory,
+              pharmacy and billing. Each role has its own dashboard.
+            </p>
+            <AccountButtons signedIn={signedIn} />
+            <p className="mt-6 text-sm text-muted-foreground">
+              Are you a patient?{' '}
+              <Link
+                to="/patient-login"
+                className="font-medium text-primary underline-offset-4 hover:underline"
               >
-                <motion.span
-                  variants={itemVariants}
-                  className="eyebrow text-primary inline-flex items-center gap-2"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                  Hospital Information Management System
-                </motion.span>
-
-                <motion.h1
-                  variants={itemVariants}
-                  className="font-display font-normal text-4xl md:text-5xl lg:text-6xl leading-[1.08] tracking-tight mt-5 mb-6 text-balance"
-                >
-                  Modern hospital management,
-                  <span className="text-primary"> built for safer patient care</span>
-                </motion.h1>
-
-                <motion.p variants={itemVariants} className="lead mx-auto lg:mx-0 mb-8">
-                  Unify outpatient, inpatient, OT, pharmacy, lab, and billing on one secure platform
-                  — with enterprise-grade security and HIPAA-ready compliance.
-                </motion.p>
-
-                {/* Primary + secondary CTA */}
-                <motion.div
-                  variants={itemVariants}
-                  className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3"
-                >
-                  <Button variant="hero" size="xl" asChild>
-                    <Link to="/hospital/signup">
-                      <CalendarCheck className="w-5 h-5 mr-2" />
-                      Book a Demo
-                    </Link>
-                  </Button>
-                  <Button variant="outline" size="xl" onClick={openVideoModal}>
-                    <Play className="w-5 h-5 mr-2" />
-                    Watch 2-min Overview
-                  </Button>
-                </motion.div>
-
-                {/* Slim trust strip */}
-                <motion.div
-                  variants={itemVariants}
-                  className="mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2"
-                >
-                  <span className="text-xs text-muted-foreground">Trusted &amp; compliant:</span>
-                  {trustBadges.map((badge) => (
-                    <span
-                      key={badge}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/70"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                      {badge}
-                    </span>
-                  ))}
-                </motion.div>
-              </motion.div>
-
-              {/* Right: product visual (now visible on every breakpoint) */}
-              <motion.div
-                className="w-full max-w-lg mx-auto lg:max-w-none"
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.7, delay: 0.2 }}
-              >
-                <Suspense fallback={<Skeleton className="h-[360px] w-full rounded-xl" />}>
-                  <HeroDashboardMockup />
-                </Suspense>
-              </motion.div>
-            </div>
+                Sign in to the patient portal
+              </Link>
+            </p>
           </div>
-        </section>
+          <HeroDashboardMockup />
+        </div>
 
-        {/* Video Modal */}
-        <VideoModal isOpen={isVideoOpen} onClose={closeVideoModal} />
+        <Section
+          id="journey"
+          title="What happens at each step of a visit"
+          lead="One made-up patient, seven steps, and an example of what each one records."
+        >
+          <PatientJourney />
+        </Section>
 
-        {/* ── Social proof: logos (tinted) ─────────────────────── */}
-        <Suspense fallback={<div className="h-20" />}>
-          <LogoCarousel />
-        </Suspense>
+        <Section
+          id="roles"
+          title="Each role has its own set of pages"
+          lead="Shown here straight from the permission rules that the app enforces. A page that is closed to a role stays closed, even with a direct link."
+        >
+          <RoleMatrix />
+        </Section>
 
-        {/* ── Outcome metrics (white) ──────────────────────────── */}
-        <Suspense fallback={<SectionSkeleton />}>
-          <MetricsSection />
-        </Suspense>
-
-        {/* ── Features (tinted) ────────────────────────────────── */}
-        <section id="features" className="py-24 bg-muted/30">
-          <div className="container mx-auto px-4">
-            <SectionHeader
-              eyebrow="Capabilities"
-              title="Everything you need to run modern healthcare"
-              description="A complete suite for every role — from front desk to clinical staff to finance."
-            />
-
-            <motion.div
-              className="grid md:grid-cols-2 lg:grid-cols-3 gap-6"
-              variants={containerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-            >
-              {features.map((feature) => (
-                <motion.div
-                  key={feature.title}
-                  variants={itemVariants}
-                  className="group p-6 rounded-2xl bg-card border border-border shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:border-primary/30"
-                >
-                  <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-primary/10 text-primary mb-4 transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
-                    <feature.icon className="w-6 h-6" />
-                  </div>
-                  <h3 className="text-lg font-semibold mb-2">{feature.title}</h3>
-                  <p className="text-muted-foreground">{feature.description}</p>
-                </motion.div>
-              ))}
-            </motion.div>
-          </div>
-        </section>
-
-        {/* ── Workflows (white) ────────────────────────────────── */}
-        <Suspense fallback={<SectionSkeleton />}>
-          <WorkflowTabs />
-        </Suspense>
-
-        {/* ── Security & Compliance (tinted) ───────────────────── */}
-        <section id="security" className="py-24 bg-muted/30 overflow-hidden">
-          <div className="container mx-auto px-4">
-            <div className="grid lg:grid-cols-2 gap-12 items-center">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.5 }}
+        <Section
+          id="critical-results"
+          title="An unanswered critical result reaches more people"
+          lead="When the laboratory marks a result as critical, a bar appears at the bottom of the screen. A doctor or nurse who marks it as reviewed hides it only for themselves. It clears for everyone when the laboratory records that a clinician has read the result back. It covers the last 72 hours."
+        >
+          <ol className="mt-10 border-b">
+            {ESCALATION.map(({ stage, after, label, seenBy }) => (
+              <li
+                key={stage}
+                className="grid gap-x-8 gap-y-4 border-t py-6 lg:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1.6fr)] lg:items-center"
               >
-                <span className="eyebrow text-primary block mb-3">Security &amp; Compliance</span>
-                <h2 className="font-display font-normal text-3xl md:text-4xl mb-5 text-balance">
-                  Enterprise-grade security for healthcare
-                </h2>
-                <p className="lead mb-8">
-                  Your patients' data deserves the highest level of protection. Our platform is
-                  built with a security-first architecture and full HIPAA compliance.
+                <h3 className="text-2xl font-semibold tabular-nums">{after} min</h3>
+                <p>
+                  <span className="block text-sm text-muted-foreground">Who sees it</span>
+                  {seenBy}
                 </p>
+                <div
+                  className={cn(
+                    'flex items-start gap-3 border-t-2 border-critical px-4 py-3 text-sm',
+                    stage === 'primary'
+                      ? 'bg-destructive-subtle text-foreground'
+                      : 'bg-critical text-critical-foreground'
+                  )}
+                >
+                  <OctagonAlert
+                    aria-hidden="true"
+                    className={cn(
+                      'mt-0.5 size-5 shrink-0',
+                      stage === 'primary' && 'text-destructive'
+                    )}
+                  />
+                  <p>
+                    <strong className="font-semibold">{label}.</strong>{' '}
+                    {stageInstruction(stage, false)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-6 max-w-measure">
+            <strong className="font-semibold">The bar does not replace the phone.</strong> Only
+            people who are signed in see it, and paging is off until a hospital connects a provider.
+            The laboratory still calls.
+          </p>
+        </Section>
 
-                <ul className="space-y-4">
-                  {securityFeatures.map((item) => (
-                    <li key={item} className="flex items-center gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
-                      <span>{item}</span>
+        <div className="border-t">
+          <div className={cn(CONTAINER, 'grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]')}>
+            <section
+              id="offline"
+              aria-labelledby="offline-title"
+              className="py-16 lg:border-r lg:py-24 lg:pr-16"
+            >
+              <h2 id="offline-title" className="text-balance text-3xl font-semibold">
+                When the network drops
+              </h2>
+              <p className="lead mt-4">
+                Some entries are kept on the device and sent later. Some steps are refused until the
+                connection is back.
+              </p>
+              <h3 className="mt-10 text-base font-semibold">Saved on the device, sent later</h3>
+              <ul className="mt-3 divide-y border-y">
+                <li className="py-3">Vital signs entered in the Record vitals form</li>
+                <li className="py-3">Notes entered on the mobile consultation page</li>
+              </ul>
+              <h3 className="mt-8 text-base font-semibold">Blocked until the connection returns</h3>
+              <ul className="mt-3 divide-y border-y">
+                <li className="py-3">The nurse's release at discharge</li>
+                <li className="py-3">Creating an invoice</li>
+              </ul>
+              <p className="mt-6 text-sm text-muted-foreground">
+                A bar tells staff that they are offline and how many changes are waiting on the
+                device. Waiting changes are stored encrypted, and signing out deletes them.
+              </p>
+            </section>
+
+            <section
+              id="audit"
+              aria-labelledby="audit-title"
+              className="border-t py-16 lg:border-t-0 lg:py-24 lg:pl-16"
+            >
+              <h2 id="audit-title" className="text-balance text-3xl font-semibold">
+                Every entry in the audit trail stays
+              </h2>
+              <p className="lead mt-4">
+                The database refuses to change or delete an entry once it is written, and only
+                administrators can open the full log.
+              </p>
+              <figure className="mt-10">
+                <ol className="cq surface divide-y">
+                  {AUDIT_ENTRIES.map((entry) => (
+                    <li
+                      key={entry.time}
+                      className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 px-4 py-3 text-sm cq-md:grid-cols-[3.5rem_8rem_minmax(0,1fr)_auto]"
+                    >
+                      <span className="identifier text-muted-foreground">{entry.time}</span>
+                      <span className="font-medium">{entry.who}</span>
+                      <span className="col-start-2 cq-md:col-start-auto">{entry.what}</span>
+                      <span className="identifier col-start-2 break-words text-muted-foreground cq-md:col-start-auto">
+                        {entry.where}
+                      </span>
                     </li>
                   ))}
-                </ul>
-              </motion.div>
-
-              {/* Calm, static compliance composition */}
-              <motion.div
-                className="relative"
-                initial={{ opacity: 0, scale: 0.96 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6 }}
-              >
-                <div className="aspect-square max-w-md mx-auto rounded-3xl bg-gradient-to-br from-primary/15 to-info/15 p-8 flex items-center justify-center relative overflow-hidden border border-border/50">
-                  {/* static concentric rings */}
-                  {[1, 2, 3].map((ring) => (
-                    <div
-                      key={ring}
-                      className="absolute rounded-full border border-primary/20"
-                      style={{ width: 110 + ring * 70, height: 110 + ring * 70 }}
-                    />
-                  ))}
-
-                  {/* static orbiting compliance badges */}
-                  {complianceBadges.map((badge, index) => (
-                    <div
-                      key={badge}
-                      className="absolute w-14 h-14 rounded-full bg-card border border-border flex items-center justify-center text-xs font-bold shadow-md"
-                      style={{
-                        top: '50%',
-                        left: '50%',
-                        transform: `rotate(${index * 90}deg) translateX(130px) rotate(-${index * 90}deg) translate(-50%, -50%)`,
-                      }}
-                    >
-                      {badge}
-                    </div>
-                  ))}
-
-                  {/* central shield */}
-                  <div className="relative z-10 flex items-center justify-center w-28 h-28 rounded-2xl bg-card border border-border shadow-lg">
-                    <Shield className="w-14 h-14 text-primary" />
-                  </div>
+                </ol>
+                <figcaption className="mt-3 text-sm text-muted-foreground">
+                  Made-up examples of what is logged.
+                </figcaption>
+              </figure>
+              <dl className="mt-10 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                <div>
+                  <dt className="font-semibold">Second step at sign-in</dt>
+                  <dd className="mt-1 text-muted-foreground">
+                    Doctors and administrators confirm with a code from an authenticator app.
+                  </dd>
                 </div>
-              </motion.div>
-            </div>
+                <div>
+                  <dt className="font-semibold">Shared computers</dt>
+                  <dd className="mt-1 text-muted-foreground">
+                    Everyone is signed out after 30 minutes without activity.
+                  </dd>
+                </div>
+              </dl>
+            </section>
           </div>
-        </section>
+        </div>
 
-        {/* ── Testimonials (white) ─────────────────────────────── */}
-        <section id="testimonials" className="py-24 bg-background">
-          <div className="container mx-auto px-4">
-            <SectionHeader eyebrow="Trusted by healthcare leaders" title="What our clients say" />
-            <Testimonial />
-          </div>
-        </section>
-
-        {/* ── Pricing (tinted) ─────────────────────────────────── */}
-        <Suspense fallback={<SectionSkeleton />}>
-          <PricingSection />
-        </Suspense>
-
-        {/* ── FAQ (white) ──────────────────────────────────────── */}
-        <Suspense fallback={<SectionSkeleton />}>
-          <FAQSection />
-        </Suspense>
-
-        {/* ── Final CTA band (dark) ────────────────────────────── */}
-        <section
-          id="contact"
-          className="py-24 bg-sidebar text-sidebar-foreground relative overflow-hidden"
-        >
+        <section aria-labelledby="start-title" className="border-t bg-sidebar">
           <div
-            aria-hidden
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(ellipse 60% 60% at 50% 0%, hsl(var(--sidebar-primary) / 0.15) 0%, transparent 70%)',
-            }}
-          />
-
-          <div className="container mx-auto px-4 text-center relative z-10 max-w-3xl">
-            <motion.h2
-              className="font-display font-normal text-3xl md:text-4xl mb-4 text-sidebar-primary-foreground text-balance"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              Ready to modernize your hospital operations?
-            </motion.h2>
-            <motion.p
-              className="text-lg text-sidebar-foreground/80 mb-8 mx-auto"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.1 }}
-            >
-              Join <span className="font-bold text-sidebar-primary-foreground">500+</span>{' '}
-              healthcare providers managing better patient care with CareHarmony HIMS.
-            </motion.p>
-            <motion.div
-              className="flex flex-col sm:flex-row items-center justify-center gap-5"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.2 }}
-            >
-              <Button size="xl" variant="hero" asChild>
-                <Link to="/hospital/signup">
-                  Book a Demo
-                  <ArrowRight className="w-5 h-5 ml-2" />
-                </Link>
-              </Button>
-              <Link
-                to="/hospital/signup"
-                className="text-sm text-sidebar-foreground/80 hover:text-sidebar-primary-foreground underline-offset-4 hover:underline"
-              >
-                Or start a free 14-day trial →
-              </Link>
-            </motion.div>
-            <motion.p
-              className="mt-6 text-sm text-sidebar-foreground/60"
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.3 }}
-            >
-              No credit card required • Setup in minutes • Full feature access
-            </motion.p>
+            className={cn(
+              CONTAINER,
+              'grid gap-x-16 gap-y-10 py-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-24'
+            )}
+          >
+            <div>
+              <h2 id="start-title" className="text-balance text-3xl font-semibold">
+                Set up your hospital
+              </h2>
+              <p className="lead mt-4">
+                Registration takes two steps. Keep your phone and the hospital licence number at
+                hand.
+              </p>
+              <AccountButtons signedIn={signedIn} />
+            </div>
+            <ol className="divide-y border-y">
+              {SETUP_STEPS.map(({ name, text }, index) => (
+                <li key={name} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-4 py-4">
+                  <span aria-hidden="true" className="tabular-nums text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <p>
+                    <span className="font-semibold">{name}</span>
+                    <span className="block text-muted-foreground">{text}</span>
+                  </p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
+      </main>
 
-        {/* Enhanced Footer */}
-        <Suspense fallback={<div className="h-60 bg-muted" />}>
-          <EnhancedFooter />
-        </Suspense>
-      </div>
-    </MotionConfig>
+      <footer className="border-t bg-sidebar">
+        <div
+          className={cn(
+            CONTAINER,
+            'flex flex-col gap-x-10 gap-y-6 py-8 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'
+          )}
+        >
+          <BrandLink />
+          <nav aria-label="Accounts">
+            <ul className="flex flex-col gap-x-6 gap-y-3 sm:flex-row sm:flex-wrap">
+              {[
+                { to: '/hospital/login', label: 'Hospital staff sign-in' },
+                { to: '/hospital/signup', label: 'Register a hospital' },
+                { to: '/patient-login', label: 'Patient sign-in' },
+                { to: '/patient-register', label: 'Register for the patient portal' },
+              ].map(({ to, label }) => (
+                <li key={to}>
+                  <Link to={to} className="underline-offset-4 hover:underline">
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
+      </footer>
+    </div>
   );
 }

@@ -1,79 +1,146 @@
-import { describe, it, expect } from 'vitest';
+/**
+ * SEC-009 / REL-002: a discharge stays inside its hospital, each role does only its own part, and two
+ * people who act at once cannot both win.
+ *
+ * This runs the code that the server runs. The database half (row lock, roles, billing at ₹0) runs on a
+ * real Postgres in supabase/pending-migrations/tests/20261228-discharge/run.sh; here only its text is
+ * checked, so that nobody drops the lock or opens the functions to signed-in users.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
+import { describe, expect, it } from 'vitest';
 
-describe('SEC-009 / REL-002: Discharge Workflow Scoping & Concurrency Verification (Ticket 17)', () => {
-  const edgeFunctionSource = fs.readFileSync(
-    path.resolve(process.cwd(), 'supabase/functions/discharge-workflow/index.ts'),
+import {
+  clearanceFor,
+  refusalFor,
+  type Clearance,
+} from '../../supabase/functions/discharge-workflow/rules';
+import { handleDischarge, type Payload } from '../../supabase/functions/discharge-workflow/service';
+
+const OTHER = 'hospital-b';
+
+/** A database that holds one discharge and one patient of another hospital, and records what is asked. */
+function databaseOf(hospital: string) {
+  const rpcs: string[] = [];
+  const writes: string[] = [];
+  const row = {
+    id: 'wf-b',
+    hospital_id: hospital,
+    patient_id: 'patient-b',
+    initiated_by: 'p-b',
+    status: 'staging',
+    current_step: 'pharmacist',
+    pharmacy_cleared: false,
+    billing_cleared: false,
+  };
+  const db = {
+    from(table: string) {
+      const filters: Record<string, unknown> = {};
+      const rows: Record<string, Record<string, unknown>> = {
+        discharge_workflows: row,
+        patients: { id: 'patient-b', hospital_id: hospital },
+      };
+      const find = async () => {
+        const candidate = rows[table];
+        const isMatch =
+          !!candidate &&
+          Object.entries(filters).every(([column, wanted]) =>
+            Array.isArray(wanted)
+              ? wanted.includes(candidate[column])
+              : candidate[column] === wanted
+          );
+        return { data: isMatch ? candidate : null, error: null };
+      };
+      const builder = {
+        select: () => builder,
+        eq: (column: string, value: unknown) => ((filters[column] = value), builder),
+        in: (column: string, value: unknown[]) => ((filters[column] = value), builder),
+        insert: () => (writes.push(table), builder),
+        maybeSingle: find,
+        single: find,
+      };
+      return builder;
+    },
+    rpc: async (name: string) => (rpcs.push(name), { data: null, error: null }),
+  };
+  return { db, rpcs, writes };
+}
+
+const ALL_ROLES = ['doctor', 'admin', 'pharmacist', 'receptionist', 'nurse'];
+const caller = { userId: 'u-a', profileId: 'p-a', hospitalId: 'hospital-a', roles: ALL_ROLES };
+
+describe('SEC-009: another hospital', () => {
+  const byWorkflow: Payload[] = [
+    { action: 'approve', workflowId: 'wf-b' },
+    { action: 'reject', workflowId: 'wf-b', reason: 'a real reason' },
+    { action: 'cancel', workflowId: 'wf-b', reason: 'a real reason' },
+    { action: 'discharge_ama', workflowId: 'wf-b', reason: 'a real reason' },
+  ];
+  it.each(byWorkflow)('$action answers 404 and changes nothing', async (payload) => {
+    const { db, rpcs, writes } = databaseOf(OTHER);
+    const reply = await handleDischarge(db, caller, payload);
+    expect(reply.status).toBe(404);
+    expect(rpcs).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  const byPatient: Payload[] = [
+    { action: 'initiate', patientId: 'patient-b' },
+    { action: 'discharge_ama', patientId: 'patient-b', reason: 'a real reason' },
+  ];
+  it.each(byPatient)('$action for their patient answers 403', async (payload) => {
+    const { db, writes } = databaseOf(OTHER);
+    const reply = await handleDischarge(db, caller, payload);
+    expect(reply.status).toBe(403);
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('each role gives only its own clearance', () => {
+  const open = {
+    status: 'staging',
+    current_step: 'pharmacist',
+    pharmacy_cleared: false,
+    billing_cleared: false,
+    initiated_by: 'p-b',
+  };
+  const others: [string, Clearance][] = [
+    ['pharmacist', 'billing'],
+    ['receptionist', 'pharmacy'],
+    ['nurse', 'pharmacy'],
+    ['nurse', 'billing'],
+    ['doctor', 'pharmacy'],
+    ['doctor', 'billing'],
+  ];
+  it.each(others)('%s cannot clear for %s', (role, clearance) => {
+    expect(clearanceFor(open, [role], clearance)).toMatchObject({ ok: false });
+  });
+});
+
+describe('REL-002: two people at once', () => {
+  const migration = fs.readFileSync(
+    path.resolve(process.cwd(), 'supabase/pending-migrations/20261228_discharge.sql'),
     'utf8'
   );
 
-  const migrationSource = fs.readFileSync(
-    path.resolve(
-      process.cwd(),
-      'supabase/migrations/20260909000004_discharge_workflow_row_locking.sql'
-    ),
-    'utf8'
-  );
-
-  describe('AC-1: Multi-Tenant Isolation & Cross-Hospital Scoping', () => {
-    it('scopes discharge workflow fetch explicitly to actor.hospitalId', () => {
-      expect(edgeFunctionSource).toContain(".eq('id', payload.workflowId)");
-      expect(edgeFunctionSource).toContain(".eq('hospital_id', actor.hospitalId)");
-    });
-
-    it('returns 404 when workflow is not found or belongs to another hospital', () => {
-      expect(edgeFunctionSource).toContain('status: 404');
-      expect(edgeFunctionSource).toContain('Workflow not found or access denied');
-    });
-
-    it('scopes all update queries (approve, reject, cancel) with hospital_id', () => {
-      // Check that every update query pins hospital_id
-      const matches = edgeFunctionSource.match(/\.eq\(['"]hospital_id['"], actor\.hospitalId\)/g);
-      expect(matches).toBeDefined();
-      expect(matches!.length).toBeGreaterThanOrEqual(3);
+  it('answers 409 to the one who came second', () => {
+    expect(refusalFor({ code: 'P0001', message: 'STEP_MISMATCH' })).toMatchObject({
+      status: 409,
+      code: 'CONFLICT',
     });
   });
 
-  describe('AC-2: Sequential State Machine Transitions (ADR-0003)', () => {
-    it('defines strict sequential order: doctor -> pharmacist -> billing -> nurse -> completed', () => {
-      expect(edgeFunctionSource).toContain("pharmacist: 'billing'");
-      expect(edgeFunctionSource).toContain("billing: 'nurse'");
-      expect(edgeFunctionSource).toContain("nurse: 'completed'");
-    });
-
-    it('maps step roles strictly to prevent premature or unauthorized actions', () => {
-      expect(edgeFunctionSource).toContain("doctor: ['doctor']");
-      expect(edgeFunctionSource).toContain("pharmacist: ['pharmacist']");
-      expect(edgeFunctionSource).toContain("billing: ['receptionist', 'admin']");
-      expect(edgeFunctionSource).toContain("nurse: ['nurse']");
-    });
-
-    it('enforces role authorization per workflow step with 403 Forbidden', () => {
-      expect(edgeFunctionSource).toContain('status: 403');
-      expect(edgeFunctionSource).toContain("'Forbidden for this workflow step'");
-    });
+  it('locks the row in both functions', () => {
+    expect(migration.match(/FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  describe('AC-3: Race Condition Immunity & Row-Level Locking', () => {
-    it('implements transition_discharge_workflow with SELECT ... FOR UPDATE', () => {
-      expect(migrationSource).toContain(
-        'CREATE OR REPLACE FUNCTION public.transition_discharge_workflow'
-      );
-      expect(migrationSource).toContain('FOR UPDATE');
-      expect(migrationSource).toContain('p_workflow_id');
-      expect(migrationSource).toContain('p_hospital_id');
-      expect(migrationSource).toContain('p_expected_step');
-    });
-
-    it('returns HTTP 409 Conflict when concurrent race occurs or row was already updated', () => {
-      expect(edgeFunctionSource).toContain('status: 409');
-      expect(edgeFunctionSource).toContain('conflict detected or already updated by another user');
-    });
-
-    it('invokes transition_discharge_workflow RPC from edge function', () => {
-      expect(edgeFunctionSource).toContain('transition_discharge_workflow');
-      expect(edgeFunctionSource).toContain('p_expected_step: currentStep');
-    });
+  it('lets only the server call them', () => {
+    for (const name of ['approve_discharge_step', 'transition_discharge_workflow']) {
+      const grants = [
+        ...migration.matchAll(new RegExp(`GRANT EXECUTE ON FUNCTION[^;]*${name}[^;]*;`, 'g')),
+      ];
+      expect(grants.length).toBeGreaterThan(0);
+      for (const [grant] of grants) expect(grant).not.toMatch(/\b(anon|authenticated|PUBLIC)\b/);
+    }
   });
 });

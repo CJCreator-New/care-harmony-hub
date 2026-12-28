@@ -1,159 +1,199 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TestTube2, Calendar, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { usePatientLabResults } from '@/lib/hooks/patients';
-import { format, parseISO } from 'date-fns';
+import { DataError } from '@/components/common/DataStatus';
+import { FlaskConical } from 'lucide-react';
+import { usePatientLabResults, usePatientProfile } from '@/lib/hooks/patients';
+import { PatientStatusBadge } from '@/components/patient/PatientRecordRows';
+import { formatDate } from '@/components/patient/patientFormat';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
+import {
+  ADULT_AGE,
+  evaluateLabPanel,
+  labPatientContext,
+  matchLabPanel,
+} from '@/modules/critical-lab-escalation';
 
-const statusColors: Record<string, string> = {
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  sample_collected: 'bg-info/10 text-info border-info/20',
-  in_progress: 'bg-primary/10 text-primary border-primary/20',
-  completed: 'bg-success/10 text-success border-success/20',
-};
+type OwnRecord = ReturnType<typeof usePatientProfile>['profile'];
+type LabResult = ReturnType<typeof usePatientLabResults>['labResults'][0];
+
+function RangeBadge({ within }: { within: boolean }) {
+  return within ? (
+    <Badge variant="secondary">Within range</Badge>
+  ) : (
+    <Badge variant="destructive">Outside range</Badge>
+  );
+}
+
+/**
+ * Values and ranges come from the same panel evaluation the laboratory uses when it enters the
+ * result. Tests without a known panel show the range and notes the laboratory typed, nothing more.
+ */
+function LabResultItem({ result, patient }: { result: LabResult; patient: OwnRecord }) {
+  const isCompleted = result.status === 'completed';
+  const panel = isCompleted && result.test_name ? matchLabPanel(result.test_name) : null;
+  const entered = (result.results as { rawValues?: Parameters<typeof evaluateLabPanel>[1] } | null)
+    ?.rawValues;
+  const context = labPatientContext(patient, new Date(result.completed_at ?? result.ordered_at));
+  const values = panel && entered ? evaluateLabPanel(panel, entered, context).results : [];
+  // Most ranges are for adults. A child's value is shown without a verdict that could be wrong.
+  const isAdult = (context.ageYears ?? 0) >= ADULT_AGE;
+
+  return (
+    <li className="space-y-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="break-words text-base font-semibold">{result.test_name}</h2>
+          <p className="text-sm text-muted-foreground">
+            {result.test_category && `${result.test_category}. `}
+            {result.completed_at
+              ? `Result from ${formatDate(result.completed_at)}`
+              : `Ordered ${formatDate(result.ordered_at)}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {isCompleted && result.is_critical && values.length === 0 && (
+            <RangeBadge within={false} />
+          )}
+          <PatientStatusBadge kind="lab" status={result.status} />
+        </div>
+      </div>
+
+      {values.length > 0 && (
+        <ul className="divide-y rounded-lg border">
+          {values.map((value) => (
+            <li
+              key={value.parameterId}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2"
+            >
+              <div className="min-w-0">
+                <p>
+                  {value.name}:{' '}
+                  <span className="font-semibold tabular-nums">
+                    {value.value} {value.unit}
+                  </span>
+                </p>
+                {isAdult && (
+                  <p className="text-sm tabular-nums text-muted-foreground">
+                    Reference range: {value.referenceRange}
+                  </p>
+                )}
+              </div>
+              {isAdult && <RangeBadge within={value.status === 'normal'} />}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {isCompleted && (result.normal_range || result.result_notes) && (
+        <dl className="space-y-2">
+          {result.normal_range && (
+            <div>
+              <dt className="text-sm text-muted-foreground">Reference range</dt>
+              <dd className="break-words tabular-nums">{result.normal_range}</dd>
+            </div>
+          )}
+          {result.result_notes && (
+            <div>
+              <dt className="text-sm text-muted-foreground">Notes from the laboratory</dt>
+              <dd className="whitespace-pre-wrap break-words">{result.result_notes}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </li>
+  );
+}
+
+function LabResultList({
+  results,
+  emptyTitle,
+  emptyDescription,
+}: {
+  results: LabResult[];
+  emptyTitle: string;
+  emptyDescription: string;
+}) {
+  // Already loaded: the results are read with the id of this record.
+  const { profile } = usePatientProfile();
+  if (results.length === 0) {
+    return (
+      <div className="surface">
+        <EmptyState icon={FlaskConical} title={emptyTitle} description={emptyDescription} />
+      </div>
+    );
+  }
+  return (
+    <ul className="surface divide-y">
+      {results.map((result) => (
+        <LabResultItem key={result.id} result={result} patient={profile} />
+      ))}
+    </ul>
+  );
+}
 
 export default function PatientLabResultsPage() {
-  const { labResults = [], loading: isLoading } = usePatientLabResults();
-  const skeletonKeys = ['lab-1', 'lab-2', 'lab-3'];
+  const { labResults = [], loading: isLoading, error, refetch } = usePatientLabResults();
 
   const pendingResults = labResults.filter((l) => l.status !== 'completed');
   const completedResults = labResults.filter((l) => l.status === 'completed');
 
-  const LabResultCard = ({ result }: { result: typeof labResults[0] }) => (
-    <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex gap-4">
-            <div className="p-3 rounded-lg bg-primary/10 shrink-0">
-              <TestTube2 className="h-5 w-5 text-primary" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="font-semibold">{result.test_name}</h3>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5" />
-                  Ordered: {format(parseISO(result.ordered_at), 'MMM d, yyyy')}
-                </span>
-                {result.completed_at && (
-                  <span className="flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Completed: {format(parseISO(result.completed_at), 'MMM d, yyyy')}
-                  </span>
-                )}
-              </div>
-              {result.test_category && (
-                <Badge variant="outline" className="mt-2">
-                  {result.test_category}
-                </Badge>
-              )}
-            </div>
-          </div>
-          <Badge className={statusColors[result.status] || statusColors.pending}>
-            {result.status}
-          </Badge>
-        </div>
-
-        {result.status === 'completed' && (result.result_notes || result.normal_range) && (
-          <div className="mt-4 p-3 rounded-lg bg-muted/50 border">
-            {result.normal_range && (
-              <p className="text-sm mb-1">
-                <span className="font-medium">Normal Range:</span> {result.normal_range}
-              </p>
-            )}
-            {result.result_notes && (
-              <p className="text-sm">
-                <span className="font-medium">Notes:</span> {result.result_notes}
-              </p>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">My Lab Results</h1>
-          <p className="text-muted-foreground">View your laboratory test results</p>
-        </div>
+      <div className="space-y-6 text-base">
+        <PageHeader
+          title="Lab results"
+          description="The reference range is the usual range for this test. Ask your doctor what a result means for you."
+        />
 
-        <Tabs defaultValue="all" className="w-full">
-          <TabsList>
-            <TabsTrigger value="all">All ({labResults.length})</TabsTrigger>
-            <TabsTrigger value="pending">Pending ({pendingResults.length})</TabsTrigger>
-            <TabsTrigger value="completed">Completed ({completedResults.length})</TabsTrigger>
-          </TabsList>
+        {hasNoAccess(error) ? (
+          <NoAccess error={error} />
+        ) : error ? (
+          <DataError resource="your lab results" onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <div className="surface divide-y" role="status" aria-label="Loading your lab results">
+            {['a', 'b', 'c'].map((key) => (
+              <div key={key} className="space-y-3 p-4">
+                <Skeleton className="h-5 w-48" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Tabs defaultValue="all">
+            <TabsList>
+              <TabsTrigger value="all">All ({labResults.length})</TabsTrigger>
+              <TabsTrigger value="completed">Ready ({completedResults.length})</TabsTrigger>
+              <TabsTrigger value="pending">Waiting ({pendingResults.length})</TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="all" className="mt-4">
-            {isLoading ? (
-              <div className="space-y-4">
-                {skeletonKeys.map((key) => (
-                  <Skeleton key={key} className="h-32 w-full" />
-                ))}
-              </div>
-            ) : labResults.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <TestTube2 className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-1">No lab results</h3>
-                  <p className="text-muted-foreground text-center">
-                    Your lab test results will appear here.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {labResults.map((result) => (
-                  <LabResultCard key={result.id} result={result} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="pending" className="mt-4">
-            {pendingResults.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <CheckCircle2 className="h-12 w-12 text-success mb-4" />
-                  <h3 className="text-lg font-medium mb-1">All caught up!</h3>
-                  <p className="text-muted-foreground text-center">
-                    No pending lab results.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {pendingResults.map((result) => (
-                  <LabResultCard key={result.id} result={result} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="completed" className="mt-4">
-            {completedResults.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-1">No completed results</h3>
-                  <p className="text-muted-foreground text-center">
-                    Your completed lab results will appear here.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {completedResults.map((result) => (
-                  <LabResultCard key={result.id} result={result} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="all">
+              <LabResultList
+                results={labResults}
+                emptyTitle="No lab results"
+                emptyDescription="When your doctor orders a test, it will appear here with its result."
+              />
+            </TabsContent>
+            <TabsContent value="completed">
+              <LabResultList
+                results={completedResults}
+                emptyTitle="No completed results"
+                emptyDescription="Your completed lab results will appear here."
+              />
+            </TabsContent>
+            <TabsContent value="pending">
+              <LabResultList
+                results={pendingResults}
+                emptyTitle="No tests waiting"
+                emptyDescription="Every test ordered for you has a result."
+              />
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </DashboardLayout>
   );

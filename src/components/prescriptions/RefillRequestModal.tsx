@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useCreateRefillRequest } from '@/hooks/useRefillRequests';
-import { Loader2 } from 'lucide-react';
 
 interface RefillRequestModalProps {
   open: boolean;
@@ -24,44 +30,45 @@ export function RefillRequestModal({ open, onOpenChange, prescription }: RefillR
   const [reason, setReason] = useState('');
   const createRefillRequest = useCreateRefillRequest();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    await (createRefillRequest as any).mutateAsync({
-      prescriptionId: prescription.id,
-      patientId: prescription.patient_id,
-      hospitalId: prescription.hospital_id,
-      reason: reason || undefined,
-    });
 
-    setReason('');
-    onOpenChange(false);
+    // The hook reports a failure. The form then stays open with the reason still in it.
+    createRefillRequest.mutate(
+      { prescription_id: prescription.id, reason: reason || undefined },
+      {
+        onSuccess: () => {
+          setReason('');
+          onOpenChange(false);
+        },
+      }
+    );
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Request Prescription Refill</DialogTitle>
+          <DialogTitle>Request a refill</DialogTitle>
+          <DialogDescription>
+            This request covers every medicine on the prescription.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label>Medications</Label>
-            <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
-              {prescription.items?.map((item) => (
-                <div key={`${item.medication_name}-${item.dosage}`} className="text-sm">
-                  <span className="font-medium">{item.medication_name}</span>
-                  <span className="text-muted-foreground"> - {item.dosage}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ul aria-label="Medicines on this prescription" className="divide-y border-y text-sm">
+            {prescription.items?.map((item) => (
+              <li key={`${item.medication_name}-${item.dosage}`} className="py-2">
+                <span className="font-medium">{item.medication_name}</span>{' '}
+                <span className="text-muted-foreground">{item.dosage}</span>
+              </li>
+            ))}
+          </ul>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="reason">Reason for refill (optional)</Label>
             <Textarea
               id="reason"
-              placeholder="e.g., Running low on medication..."
+              placeholder="For example: I have three days left"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={3}
@@ -73,9 +80,8 @@ export function RefillRequestModal({ open, onOpenChange, prescription }: RefillR
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createRefillRequest.isPending}>
-              {createRefillRequest.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Submit Request
+            <Button type="submit" loading={createRefillRequest.isPending}>
+              Send request
             </Button>
           </DialogFooter>
         </form>

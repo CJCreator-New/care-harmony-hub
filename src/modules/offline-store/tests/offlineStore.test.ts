@@ -133,11 +133,15 @@ describe('offline-store', () => {
       const snap = store2.getSnapshot();
       expect(snap.persistent).toBe(true);
       expect(snap.pendingActions).toHaveLength(1);
-      expect(snap.pendingActions[0]).toMatchObject({ id: queued.id, table: 'vital_signs', data: vitalsPayload });
+      expect(snap.pendingActions[0]).toMatchObject({
+        id: queued.id,
+        table: 'vital_signs',
+        data: vitalsPayload,
+      });
       expect(snap.vitals).toEqual([{ patient_id: 'pt-123', systolic_bp: 141 }]);
     });
 
-    it('a different user never sees the previous user\'s data and gets a new key', async () => {
+    it("a different user never sees the previous user's data and gets a new key", async () => {
       const { adapter, store } = setup();
       await store.open('user-1');
       store.queueAction('create', 'vital_signs', vitalsPayload);
@@ -267,22 +271,41 @@ describe('offline-store', () => {
       expect(failed.length).toBeGreaterThan(0);
     });
 
-    it('rejects oversized actions and caps the queue length', async () => {
+    it('refuses an oversized or surplus action and keeps every waiting one', async () => {
       const { adapter, store } = setup();
       await store.open('user-1');
+      const events: string[] = [];
+      store.onEvent((event) => events.push(event.type));
       expect(store.queueAction('create', 't', { blob: 'x'.repeat(200_000) })).toBeNull();
-      for (let i = 0; i < MAX_PENDING_ACTIONS + 5; i++) store.queueAction('create', 't', { i });
+      expect(events).toEqual(['action-too-large']);
+      for (let i = 0; i < MAX_PENDING_ACTIONS; i++) store.queueAction('create', 't', { i });
+      expect(store.queueAction('create', 't', { i: 'one too many' })).toBeNull();
+      expect(events.at(-1)).toBe('queue-full');
       await store.flush();
+      // The first reading the nurse was told is kept is still there.
       expect(store.getSnapshot().pendingActions).toHaveLength(MAX_PENDING_ACTIONS);
-      expect(store.getSnapshot().pendingActions[0].data).toEqual({ i: 5 });
+      expect(store.getSnapshot().pendingActions[0].data).toEqual({ i: 0 });
       expect(adapter.peek().records).toHaveLength(MAX_PENDING_ACTIONS);
+    });
+
+    it('removes one waiting action and leaves the others', async () => {
+      const { adapter, store } = setup();
+      await store.open('user-1');
+      const first = store.queueAction('create', 'vital_signs', { heart_rate: 80 }, 'Asha Rao');
+      store.queueAction('create', 'vital_signs', { heart_rate: 90 });
+      expect(first?.label).toBe('Asha Rao');
+      await store.removeAction(first!.id);
+      expect(store.getSnapshot().pendingActions.map((a) => a.data)).toEqual([{ heart_rate: 90 }]);
+      expect(adapter.peek().records).toHaveLength(1);
     });
   });
 
   describe('legacy localStorage migration', () => {
     const legacyCache = {
       // The old code object-spread arrays, so lists may be numeric-key objects.
-      patientData: { 0: { id: 'p1', first_name: 'Jane', last_name: 'Doe', date_of_birth: '1980-01-01' } },
+      patientData: {
+        0: { id: 'p1', first_name: 'Jane', last_name: 'Doe', date_of_birth: '1980-01-01' },
+      },
       vitals: [{ patient_id: 'pt-123', systolic_bp: 150 }],
       medications: [{ name: '__ENCRYPTED__1', dosage: '5mg' }],
       syncStatus: 'pending',
@@ -303,7 +326,10 @@ describe('offline-store', () => {
 
     it('migrates the plaintext cache into the encrypted store, then deletes every legacy key', async () => {
       window.localStorage.setItem('care-harmony-offline-cache', JSON.stringify(legacyCache));
-      window.localStorage.setItem('offline_patients_cache', JSON.stringify([{ first_name: 'Imported' }]));
+      window.localStorage.setItem(
+        'offline_patients_cache',
+        JSON.stringify([{ first_name: 'Imported' }])
+      );
       window.localStorage.setItem('offline_actions_queue', '[]');
       window.localStorage.setItem('sidebar-collapsed', 'true');
 
@@ -336,13 +362,25 @@ describe('offline-store', () => {
   });
 
   it('acceptance (SECF-06): no web-storage key contains PHI field names after an offline session', async () => {
-    window.localStorage.setItem('care-harmony-offline-cache', JSON.stringify({ pendingActions: [] }));
+    window.localStorage.setItem(
+      'care-harmony-offline-cache',
+      JSON.stringify({ pendingActions: [] })
+    );
     const { store } = setup();
     await store.open('nurse-1');
-    store.cacheData('patientData', { first_name: 'Jane', last_name: 'Doe', date_of_birth: '1980-01-01', allergies: 'penicillin' });
+    store.cacheData('patientData', {
+      first_name: 'Jane',
+      last_name: 'Doe',
+      date_of_birth: '1980-01-01',
+      allergies: 'penicillin',
+    });
     store.cacheData('vitals', vitalsPayload);
     store.queueAction('create', 'vital_signs', vitalsPayload);
-    store.queueAction('update', 'consultations', { id: 'c1', patient_id: 'pt-123', clinical_notes: 'notes' });
+    store.queueAction('update', 'consultations', {
+      id: 'c1',
+      patient_id: 'pt-123',
+      clinical_notes: 'notes',
+    });
     store.setOnline(true);
     await store.sync();
     store.setOnline(false);

@@ -1,387 +1,61 @@
-# CareHarmony HIMS - Role-Based Workflows & User Journeys
+# How a patient moves through the hospital
 
-> [!NOTE]
-> **Pre-ADR-0012 workflows.** These journeys predate ADR-0012 (hybrid queue),
-> ADR-0013 (offline-first nursing queue), ADR-0014 (concurrent discharge staging)
-> and ADR-0015 (moderated portal booking). Where they differ, the ADRs and
-> [PRODUCT_GUIDE.md §3](../PRODUCT_GUIDE.md#3-the-end-to-end-patient-journey) are
-> authoritative.
+This page shows who does what, in which order, and who hears about it. The first table follows an outpatient from the front desk to the payment. The second follows a discharge. Your own guide has the details of your part.
 
-**Document Version**: 1.2.1  
-**Last Updated**: April 8, 2026
+When a step is finished, the app sends a **notice** to the people who act next. You find it under the bell at the top and on **Notifications**. Some notices also come with a task: tasks are on **Hand-offs**, under **Waiting for you**, until you press **Done**.
 
----
+## An outpatient, from arrival to payment
 
-## Quick Reference: Domain-Specific Workflows
+| Step                            | Who                   | Page and button                                                                                                    | Who is told, and how                                                                                                                             | What stops it                                                                                                                             |
+| ------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Arrival                      | Receptionist          | **Dashboard** (**Front desk**), **Check in**. Search first, then choose the patient or register a new one.         | All nurses get a notice with the queue number.                                                                                                   | You must tick that the patient, or someone with them, gave this name and age. A new patient needs a name, age and sex.                    |
+| 2. Getting ready                | Nurse                 | **Dashboard** (**Nursing**) or **Queue**, **Start prep**, then **Mark ready for doctor**                           | The doctor the patient is assigned to gets a notice. If there is none, all doctors do.                                                           | Vital signs, or the reason they were not taken, and why the patient came today. It also needs a connection.                               |
+| 3. Choosing a doctor, if needed | Nurse or Receptionist | **Queue**, **Send to a doctor**, then **Send to doctor**                                                           | That doctor gets a notice.                                                                                                                       | You must choose the doctor. **Emergency triage bypass** skips step 2 and needs a written reason.                                          |
+| 4. Consultation                 | Doctor                | **Dashboard**, **See next patient**                                                                                | Nobody gets a notice. The queue shows the patient as **In service**.                                                                             | A patient who is not ready yet is not offered here. Use **Claim** in the queue below to take them anyway.                                 |
+| 5. Tests and medicines          | Doctor                | The step **Treatment plan** of the visit. A test can go at once with **Send now**; everything else goes in step 6. | The laboratory gets a notice for tests.                                                                                                          | A medicine that is not safe for this patient must be changed or removed. For a smaller risk you must write your reason.                   |
+| 6. End of the visit             | Doctor                | The step **Summary and hand-off**, **Complete consultation**                                                       | Pharmacists get a notice for the medicines, the laboratory for the tests, and the front desk to prepare the bill.                                | A chief complaint, a diagnosis or impression, and a plan or an order. If an order cannot be sent, the note stays open and says which one. |
+| 7. Laboratory                   | Lab Technician        | **Laboratory**: **Collect sample**, run the test, then **Enter result**                                            | The doctor who ordered the test gets a notice and a task. If a sample cannot be used, that doctor and the nurses get a notice to take a new one. | A critical result stays open until a doctor or nurse has read it back and the laboratory has pressed **Record read-back**.                |
+| 8. Pharmacy                     | Pharmacist            | **Pharmacy**: check the prescription, then give out the medicines                                                  | Nobody has to act next, so nobody gets a notice. A question goes to the doctor who prescribed, as a notice and a task.                           | A prescription with an open question waits for the doctor's answer.                                                                       |
+| 9. Bill                         | Receptionist or Admin | **Billing**, **New invoice**, then **Create invoice**                                                              | The front desk gets a notice when an administrator made the bill.                                                                                | At least one item, and a price for each. Type 0 if it is free.                                                                            |
+| 10. Payment                     | Receptionist or Admin | **Billing**, **Take payment**. On **Front desk** the button is **Take a payment**.                                 | Nobody gets a notice. Give the patient the receipt.                                                                                              | Nothing can be taken on an invoice that is paid or cancelled.                                                                             |
 
-### Index to Workflow Documents
+Steps 7 and 8 happen at the same time, and either can be missing. The patient may pay before or after them.
 
-| Role               | Workflows                                          | Pages | Document                                    |
-| ------------------ | -------------------------------------------------- | ----- | ------------------------------------------- |
-| **Patient**        | Self-serve portal, book appointments, view records | 3-5   | [Patient Workflows](./patient.md)           |
-| **Receptionist**   | Appointments, check-in, insurance verification     | 4-6   | [Receptionist Workflows](./receptionist.md) |
-| **Doctor**         | Consultations, orders, approvals                   | 5-8   | [Doctor Workflows](./doctor.md)             |
-| **Nurse**          | Vital signs, medication admin, care plans          | 4-7   | [Nurse Workflows](./nurse.md)               |
-| **Pharmacist**     | Dispensing, inventory, drug interactions           | 3-5   | [Pharmacist Workflows](./pharmacist.md)     |
-| **Lab Technician** | Specimen collection, results entry, QC             | 3-5   | [Lab Tech Workflows](./lab_technician.md)   |
-| **Admin**          | User management, settings, compliance              | 6-10  | [Admin Workflows](./admin.md)               |
+- **The patient leaves the queue at step 6.** Use **Check out** on **Front desk** only for a patient who still shows as in service. Money that is due does not stop a check-out: the amount stays on **Billing**.
+- **Dangerous readings do not wait for the next step.** When a nurse saves critical vital signs, or the laboratory enters a critical result, a doctor gets an urgent notice at once. Vital signs go to the patient's own doctor, and a result to the doctor who ordered it. If there is no such doctor, or that doctor is the one sending it, all other doctors get it. If the hospital has no other active doctor, the administrators do.
+- **A notice can be missed.** If the patient is getting worse, call the doctor. For an ambulance, call 108 or 112.
 
----
+## A discharge
 
-## Cross-Role Journey Maps
+Everyone works on the page **Discharge**. What you have to do is under **Waiting for you**, and the rest is under **With others**. Pharmacy and billing work at the same time, in any order.
 
-### Journey 1: Patient Appointment to Doctor Consultation
+| Step                           | Who                                      | Button                                                                                                                | Who is told, and how                                                                                        | What stops it                                                                                                                             |
+| ------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Sign                        | Doctor or Admin                          | **Start a discharge**, then **Sign and start**                                                                        | Pharmacists and the front desk get a notice.                                                                | The diagnosis, where the patient goes and their condition. A patient can have only one open discharge.                                    |
+| 2. Medicines                   | Pharmacist                               | **Clear medicines**, then **Clear the medicines**                                                                     | Nurses get a notice when the bill is cleared too.                                                           | Every medicine needs an answer: **Takes home**, **Buys outside** or **Stops**. **Takes home** is refused until the medicine is dispensed. |
+| 3. Bill                        | Receptionist or Admin                    | **Clear bill**, then **Clear the bill**                                                                               | Nurses get a notice when the medicines are cleared too.                                                     | Money that is still due, or no invoice at all. You can go on only with a written reason, which stays in the record.                       |
+| 4. Release                     | Nurse                                    | **Release**, then **Release the patient**                                                                             | Nobody. The discharge moves to **Finished in the last 7 days**.                                             | Steps 1 to 3 must be done. You must tick six checks at the bedside and write the NEWS2 score. Above 4 the patient cannot be released.     |
+| Something is wrong             | Pharmacist, Receptionist, Admin or Nurse | Open your step, then **Send back** or **Send back to the doctor**                                                     | The doctor who started it gets a notice with your reason. The front desk can also send it back to pharmacy. | You must write the reason.                                                                                                                |
+| Sign again                     | Doctor                                   | **Sign again**                                                                                                        | Pharmacists and the front desk get a notice.                                                                | You must write what you changed. Pharmacy and billing then clear it again.                                                                |
+| The patient stays              | The doctor who started it, or Admin      | **Cancel discharge**                                                                                                  | Those who were preparing it get a notice.                                                                   | You must write the reason.                                                                                                                |
+| Leaving against medical advice | Doctor or Admin                          | **Start a discharge**, tick **The patient is leaving against medical advice**, then **Record leaving against advice** | The front desk gets a notice to check what is still to be paid.                                             | Both ticks, and the risks you explained. Pharmacy, billing and the nurse do not have to clear it.                                         |
 
-```
-START: Patient wants appointment
-    ↓
-PATIENT (Portal): Browse available doctors + slots
-PATIENT (Portal): Book appointment → Choose date/time/reason
-    ↓
-SYSTEM: Send confirmation SMS/Email to patient
-    ↓
-DAY OF APPOINTMENT
-    ↓
-PATIENT (Clinic): Arrive 15 min early
-RECEPTIONIST: Verify identity + insurance
-RECEPTIONIST: Mark check-in; assign queue #
-NURSE: Take vitals
-    ↓
-DOCTOR: View patient in queue
-DOCTOR: Call patient into consultation room
-DOCTOR: Document HPI (History of Present Illness)
-DOCTOR: Perform examination
-DOCTOR: Document assessment + plan
-DOCTOR: Order labs/imaging (if needed)
-DOCTOR: Write prescriptions (if needed)
-DOCTOR: Mark consultation complete
-    ↓
-NURSE: Provide discharge instructions
-RECEPTIONIST: Handle payment/billing
-    ↓
-END: Patient leaves clinic
-    ↓
-24-48 HRS LATER:
-PATIENT (Portal): View consultation notes
-NURSE: Follow-up call (if needed)
-    ↓
-END: Complete
-```
+If the page says that discharges cannot be shown or saved yet, ask your administrator (`20261228_discharge.sql`).
 
-### Journey 2: Doctor Order to Lab Result to Patient Notification
+## When nobody was told
 
-```
-DURING CONSULTATION:
-DOCTOR: Reviews symptoms → Decides to order lab test
-DOCTOR: Selects test type (e.g., Complete Blood Count)
-DOCTOR: Specifies clinical indication + specimen requirements
-DOCTOR: Mark as priority (Routine / Urgent / STAT)
-    ↓
-IMMEDIATELY:
-SYSTEM: Notification to Lab Tech Queue
-LAB TECH: Receives alert "New specimen collection needed"
-    ↓
-DURING LAB PROCESSING (4-24 HRS):
-LAB TECH: Schedules specimen collection (patient contacted if needed)
-LAB TECH: Collects specimen + barcodes + logs collector/time
-LAB TECH: Transports to analyzer
-ANALYZER: Runs test + generates results
-SYSTEM: Compares to reference ranges → Flags abnormals
-    ↓
-CRITICAL VALUE? → Immediate Phone Alert to Doctor
-NORMAL? → Pending approval workflow
-    ↓
-DOCTOR: Reviews result in patient chart
-DOCTOR: Compares to prior results + clinical context
-DOCTOR: Adds assessment (if needed)
-DOCTOR: Approves result
-    ↓
-SYSTEM: Patient notified "Lab result available"
-    ↓
-PATIENT (Portal): Views result within 30 min
-PATIENT (Portal): Sees doctor's assessment + next steps
-    ↓
-END: Patient informed
-```
+The app counts who really has a notice, and says so when the answer is nobody. Your work is saved, but the next person does not know about it.
 
-### Journey 3: Doctor Prescription Order to Patient Pickup
+| You see                            | What to do                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **No nurse has been told**         | The patient is in the queue. Tell a nurse yourself.                                                          |
+| **Not sent. Call the doctor now.** | Critical vital signs reached no doctor. Call now.                                                            |
+| **No notice was sent.**            | The patient is on the doctor's list. Tell the doctor if the patient should not wait.                         |
+| **Still to do by hand**            | It is on the doctor's screen after a visit. Do each line, such as sending the patient to the front desk.     |
+| **Tell them yourself.**            | It is in the message after a step of a discharge, with the people who got no notice. Phone them or go there. |
 
-```
-DURING CONSULTATION:
-DOCTOR: Reviews patient medications + allergies (system validates)
-DOCTOR: Creates prescription (drug + dose + frequency)
-    ↓
-SYSTEM: Checks Drug Interactions (vs other meds + allergies)
-  IF NO CONFLICTS → Green light
-  IF YELLOW FLAG → Alert doctor; doctor acknowledges
-  IF RED FLAG → Block; suggest alternative
-    ↓
-DOCTOR: Reviews prescription
-DOCTOR: E-signs (timestamp + cryptographic signature)
-STATUS: Signed
-    ↓
-SYSTEM:
-  - Notifications: Pharmacist + Patient ("Rx ready at pharmacy")
-  - Audit log: Doctor signature + timestamp
-    ↓
-PHARMACIST (Pharmacy):
-  - Queue updated with new Rx
-  - Verifies drug in stock
-  - IF out of stock → Contacts doctor
-  - IF in stock → Scans barcode + lot number
-  - Prepares medication + labels
-  - Status: Dispensed
-    ↓
-SYSTEM: Patient notified "Ready for pickup at [Pharmacy]"
-    ↓
-PATIENT: Arrives at pharmacy with ID
-PHARMACIST: Verifies patient identity
-PHARMACIST: Provides medication + counseling
-PHARMACIST: Confirms patient understands usage
-    ↓
-Status: Picked Up
-AUDIT: All steps logged (who, what, when, signature)
-    ↓
-END: Patient has medication
-```
+## What the app does not do
 
----
-
-## Detailed Workflow: Doctor Consultation
-
-### Step-by-Step Process
-
-#### 1. Patient Arrives (Check-In)
-
-```
-T-15 min: Patient checks in at receptionist
-  - Receptionist verifies ID + insurance
-  - Updates demographics (address, phone, emergency contact)
-  - Reviews allergy list (confirm still accurate)
-  - Marks status: "Checked In"
-  - Prints patient summary card (demographics, allergies, meds)
-
-T-10 min: Nurse takes vitals
-  - BP, HR, Temp, RR, O2 sat
-  - Weight, height (if first visit)
-  - Screens: Pain level, mobility, safety concerns
-  - System compares to prior results:
-    - Yellow alert if abnormal trend
-    - Red alert if critically abnormal (e.g., BP 180/110)
-  - Nurse documents findings in patient chart
-```
-
-#### 2. Doctor Consultation
-
-```
-T+0 min: Doctor views patient in queue
-  - Queue shows: [Patient Name] | [Age] | [Reason] | [Wait Time]
-  - Doctor clicks → Patient chart loads
-  - Chart displays:
-    - Demographics, allergies, current medications
-    - Recent vitals (just taken by nurse)
-    - Past medical history
-    - Prior relevant notes (searchable)
-
-T+0-1 min: Doctor reviews chart before entering room
-  - Glances at vitals: Any red flags?
-  - Allergies confirmed
-  - Meds cross-checked
-
-T+1-15 min: In-room consultation
-  - Greets patient, explains reason for visit
-  - Takes "History of Present Illness" (HPI):
-    * When did symptoms start?
-    * What makes it better/worse?
-    * Any associated symptoms?
-  - Physical examination (documented via keyboard or voice)
-  - Differential diagnosis (system suggests if enabled)
-
-T+15 min: Assessment & Plan
-
-ASSESSMENT: Doctor's interpretation
-  - Primary diagnosis (ICD-10 code)
-  - Comorbidities relevant to chief complaint
-  - Clinical reasoning documented
-
-PLAN: What happens next
-  1. Orders (if needed):
-     - Lab tests (with clinical indication)
-     - Imaging (with indication)
-     - Specialist referrals
-  2. Prescriptions (with drug interaction check):
-     - Drug name + dose + route + frequency + duration
-  3. Patient instructions:
-     - Activity restrictions
-     - Diet modifications
-     - When to follow up
-  4. Follow-up:
-     - Schedule next appointment (if needed)
-     - Timeline for result review
-
-T+18 min: Close consultation
-  - Nurse notes any discharge instructions
-  - Mark in EHR: "Consultation Complete"
-  - Patient checks out
-```
-
-#### 3. Post-Visit (Next 24 Hours)
-
-```
-LAB RESULTS ENTRY:
-  - Lab tech enters results from analyzer
-  - Critical values flagged → Doctor immediate alert
-  - Non-critical results → Pending doctor review
-
-LAB APPROVAL:
-  - Doctor reviews result vs clinical context
-  - IF matches expected finding → Approve, add note
-  - IF unexpected → Order additional tests, add note
-  - Status: Approved → Patient notified
-
-PRESCRIPTION FULFILLMENT:
-  - Pharmacist dispenses Rx
-  - Patient notifies to pickup
-  - Patient visits pharmacy
-
-FOLLOW-UP:
-  - If urgent concerns → Nurse calls patient same day
-  - If routine → Patient portal updated with visit summary
-  - If referral → Specialist receives referral electronically
-```
-
----
-
-## High-Priority Workflows (Patient Safety Focused)
-
-### Critical Value Alert Workflow
-
-```
-Lab Result with Critical Value Detected
-    ↓
-IMMEDIATE (< 1 min):
-  - Alert to doctor (phone call OR in-app alert)
-  - Alert to ordering physician specifically
-  - Escalation if no response in 5 min
-    ↓
-DOCTOR RESPONSE (5-15 min):
-  - Doctor views result + patient chart
-  - Decision: Immediate action? (e.g., admit to hospital)
-  - Document decision in chart
-    ↓
-IF EMERGENCY:
-  - Admit patient to ICU
-  - Transfer from clinic to ED
-  - Notify family
-    ↓
-IF MANAGEABLE:
-  - Call patient with guidance
-  - Schedule urgent follow-up appt
-  - Email visit instructions
-    ↓
-AUDIT LOG (Immutable):
-  - Time critical value detected
-  - Doctor notified at [timestamp]
-  - Doctor acknowledged at [timestamp]
-  - Action taken: [description]
-  - Result: Patient outcome (positive, investigating, etc.)
-```
-
-### Drug Interaction Alert Workflow
-
-```
-Doctor enters prescription for patient already on meds
-    ↓
-SYSTEM CHECKS:
-  - Drug vs patient's active medications
-  - Drug vs patient's allergies
-  - Drug vs patient's renal/hepatic function (if applicable)
-    ↓
-NO INTERACTION FOUND:
-  - Green light: "Safe to prescribe"
-  - Doctor continues to sign
-    ↓
-YELLOW FLAG (Consider but OK):
-  - Alert: "Monitor for side effects X, Y, Z"
-  - Doctor acknowledges
-  - System logs acknowledgment
-  - Doctor continues to sign
-    ↓
-RED FLAG (Dangerous):
-  - BLOCK: "Cannot prescribe: Life-threatening interaction"
-  - Suggest alternative drug class
-  - Doctor can override ONLY with:
-    - Chief complaint documented (why necessary despite risk)
-    - Supervisor approval (if junior doctor)
-    - Patient consent documented
-    ↓
-If override justified:
-  - Additional safety measures documented
-  - Pharmacist alerted (double-check before dispensing)
-  - Close monitoring recommended (patient called in 24h)
-```
-
----
-
-## Workflow Troubleshooting
-
-### Common Issues & Resolutions
-
-| Issue                                                             | Root Cause                                | Resolution                                              |
-| ----------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
-| Doctor can't see patient allergies                                | Allergies not entered during registration | Receptionist updates allergies BEFORE consultation      |
-| Prescription won't go through                                     | Drug not in hospital formulary            | Doctor selects alternative or requests exception        |
-| Lab results not appearing                                         | Lab tech hasn't entered results           | Check lab analyzer status; if down, manual entry needed |
-| Critical value alert not sent                                     | Doctor's phone # not in system            | Admin updates contact info immediately                  |
-| Patient says appointment was cancelled but system shows scheduled | Patient no-show not marked                | Manual review + communication with patient              |
-
----
-
-## Workflow Constraints & SLAs
-
-### Service Level Agreements (SLAs)
-
-| Workflow Event                                 | Target Time | Hard Limit |
-| ---------------------------------------------- | ----------- | ---------- |
-| Check-in to vitals done                        | 10 min      | 15 min     |
-| Patient checked in to doctor starting visit    | 30 min      | 45 min     |
-| Consultation completion to discharge           | 20 min      | 30 min     |
-| Lab critical value → Doctor alert              | 1 min       | 5 min      |
-| Lab critical value → Doctor acknowledgment     | 15 min      | 30 min     |
-| Prescription signed to pharmacist notification | 30 sec      | 1 min      |
-| Pharmacist dispense to patient notification    | 5 min       | 10 min     |
-| Patient self-book verification email           | 10 sec      | 30 sec     |
-
-### Capacity Constraints
-
-| Resource                  | Capacity              | Utilization Target    |
-| ------------------------- | --------------------- | --------------------- |
-| Doctor appointment slots  | 40/day (15-min slots) | 85% (34 appointments) |
-| Lab specimens/day         | 500                   | 90% (450)             |
-| Pharmacy transactions/day | 1000                  | 80% (800)             |
-
----
-
-## Documentation Navigation
-
-### For Feature Implementation
-
-- **Starting feature**: See the role guides in this folder and [../product/API_REFERENCE.md](../product/API_REFERENCE.md)
-- **Data model**: See [DATA_MODEL.md](../product/DATA_MODEL.md)
-- **API details**: See [API_REFERENCE.md](../product/API_REFERENCE.md)
-- **Testing**: See [TESTING_STRATEGY.md](../product/TESTING_STRATEGY.md)
-
-### For Role-Specific Details
-
-- Create individual workflow markdown files in `/docs/workflows/`:
-  - `patient.md`
-  - `receptionist.md`
-  - `doctor.md`
-  - `nurse.md`
-  - `pharmacist.md`
-  - `lab_technician.md`
-  - `admin.md`
-
----
-
-**Next**: Pick a specific workflow and implement it end-to-end (frontend + backend + tests).
+- These steps send no SMS, WhatsApp message or email to the patient. Tell the patient where to go next.
+- A notice does not ring a phone. For anything urgent, call.
+- To ask a colleague something, use **Messages**: choose the person under **Write to**, then press **Send**.

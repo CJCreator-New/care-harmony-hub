@@ -1,7 +1,7 @@
 /**
  * Unified Clinical Order Safety Engine (`OrderSafetyEngine`)
  *
- * CareSync HIMS Deep Module
+ * CareHarmony HIMS Deep Module
  * Single public entry point for clinical order safety verification,
  * fail-closed CDS invariants, and prescribing decision support.
  */
@@ -43,19 +43,22 @@ export {
 // Production Adapters
 export {
   SupabaseLocalDdiAdapter,
-  HttpRxNormAdapter,
   SupabaseActivityLogAuditAdapter,
-  SupabaseAuditLoggerAdapter,
   loadPatientClinicalRecord,
-  writeIntakeToPatientRecord,
   type LoadedPatientRecord,
 } from './adapters/SupabaseAdapters';
+export {
+  savePatientRecordLists,
+  writeIntakeToPatientRecord,
+  type SaveRecordListsResult,
+} from './adapters/patientRecordLists';
 
 // Mapping from application records to engine inputs
 export {
   toOrderItems,
   parseDoseMg,
   parseDosesPerDay,
+  parseUnitCount,
   inferRoute,
   normalizeAllergyList,
   medicationsFromRecord,
@@ -74,13 +77,17 @@ export {
   type PrescriptionSafetyColumns,
 } from './core/safetyRecord';
 export {
+  changeRecordLists,
   mergeIntakeIntoPatientRecord,
+  readRecordLists,
   type IntakeClinicalText,
+  type PatientRecordLists,
   type PatientRecordPatch,
+  type RecordListsChange,
 } from './core/intakeRecord';
 
 // Core Rules & Taxonomies
-export { ALLERGEN_CLASS_MAP, normalizeAllergyTerm } from './core/allergyEngine';
+export { ALLERGEN_CLASS_MAP, allergiesAgainst, normalizeAllergyTerm } from './core/allergyEngine';
 export {
   AAP_DOSING_RULES,
   type AAPDosingRule,

@@ -1,46 +1,41 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  AuthAside,
+  AuthField,
+  AuthLayout,
+  AuthLink,
+  PasswordInput,
+  RegistrationStepper,
+} from '@/components/auth/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { clearDevTestRole } from '@/utils/devRoleSwitch';
 import { setHospitalSignupInFlight } from '@/lib/onboarding/hospitalSignupInFlight';
-import {
-  Activity,
-  Eye,
-  EyeOff,
-  Loader2,
-  ArrowLeft,
-  Check,
-  X,
-  Building2,
-  User,
-  Users,
-} from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { toast } from 'sonner';
 import { describeAuthError } from '@/lib/auth/authErrors';
-
-const passwordRequirements = [
-  { regex: /.{8,}/, label: 'At least 8 characters' },
-  { regex: /[A-Z]/, label: 'One uppercase letter' },
-  { regex: /[a-z]/, label: 'One lowercase letter' },
-  { regex: /[0-9]/, label: 'One number' },
-  { regex: /[!@#$%^&*]/, label: 'One symbol (!@#$%^&*)' },
-];
+import { passwordProblems } from '@/utils/passwordPolicy';
 
 interface FormErrors {
   [key: string]: string;
 }
 
+/** Field ids match the error keys. */
+function focusFirstError(errors: FormErrors) {
+  const firstId = Object.keys(errors)[0];
+  if (firstId) document.getElementById(firstId)?.focus();
+}
+
 export default function SignupPage() {
   const [step, setStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -63,6 +58,7 @@ export default function SignupPage() {
   const [isAdminEmailAvailable, setIsAdminEmailAvailable] = useState<boolean | null>(null);
   const [checkingAdminEmail, setCheckingAdminEmail] = useState(false);
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   // Email availability check for hospital
   useEffect(() => {
@@ -118,7 +114,6 @@ export default function SignupPage() {
     const timer = setTimeout(checkEmail, 500);
     return () => clearTimeout(timer);
   }, [adminEmail]);
-  const [confirmPassword, setConfirmPassword] = useState('');
 
   const { signup, createHospitalAndProfile } = useAuth();
   const navigate = useNavigate();
@@ -157,6 +152,7 @@ export default function SignupPage() {
     if (!licenseNumber.trim()) newErrors.licenseNumber = 'License number is required';
 
     setErrors(newErrors);
+    focusFirstError(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
@@ -172,10 +168,7 @@ export default function SignupPage() {
       newErrors.adminEmail = 'This email is already associated with an account';
     }
 
-    const allPasswordRequirementsMet = passwordRequirements.every((req) =>
-      req.regex.test(password)
-    );
-    if (!allPasswordRequirementsMet) {
+    if (passwordProblems(password).length > 0) {
       newErrors.password = 'Password does not meet requirements';
     }
 
@@ -184,6 +177,7 @@ export default function SignupPage() {
     }
 
     setErrors(newErrors);
+    focusFirstError(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
@@ -245,11 +239,9 @@ export default function SignupPage() {
         return;
       }
 
-      toast.success('Registration Successful!', {
-        description: "Welcome to CareHarmony HIMS. Now let's set up your team...",
-      });
+      toast.success('Hospital registered');
       clearDevTestRole();
-      navigate('/hospital/role-setup');
+      navigate('/dashboard');
     } catch (error) {
       console.error('Signup error:', error);
       setSubmitError(describeAuthError(error, 'signup'));
@@ -259,13 +251,53 @@ export default function SignupPage() {
     }
   };
 
+  const hospitalEmailTaken = isHospitalEmailAvailable === false;
+  const adminEmailTaken = isAdminEmailAvailable === false;
+
   return (
-    <div id="main-content" tabIndex={-1} className="min-h-screen flex">
+    <AuthLayout
+      title={step === 1 ? 'Register your hospital' : 'Administrator Account'}
+      description={
+        step === 1
+          ? 'Start with the hospital. All fields are required.'
+          : 'You manage staff, settings and the audit log with this account. All fields are required.'
+      }
+      progress={
+        <RegistrationStepper current={step === 1 ? 0 : 1} onStepSelect={() => setStep(1)} />
+      }
+      topLink={<AuthLink to="/hospital/login">Sign in</AuthLink>}
+      footer={
+        <p>
+          Joining a hospital that already uses CareHarmony? Open the join link from your
+          administrator instead.
+        </p>
+      }
+      aside={
+        <AuthAside
+          title="What happens"
+          items={[
+            {
+              term: '1. Hospital',
+              detail: 'Address, contact details and the hospital licence number.',
+            },
+            {
+              term: '2. Admin',
+              detail:
+                'Your own sign-in. Administrators need an authenticator app, so keep your phone ready.',
+            },
+            {
+              term: 'Then your dashboard',
+              detail: 'It lists what to set up first: departments, staff and medicines.',
+            },
+          ]}
+        />
+      }
+    >
       <Helmet>
         <title>Hospital Signup | CareHarmony HIMS</title>
         <meta
           name="description"
-          content="Create a new hospital account on CareHarmony HIMS to onboard staff, manage patients, and run a modern healthcare facility."
+          content="Register your hospital on CareHarmony HIMS, create the administrator account and add your staff."
         />
         <link rel="canonical" href="/hospital/signup" />
         <meta property="og:title" content="Hospital Signup | CareHarmony HIMS" />
@@ -275,440 +307,186 @@ export default function SignupPage() {
         />
         <meta property="og:url" content="/hospital/signup" />
       </Helmet>
-      {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-2/5 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line surface-noise relative overflow-hidden p-12 flex-col justify-between text-white">
-        <div className="relative z-10">
-          <Link to="/hospital" className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-white/20 backdrop-blur">
-              <Activity className="w-6 h-6" />
-            </div>
-            <span className="text-2xl font-bold">CareHarmony HIMS</span>
-          </Link>
-        </div>
 
-        <div className="space-y-6 relative z-10">
-          <h1 className="font-display font-normal italic text-4xl leading-tight">
-            Register Your
-            <br />
-            Healthcare Facility
-          </h1>
-          <p className="text-lg text-white/80 max-w-md">
-            Join hundreds of hospitals using CareHarmony HIMS to streamline their healthcare
-            operations.
-          </p>
-
-          {/* Steps indicator */}
-          <div className="space-y-4">
-            <div
-              className={cn(
-                'flex items-center gap-3 p-4 rounded-xl transition-all',
-                step >= 1 ? 'bg-white/20 backdrop-blur' : 'bg-white/5'
-              )}
-            >
-              <div
-                className={cn(
-                  'flex items-center justify-center w-10 h-10 rounded-full',
-                  step >= 1 ? 'bg-white text-primary' : 'bg-white/10 text-white/50'
-                )}
-              >
-                <Building2 className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="font-semibold">Hospital Information</p>
-                <p className="text-sm text-white/70">Facility details and contact info</p>
-              </div>
-              {step > 1 && <Check className="w-5 h-5 ml-auto" />}
-            </div>
-
-            <div
-              className={cn(
-                'flex items-center gap-3 p-4 rounded-xl transition-all',
-                step >= 2 ? 'bg-white/20 backdrop-blur' : 'bg-white/5'
-              )}
-            >
-              <div
-                className={cn(
-                  'flex items-center justify-center w-10 h-10 rounded-full',
-                  step >= 2 ? 'bg-white text-primary' : 'bg-white/10 text-white/50'
-                )}
-              >
-                <User className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="font-semibold">Administrator Account</p>
-                <p className="text-sm text-white/70">Create your admin credentials</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-white/5">
-              <div className="flex items-center justify-center w-10 h-10 rounded-full bg-white/10 text-white/50">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="font-semibold text-white/70">Assign Staff Roles</p>
-                <p className="text-sm text-white/50">Invite team members (next step)</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="text-sm text-white/60 relative z-10">
-          © {new Date().getFullYear()} CareHarmony
-        </div>
-      </div>
-
-      {/* Right Panel - Form */}
-      <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
-        <div className="w-full max-w-lg space-y-8">
-          <div className="lg:hidden flex items-center justify-center mb-8">
-            <Link to="/hospital" className="flex items-center gap-2">
-              <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary">
-                <Activity className="w-6 h-6 text-primary-foreground" />
-              </div>
-              <span className="text-2xl font-bold">CareHarmony HIMS</span>
-            </Link>
-          </div>
-
-          {/* Mobile step progress — mirrors the left panel on small screens */}
-          <div className="lg:hidden" aria-label={`Step ${step} of 2`}>
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex items-center gap-2 flex-1">
-                <div
-                  className={cn(
-                    'flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold shrink-0 transition-colors',
-                    step >= 1
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  {step > 1 ? <Check className="w-4 h-4" /> : '1'}
-                </div>
-                <span
-                  className={cn(
-                    'text-sm font-medium',
-                    step >= 1 ? 'text-foreground' : 'text-muted-foreground'
-                  )}
-                >
-                  Hospital Info
-                </span>
-              </div>
-              <div
-                className={cn(
-                  'h-0.5 flex-1 rounded transition-colors',
-                  step > 1 ? 'bg-primary' : 'bg-border'
-                )}
+      <form
+        noValidate
+        onSubmit={
+          step === 1
+            ? (e) => {
+                e.preventDefault();
+                handleNext();
+              }
+            : handleSubmit
+        }
+      >
+        {step === 1 ? (
+          <div key="hospital" className="space-y-5">
+            <AuthField id="hospitalName" label="Hospital Name *" error={errors.hospitalName}>
+              <Input
+                autoComplete="organization"
+                value={hospitalName}
+                onChange={(e) => setHospitalName(e.target.value)}
               />
-              <div className="flex items-center gap-2 flex-1 justify-end">
-                <span
-                  className={cn(
-                    'text-sm font-medium',
-                    step >= 2 ? 'text-foreground' : 'text-muted-foreground'
-                  )}
-                >
-                  Admin Account
-                </span>
-                <div
-                  className={cn(
-                    'flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold shrink-0 transition-colors',
-                    step >= 2
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  2
-                </div>
-              </div>
+            </AuthField>
+
+            <AuthField id="address" label="Address *" error={errors.address}>
+              <Input
+                autoComplete="street-address"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </AuthField>
+
+            <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+              <AuthField id="city" label="City *" error={errors.city}>
+                <Input
+                  autoComplete="address-level2"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                />
+              </AuthField>
+              <AuthField id="state" label="State *" error={errors.state}>
+                <Input
+                  autoComplete="address-level1"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                />
+              </AuthField>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+              <AuthField id="zip" label="ZIP Code *" hint="Or PIN code" error={errors.zip}>
+                <Input
+                  autoComplete="postal-code"
+                  value={zip}
+                  onChange={(e) => setZip(e.target.value)}
+                />
+              </AuthField>
+              <AuthField
+                id="phone"
+                label="Phone *"
+                hint="For example +91 98400 12345"
+                error={errors.phone}
+              >
+                <PhoneInput autoComplete="tel" value={phone} onChange={setPhone} />
+              </AuthField>
+            </div>
+
+            <AuthField
+              id="hospitalEmail"
+              label="Hospital Email *"
+              hint={checkingEmail ? 'Checking whether this address is already registered' : null}
+              error={
+                errors.hospitalEmail ||
+                (hospitalEmailTaken ? 'This hospital email is already registered' : null)
+              }
+            >
+              <Input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={hospitalEmail}
+                onChange={(e) => setHospitalEmail(e.target.value)}
+              />
+            </AuthField>
+
+            <AuthField id="licenseNumber" label="License Number *" error={errors.licenseNumber}>
+              <Input
+                autoComplete="off"
+                value={licenseNumber}
+                onChange={(e) => setLicenseNumber(e.target.value)}
+              />
+            </AuthField>
+
+            <Button type="submit" size="lg" className="w-full">
+              Continue
+            </Button>
+          </div>
+        ) : (
+          <div key="admin" className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+              <AuthField id="firstName" label="First Name *" error={errors.firstName}>
+                <Input
+                  autoComplete="given-name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </AuthField>
+              <AuthField id="lastName" label="Last Name *" error={errors.lastName}>
+                <Input
+                  autoComplete="family-name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </AuthField>
+            </div>
+
+            <AuthField
+              id="adminEmail"
+              label="Admin Email *"
+              hint={
+                checkingAdminEmail
+                  ? 'Checking whether this address already has an account'
+                  : 'You sign in with this address'
+              }
+              error={
+                errors.adminEmail ||
+                (adminEmailTaken ? 'This email is already associated with an account' : null)
+              }
+            >
+              <Input
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+              />
+            </AuthField>
+
+            <AuthField
+              id="password"
+              label="Password *"
+              hint={<PasswordStrengthMeter password={password} />}
+              error={errors.password}
+            >
+              <PasswordInput
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </AuthField>
+
+            <AuthField
+              id="confirmPassword"
+              label="Confirm Password *"
+              error={errors.confirmPassword}
+            >
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </AuthField>
+
+            {submitError && (
+              <Alert variant="destructive">
+                <AlertCircle aria-hidden="true" />
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="flex gap-3">
+              <Button type="button" variant="outline" size="lg" onClick={() => setStep(1)}>
+                Back
+              </Button>
+              <Button type="submit" size="lg" className="flex-1" loading={isLoading}>
+                Create Account
+              </Button>
             </div>
           </div>
-
-          <div>
-            <Link
-              to="/hospital"
-              className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-6"
-            >
-              <ArrowLeft className="w-4 h-4 mr-1" />
-              Back to Home
-            </Link>
-            <h2 className="text-3xl font-bold">
-              {step === 1 ? 'Hospital Information' : 'Administrator Account'}
-            </h2>
-            <p className="text-muted-foreground mt-2">
-              {step === 1
-                ? 'Enter your healthcare facility details'
-                : 'Create your administrator login credentials'}
-            </p>
-          </div>
-
-          <form
-            onSubmit={
-              step === 1
-                ? (e) => {
-                    e.preventDefault();
-                    handleNext();
-                  }
-                : handleSubmit
-            }
-          >
-            {step === 1 ? (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalName">Hospital Name *</Label>
-                  <Input
-                    id="hospitalName"
-                    placeholder="City General Hospital"
-                    value={hospitalName}
-                    onChange={(e) => setHospitalName(e.target.value)}
-                    className={cn(errors.hospitalName && 'border-destructive')}
-                  />
-                  {errors.hospitalName && (
-                    <p className="text-sm text-destructive">{errors.hospitalName}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="address">Address *</Label>
-                  <Input
-                    id="address"
-                    placeholder="123 Medical Center Drive"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    className={cn(errors.address && 'border-destructive')}
-                  />
-                  {errors.address && <p className="text-sm text-destructive">{errors.address}</p>}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="city">City *</Label>
-                    <Input
-                      id="city"
-                      placeholder="New York"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className={cn(errors.city && 'border-destructive')}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="state">State *</Label>
-                    <Input
-                      id="state"
-                      placeholder="NY"
-                      value={state}
-                      onChange={(e) => setState(e.target.value)}
-                      className={cn(errors.state && 'border-destructive')}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="zip">ZIP Code *</Label>
-                    <Input
-                      id="zip"
-                      placeholder="10001"
-                      value={zip}
-                      onChange={(e) => setZip(e.target.value)}
-                      className={cn(errors.zip && 'border-destructive')}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="phone">Phone *</Label>
-                    <Input
-                      id="phone"
-                      placeholder="+1-555-0123"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className={cn(errors.phone && 'border-destructive')}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalEmail">Hospital Email *</Label>
-                  <div className="relative">
-                    <Input
-                      id="hospitalEmail"
-                      type="email"
-                      placeholder="info@hospital.com"
-                      value={hospitalEmail}
-                      onChange={(e) => setHospitalEmail(e.target.value)}
-                      className={cn(
-                        errors.hospitalEmail && 'border-destructive',
-                        isHospitalEmailAvailable === true && 'border-green-500',
-                        isHospitalEmailAvailable === false && 'border-destructive'
-                      )}
-                    />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                      {checkingEmail && (
-                        <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                      )}
-                      {!checkingEmail && isHospitalEmailAvailable === true && (
-                        <Check className="w-4 h-4 text-green-500" />
-                      )}
-                      {!checkingEmail && isHospitalEmailAvailable === false && (
-                        <X className="w-4 h-4 text-destructive" />
-                      )}
-                    </div>
-                  </div>
-                  {errors.hospitalEmail && (
-                    <p className="text-sm text-destructive">{errors.hospitalEmail}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="licenseNumber">License Number *</Label>
-                  <Input
-                    id="licenseNumber"
-                    placeholder="LIC-123456"
-                    value={licenseNumber}
-                    onChange={(e) => setLicenseNumber(e.target.value)}
-                    className={cn(errors.licenseNumber && 'border-destructive')}
-                  />
-                  {errors.licenseNumber && (
-                    <p className="text-sm text-destructive">{errors.licenseNumber}</p>
-                  )}
-                </div>
-
-                <Button type="submit" size="lg" className="w-full mt-6">
-                  Continue
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">First Name *</Label>
-                    <Input
-                      id="firstName"
-                      placeholder="John"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className={cn(errors.firstName && 'border-destructive')}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Last Name *</Label>
-                    <Input
-                      id="lastName"
-                      placeholder="Doe"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className={cn(errors.lastName && 'border-destructive')}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="adminEmail">Admin Email *</Label>
-                  <div className="relative">
-                    <Input
-                      id="adminEmail"
-                      type="email"
-                      placeholder="admin@hospital.com"
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      className={cn(
-                        errors.adminEmail && 'border-destructive',
-                        isAdminEmailAvailable === true && 'border-green-500',
-                        isAdminEmailAvailable === false && 'border-destructive'
-                      )}
-                    />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                      {checkingAdminEmail && (
-                        <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                      )}
-                      {!checkingAdminEmail && isAdminEmailAvailable === true && (
-                        <Check className="w-4 h-4 text-green-500" />
-                      )}
-                      {!checkingAdminEmail && isAdminEmailAvailable === false && (
-                        <X className="w-4 h-4 text-destructive" />
-                      )}
-                    </div>
-                  </div>
-                  {errors.adminEmail && (
-                    <p className="text-sm text-destructive">{errors.adminEmail}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password *</Label>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={cn('pr-12', errors.password && 'border-destructive')}
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                    >
-                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
-                  </div>
-
-                  <PasswordStrengthMeter password={password} className="mt-2" />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirm Password *</Label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    placeholder="••••••••"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className={cn(errors.confirmPassword && 'border-destructive')}
-                  />
-                  {errors.confirmPassword && (
-                    <p className="text-sm text-destructive">{errors.confirmPassword}</p>
-                  )}
-                </div>
-
-                <div className="flex gap-4 mt-6">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    className="flex-1"
-                    onClick={() => setStep(1)}
-                  >
-                    Back
-                  </Button>
-                  {submitError && (
-                    <p role="alert" className="w-full text-sm text-destructive">
-                      {submitError}
-                    </p>
-                  )}
-                  <Button type="submit" size="lg" className="flex-1" disabled={isLoading}>
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                        Creating Account...
-                      </>
-                    ) : (
-                      'Create Account'
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </form>
-
-          <div className="text-center">
-            <p className="text-sm text-muted-foreground">
-              Already have an account?{' '}
-              <Link to="/hospital/login" className="text-primary font-medium hover:underline">
-                Sign in
-              </Link>
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+        )}
+      </form>
+    </AuthLayout>
   );
 }

@@ -82,11 +82,13 @@ regexes = [
   # Env substitution: ${VAR}, ${VAR:?message}, ${VAR:-default}. These values are resolved at deploy time.
   '''^\$\{[A-Za-z0-9_]+(?::[?-][^}]*)?\}$''',
   # DEV-only mock-auth password in .env.test. It is honoured only by a DEV build with
-  # VITE_E2E_MOCK_AUTH=true (src/contexts/AuthContext.tsx), and scripts/create-test-users.js
+  # VITE_E2E_MOCK_AUTH=true (src/contexts/AuthContext.tsx), and scripts/seed-test-data.mjs
   # refuses it for real accounts.
   '''^MockAuthOnly-NotARealAccount-0$''',
   # Canary values that ci-pipeline.yml feeds into a build to prove that no VITE_* secret reaches dist/.
   '''^AUDITCANARY_[A-Z_]+$''',
+  # Names of two macros in a migration. tests/e2e/support/access.ts compares a token of SQL with them.
+  '''^pg_temp\.s004_(?:staff|self)$''',
   # Documentation placeholders.
   '''(?i)^<[^>]*>$''',
   '''(?i)^your[-_][a-z0-9_-]*$''',

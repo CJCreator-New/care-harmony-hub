@@ -1,255 +1,117 @@
-/**
- * Async Audit Log Queue
- *
- * Batches audit logs and flushes them asynchronously to prevent
- * blocking the main thread during user interactions.
- *
- * @module auditLogQueue
- * @version 1.0.0
- */
-
 import { supabase } from '@/integrations/supabase/client';
+import type { TablesInsert } from '@/integrations/supabase/types';
+import { sanitizeLogMessage } from '@/utils/sanitize';
 
-interface AuditLogEntry {
-  id: string;
-  hospital_id: string;
-  user_id: string;
-  action_type: string;
-  entity_type?: string;
-  entity_id?: string;
-  details?: Record<string, any>;
-  ip_address?: string;
-  user_agent?: string;
-  timestamp: number;
+/**
+ * Writes the activity log (`activity_logs`), the record of who did what.
+ *
+ * An entry that could not be sent because the connection or the server was down is kept and tried
+ * again: when the network returns, every half minute, when the page is hidden and before sign-out.
+ * It is kept in memory only, because entries can name patients and the computer can be shared. So
+ * an entry is lost when the page is closed before the connection is back.
+ */
+export type ActivityEntry = TablesInsert<'activity_logs'>;
+
+const RETRY_MS = 30_000;
+/** Far more than one shift writes. Beyond it something else is wrong. */
+const MAX_WAITING = 500;
+
+let waiting: ActivityEntry[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+let sending: Promise<void> | null = null;
+
+type Outcome = 'saved' | 'refused' | 'not sent';
+
+async function insert(entry: ActivityEntry): Promise<Outcome> {
+  let answer: { error: { code?: string; message: string } | null; status?: number };
+  try {
+    answer = await supabase.from('activity_logs').insert(entry);
+  } catch {
+    return 'not sent';
+  }
+  const { error, status = 0 } = answer;
+  if (!error) return 'saved';
+  // A code means that the database answered. 401 is an expired token, which is renewed.
+  if (!error.code || status === 401 || status >= 500) return 'not sent';
+  console.error(
+    `Activity log entry "${entry.action_type}" was refused:`,
+    sanitizeLogMessage(error.message)
+  );
+  return 'refused';
 }
 
-interface AuditLogQueueConfig {
-  maxBatchSize?: number;
-  flushInterval?: number;
-  maxRetries?: number;
-  retryDelay?: number;
+function tryAgainLater() {
+  if (waiting.length === 0 || timer) return;
+  timer = setTimeout(() => {
+    timer = undefined;
+    void sendWaitingActivity();
+  }, RETRY_MS);
 }
 
-class AuditLogQueue {
-  private queue: AuditLogEntry[] = [];
-  private flushTimer: number | null = null;
-  private isFlushing = false;
-  private retryCount = new Map<string, number>();
-
-  private config: Required<AuditLogQueueConfig>;
-
-  constructor(config: AuditLogQueueConfig = {}) {
-    this.config = {
-      maxBatchSize: config.maxBatchSize || 10,
-      flushInterval: config.flushInterval || 5000, // 5 seconds
-      maxRetries: config.maxRetries || 3,
-      retryDelay: config.retryDelay || 1000, // 1 second
-    };
-
-    // Setup periodic flush
-    this.setupPeriodicFlush();
-
-    // Flush on page unload
-    if (typeof window !== 'undefined') {
-      window.addEventListener('beforeunload', () => {
-        this.flushSync();
-      });
+/** Sends what is waiting, oldest first. It stops at the first entry that cannot be sent. */
+export function sendWaitingActivity(): Promise<void> {
+  sending ??= (async () => {
+    while (waiting.length > 0) {
+      if ((await insert(waiting[0])) === 'not sent') break;
+      waiting.shift();
     }
-  }
+  })().finally(() => {
+    sending = null;
+    tryAgainLater();
+  });
+  return sending;
+}
 
-  /**
-   * Add an audit log entry to the queue
-   */
-  add(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): void {
-    const fullEntry: AuditLogEntry = {
-      ...entry,
-      id: this.generateId(),
-      timestamp: Date.now(),
-    };
-
-    this.queue.push(fullEntry);
-
-    // Flush immediately if batch size reached
-    if (this.queue.length >= this.config.maxBatchSize) {
-      this.flush();
-    }
-  }
-
-  /**
-   * Generate unique ID for audit log entry
-   */
-  private generateId(): string {
-    return `audit-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  }
-
-  /**
-   * Setup periodic flush interval
-   */
-  private setupPeriodicFlush(): void {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-    }
-
-    this.flushTimer = window.setInterval(() => {
-      if (this.queue.length > 0) {
-        this.flush();
-      }
-    }, this.config.flushInterval);
-  }
-
-  /**
-   * Flush queue asynchronously (non-blocking)
-   */
-  async flush(): Promise<void> {
-    if (this.isFlushing || this.queue.length === 0) {
-      return;
-    }
-
-    this.isFlushing = true;
-    const batch = this.queue.splice(0, this.config.maxBatchSize);
-
-    try {
-      await this.sendBatch(batch);
-
-      // Clear retry counts for successful entries
-      batch.forEach((entry) => {
-        this.retryCount.delete(entry.id);
-      });
-    } catch (error) {
-      console.error('Failed to flush audit logs:', error);
-
-      // Re-queue failed entries with retry tracking
-      const failedEntries = batch.filter((entry) => {
-        const retries = (this.retryCount.get(entry.id) || 0) + 1;
-        this.retryCount.set(entry.id, retries);
-
-        if (retries < this.config.maxRetries) {
-          return true; // Will retry
-        } else {
-          console.error(`Audit log entry ${entry.id} exceeded max retries, dropping`);
-          return false; // Drop after max retries
-        }
-      });
-
-      // Re-add failed entries to queue
-      this.queue.unshift(...failedEntries);
-    } finally {
-      this.isFlushing = false;
-    }
-  }
-
-  /**
-   * Flush queue synchronously (for page unload)
-   */
-  private flushSync(): void {
-    if (this.queue.length === 0) return;
-
-    const batch = this.queue.splice(0, this.config.maxBatchSize);
-
-    // Use sendBeacon if available for reliable delivery on page unload
-    if (navigator.sendBeacon) {
-      const blob = new Blob([JSON.stringify(batch)], { type: 'application/json' });
-      navigator.sendBeacon('/api/audit-logs', blob);
+/** Never rejects: the log must not undo the work it describes. */
+export async function recordActivity(entry: ActivityEntry): Promise<Outcome> {
+  const stamped = { created_at: new Date().toISOString(), ...entry };
+  const outcome = await insert(stamped);
+  if (outcome === 'not sent') {
+    if (waiting.length >= MAX_WAITING) {
+      console.error(`Activity log entry "${entry.action_type}" is lost: too many are waiting.`);
     } else {
-      // Fallback to synchronous XHR
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/audit-logs', false); // synchronous
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.send(JSON.stringify(batch));
+      waiting.push(stamped);
+      tryAgainLater();
     }
+  } else if (outcome === 'saved' && waiting.length > 0) {
+    void sendWaitingActivity();
   }
-
-  /**
-   * Send batch to Supabase
-   */
-  private async sendBatch(batch: AuditLogEntry[]): Promise<void> {
-    if (batch.length === 0) return;
-
-    // Transform entries for database
-    const dbEntries = batch.map((entry) => ({
-      hospital_id: entry.hospital_id,
-      user_id: entry.user_id,
-      action_type: entry.action_type,
-      entity_type: entry.entity_type,
-      entity_id: entry.entity_id,
-      details: entry.details,
-      ip_address: entry.ip_address,
-      user_agent: entry.user_agent,
-      created_at: new Date(entry.timestamp).toISOString(),
-    }));
-
-    const { error } = await supabase.from('audit_logs').insert(dbEntries);
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  /**
-   * Get current queue statistics
-   */
-  getStats(): {
-    queueSize: number;
-    isFlushing: boolean;
-    retryCounts: number;
-  } {
-    return {
-      queueSize: this.queue.length,
-      isFlushing: this.isFlushing,
-      retryCounts: this.retryCount.size,
-    };
-  }
-
-  /**
-   * Clear all pending logs
-   */
-  clear(): void {
-    this.queue = [];
-    this.retryCount.clear();
-  }
-
-  /**
-   * Destroy the queue and cleanup
-   */
-  destroy(): void {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = null;
-    }
-    this.flushSync(); // Final flush
-  }
+  return outcome;
 }
 
-// Singleton instance with default config
-export const auditLogQueue = new AuditLogQueue();
+export const waitingActivityCount = () => waiting.length;
 
-/**
- * Convenience function to add audit log
- */
-export function logAudit(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>): void {
-  auditLogQueue.add(entry);
+/** Entries can name patients: the next person at this computer must not find them in memory. */
+export function forgetWaitingActivity() {
+  waiting = [];
+  clearTimeout(timer);
+  timer = undefined;
 }
 
 /**
- * Convenience function for security event logging
+ * Before sign-out, while the session can still write. The database accepts an entry only from the
+ * person it is about, so what cannot be sent within `limitMs` is lost, and the console says so.
  */
-export function logSecurityEvent(
-  hospitalId: string,
-  userId: string,
-  eventType: string,
-  severity: 'low' | 'medium' | 'high' | 'critical',
-  details?: Record<string, any>
-): void {
-  auditLogQueue.add({
-    hospital_id: hospitalId,
-    user_id: userId,
-    action_type: `security_${eventType}`,
-    details: {
-      ...details,
-      severity,
-      security_event: true,
-    },
+export async function finishActivityBeforeSignOut(limitMs = 2000): Promise<void> {
+  if (waiting.length > 0) {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      sendWaitingActivity(),
+      new Promise<void>((resolve) => {
+        limit = setTimeout(resolve, limitMs);
+      }),
+    ]);
+    clearTimeout(limit);
+  }
+  if (waiting.length > 0) {
+    console.error(`${waiting.length} activity log entries could not be sent before sign-out.`);
+  }
+  forgetWaitingActivity();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => void sendWaitingActivity());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void sendWaitingActivity();
   });
 }
-
-export default auditLogQueue;

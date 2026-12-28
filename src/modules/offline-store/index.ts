@@ -1,7 +1,7 @@
 /**
  * Offline Store Module (`offline-store`)
  *
- * CareSync HIMS Deep Module (SECF-06).
+ * CareHarmony HIMS Deep Module (SECF-06).
  * Encrypted, session-scoped storage for offline clinical caches and the
  * queue of writes made while offline.
  *
@@ -41,6 +41,7 @@ export {
 } from './lib/syncStore';
 export { OFFLINE_DB_NAME, createIndexedDbOfflineAdapter } from './adapters/indexedDb';
 export { createMemoryOfflineAdapter } from './adapters/memory';
+export { toLiveVitalsRow } from './lib/liveVitals';
 export { ALL_LEGACY_KEYS as LEGACY_OFFLINE_STORAGE_KEYS } from './lib/legacy';
 export {
   OFFLINE_QUEUE_ALLOWED_TABLES,
@@ -61,7 +62,6 @@ const browserStorage = (): Storage | null => {
 };
 
 let defaultStore: OfflineSyncStore | null = null;
-let detachNetwork: (() => void) | null = null;
 
 /**
  * The app-wide store (one per tab), shared by every `useOfflineSync` caller.
@@ -76,7 +76,7 @@ export function getOfflineSyncStore(executor: ActionExecutor): OfflineSyncStore 
       initialOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     });
     if (typeof window !== 'undefined') {
-      detachNetwork = defaultStore.attachNetworkListeners(window);
+      defaultStore.attachNetworkListeners(window);
     }
   }
   return defaultStore;

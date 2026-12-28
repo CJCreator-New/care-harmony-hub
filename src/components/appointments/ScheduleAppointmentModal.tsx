@@ -1,507 +1,530 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { format, parseISO } from 'date-fns';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 import { z } from 'zod';
-import { format } from 'date-fns';
-import { CalendarIcon, Search, Loader2 } from 'lucide-react';
 
-/** Converts "HH:MM" to 12-hour format: "8:00 AM" */
-function formatTime12h(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  const period = h < 12 ? 'AM' : 'PM';
-  const hour = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return `${hour}:${String(m).padStart(2, '0')} ${period}`;
-}
+import { TimeChoice } from '@/components/appointments/TimeChoice';
+import { DataError } from '@/components/common/DataStatus';
+import { FormField } from '@/components/common/FormField';
+import { PRIORITIES } from '@/components/patients/PatientRegistrationRules';
+import { PatientFacts, PatientSearch } from '@/components/patients/PatientSearch';
+import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
+import { VIDEO_VISIT } from '@/components/telemedicine/videoVisit';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Combobox } from '@/components/ui/combobox';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Form,
-  FormField as RHFFormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { FormField } from '@/components/common/FormField';
-import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { cn } from '@/lib/utils';
-import { useSearchPatients, usePatients } from '@/lib/hooks/patients';
-import { useCreateAppointment, useAppointments } from '@/lib/hooks/appointments';
-import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
-import { useQuery } from '@tanstack/react-query';
+  localDay,
+  noticeText,
+  useBookAppointment,
+  useDoctors,
+  useFreeTimes,
+  type PriorityLevel,
+} from '@/lib/hooks/appointments';
+import type { Patient } from '@/lib/hooks/patients';
 
-const formSchema = z.object({
-  patient_id: z.string().min(1, 'Patient is required'),
-  doctor_id: z.string().optional(),
-  scheduled_date: z.date({ error: 'Please select a date' }),
-  scheduled_time: z.string().min(1, 'Please select a time'),
-  appointment_type: z.string().min(1, 'Please select appointment type'),
-  duration_minutes: z.number().min(15).max(240),
-  priority: z.enum(['low', 'normal', 'high', 'urgent', 'emergency']),
-  reason_for_visit: z.string().optional(),
-  notes: z.string().optional(),
-});
+export type BookingPatient = Pick<
+  Patient,
+  'id' | 'first_name' | 'last_name' | 'mrn' | 'date_of_birth' | 'gender' | 'phone'
+>;
 
-type FormData = z.infer<typeof formSchema>;
-
-interface ScheduleAppointmentModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  selectedDate?: Date;
-}
-
-const APPOINTMENT_TYPES = [
-  'Check-up',
-  'Follow-up',
+const VISIT_TYPES = [
   'Consultation',
-  'Emergency',
-  'Lab Work',
+  'Follow-up',
+  'Check-up',
+  VIDEO_VISIT,
   'Vaccination',
-  'Physical Exam',
-  'Specialist Referral',
+  'Lab work',
+  'Specialist referral',
   'Other',
 ];
 
-const TIME_SLOTS = Array.from({ length: 24 }, (_, hour) =>
-  ['00', '30'].map((min) => `${String(hour).padStart(2, '0')}:${min}`)
-).flat();
+/** A portal request says "Vaccination" where this list saves "vaccination": one choice, not two. */
+const listedKind = (kind: string): string =>
+  VISIT_TYPES.some((label) => label.toLowerCase() === kind.toLowerCase())
+    ? kind.toLowerCase()
+    : kind;
 
+const LENGTHS = [10, 15, 20, 30, 45, 60, 90, 120];
+
+const schema = z
+  .object({
+    patientId: z.string().min(1, 'Choose the patient'),
+    doctorId: z.string(),
+    day: z.string().min(1, 'Choose a day'),
+    time: z.string(),
+    reason: z.string().trim(),
+    type: z.string().min(1),
+    minutes: z.number(),
+    priority: z.enum(['low', 'normal', 'high', 'urgent', 'emergency']),
+    notes: z.string().trim(),
+  })
+  .refine(({ day }) => !day || day >= localDay(), {
+    path: ['day'],
+    message: 'This day is over. Choose today or later.',
+    when: () => true,
+  });
+
+type FormValues = z.infer<typeof schema>;
+
+export interface ScheduleAppointmentModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  selectedDate?: Date;
+  /** Carried over from the row, so nobody has to search again. */
+  patient?: BookingPatient;
+  /** Moves this appointment to another day, time or doctor. */
+  appointment?: {
+    id: string;
+    doctor_id: string | null;
+    scheduled_date: string;
+    scheduled_time: string;
+    duration_minutes: number | null;
+    appointment_type: string;
+  };
+  /** Answers this portal request with an appointment. */
+  request?: {
+    id: string;
+    doctor_id: string | null;
+    preferred_date: string;
+    preferred_time: string | null;
+    alternate_date: string | null;
+    alternate_time: string | null;
+    appointment_type: string;
+    reason_for_visit: string | null;
+  };
+}
+
+/** The one booking form: a new appointment, a moved one, or the answer to a portal request. */
 export function ScheduleAppointmentModal({
   open,
   onOpenChange,
-  selectedDate,
+  ...booking
 }: ScheduleAppointmentModalProps) {
-  const { hospital } = useAuth();
-  // Declare state BEFORE hooks that depend on it to avoid temporal dead zone
-  const [patientSearch, setPatientSearch] = useState('');
-  const [selectedPatient, setSelectedPatient] = useState<{
-    id: string;
-    name: string;
-    mrn: string;
-  } | null>(null);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        {/* Mounted with the dialog, so every opening starts from what was passed in. */}
+        <BookingForm booking={booking} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-  // Load all active patients for initial display
-  const { data: allPatientsData, isLoading: allPatientsLoading } = usePatients({ limit: 100 });
-  // Search patients when user types
-  const { data: searchResults, isLoading: searchLoading } = useSearchPatients(patientSearch);
+function BookingForm({
+  booking,
+  onClose,
+}: {
+  booking: Omit<ScheduleAppointmentModalProps, 'open' | 'onOpenChange'>;
+  onClose: () => void;
+}) {
+  // Kept from the moment of opening: the page clears its selection while the dialog fades out.
+  const [{ selectedDate, patient: given, appointment, request }] = useState(booking);
+  const [patient, setPatient] = useState<BookingPatient | undefined>(given);
+  const [term, setTerm] = useState('');
+  const [ownTime, setOwnTime] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const doctors = useDoctors();
+  const book = useBookAppointment();
 
-  // Use search results when searching (≥2 chars), otherwise show all patients
-  const filteredPatients =
-    patientSearch.length >= 2 ? searchResults || [] : allPatientsData?.patients || [];
-  // Also show loading when hospital context isn't ready yet (prevents false "no patients" flash)
-  const patientsLoading =
-    !hospital?.id || (patientSearch.length >= 2 ? searchLoading : allPatientsLoading);
+  const today = localDay();
+  const firstDay =
+    appointment?.scheduled_date ??
+    request?.preferred_date ??
+    (selectedDate ? localDay(selectedDate) : today);
 
-  const createAppointment = useCreateAppointment();
-
-  // Fetch doctors
-  const { data: doctors } = useQuery({
-    queryKey: ['doctors', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      const { data: doctorRoles, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('hospital_id', hospital.id)
-        .eq('role', 'doctor');
-
-      if (rolesError) throw rolesError;
-
-      const doctorUserIds = (doctorRoles || []).map((role) => role.user_id).filter(Boolean);
-      if (doctorUserIds.length === 0) return [];
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, user_id, first_name, last_name')
-        .eq('hospital_id', hospital.id as any)
-        .in('user_id', doctorUserIds);
-
-      if (error) throw error;
-      return (data || []) as Array<{ id: string; first_name: string; last_name: string }>;
-    },
-    enabled: !!hospital?.id,
-  });
-
-  const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
     defaultValues: {
-      patient_id: '',
-      doctor_id: '',
-      scheduled_date: selectedDate || new Date(),
-      scheduled_time: '09:00',
-      appointment_type: '',
-      duration_minutes: 30,
+      patientId: given?.id ?? '',
+      doctorId: appointment?.doctor_id ?? request?.doctor_id ?? '',
+      // A day that is over cannot be booked, whatever the page behind this dialog shows.
+      day: firstDay < today ? today : firstDay,
+      time: formatClock(appointment?.scheduled_time ?? request?.preferred_time),
+      reason: request?.reason_for_visit ?? '',
+      type: listedKind(
+        appointment?.appointment_type ?? request?.appointment_type ?? 'consultation'
+      ),
+      minutes: appointment?.duration_minutes ?? 15,
       priority: 'normal',
-      reason_for_visit: '',
       notes: '',
     },
   });
+  const [doctorId, day, type] = form.watch(['doctorId', 'day', 'type']);
+  const doctor = doctors.data?.find(({ id }) => id === doctorId);
+  const free = useFreeTimes(doctorId, day, appointment?.id);
 
-  const handlePatientSelect = (patient: (typeof filteredPatients)[number]) => {
-    setSelectedPatient({
-      id: patient.id,
-      name: `${patient.first_name} ${patient.last_name}`,
-      mrn: patient.mrn,
-    });
-    form.setValue('patient_id', patient.id, { shouldValidate: true });
-    setPatientSearch('');
-  };
+  // With a doctor who has hours that day, the free times are the choice. Otherwise a time is typed.
+  const choosesFreeTime = !!doctorId && !ownTime && (free.data?.isOpen ?? true);
 
-  const onSubmit = async (data: FormData) => {
-    try {
-      await createAppointment.mutateAsync({
-        patient_id: data.patient_id,
-        doctor_id: data.doctor_id || null,
-        scheduled_date: format(data.scheduled_date, 'yyyy-MM-dd'),
-        scheduled_time: data.scheduled_time,
-        appointment_type: data.appointment_type,
-        duration_minutes: data.duration_minutes,
-        priority: data.priority,
-        reason_for_visit: data.reason_for_visit,
-        notes: data.notes,
-      });
-
-      // Reset form and close modal
-      form.reset();
-      setSelectedPatient(null);
-      onOpenChange(false);
-    } catch (error) {
-      // Error is already handled by the mutation hook
-      console.error('Appointment creation failed:', error);
+  const submit = form.handleSubmit(async (values) => {
+    const chosen = choosesFreeTime
+      ? free.data?.times.find(({ start }) => start === values.time)
+      : undefined;
+    if (choosesFreeTime && !chosen) {
+      form.setError('time', { message: 'Choose one of the free times' });
+      return;
     }
+    if (!/^\d{2}:\d{2}$/.test(values.time)) {
+      form.setError('time', { message: 'Enter a time' }, { shouldFocus: true });
+      return;
+    }
+    if (values.day === localDay() && values.time < format(new Date(), 'HH:mm')) {
+      form.setError('time', { message: 'This time has passed' }, { shouldFocus: true });
+      return;
+    }
+
+    setProblem(null);
+    try {
+      const { notice, requestStillOpen } = await book.mutateAsync({
+        patientId: values.patientId,
+        doctor,
+        day: values.day,
+        time: values.time,
+        minutes: chosen?.minutes ?? values.minutes,
+        slotId: chosen?.slotId,
+        type: values.type,
+        priority: values.priority as PriorityLevel,
+        reason: values.reason,
+        notes: values.notes,
+        appointmentId: appointment?.id,
+        requestId: request?.id,
+      });
+      const outcome = `${appointment ? 'Moved to' : 'Booked for'} ${format(parseISO(values.day), 'EEEE d MMM')} at ${values.time}.`;
+      if (requestStillOpen) {
+        toast.warning(outcome, {
+          description: 'The request still shows as open. Press Confirm once more to close it.',
+        });
+      } else if (notice && notice !== 'told') {
+        toast.warning(outcome, { description: noticeText(notice), duration: 10_000 });
+      } else {
+        toast.success(outcome, { description: notice && noticeText(notice) });
+      }
+      onClose();
+    } catch (error) {
+      setProblem(
+        error && typeof error === 'object' && 'message' in error && error.message
+          ? String(error.message)
+          : 'The connection failed.'
+      );
+    }
+  });
+
+  const wishes = request
+    ? [
+        [request.preferred_date, request.preferred_time],
+        [request.alternate_date, request.alternate_time],
+      ].filter((wish): wish is [string, string | null] => !!wish[0])
+    : [];
+
+  const title = appointment
+    ? 'Move the appointment'
+    : request
+      ? 'Confirm the request'
+      : 'Book an appointment';
+
+  const renderTime = () => {
+    if (!choosesFreeTime)
+      return (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-4">
+            <FormField control={form.control} name="time" label="Time" required>
+              {(field, controlProps) => (
+                <Input type="time" step={300} {...field} {...controlProps} />
+              )}
+            </FormField>
+            <FormField control={form.control} name="minutes" label="Length">
+              {(field, controlProps) => (
+                <Select
+                  value={String(field.value)}
+                  onValueChange={(value) => field.onChange(Number(value))}
+                >
+                  <SelectTrigger {...controlProps}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[...new Set([...LENGTHS, field.value])]
+                      .sort((a, b) => a - b)
+                      .map((minutes) => (
+                        <SelectItem key={minutes} value={String(minutes)}>
+                          {minutes} min
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </FormField>
+          </div>
+          {doctorId &&
+            (ownTime ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setOwnTime(false)}>
+                Show free times
+              </Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No hours are set for this doctor on {format(parseISO(day), 'EEEE')}, so check with
+                them first.
+              </p>
+            ))}
+        </div>
+      );
+
+    if (free.isError)
+      return <DataError resource="the free times" onRetry={() => void free.refetch()} />;
+    return (
+      <FormField control={form.control} name="time" label="Free times" required>
+        {(field, { 'aria-required': _required, ...controlProps }) => (
+          <div className="space-y-2">
+            {!free.data ? (
+              <div role="status" aria-label="Loading free times" className="space-y-2">
+                <Skeleton className="h-9" />
+                <Skeleton className="h-9" />
+              </div>
+            ) : free.data.times.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nothing is free on this day. Choose another day or doctor.
+              </p>
+            ) : (
+              <TimeChoice
+                {...controlProps}
+                times={free.data.times}
+                value={field.value}
+                onChange={(start) => {
+                  field.onChange(start);
+                  form.clearErrors('time');
+                }}
+              />
+            )}
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOwnTime(true)}>
+              Enter another time
+            </Button>
+          </div>
+        )}
+      </FormField>
+    );
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Schedule New Appointment</DialogTitle>
-          <DialogDescription>Create a new appointment for a patient</DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>
+          {appointment
+            ? `Now on ${formatDay(appointment.scheduled_date)} at ${formatClock(appointment.scheduled_time)}. The patient gets a message in the portal, if they use it.`
+            : request
+              ? 'This books the appointment and sends the patient a message in the portal.'
+              : 'Who it is for, then the doctor and a time.'}
+        </DialogDescription>
+      </DialogHeader>
 
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Patient Selection */}
-            <RHFFormField
-              control={form.control}
-              name="patient_id"
-              render={() => (
-                <FormItem>
-                  <FormLabel>Patient *</FormLabel>
-                  {selectedPatient ? (
-                    <div className="flex items-center justify-between p-3 bg-muted rounded-md">
-                      <div>
-                        <p className="font-medium">{selectedPatient.name}</p>
-                        <p className="text-sm text-muted-foreground">MRN: {selectedPatient.mrn}</p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedPatient(null);
-                          form.setValue('patient_id', '');
-                        }}
-                      >
-                        Change
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          placeholder="Search patient by name or MRN..."
-                          className="pl-9"
-                          value={patientSearch}
-                          onChange={(e) => setPatientSearch(e.target.value)}
-                        />
-                      </div>
-                      <div className="border rounded-md max-h-48 overflow-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Name</TableHead>
-                              <TableHead>MRN</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {patientsLoading ? (
-                              <TableRow>
-                                <TableCell colSpan={2} className="text-center py-4">
-                                  <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-                                </TableCell>
-                              </TableRow>
-                            ) : filteredPatients?.length === 0 ? (
-                              <TableRow>
-                                <TableCell
-                                  colSpan={2}
-                                  className="text-center py-4 text-muted-foreground"
-                                >
-                                  {patientSearch ? 'No patients found' : 'No patients available'}
-                                </TableCell>
-                              </TableRow>
-                            ) : (
-                              filteredPatients
-                                .slice(0, 10)
-                                .map((patient: (typeof filteredPatients)[number]) => (
-                                  <TableRow
-                                    key={patient.id}
-                                    className="cursor-pointer hover:bg-muted/50"
-                                    onClick={() => handlePatientSelect(patient)}
-                                  >
-                                    <TableCell>
-                                      {patient.first_name} {patient.last_name}
-                                    </TableCell>
-                                    <TableCell>{patient.mrn}</TableCell>
-                                  </TableRow>
-                                ))
-                            )}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
-                  )}
-                  <FormMessage />
-                </FormItem>
+      <Form {...form}>
+        <form noValidate className="space-y-5" onSubmit={(event) => void submit(event)}>
+          {patient ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm font-medium">{fullName(patient)}</p>
+                <PatientFacts patient={patient} />
+              </div>
+              {!appointment && !request && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setPatient(undefined);
+                    form.setValue('patientId', '');
+                  }}
+                >
+                  Change
+                </Button>
               )}
-            />
-
-            {/* Date and Time */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="scheduled_date"
-                label="Date"
-                required
-                className="flex flex-col"
-              >
-                {(field, controlProps) => (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        id={controlProps.id}
-                        aria-describedby={controlProps['aria-describedby']}
-                        aria-invalid={controlProps['aria-invalid']}
-                        variant="outline"
-                        className={cn(
-                          'pl-3 text-left font-normal',
-                          !field.value && 'text-muted-foreground'
-                        )}
-                      >
-                        {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={field.value}
-                        onSelect={field.onChange}
-                        disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                        initialFocus
-                        className={cn('p-3 pointer-events-auto')}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                )}
-              </FormField>
-
-              <FormField control={form.control} name="scheduled_time" label="Time" required>
-                {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select time" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      {(() => {
-                        const slots = TIME_SLOTS.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 7 && h < 20;
-                        });
-                        const morning = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 7 && h < 12;
-                        });
-                        const afternoon = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 12 && h < 17;
-                        });
-                        const evening = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 17 && h < 20;
-                        });
-                        const groups = [
-                          { label: 'Morning', items: morning },
-                          { label: 'Afternoon', items: afternoon },
-                          { label: 'Evening', items: evening },
-                        ];
-                        return groups
-                          .filter((g) => g.items.length > 0)
-                          .map((group) => (
-                            <SelectGroup key={group.label}>
-                              <SelectLabel>{group.label}</SelectLabel>
-                              {group.items.map((time) => (
-                                <SelectItem key={time} value={time}>
-                                  {formatTime12h(time)}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          ));
-                      })()}
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
             </div>
+          ) : (
+            <FormField control={form.control} name="patientId" label="Patient" required>
+              {(_field, controlProps) => (
+                <PatientSearch
+                  term={term}
+                  onTermChange={setTerm}
+                  aria-invalid={controlProps['aria-invalid']}
+                  onChoose={(chosen) => {
+                    setPatient(chosen);
+                    form.setValue('patientId', chosen.id);
+                    form.clearErrors('patientId');
+                  }}
+                />
+              )}
+            </FormField>
+          )}
 
-            {/* Appointment Type and Doctor */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="appointment_type"
-                label="Appointment Type"
-                required
-              >
-                {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {APPOINTMENT_TYPES.map((type) => (
-                        <SelectItem key={type} value={type.toLowerCase()}>
-                          {type}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
-
-              <FormField control={form.control} name="doctor_id" label="Doctor">
-                {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select doctor (optional)" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {doctors?.map((doctor) => (
-                        <SelectItem key={doctor.id} value={doctor.id}>
-                          Dr. {doctor.first_name} {doctor.last_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
-            </div>
-
-            {/* Duration and Priority */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="duration_minutes" label="Duration (minutes)">
-                {(field, controlProps) => (
-                  <Select
-                    onValueChange={(v) => field.onChange(parseInt(v))}
-                    value={String(field.value)}
+          {wishes.length > 0 && (
+            <div className="space-y-2 text-sm">
+              <p className="font-medium">The patient asked for</p>
+              <div className="flex flex-wrap gap-2">
+                {wishes.map(([wishDay, wishTime]) => (
+                  <Button
+                    key={`${wishDay} ${wishTime}`}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={wishDay < today}
+                    onClick={() => {
+                      form.setValue('day', wishDay);
+                      form.setValue('time', formatClock(wishTime));
+                      form.clearErrors(['day', 'time']);
+                    }}
                   >
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="15">15 minutes</SelectItem>
-                      <SelectItem value="30">30 minutes</SelectItem>
-                      <SelectItem value="45">45 minutes</SelectItem>
-                      <SelectItem value="60">1 hour</SelectItem>
-                      <SelectItem value="90">1.5 hours</SelectItem>
-                      <SelectItem value="120">2 hours</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
+                    {format(parseISO(wishDay), 'EEE d MMM')}
+                    {wishTime ? ` at ${formatClock(wishTime)}` : ', any time'}
+                    {wishDay < today && ' (over)'}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
 
-              <FormField control={form.control} name="priority" label="Priority">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField control={form.control} name="doctorId" label="Doctor">
+              {(field, controlProps) => (
+                <Combobox
+                  {...controlProps}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  placeholder={
+                    doctors.data || doctors.isError ? 'Choose a doctor' : 'Loading doctors'
+                  }
+                  searchPlaceholder="Type a name"
+                  options={[
+                    { value: '', label: 'No doctor yet' },
+                    ...(doctors.data ?? []).map((one) => ({
+                      value: one.id,
+                      label: `Dr ${fullName(one)}`,
+                    })),
+                  ]}
+                />
+              )}
+            </FormField>
+            <FormField control={form.control} name="day" label="Day" required>
+              {(field, controlProps) => (
+                <Input type="date" min={today} {...field} {...controlProps} />
+              )}
+            </FormField>
+          </div>
+          {doctors.isError && (
+            <DataError resource="the list of doctors" onRetry={() => void doctors.refetch()} />
+          )}
+
+          {day && renderTime()}
+
+          {!appointment && (
+            <>
+              <FormField control={form.control} name="reason" label="Reason for visit">
                 {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="normal">Normal</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="emergency">Emergency</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Input
+                    autoComplete="off"
+                    placeholder="Knee pain for two weeks"
+                    {...field}
+                    {...controlProps}
+                  />
                 )}
               </FormField>
-            </div>
 
-            {/* Reason for Visit */}
-            <FormField control={form.control} name="reason_for_visit" label="Reason for Visit">
-              {(field, controlProps) => (
-                <Textarea
-                  placeholder="Brief description of the reason for this appointment..."
-                  className="min-h-20"
-                  {...field}
-                  {...controlProps}
-                />
-              )}
-            </FormField>
+              <Collapsible>
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" className="group -ml-3">
+                    <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
+                    More details
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-4 pt-3">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField control={form.control} name="type" label="Kind of visit">
+                      {(field, controlProps) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger {...controlProps}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {VISIT_TYPES.map((label) => (
+                              <SelectItem key={label} value={label.toLowerCase()}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                            {/* A request can name a kind this list does not have. */}
+                            {!VISIT_TYPES.some((label) => label.toLowerCase() === type) && (
+                              <SelectItem value={type}>{type}</SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </FormField>
+                    <FormField control={form.control} name="priority" label="Priority">
+                      {(field, controlProps) => (
+                        <Select value={field.value} onValueChange={field.onChange}>
+                          <SelectTrigger {...controlProps}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PRIORITIES.map(([value, label]) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </FormField>
+                  </div>
+                  <FormField control={form.control} name="notes" label="Notes for the desk">
+                    {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
+                  </FormField>
+                </CollapsibleContent>
+              </Collapsible>
+            </>
+          )}
 
-            {/* Notes */}
-            <FormField control={form.control} name="notes" label="Additional Notes">
-              {(field, controlProps) => (
-                <Textarea
-                  placeholder="Any additional notes for this appointment..."
-                  className="min-h-20"
-                  {...field}
-                  {...controlProps}
-                />
-              )}
-            </FormField>
+          {problem && (
+            <Alert variant="destructive">
+              <AlertTriangle aria-hidden="true" />
+              <AlertTitle>
+                {appointment ? 'The appointment was not moved' : 'Nothing was booked'}
+              </AlertTitle>
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
+          )}
 
-            {/* Submit */}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={createAppointment.isPending}>
-                {createAppointment.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Schedule Appointment
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={book.isPending} disabled={book.isPending}>
+              {appointment ? 'Move appointment' : 'Book appointment'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
+    </>
   );
 }

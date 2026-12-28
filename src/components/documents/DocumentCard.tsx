@@ -1,5 +1,11 @@
-import React from 'react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Lock, MoreHorizontal } from 'lucide-react';
+
+import {
+  documentTypeLabel,
+  formatFileSize,
+  type ClinicalDocument,
+} from '@/components/documents/documentTypes';
+import { formatDay } from '@/components/patients/patientFormat';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,154 +14,66 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { FileText, Image, File, Lock, MoreVertical, Eye, Download, Trash2 } from 'lucide-react';
-import { format } from 'date-fns';
-
-interface Document {
-  id: string;
-  title: string;
-  file_name: string;
-  file_path: string;
-  file_size: number | null;
-  mime_type: string | null;
-  document_type: string;
-  description: string | null;
-  is_confidential: boolean | null;
-  created_at: string;
-  patient?: {
-    first_name: string;
-    last_name: string;
-    mrn: string;
-  };
-  uploader?: {
-    first_name: string;
-    last_name: string;
-  };
-}
 
 interface DocumentCardProps {
-  document: Document;
-  onView: (doc: Document) => void;
-  onDownload: (doc: Document) => void;
-  onDelete: (doc: Document) => void;
+  document: ClinicalDocument;
+  onView: (doc: ClinicalDocument) => void;
+  onDownload: (doc: ClinicalDocument) => void;
+  onDelete: (doc: ClinicalDocument) => void;
 }
 
-const documentTypeLabels: Record<string, string> = {
-  lab_report: 'Lab Report',
-  imaging: 'Imaging/Radiology',
-  prescription: 'Prescription',
-  consent: 'Consent Form',
-  referral: 'Referral Letter',
-  discharge: 'Discharge Summary',
-  insurance: 'Insurance Document',
-  identification: 'ID Document',
-  other: 'Other',
-};
-
-const documentTypeColors: Record<string, string> = {
-  lab_report: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300',
-  imaging: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300',
-  prescription: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-  consent: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-  referral: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-300',
-  discharge: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
-  insurance: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-300',
-  identification: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300',
-  other: 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300',
-};
-
-const formatFileSize = (bytes: number | null): string => {
-  if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-const getFileIcon = (mimeType: string | null) => {
-  if (!mimeType) return File;
-  if (mimeType.startsWith('image/')) return Image;
-  if (mimeType === 'application/pdf') return FileText;
-  return File;
-};
-
-export const DocumentCard: React.FC<DocumentCardProps> = ({
-  document,
-  onView,
-  onDownload,
-  onDelete,
-}) => {
-  const Icon = getFileIcon(document.mime_type);
+/** One row of the documents list. The title opens the document. */
+export const DocumentCard = ({ document, onView, onDownload, onDelete }: DocumentCardProps) => {
+  const facts = [
+    documentTypeLabel(document.document_type),
+    formatDay(document.created_at),
+    formatFileSize(document.file_size),
+  ].filter(Boolean);
 
   return (
-    <Card className="hover:shadow-md transition-shadow cursor-pointer group" onClick={() => onView(document)}>
-      <CardContent className="p-4">
-        <div className="flex items-start gap-3">
-          <div className="p-2 bg-muted rounded-lg">
-            <Icon className="h-8 w-8 text-muted-foreground" />
-          </div>
-          
-          <div className="flex-1 min-w-0">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="font-medium truncate">{document.title}</h3>
-                <p className="text-sm text-muted-foreground truncate">{document.file_name}</p>
-              </div>
-              
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                    aria-label="Document options"
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onView(document); }}>
-                    <Eye className="mr-2 h-4 w-4" />
-                    View
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDownload(document); }}>
-                    <Download className="mr-2 h-4 w-4" />
-                    Download
-                  </DropdownMenuItem>
-                  <DropdownMenuItem 
-                    onClick={(e) => { e.stopPropagation(); onDelete(document); }}
-                    className="text-destructive"
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-2 mt-2">
-              <Badge className={documentTypeColors[document.document_type] || documentTypeColors.other}>
-                {documentTypeLabels[document.document_type] || document.document_type}
-              </Badge>
-              {document.is_confidential && (
-                <Badge variant="destructive" className="gap-1">
-                  <Lock className="h-3 w-3" />
-                  Confidential
-                </Badge>
-              )}
-            </div>
-            
-            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-              <span>{format(new Date(document.created_at), 'MMM d, yyyy')}</span>
-              {document.file_size && <span>{formatFileSize(document.file_size)}</span>}
-              {document.patient && (
-                <span className="truncate">
-                  Patient: {document.patient.first_name} {document.patient.last_name}
-                </span>
-              )}
-            </div>
-          </div>
+    <li className="flex items-start gap-3 px-4 py-3 text-sm">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <button
+            type="button"
+            className="min-w-0 break-words rounded text-left font-medium hover:underline"
+            onClick={() => onView(document)}
+          >
+            {document.title}
+          </button>
+          {document.is_confidential && (
+            <Badge variant="warning">
+              <Lock aria-hidden="true" />
+              Confidential
+            </Badge>
+          )}
         </div>
-      </CardContent>
-    </Card>
+        {document.patient && (
+          <p className="break-words">
+            {document.patient.first_name} {document.patient.last_name}{' '}
+            <span className="identifier text-muted-foreground">{document.patient.mrn}</span>
+          </p>
+        )}
+        <p className="break-words text-muted-foreground">{facts.join(', ')}</p>
+        <p className="break-all text-muted-foreground">{document.file_name}</p>
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={`Document options for ${document.title}`}>
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => onView(document)}>View</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onDownload(document)}>Download</DropdownMenuItem>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onSelect={() => onDelete(document)}
+          >
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   );
 };

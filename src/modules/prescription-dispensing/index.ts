@@ -1,33 +1,36 @@
 /**
- * Strict Pharmacist-Gated Prescription Dispensing (`prescription-dispensing`)
- *
- * CareSync HIMS Deep Module
- * Single public entry point for prescription approval workflow state orchestration,
- * pharmacist role gating, and dispensing safety locks per ADR-0004.
+ * Pharmacist-gated dispensing (ADR-0004): which prescriptions can be given out, how many of each
+ * medicine were given, which stock item it comes from, and the order in which it is saved.
  */
-
-// Core Engine & Factory
 export {
-  PrescriptionDispensingEngine,
-  createPrescriptionDispensingEngine,
-  type PrescriptionDispensingDependencies,
-} from './PrescriptionDispensingEngine';
-
-// React Hook Adapter
+  ASKABLE_STATUSES,
+  FINISHED_STATUSES,
+  OPEN_STATUSES,
+  canAsk,
+  canDispense,
+  isOpen,
+  statusInWords,
+} from './lib/status';
+export { asFreeText, isGivenRecord, itemProgress, type ItemProgress } from './lib/given';
 export {
-  usePrescriptionDispensing,
-  type UsePrescriptionDispensingOptions,
-  type UsePrescriptionDispensingReturn,
-} from './usePrescriptionDispensing';
-
-// Domain Types & Contracts
-export * from './types';
-
-// Boundary Ports
-export * from './ports';
-
-// Test Doubles / Adapters
-export { InMemoryPrescriptionAdapter } from './adapters/InMemoryPrescriptionAdapter';
-
-// Production Adapters
-export { SupabasePrescriptionAdapter } from './adapters/SupabasePrescriptionAdapter';
+  changeStock,
+  isExpired,
+  matchDoubt,
+  needsSecondCheck,
+  productKey,
+  substitutesFor,
+  suggestStock,
+  type MatchDoubt,
+  type StockChange,
+  type StockItem,
+} from './lib/stock';
+export {
+  DispenseRefused,
+  dispensePrescription,
+  sourceInWords,
+  type DispenseLine,
+  type DispenseRequest,
+  type DispenseResult,
+  type LineOutcome,
+  type Source,
+} from './lib/dispense';

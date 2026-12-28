@@ -1,114 +1,105 @@
-import { useState } from "react";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Plus, X } from "lucide-react";
+import { X } from 'lucide-react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import type { UpdateVisit, VisitDraft } from '../useVisitDraft';
+import { EXAM_SYSTEMS, examLabel } from '../visitRules';
+import { StepHeading, StepSection } from './StepSection';
 
 interface PhysicalExamStepProps {
-  data: Record<string, any>;
-  onUpdate: (field: string, value: any) => void;
+  data: VisitDraft;
+  onUpdate: UpdateVisit;
+  /** The symptom being typed. The page keeps it, so that going on does not lose it. */
+  newSymptom: string;
+  onNewSymptom: (symptom: string) => void;
 }
 
-const EXAM_SYSTEMS = [
-  { key: "general", label: "General Appearance" },
-  { key: "heent", label: "HEENT" },
-  { key: "cardiovascular", label: "Cardiovascular" },
-  { key: "respiratory", label: "Respiratory" },
-  { key: "gastrointestinal", label: "Gastrointestinal" },
-  { key: "musculoskeletal", label: "Musculoskeletal" },
-  { key: "neurological", label: "Neurological" },
-  { key: "skin", label: "Skin" },
-];
-
-export function PhysicalExamStep({ data, onUpdate }: PhysicalExamStepProps) {
-  const [newSymptom, setNewSymptom] = useState("");
-  const physicalExam = data.physical_examination || {};
-  const symptoms = data.symptoms || [];
-
-  const handleExamChange = (system: string, value: string) => {
-    onUpdate("physical_examination", { ...physicalExam, [system]: value });
-  };
+export function PhysicalExamStep({
+  data,
+  onUpdate,
+  newSymptom,
+  onNewSymptom,
+}: PhysicalExamStepProps) {
+  const { physical_examination: findings, symptoms } = data;
+  const known = EXAM_SYSTEMS.map(({ key }) => key as string);
+  // A finding from an older note is shown and can be corrected, never hidden.
+  const systems = [...known, ...Object.keys(findings).filter((key) => !known.includes(key))];
 
   const addSymptom = () => {
-    if (newSymptom.trim()) {
-      onUpdate("symptoms", [...symptoms, newSymptom.trim()]);
-      setNewSymptom("");
-    }
-  };
-
-  const removeSymptom = (index: number) => {
-    onUpdate(
-      "symptoms",
-      symptoms.filter((_: string, i: number) => i !== index)
-    );
+    if (!newSymptom.trim()) return;
+    onUpdate('symptoms', (now) => [...now, newSymptom.trim()]);
+    onNewSymptom('');
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold mb-1">Physical Examination</h2>
-        <p className="text-sm text-muted-foreground">
-          Document findings from the physical examination
-        </p>
-      </div>
+      <StepHeading
+        title="Physical exam"
+        description="Write what you examined and found. Leave the rest empty."
+      />
 
-      {/* Symptoms */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Reported Symptoms</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex gap-2">
-            <Input
-              placeholder="Add a symptom..."
-              value={newSymptom}
-              onChange={(e) => setNewSymptom(e.target.value)}
-              onKeyPress={(e) => e.key === "Enter" && addSymptom()}
-            />
-            <Button type="button" size="icon" onClick={addSymptom} aria-label="Add symptom">
-              <Plus className="h-4 w-4" />
-            </Button>
-          </div>
-          {symptoms.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {symptoms.map((symptom: string, index: number) => (
-                <Badge key={`${symptom}-${index}`} variant="secondary" className="gap-1">
+      <div className="space-y-2">
+        <Label htmlFor="new-symptom">Symptoms</Label>
+        <div className="flex gap-2">
+          <Input
+            id="new-symptom"
+            autoComplete="off"
+            value={newSymptom}
+            onChange={(e) => onNewSymptom(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.ctrlKey) return;
+              e.preventDefault();
+              addSymptom();
+            }}
+          />
+          <Button type="button" variant="outline" onClick={addSymptom} aria-label="Add symptom">
+            Add
+          </Button>
+        </div>
+        {symptoms.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Symptoms added">
+            {symptoms.map((symptom, index) => (
+              <li key={`${symptom}-${index}`} className="max-w-full">
+                <Badge variant="secondary" className="whitespace-normal py-1 text-sm">
                   {symptom}
                   <button
                     type="button"
-                    onClick={() => removeSymptom(index)}
-                    className="hover:text-destructive"
+                    onClick={() =>
+                      onUpdate('symptoms', (now) => now.filter((_, other) => other !== index))
+                    }
+                    aria-label={`Remove ${symptom}`}
+                    className="-mr-1 inline-flex size-6 items-center justify-center rounded-md hover:bg-accent"
                   >
-                    <X className="h-3 w-3" />
+                    <X aria-hidden="true" />
                   </button>
                 </Badge>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-      {/* System-Based Examination */}
-      <div className="space-y-4">
-        <h3 className="font-medium text-foreground">System-Based Examination</h3>
-        <div className="grid gap-4">
-          {EXAM_SYSTEMS.map((system) => (
-            <div key={system.key} className="space-y-2">
-              <Label htmlFor={system.key}>{system.label}</Label>
+      <StepSection title="Examination by system">
+        <div className="grid gap-4 md:grid-cols-2">
+          {systems.map((key) => (
+            <div key={key} className="space-y-2">
+              <Label htmlFor={key}>{examLabel(key)}</Label>
               <Textarea
-                id={system.key}
-                placeholder={`Document ${system.label.toLowerCase()} findings...`}
+                id={key}
                 className="min-h-20"
-                value={physicalExam[system.key] || ""}
-                onChange={(e) => handleExamChange(system.key, e.target.value)}
+                value={findings[key] || ''}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  onUpdate('physical_examination', (now) => ({ ...now, [key]: text }));
+                }}
               />
             </div>
           ))}
         </div>
-      </div>
+      </StepSection>
     </div>
   );
 }

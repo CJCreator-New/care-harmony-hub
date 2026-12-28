@@ -1,74 +1,47 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const isCI = !!process.env.CI;
+/**
+ * End-to-end tests (tests/e2e) against the production build, with an in-memory hospital in place of
+ * Supabase. No password, no network and no other server is needed. See tests/e2e/README.md.
+ */
+const port = 4180;
+const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
+const outDir = 'node_modules/.cache/e2e-build';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  // Staging-only specs run via playwright.staging.config.ts.
-  testIgnore: ['**/staging/**'],
-  fullyParallel: false,
-  retries: isCI ? 1 : 0,
-  workers: isCI ? 2 : 1,
-  timeout: 90_000,
-  expect: {
-    timeout: 10_000,
-  },
-  reporter: [
-    ['list'],
-    ['html', { open: 'never' }],
-  ],
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  workers: 2,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: process.env.E2E_BASE_URL || 'http://localhost:8080',
-    headless: false,
-    trace: 'on-first-retry',
-    video: 'on-first-retry',
-    screenshot: 'only-on-failure',
-    actionTimeout: 15_000,
-    navigationTimeout: 30_000,
+    baseURL,
+    actionTimeout: 10_000,
+    navigationTimeout: 20_000,
+    serviceWorkers: 'block', // the PWA worker would answer requests before the hospital does
+    locale: 'en-IN',
+    timezoneId: 'Asia/Kolkata',
+    contextOptions: { reducedMotion: 'reduce' },
+    trace: 'retain-on-failure',
+    launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH },
   },
   projects: [
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        launchOptions: {
-          slowMo: 300,
-        },
-      },
-    },
-    {
-      name: 'firefox',
-      use: {
-        ...devices['Desktop Firefox'],
-      },
-    },
-    {
-      name: 'webkit',
-      use: {
-        ...devices['Desktop Safari'],
-      },
-    },
-    {
-      name: 'mobile-chrome',
-      use: {
-        ...devices['Pixel 7'],
-      },
-    },
-    {
-      name: 'mobile-safari',
-      use: {
-        ...devices['iPhone 13'],
-      },
-    },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    // The same journeys with the nurse, the doctor and the patient on a phone.
+    { name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ },
   ],
   webServer: {
-    command: 'npx vite --host 0.0.0.0 --port 8080 --mode test',
-    url: process.env.E2E_BASE_URL || 'http://localhost:8080',
-    reuseExistingServer: !isCI,
+    command: `npx vite build --logLevel warn --outDir ${outDir} && npx vite preview --outDir ${outDir} --host 127.0.0.1 --port ${port} --strictPort`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI,
     timeout: 180_000,
     env: {
-      TEST_MODE: 'true',
-      VITE_E2E_MOCK_AUTH: 'true',
+      VITE_SUPABASE_URL: 'https://stub.supabase.co',
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'stub',
+      VITE_E2E_MOCK_AUTH: 'false',
+      VITE_SENTRY_DSN: '',
     },
   },
 });

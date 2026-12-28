@@ -1,14 +1,14 @@
-﻿import { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActivityLog } from '@/hooks/useActivityLog';
+import { AuthAside, AuthLayout, AuthLink, PasswordInput } from '@/components/auth/AuthLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Form,
   FormControl,
@@ -19,27 +19,31 @@ import {
 } from '@/components/ui/form';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { toast } from 'sonner';
-import { Activity, Eye, EyeOff, Loader2, ArrowLeft, Shield, AlertCircle } from 'lucide-react';
+import { AlertCircle, Info } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { MFA_REENROLL_LOGIN_STATE } from '@/lib/auth/mfa';
 import { clearDevTestRole } from '@/utils/devRoleSwitch';
 import { describeAuthError } from '@/lib/auth/authErrors';
 import { consumeSignOutReason } from '@/lib/hooks/auth/useSessionTimeout';
 
-// Validation schema
-
 const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().email('Enter a valid email address'),
   password: z.string().min(1, 'Password is required'),
-  rememberMe: z.boolean().default(false),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
-// Component
+const MOCK_ACCOUNTS = [
+  { role: 'Admin', email: 'admin@testgeneral.com' },
+  { role: 'Doctor', email: 'doctor@testgeneral.com' },
+  { role: 'Nurse', email: 'nurse@testgeneral.com' },
+  { role: 'Receptionist', email: 'reception@testgeneral.com' },
+  { role: 'Pharmacist', email: 'pharmacy@testgeneral.com' },
+  { role: 'Lab technician', email: 'lab@testgeneral.com' },
+  { role: 'Patient', email: 'patient@testgeneral.com' },
+];
 
 export default function LoginPage() {
-  const [showPassword, setShowPassword] = useState(false);
   const [signedOutForInactivity, setSignedOutForInactivity] = useState(false);
   const location = useLocation();
   const mustReenrollMfa =
@@ -51,9 +55,9 @@ export default function LoginPage() {
   const { logActivity } = useActivityLog();
   const navigate = useNavigate();
 
-  const form = useForm<z.input<typeof loginSchema>, unknown, LoginFormData>({
+  const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '', rememberMe: false },
+    defaultValues: { email: '', password: '' },
   });
 
   const isLoading = form.formState.isSubmitting;
@@ -88,7 +92,7 @@ export default function LoginPage() {
       if (isE2EMockAuthEnabled) {
         logActivity({ actionType: 'login', details: { email: data.email } });
         clearDevTestRole();
-        toast.success('Welcome back!', { description: 'You have successfully logged in.' });
+        toast.success('Signed in');
         navigate('/dashboard');
         return;
       }
@@ -112,7 +116,7 @@ export default function LoginPage() {
       // enrol. Nothing here decides whether 2FA applies.
       logActivity({ actionType: 'login', details: { email: data.email } });
       clearDevTestRole();
-      toast.success('Welcome back!', { description: 'You have successfully logged in.' });
+      toast.success('Signed in');
       navigate('/dashboard');
     } catch (err) {
       console.error('Login error:', err);
@@ -122,7 +126,37 @@ export default function LoginPage() {
   };
 
   return (
-    <div id="main-content" tabIndex={-1} className="min-h-screen flex">
+    <AuthLayout
+      title="Sign in to your hospital"
+      description="For hospital staff."
+      topLink={<AuthLink to="/patient-login">Patient sign-in</AuthLink>}
+      footer={
+        <p>
+          New to CareHarmony? <AuthLink to="/hospital/signup">Register your hospital</AuthLink>
+        </p>
+      }
+      aside={
+        <AuthAside
+          title="Before you sign in"
+          items={[
+            {
+              term: 'Doctors and administrators',
+              detail:
+                'Keep your phone with you. After the password you enter a 6-digit code from an authenticator app. The first time, you set the app up here.',
+            },
+            {
+              term: 'Shared computers',
+              detail: 'You are signed out after 30 minutes without activity.',
+            },
+            {
+              term: 'New staff',
+              detail:
+                'Open the join link from your hospital administrator. It creates your account with the right role.',
+            },
+          ]}
+        />
+      }
+    >
       <Helmet>
         <title>Hospital Login | CareHarmony HIMS</title>
         <meta
@@ -137,248 +171,120 @@ export default function LoginPage() {
         />
         <meta property="og:url" content="/hospital/login" />
       </Helmet>
-      {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-1/2 gradient-hero hero-panel-grid hero-panel-circle-br hero-panel-line surface-noise p-12 flex-col justify-between text-white relative overflow-hidden">
-        {/* Inner content sits above pseudo-element overlays */}
-        <div className="relative z-10">
-          <Link to="/hospital" className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-white/20 backdrop-blur">
-              <Activity className="w-6 h-6" />
-            </div>
-            <span className="text-2xl font-bold tracking-tight">CareHarmony HIMS</span>
-          </Link>
-        </div>
 
-        <div className="space-y-6 relative z-10">
-          <h1 className="font-display font-normal italic text-5xl leading-tight">
-            Secure Healthcare
-            <br />
-            <em className="not-italic font-normal">Information</em> Management
-          </h1>
-          <p className="text-lg text-white/75 max-w-md font-light leading-relaxed">
-            Access your hospital's complete healthcare management system. Manage patients,
-            appointments, prescriptions, and more.
+      {mustReenrollMfa && (
+        <Alert role="status" variant="info" className="mb-6">
+          <Info aria-hidden="true" />
+          <AlertDescription>
+            Your backup code was accepted and your old authenticator was removed. Sign in again to
+            set up a new one.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {signedOutForInactivity && (
+        <Alert role="status" variant="info" className="mb-6">
+          <Info aria-hidden="true" />
+          <AlertDescription>
+            You were signed out after 30 minutes without activity. Sign in again to continue.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel htmlFor="email">Email address</FormLabel>
+                <FormControl>
+                  <Input
+                    id="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    aria-required="true"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel htmlFor="password">Password</FormLabel>
+                <FormControl>
+                  <PasswordInput
+                    id="password"
+                    autoComplete="current-password"
+                    aria-required="true"
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+                <p className="text-right text-sm">
+                  <AuthLink to="/hospital/forgot-password">Forgot password?</AuthLink>
+                </p>
+              </FormItem>
+            )}
+          />
+
+          {form.formState.errors.root && (
+            <Alert variant="destructive" role="alert" aria-live="assertive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{form.formState.errors.root.message}</AlertDescription>
+            </Alert>
+          )}
+
+          <Button type="submit" size="lg" className="w-full" loading={isLoading}>
+            Sign in
+          </Button>
+        </form>
+      </Form>
+
+      {/* Only when VITE_E2E_MOCK_AUTH=true */}
+      {isE2EMockAuthEnabled && (
+        <section
+          aria-labelledby="mock-accounts"
+          className="mt-6 rounded-xl bg-muted p-4 text-xs text-muted-foreground"
+        >
+          <h2 id="mock-accounts" className="text-xs font-semibold text-foreground">
+            Test accounts (mock sign-in is on)
+          </h2>
+          <p className="mt-1">
+            Password: the <code>VITE_E2E_MOCK_PASSWORD</code> value from <code>.env.test</code>.
           </p>
-          <div className="flex items-center gap-3 p-4 rounded-xl bg-white/10 backdrop-blur-sm border border-white/10 max-w-md">
-            <Shield className="w-8 h-8 text-white/80 shrink-0" />
-            <div>
-              <p className="font-semibold">HIPAA Compliant</p>
-              <p className="text-sm text-white/70">
-                Your data is protected with enterprise-grade security
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="text-sm text-white/50 relative z-10">
-          © {new Date().getFullYear()} CareHarmony
-        </div>
-      </div>
-
-      {/* Right Panel - Login Form */}
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-md space-y-8">
-          <div className="lg:hidden flex items-center justify-center mb-8">
-            <Link to="/hospital" className="flex items-center gap-2">
-              <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary">
-                <Activity className="w-6 h-6 text-primary-foreground" />
-              </div>
-              <span className="text-2xl font-bold">CareHarmony HIMS</span>
-            </Link>
-          </div>
-
-          <div>
-            <Link
-              to="/hospital"
-              className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-6"
-            >
-              <ArrowLeft className="w-4 h-4 mr-1" />
-              Back to Home
-            </Link>
-            <h2 className="font-display font-normal italic text-4xl leading-tight">Welcome Back</h2>
-            <p className="text-muted-foreground mt-2">Sign in to access your hospital dashboard</p>
-          </div>
-
-          {mustReenrollMfa && (
-            <Alert role="status">
-              <Shield className="h-4 w-4" />
-              <AlertDescription>
-                Your backup code was accepted and your old authenticator was removed. Sign in again
-                to set up a new one.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {signedOutForInactivity && (
-            <Alert role="status">
-              <Shield className="h-4 w-4" />
-              <AlertDescription>
-                You were signed out after 30 minutes without activity. Sign in again to continue.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" noValidate>
-              {/* Email */}
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email Address</FormLabel>
-                    <FormControl>
-                      <Input
-                        id="email"
-                        type="email"
-                        placeholder="admin@hospital.com"
-                        autoComplete="email"
-                        className="h-12"
-                        aria-required="true"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {/* Password */}
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center justify-between">
-                      <FormLabel>Password</FormLabel>
-                      <Link
-                        to="/hospital/forgot-password"
-                        className="text-sm text-primary hover:underline"
-                      >
-                        Forgot password?
-                      </Link>
-                    </div>
-                    <FormControl>
-                      <div className="relative">
-                        <Input
-                          id="password"
-                          type={showPassword ? 'text' : 'password'}
-                          placeholder="••••••••"
-                          autoComplete="current-password"
-                          className="h-12 pr-12"
-                          aria-required="true"
-                          {...field}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          onClick={() => setShowPassword((v) => !v)}
-                          className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                        >
-                          {showPassword ? (
-                            <EyeOff className="w-5 h-5" />
-                          ) : (
-                            <Eye className="w-5 h-5" />
-                          )}
-                        </button>
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {/* Remember me */}
-              <FormField
-                control={form.control}
-                name="rememberMe"
-                render={({ field }) => (
-                  <FormItem className="flex items-center space-x-2 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        id="remember"
-                        checked={field.value}
-                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                      />
-                    </FormControl>
-                    <FormLabel htmlFor="remember" className="text-sm font-normal cursor-pointer">
-                      Remember me for 30 days
-                    </FormLabel>
-                  </FormItem>
-                )}
-              />
-
-              {form.formState.errors.root && (
-                <Alert variant="destructive" role="alert" aria-live="assertive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{form.formState.errors.root.message}</AlertDescription>
-                </Alert>
-              )}
-
-              <Button type="submit" size="xl" className="w-full" disabled={isLoading}>
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Signing in...
-                  </>
-                ) : (
-                  'Sign In'
-                )}
-              </Button>
-            </form>
-          </Form>
-
-          <div className="text-center">
-            <p className="text-sm text-muted-foreground">
-              Don't have an account?{' '}
-              <Link to="/hospital/signup" className="text-primary font-medium hover:underline">
-                Register your hospital
-              </Link>
-            </p>
-          </div>
-
-          {/* Dev / mock-auth credential hint — only visible when VITE_E2E_MOCK_AUTH=true */}
-          {import.meta.env.VITE_E2E_MOCK_AUTH === 'true' && (
-            <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 space-y-3">
-              <p className="text-xs font-semibold text-warning uppercase tracking-wide">
-                Mock Auth Mode — Test Credentials
-              </p>
-              <p className="text-xs text-muted-foreground">
-                All mock accounts use the{' '}
-                <code className="font-mono font-bold">VITE_E2E_MOCK_PASSWORD</code> value from{' '}
-                <code className="font-mono">.env.test</code>.
-              </p>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                {[
-                  { role: 'Admin', email: 'admin@testgeneral.com' },
-                  { role: 'Doctor', email: 'doctor@testgeneral.com' },
-                  { role: 'Nurse', email: 'nurse@testgeneral.com' },
-                  { role: 'Receptionist', email: 'reception@testgeneral.com' },
-                  { role: 'Pharmacist', email: 'pharmacy@testgeneral.com' },
-                  { role: 'Lab Tech', email: 'lab@testgeneral.com' },
-                  { role: 'Patient', email: 'patient@testgeneral.com' },
-                ].map(({ role, email }) => (
-                  <button
-                    key={role}
-                    type="button"
-                    className="text-left hover:text-primary transition-colors py-0.5"
-                    onClick={() => {
-                      form.setValue('email', email);
-                      form.setValue(
-                        'password',
-                        import.meta.env.DEV ? (import.meta.env.VITE_E2E_MOCK_PASSWORD ?? '') : ''
-                      );
-                    }}
-                  >
-                    <span className="font-medium">{role}:</span>{' '}
-                    <span className="text-muted-foreground">{email}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {MOCK_ACCOUNTS.map(({ role, email }) => (
+              <li key={role}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  title={email}
+                  onClick={() => {
+                    form.setValue('email', email);
+                    form.setValue(
+                      'password',
+                      import.meta.env.DEV ? (import.meta.env.VITE_E2E_MOCK_PASSWORD ?? '') : ''
+                    );
+                  }}
+                >
+                  {role}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </AuthLayout>
   );
 }

@@ -1,7 +1,13 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { useConsultations, useConsultation, useCreateConsultation, useUpdateConsultation } from '@/hooks/useConsultations';
+import {
+  useConsultations,
+  useConsultation,
+  useGetOrCreateConsultation,
+  useUpdateConsultation,
+} from '@/hooks/useConsultations';
+import { schemaProblems } from '../support/schema';
 import { mockSupabaseClient } from '../../src/test/mocks/supabase';
 import { createMockAuthContext, mockProfile, mockHospital } from '../../src/test/mocks/auth';
 
@@ -15,7 +21,10 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: mockUseAuth }));
 
 vi.mock('@/hooks/useWorkflowOrchestrator', () => ({
   useWorkflowOrchestrator: () => ({ triggerWorkflow: vi.fn() }),
-  WORKFLOW_EVENT_TYPES: { CONSULTATION_STARTED: 'consultation.started', CONSULTATION_COMPLETED: 'consultation.completed' },
+  WORKFLOW_EVENT_TYPES: {
+    CONSULTATION_STARTED: 'consultation.started',
+    CONSULTATION_COMPLETED: 'consultation.completed',
+  },
 }));
 
 vi.mock('@/utils/rateLimitBackoff', () => ({
@@ -88,7 +97,9 @@ describe('useConsultations', () => {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'DB error', code: 'PGRST000' } }),
+      limit: vi
+        .fn()
+        .mockResolvedValue({ data: null, error: { message: 'DB error', code: 'PGRST000' } }),
     });
 
     const { result } = renderHook(() => useConsultations(), { wrapper: createWrapper() });
@@ -127,49 +138,84 @@ describe('useConsultation', () => {
   });
 });
 
-describe('useCreateConsultation', () => {
+/** Answers each table from `rows` and keeps every write. */
+function liveTables(rows: Record<string, any>, failOn?: string) {
+  const writes: { table: string; operation: 'insert' | 'update'; payload: any }[] = [];
+  mockSupabaseClient.from.mockImplementation((table: string) => {
+    let writing: any = null;
+    const answer = () =>
+      writing && failOn === `${table}.${writing.operation}`
+        ? { data: null, error: { message: 'refused', code: '42501' } }
+        : {
+            data: writing ? { id: 'new', ...writing.payload } : (rows[table] ?? null),
+            error: null,
+          };
+    const chain: any = {
+      maybeSingle: async () => answer(),
+      single: async () => answer(),
+      then: (resolve: any) => Promise.resolve(answer()).then(resolve),
+    };
+    for (const step of ['select', 'eq', 'neq', 'in', 'gte', 'order', 'limit']) {
+      chain[step] = () => chain;
+    }
+    for (const operation of ['insert', 'update'] as const) {
+      chain[operation] = (payload: any) => {
+        writing = { table, operation, payload };
+        writes.push(writing);
+        return chain;
+      };
+    }
+    return chain;
+  });
+  return writes;
+}
+/** Without the audit trail, which every step also writes. */
+const clinical = (writes: ReturnType<typeof liveTables>) =>
+  writes.filter((write) => write.table !== 'activity_logs');
+const problemsIn = (writes: ReturnType<typeof liveTables>) =>
+  writes.flatMap((write) => schemaProblems(write.table, write.payload, write.operation));
+
+describe('useGetOrCreateConsultation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext({ primaryRole: "doctor", roles: ["doctor"] }));
+    mockUseAuth.mockReturnValue(
+      createMockAuthContext({ primaryRole: 'doctor', roles: ['doctor'] })
+    );
   });
 
-  it('inserts consultation with hospital_id scoping', async () => {
-    const insertMock = vi.fn().mockReturnThis();
-    const selectMock = vi.fn().mockReturnThis();
-    const singleMock = vi.fn().mockResolvedValue({ data: mockConsultation, error: null });
-
-    mockSupabaseClient.from
-      .mockReturnValueOnce({
-        ...mockSupabaseClient.from(),
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        neq: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-      })
-      .mockReturnValue({
-        ...mockSupabaseClient.from(),
-        insert: insertMock,
-        select: selectMock,
-        single: singleMock,
-      });
-
-    const { result } = renderHook(() => useCreateConsultation(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync({ patient_id: 'patient-1' });
+  it("starts a note for the patient's visit, with its appointment, in live columns", async () => {
+    const writes = liveTables({
+      patient_queue: { id: 'queue-1', appointment_id: 'appointment-1' },
     });
+    const { result } = renderHook(() => useGetOrCreateConsultation(), { wrapper: createWrapper() });
+    await act(async () => void (await result.current.mutateAsync('patient-1')));
 
-    expect(insertMock).toHaveBeenCalledWith(
-      expect.objectContaining({ hospital_id: mockHospital.id })
-    );
+    expect(problemsIn(writes)).toEqual([]);
+    expect(clinical(writes).map(({ table, operation }) => `${table}.${operation}`)).toEqual([
+      'consultations.insert',
+      'patient_queue.update',
+    ]);
+    expect(writes[0].payload).toMatchObject({
+      hospital_id: mockHospital.id,
+      doctor_id: mockProfile.id,
+      appointment_id: 'appointment-1',
+    });
+  });
+
+  it('opens the note that is already open', async () => {
+    const writes = liveTables({ consultations: mockConsultation });
+    const { result } = renderHook(() => useGetOrCreateConsultation(), { wrapper: createWrapper() });
+    await act(async () => {
+      expect(await result.current.mutateAsync('patient-1')).toMatchObject({ id: 'consult-1' });
+    });
+    expect(clinical(writes)).toEqual([]);
   });
 
   it('throws when not authenticated', async () => {
     mockUseAuth.mockReturnValue(createMockAuthContext({ hospital: null, profile: null }));
-    const { result } = renderHook(() => useCreateConsultation(), { wrapper: createWrapper() });
-
+    const { result } = renderHook(() => useGetOrCreateConsultation(), { wrapper: createWrapper() });
     await act(async () => {
-      await expect(result.current.mutateAsync({ patient_id: 'patient-1' })).rejects.toThrow();
+      await expect(result.current.mutateAsync('patient-1')).rejects.toThrow();
     });
   });
 });
@@ -177,7 +223,9 @@ describe('useCreateConsultation', () => {
 describe('useUpdateConsultation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext({ primaryRole: "doctor", roles: ["doctor"] }));
+    mockUseAuth.mockReturnValue(
+      createMockAuthContext({ primaryRole: 'doctor', roles: ['doctor'] })
+    );
   });
 
   it('updates consultation by id', async () => {
@@ -210,7 +258,9 @@ describe('useUpdateConsultation', () => {
       update: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Update failed', code: 'PGRST000' } }),
+      single: vi
+        .fn()
+        .mockResolvedValue({ data: null, error: { message: 'Update failed', code: 'PGRST000' } }),
     });
 
     const { result } = renderHook(() => useUpdateConsultation(), { wrapper: createWrapper() });
@@ -218,5 +268,41 @@ describe('useUpdateConsultation', () => {
     await act(async () => {
       await expect(result.current.mutateAsync({ id: 'consult-1' })).rejects.toBeDefined();
     });
+  });
+
+  it('writes a whole note in one request of live columns', async () => {
+    const writes = liveTables({});
+    const { result } = renderHook(() => useUpdateConsultation(), { wrapper: createWrapper() });
+    await act(
+      async () =>
+        void (await result.current.mutateAsync({
+          id: 'consult-1',
+          physical_examination: { general: 'Alert' },
+          symptoms: ['Cough'],
+          diagnoses: [],
+          final_diagnosis: [],
+          prescriptions: [],
+          lab_orders: [],
+          referrals: [],
+          follow_up_date: null,
+          pharmacy_notified: true,
+          current_step: 3,
+          status: 'treatment_planning',
+          completed_at: null,
+        }))
+    );
+    expect(clinical(writes)).toHaveLength(1);
+    expect(problemsIn(writes)).toEqual([]);
+  });
+
+  it('refuses a field that has no column, instead of dropping it in silence', async () => {
+    const writes = liveTables({});
+    const { result } = renderHook(() => useUpdateConsultation(), { wrapper: createWrapper() });
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({ id: 'consult-1', soap_plan: 'Rest' } as any)
+      ).rejects.toThrow('A note cannot hold: soap_plan');
+    });
+    expect(writes).toEqual([]);
   });
 });

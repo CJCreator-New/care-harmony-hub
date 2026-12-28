@@ -51,9 +51,86 @@ export function mergeIntakeIntoPatientRecord(
       ? [...existing.current_medications]
       : medicationsFromRecord(existing.current_medications ?? null).map((m) => m.drugName);
     const known = new Set(medicationsFromRecord(currentList).map((m) => m.drugName.toLowerCase()));
-    const added = newMeds.filter((m) => !known.has(m.drugName.toLowerCase())).map((m) => m.drugName);
+    const added = newMeds
+      .filter((m) => !known.has(m.drugName.toLowerCase()))
+      .map((m) => m.drugName);
     if (added.length > 0) patch.current_medications = [...currentList, ...added];
   }
 
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/** What the patient record says, as the prescribing checks read it. */
+export interface PatientRecordLists {
+  readonly allergies: string[];
+  /** False when nobody recorded an answer. "None known" is an answer; an empty record is not. */
+  readonly allergiesAsked: boolean;
+  readonly medicines: string[];
+}
+
+export function readRecordLists(record: {
+  allergies?: unknown;
+  current_medications?: unknown;
+}): PatientRecordLists {
+  const { allergies, recorded } = normalizeAllergyList(record.allergies ?? null);
+  return {
+    allergies,
+    allergiesAsked: recorded,
+    medicines: medicationsFromRecord(record.current_medications ?? null).map((m) => m.drugName),
+  };
+}
+
+const lowerCased = (names: readonly string[]) => names.map((name) => name.toLowerCase()).sort();
+
+/** Same entries, in any order and any letter case. */
+export function sameRecordLists(a: PatientRecordLists, b: PatientRecordLists): boolean {
+  const asText = (lists: PatientRecordLists) =>
+    JSON.stringify([
+      lists.allergiesAsked,
+      lowerCased(lists.allergies),
+      lowerCased(lists.medicines),
+    ]);
+  return asText(a) === asText(b);
+}
+
+export interface RecordListsChange extends IntakeClinicalText {
+  /** Names to take off, exactly as `readRecordLists` gives them. */
+  readonly removeAllergies?: readonly string[];
+  readonly removeMedicines?: readonly string[];
+}
+
+/**
+ * Takes the named entries off and then adds the new ones, by the same rules as intake. When the last
+ * allergy goes, the record is empty: "not asked", which the prescribing check does not accept as safe.
+ */
+export function changeRecordLists(
+  existing: { allergies?: unknown; current_medications?: unknown },
+  change: RecordListsChange
+): PatientRecordPatch | null {
+  const isIn = (names: readonly string[] = []) => {
+    const listed = new Set(lowerCased(names));
+    return (name: string) => listed.has(name.toLowerCase());
+  };
+  const removed: PatientRecordPatch = {};
+
+  const before = readRecordLists(existing);
+  const dropsAllergy = isIn(change.removeAllergies);
+  if (before.allergies.some(dropsAllergy))
+    removed.allergies = before.allergies.filter((name) => !dropsAllergy(name));
+
+  const dropsMedicine = isIn(change.removeMedicines);
+  if (before.medicines.some(dropsMedicine)) {
+    const { current_medications: raw } = existing;
+    // An entry that loses nothing keeps its shape, and with it the dosage.
+    removed.current_medications = (Array.isArray(raw) ? raw : [raw]).flatMap((entry: unknown) => {
+      const names = medicationsFromRecord([entry]).map((m) => m.drugName);
+      return names.some(dropsMedicine) ? names.filter((name) => !dropsMedicine(name)) : [entry];
+    });
+  }
+
+  const patch = {
+    ...removed,
+    ...mergeIntakeIntoPatientRecord({ ...existing, ...removed }, change),
+  };
   return Object.keys(patch).length > 0 ? patch : null;
 }

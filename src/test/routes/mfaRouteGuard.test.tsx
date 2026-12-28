@@ -6,6 +6,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { UserRole } from '@/types/auth';
+import { ROUTE_POLICIES } from '@/modules/rbac';
 import {
   MFA_CHALLENGE_PATH,
   MFA_ENROLL_PATH,
@@ -73,13 +74,7 @@ const { protectedRoutes, publicRoutes } = await import('@/routes/routeDefinition
 
 // Public-table entries that use the shared guard (everything else there is a
 // pre-auth page or one of the MFA/role-selection pages themselves).
-const GUARDED_PUBLIC_PATHS = [
-  '/dashboard',
-  '/profile',
-  '/notifications',
-  '/hospital/profile-setup',
-  '/hospital/role-setup',
-];
+const GUARDED_PUBLIC_PATHS = ['/dashboard', '/profile', '/notifications'];
 
 const guardedRoutes = [
   ...protectedRoutes,
@@ -108,7 +103,11 @@ const VERIFIED_AT_AAL1: MfaAssurance = {
   currentLevel: 'aal1',
   verifiedTotpFactorId: 'factor-1',
 };
-const NO_FACTOR: MfaAssurance = { status: 'ready', currentLevel: 'aal1', verifiedTotpFactorId: null };
+const NO_FACTOR: MfaAssurance = {
+  status: 'ready',
+  currentLevel: 'aal1',
+  verifiedTotpFactorId: null,
+};
 
 describe('MFA route guard covers every protected route (SECF-01)', () => {
   beforeEach(() => {
@@ -118,7 +117,12 @@ describe('MFA route guard covers every protected route (SECF-01)', () => {
   afterEach(() => cleanup());
 
   it('guards the full protected route table', () => {
-    expect(protectedRoutes.length).toBeGreaterThan(40);
+    // Every page that the access policy names is in the table tested below.
+    const guarded = guardedRoutes.map((route) => route.path);
+    const unguarded = ROUTE_POLICIES.map((policy) => policy.path).filter(
+      (path) => !guarded.some((route) => route === path || route.startsWith(`${path}/`))
+    );
+    expect(unguarded).toEqual([]);
     expect(guardedRoutes.length).toBe(protectedRoutes.length + GUARDED_PUBLIC_PATHS.length);
   });
 
@@ -217,7 +221,13 @@ describe('resolveMfaGate decision table', () => {
   it('mandatory roles mirror role_requires_2fa (admin, doctor)', () => {
     expect(requiresMandatoryMfa({}, ['admin'])).toBe(true);
     expect(requiresMandatoryMfa({}, ['doctor'])).toBe(true);
-    for (const role of ['nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'] as UserRole[]) {
+    for (const role of [
+      'nurse',
+      'receptionist',
+      'pharmacist',
+      'lab_technician',
+      'patient',
+    ] as UserRole[]) {
       expect(requiresMandatoryMfa({}, [role])).toBe(false);
     }
     expect(requiresMandatoryMfa({ two_factor_required: true }, ['nurse'])).toBe(true);

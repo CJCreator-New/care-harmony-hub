@@ -1,34 +1,55 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
+
+const db = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock('@/integrations/supabase/client', () => ({
+  get supabase() {
+    return db.client;
+  },
+}));
+const mockUseAuth = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: mockUseAuth }));
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warning: vi.fn(),
+}));
+vi.mock('sonner', () => ({ toast }));
+
+const trigger = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useWorkflowOrchestrator', async (original) => ({
+  ...(await original<typeof import('@/hooks/useWorkflowOrchestrator')>()),
+  useWorkflowOrchestrator: () => ({ triggerWorkflow: trigger }),
+}));
+
 import {
   useQueue,
   useActiveQueue,
   useAddToQueue,
-  useUpdateQueueEntry,
   useCallNextPatient,
+  useClaimQueuePatient,
   useCompleteService,
+  useRouteQueuePatient,
+  useUpdateQueueEntry,
 } from '@/hooks/useQueue';
-import { mockSupabaseClient } from '../mocks/supabase';
 import { createMockAuthContext, mockProfile, mockHospital } from '../mocks/auth';
+import { recordingSupabase, type Call, type Reply } from '../nurse/recordingSupabase';
 
-vi.mock('@/integrations/supabase/client', async () => {
-  const { mockSupabaseClient } = await import('../mocks/supabase');
-  return { supabase: mockSupabaseClient };
-});
-const mockUseAuth = vi.hoisted(() => vi.fn());
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: mockUseAuth }));
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <QueryClientProvider
+    client={
+      new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      })
+    }
+  >
+    {children}
+  </QueryClientProvider>
+);
 
-const createWrapper = () => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-  return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  );
-};
-
-const mockQueueEntry = {
+const row = (over: Record<string, unknown> = {}) => ({
   id: 'queue-1',
   hospital_id: mockHospital.id,
   patient_id: 'patient-1',
@@ -36,237 +57,200 @@ const mockQueueEntry = {
   queue_number: 1,
   priority: 'normal',
   status: 'waiting',
-  department: null,
-  assigned_to: null,
-  check_in_time: '2026-06-01T09:00:00Z',
-  called_time: null,
-  service_start_time: null,
-  service_end_time: null,
-  notes: null,
-  created_at: '2026-06-01T09:00:00Z',
-  patient: { id: 'patient-1', first_name: 'John', last_name: 'Doe', mrn: 'MRN-001' },
-};
-
-describe('useQueue', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
-  });
-
-  it('returns empty array when no hospital', async () => {
-    mockUseAuth.mockReturnValue(createMockAuthContext({ hospital: null }));
-    const { result } = renderHook(() => useQueue(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-  });
-
-  it('fetches queue entries for today', async () => {
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      gte: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [mockQueueEntry], error: null }),
-    });
-
-    const { result } = renderHook(() => useQueue(), { wrapper: createWrapper() });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toHaveLength(1);
-  });
-
-  it('filters by status when provided', async () => {
-    const inMock = vi.fn().mockReturnThis();
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      in: inMock,
-      gte: vi.fn().mockResolvedValue({ data: [], error: null }),
-    });
-
-    renderHook(() => useQueue(['waiting', 'called']), { wrapper: createWrapper() });
-    await waitFor(() => {});
-    expect(inMock).toHaveBeenCalledWith('status', ['waiting', 'called']);
-  });
+  ...over,
 });
 
-describe('useActiveQueue', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+let fake: ReturnType<typeof recordingSupabase>;
+const start = (reply?: (call: Call) => Reply | undefined) => {
+  fake = recordingSupabase(reply);
+  db.client = fake.client;
+};
+
+const mutate = async <V,>(hook: () => { mutateAsync: (v: V) => Promise<unknown> }, value: V) => {
+  const { result } = renderHook(hook, { wrapper });
+  await act(async () => {
+    await result.current.mutateAsync(value).catch(() => undefined);
+  });
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUseAuth.mockReturnValue(createMockAuthContext({ primaryRole: 'doctor' }));
+  trigger.mockResolvedValue({ told: 1 });
+  start();
+});
+
+describe('useQueue', () => {
+  it('asks for nothing without a hospital', () => {
+    mockUseAuth.mockReturnValue(createMockAuthContext({ hospital: null }));
+    renderHook(() => useQueue(), { wrapper });
+    expect(fake.calls).toEqual([]);
   });
 
-  it('filters for active statuses', async () => {
-    const inMock = vi.fn().mockReturnThis();
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      in: inMock,
-      gte: vi.fn().mockResolvedValue({ data: [], error: null }),
-    });
+  it('puts an emergency bypass first without asking the database to sort on it', async () => {
+    start(() => ({
+      data: [
+        row({ id: 'a', queue_number: 1, priority: 'urgent' }),
+        row({ id: 'b', queue_number: 9, emergency_bypass: true }),
+      ],
+    }));
+    const { result } = renderHook(() => useQueue(), { wrapper });
+    await waitFor(() => expect(result.current.data?.map((e) => e.id)).toEqual(['b', 'a']));
+    expect(JSON.stringify(fake.calls[0].filters)).not.toContain('"order","emergency_bypass"');
+  });
 
-    renderHook(() => useActiveQueue(), { wrapper: createWrapper() });
-    await waitFor(() => {});
-    expect(inMock).toHaveBeenCalledWith('status', ['waiting', 'called', 'in_prep', 'in_service']);
+  it('shows a failed read as failed, not as an empty queue', async () => {
+    start(() => ({ error: { message: 'offline' } }));
+    const { result } = renderHook(() => useQueue(), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+
+  it('the active queue leaves out finished visits', async () => {
+    renderHook(() => useActiveQueue(), { wrapper });
+    await waitFor(() => expect(fake.calls).toHaveLength(1));
+    expect(fake.calls[0].filters).toContainEqual([
+      'in',
+      'status',
+      ['waiting', 'called', 'in_prep', 'in_service'],
+    ]);
   });
 });
 
 describe('useAddToQueue', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+  it('does not queue a patient twice', async () => {
+    start(() => ({ data: row() }));
+    await mutate(() => useAddToQueue(), { patientId: 'patient-1' });
+    expect(fake.written('patient_queue')).toEqual([]);
+    expect(toast.info).toHaveBeenCalledWith('Patient already in queue - #1');
   });
 
-  it('returns existing entry if patient already in queue', async () => {
-    mockSupabaseClient.from
-      .mockReturnValueOnce({
-        ...mockSupabaseClient.from(),
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        in: vi.fn().mockReturnThis(),
-        gte: vi.fn().mockReturnThis(),
-        maybeSingle: vi.fn().mockResolvedValue({ data: mockQueueEntry, error: null }),
-      });
-
-    const { result } = renderHook(() => useAddToQueue(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync({ patientId: 'patient-1' });
-    });
-
-    expect(mockSupabaseClient.rpc).not.toHaveBeenCalled();
+  it('does not guess when it cannot check for an earlier entry', async () => {
+    start(() => ({ error: { message: 'offline' } }));
+    await mutate(() => useAddToQueue(), { patientId: 'patient-1' });
+    expect(fake.written('patient_queue')).toEqual([]);
+    expect(toast.error).toHaveBeenCalled();
   });
 
-  it('calls get_next_queue_number and inserts new entry', async () => {
-    const insertMock = vi.fn().mockReturnThis();
-    const singleMock = vi.fn().mockResolvedValue({ data: mockQueueEntry, error: null });
-
-    const checkChain = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      in: vi.fn().mockReturnThis(),
-      gte: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    const insertChain: any = {
-      select: vi.fn().mockReturnThis(),
-      single: singleMock,
-    };
-    insertChain.insert = insertMock;
-    const auditChain = { insert: vi.fn().mockResolvedValue({ error: null }) };
-    mockSupabaseClient.from
-      .mockReturnValueOnce(checkChain)
-      .mockReturnValueOnce(insertChain)
-      .mockReturnValueOnce(auditChain);
-
-    mockSupabaseClient.rpc.mockResolvedValueOnce({ data: 2, error: null });
-
-    const { result } = renderHook(() => useAddToQueue(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync({ patientId: 'patient-1', priority: 'high' });
+  it('takes the next token and writes live columns only', async () => {
+    start((call) => {
+      if (call.operation === 'rpc') return { data: 2 };
+      if (call.table === 'patient_queue' && call.operation === 'insert')
+        return { data: row({ queue_number: 2 }) };
+      return undefined;
     });
-
-    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('get_next_queue_number', {
-      p_hospital_id: mockHospital.id,
-    });
-    expect(insertMock).toHaveBeenCalledWith(
-      expect.objectContaining({ hospital_id: mockHospital.id, status: 'waiting', priority: 'high' })
-    );
+    await mutate(() => useAddToQueue(), { patientId: 'patient-1', priority: 'high' as const });
+    expect(fake.written('patient_queue')).toMatchObject([
+      { hospital_id: mockHospital.id, status: 'waiting', priority: 'high', queue_number: 2 },
+    ]);
+    expect(fake.written('activity_logs')).toHaveLength(1);
+    expect(fake.refusedWrites()).toEqual([]);
   });
 });
 
-describe('useUpdateQueueEntry', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+describe('changing a queue entry', () => {
+  it('updates by id', async () => {
+    start(() => ({ data: row() }));
+    await mutate(() => useUpdateQueueEntry(), { id: 'queue-1', status: 'called' as const });
+    expect(fake.calls[0]).toMatchObject({ operation: 'update', payload: { status: 'called' } });
+    expect(fake.calls[0].filters).toContainEqual(['eq', 'id', 'queue-1']);
   });
 
-  it('updates queue entry by id', async () => {
-    const updateMock = vi.fn().mockReturnThis();
-    const eqMock = vi.fn().mockReturnThis();
-    const singleMock = vi.fn().mockResolvedValue({ data: mockQueueEntry, error: null });
+  it('a doctor who calls a patient takes the patient', async () => {
+    start(() => ({ data: row() }));
+    await mutate(() => useCallNextPatient(), 'queue-1');
+    expect(fake.written('patient_queue', 'update')).toMatchObject([
+      { status: 'called', assigned_to: mockProfile.id },
+    ]);
+  });
 
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      update: updateMock,
-      eq: eqMock,
-      select: vi.fn().mockReturnThis(),
-      single: singleMock,
-    });
+  it('a nurse who calls a token keeps the doctor the patient is waiting for', async () => {
+    mockUseAuth.mockReturnValue(createMockAuthContext({ primaryRole: 'nurse' }));
+    start(() => ({ data: row() }));
+    await mutate(() => useCallNextPatient(), 'queue-1');
+    expect(fake.written('patient_queue', 'update')[0]).not.toHaveProperty('assigned_to');
+  });
 
-    const { result } = renderHook(() => useUpdateQueueEntry(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync({ id: 'queue-1', status: 'called' });
-    });
-
-    expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'called' }));
-    expect(eqMock).toHaveBeenCalledWith('id', 'queue-1');
+  it('completing a visit closes the appointment, and says so when it could not', async () => {
+    start((call) =>
+      call.table === 'appointments'
+        ? { error: { message: 'refused' } }
+        : { data: row({ appointment_id: 'appt-1' }) }
+    );
+    await mutate(() => useCompleteService(), 'queue-1');
+    expect(fake.written('patient_queue', 'update')).toMatchObject([{ status: 'completed' }]);
+    expect(fake.written('appointments', 'update')).toEqual([{ status: 'completed' }]);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('still open'));
+    expect(fake.refusedWrites()).toEqual([]);
   });
 });
 
-describe('useCallNextPatient', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+const NO_FUNCTION = { error: { code: 'PGRST202', message: 'Could not find the function' } };
+
+describe('claim and route (ADR-0012)', () => {
+  it('claims through the database function when it is installed', async () => {
+    start(() => ({ data: row({ status: 'in_service' }) }));
+    await mutate(() => useClaimQueuePatient(), 'queue-1');
+    expect(fake.calls.map((call) => call.operation)).toEqual(['rpc']);
   });
 
-  it('sets status to called with called_time and assigned_to', async () => {
-    const updateMock = vi.fn().mockReturnThis();
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      update: updateMock,
-      eq: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: { ...mockQueueEntry, status: 'called', queue_number: 1 },
-        error: null,
-      }),
+  it('without the function, one conditional update decides which doctor wins', async () => {
+    start((call) => (call.operation === 'rpc' ? NO_FUNCTION : { data: null }));
+    await mutate(() => useClaimQueuePatient(), 'queue-1');
+    const update = fake.calls[1];
+    expect(update).toMatchObject({
+      operation: 'update',
+      payload: { status: 'in_service', assigned_to: mockProfile.id },
     });
+    expect(update.filters).toContainEqual(['in', 'status', ['waiting', 'called']]);
+    expect(toast.error).toHaveBeenCalledWith('Another clinician just claimed this patient.');
+    expect(fake.refusedWrites()).toEqual([]);
+  });
 
-    const { result } = renderHook(() => useCallNextPatient(), { wrapper: createWrapper() });
+  const route = { queueEntryId: 'queue-1', doctorId: 'dr-1', patientId: 'patient-1' };
 
-    await act(async () => {
-      await result.current.mutateAsync('queue-1');
-    });
-
-    expect(updateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'called', assigned_to: mockProfile.id })
+  it('says the doctor has a notice only when one was sent', async () => {
+    start(() => ({ data: row() }));
+    await mutate(() => useRouteQueuePatient(), route);
+    expect(trigger).toHaveBeenCalledWith(
+      expect.objectContaining({ patientId: 'patient-1', data: { doctorId: 'dr-1' } })
     );
-  });
-});
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('has a notice'));
 
-describe('useCompleteService', () => {
-  beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAuth.mockReturnValue(createMockAuthContext());
+    trigger.mockResolvedValue({ told: 0 });
+    await mutate(() => useRouteQueuePatient(), route);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Call the doctor'));
   });
 
-  it('sets status to completed with service_end_time', async () => {
-    const updateMock = vi.fn().mockReturnThis();
-    mockSupabaseClient.from.mockReturnValue({
-      ...mockSupabaseClient.from(),
-      update: updateMock,
-      eq: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      single: vi.fn().mockResolvedValue({
-        data: { ...mockQueueEntry, status: 'completed' },
-        error: null,
-      }),
+  it('without the function, routes on live columns and names what was not saved', async () => {
+    start((call) => (call.operation === 'rpc' ? NO_FUNCTION : { data: row() }));
+    await mutate(() => useRouteQueuePatient(), {
+      ...route,
+      notes: 'Chest pain',
+      room: 'Room 2',
+      emergencyBypass: true,
+      bypassRationale: 'Severe breathlessness',
     });
+    expect(fake.written('patient_queue', 'update')).toMatchObject([
+      {
+        status: 'called',
+        assigned_to: 'dr-1',
+        priority: 'emergency',
+        notes: 'Chest pain [EMERGENCY BYPASS: Severe breathlessness]',
+      },
+    ]);
+    expect(fake.written('activity_logs')).toMatchObject([
+      { action_type: 'emergency_triage_bypass', entity_id: 'queue-1' },
+    ]);
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Not saved: room'));
+    expect(fake.refusedWrites()).toEqual([]);
+  });
 
-    const { result } = renderHook(() => useCompleteService(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync('queue-1');
-    });
-
-    expect(updateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'completed', service_end_time: expect.any(String) })
-    );
+  it('refuses a bypass without a reason', async () => {
+    await mutate(() => useRouteQueuePatient(), { ...route, emergencyBypass: true });
+    expect(fake.calls).toEqual([]);
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('rationale'));
   });
 });

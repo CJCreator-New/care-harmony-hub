@@ -36,7 +36,6 @@ vi.mock('@/modules/order-safety/adapters/SupabaseAdapters', async (importOrigina
   loadPatientClinicalRecord: mocks.loadPatientClinicalRecord,
 }));
 vi.mock('@/hooks/useVitalSigns', () => ({ useLatestVitals: () => mocks.latestVitals }));
-vi.mock('@/components/consultations/HPITemplateSelector', () => ({ HPITemplateSelector: () => null }));
 
 import { ChiefComplaintStep } from '@/components/consultations/steps/ChiefComplaintStep';
 
@@ -62,13 +61,19 @@ function engine() {
   });
 }
 
-async function contextFor(consultationVitals: Record<string, unknown>): Promise<PatientClinicalContext> {
+async function contextFor(
+  consultationVitals: Record<string, unknown>
+): Promise<PatientClinicalContext> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(
-    () => usePatientClinicalContext({ patientId: 'child-1', weightKg: verifiedWeightKg(consultationVitals) }),
+    () =>
+      usePatientClinicalContext({
+        patientId: 'child-1',
+        weightKg: verifiedWeightKg(consultationVitals),
+      }),
     { wrapper }
   );
   await waitFor(() => expect(result.current.context).not.toBeNull());
@@ -80,7 +85,10 @@ async function pediatricFindings(consultationVitals: Record<string, unknown>) {
   const assessment = await engine().evaluate({
     actor,
     patient,
-    items: toOrderItems([{ medication_name: 'Amoxicillin', dosage: '400 mg', frequency: 'BID' }], 'rx'),
+    items: toOrderItems(
+      [{ medication_name: 'Amoxicillin', dosage: '400 mg', frequency: 'BID' }],
+      'rx'
+    ),
   });
   return { patient, assessment, codes: assessment.findings.map((f) => f.code) };
 }
@@ -91,7 +99,10 @@ describe('CLIN-09: weight reaches the pediatric dose check only with a known uni
   });
 
   it('a 20 kg child with a weight-based drug no longer gets PEDIATRIC_WEIGHT_UNAVAILABLE', async () => {
-    const { patient, assessment, codes } = await pediatricFindings({ weight: '20', weight_unit: 'kg' });
+    const { patient, assessment, codes } = await pediatricFindings({
+      weight: '20',
+      weight_unit: 'kg',
+    });
     expect(patient.weightKg).toBe(20);
     expect(codes.some((c) => c.startsWith('PEDIATRIC_WEIGHT_UNAVAILABLE_'))).toBe(false);
     // 400 mg BID = 40 mg/kg/day, inside the AAP amoxicillin ceiling.
@@ -124,7 +135,12 @@ describe('CLIN-09: copying nurse vitals into the consultation form', () => {
 
   it('copies weight and height with the unit cleared, so the doctor must state it', () => {
     const patch = buildNurseVitalsPatch({}, nurse);
-    expect(patch).toMatchObject({ weight: '20', weight_unit: null, height: '110', height_unit: null });
+    expect(patch).toMatchObject({
+      weight: '20',
+      weight_unit: null,
+      height: '110',
+      height_unit: null,
+    });
     expect(verifiedWeightKg(patch)).toBeUndefined();
     expect(weightNeedsUnit(patch)).toBe(true);
   });
@@ -140,7 +156,10 @@ describe('CLIN-09: copying nurse vitals into the consultation form', () => {
   });
 
   it('never overwrites what the doctor entered, and copies a pain score of 0', () => {
-    const patch = buildNurseVitalsPatch({ weight: '21', weight_unit: 'kg', heart_rate: '88' }, nurse);
+    const patch = buildNurseVitalsPatch(
+      { weight: '21', weight_unit: 'kg', heart_rate: '88' },
+      nurse
+    );
     expect(patch).not.toHaveProperty('weight');
     expect(patch).not.toHaveProperty('weight_unit');
     expect(patch).not.toHaveProperty('heart_rate');
@@ -151,7 +170,13 @@ describe('CLIN-09: copying nurse vitals into the consultation form', () => {
 describe('CLIN-09: ChiefComplaintStep unit controls', () => {
   function renderStep(vitals: Record<string, unknown>) {
     const onUpdate = vi.fn();
-    render(<ChiefComplaintStep data={{ vitals }} onUpdate={onUpdate} patient={{ id: 'child-1', first_name: 'A', last_name: 'B' }} />);
+    render(
+      <ChiefComplaintStep
+        data={{ vitals }}
+        onUpdate={onUpdate}
+        patient={{ id: 'child-1', first_name: 'A', last_name: 'B' }}
+      />
+    );
     return onUpdate;
   }
 
@@ -162,7 +187,9 @@ describe('CLIN-09: ChiefComplaintStep unit controls', () => {
   it('no longer labels weight as lbs; warns when a weight has no unit', () => {
     renderStep({ weight: '20' });
     expect(screen.queryByText(/Weight \(lbs\)/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Weight without a unit is not used for dose checks/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Weight without a unit is not used for dose checks/)
+    ).toBeInTheDocument();
   });
 
   it('stores the unit the doctor selects under weight_unit', () => {
@@ -177,7 +204,12 @@ describe('CLIN-09: ChiefComplaintStep unit controls', () => {
     fireEvent.click(screen.getByRole('button', { name: /Use these vitals/ }));
     expect(onUpdate).toHaveBeenCalledWith(
       'vitals',
-      expect.objectContaining({ weight: '20', weight_unit: null, temperature: '37', temperature_unit: 'celsius' })
+      expect.objectContaining({
+        weight: '20',
+        weight_unit: null,
+        temperature: '37',
+        temperature_unit: 'celsius',
+      })
     );
   });
 });

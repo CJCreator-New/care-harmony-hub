@@ -1,17 +1,21 @@
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { Upload, X, FileText, Image, File, Loader2 } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { formatFileSize } from './documentTypes';
 
 interface FileUploadZoneProps {
-  onFilesSelected: (files: File[]) => void;
+  /** Uploads the files and returns those that were not saved. They stay in the list. */
+  onUpload: (files: File[]) => Promise<File[]>;
   accept?: Record<string, string[]>;
   maxSize?: number;
   maxFiles?: number;
   isUploading?: boolean;
   progress?: number;
+  /** Why the upload cannot start yet. Shown next to the button it disables. */
+  blockedReason?: string;
   className?: string;
 }
 
@@ -26,32 +30,24 @@ const defaultAccept = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
 };
 
-const getFileIcon = (type: string) => {
-  if (type.startsWith('image/')) return Image;
-  if (type === 'application/pdf') return FileText;
-  return File;
-};
-
-const formatFileSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
-  onFilesSelected,
+export const FileUploadZone = ({
+  onUpload,
   accept = defaultAccept,
   maxSize = 50 * 1024 * 1024, // 50MB
   maxFiles = 5,
   isUploading = false,
   progress = 0,
+  blockedReason,
   className,
-}) => {
+}: FileUploadZoneProps) => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    setSelectedFiles(prev => [...prev, ...acceptedFiles].slice(0, maxFiles));
-  }, [maxFiles]);
+  const onDrop = useCallback(
+    (acceptedFiles: File[]) => {
+      setSelectedFiles((prev) => [...prev, ...acceptedFiles].slice(0, maxFiles));
+    },
+    [maxFiles]
+  );
 
   const { getRootProps, getInputProps, isDragActive, fileRejections } = useDropzone({
     onDrop,
@@ -62,13 +58,11 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
   });
 
   const removeFile = (index: number) => {
-    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleUpload = () => {
-    if (selectedFiles.length > 0) {
-      onFilesSelected(selectedFiles);
-    }
+  const handleUpload = async () => {
+    if (selectedFiles.length > 0) setSelectedFiles(await onUpload(selectedFiles));
   };
 
   const clearAll = () => {
@@ -76,94 +70,93 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
   };
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn('space-y-4', className)}>
       <div
-        {...getRootProps()}
-        className={cn(
-          "border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors",
-          isDragActive ? "border-primary bg-primary/5" : "border-muted-foreground/25",
-          isUploading && "pointer-events-none opacity-50"
-        )}
+        {...getRootProps({
+          role: 'button',
+          'aria-label': 'Choose files or drop them here',
+          className: cn(
+            'cursor-pointer rounded-xl border-2 border-dashed border-border-strong px-4 py-6 text-center text-sm transition-colors duration-press hover:bg-accent',
+            isDragActive && 'border-primary bg-primary-subtle',
+            isUploading && 'pointer-events-none opacity-50'
+          ),
+        })}
       >
         <input {...getInputProps()} />
-        <Upload className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-        {isDragActive ? (
-          <p className="text-lg font-medium">Drop the files here...</p>
-        ) : (
-          <>
-            <p className="text-lg font-medium">Drag & drop files here</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              or click to browse
-            </p>
-            <p className="text-xs text-muted-foreground mt-2">
-              Max {maxFiles} files, up to {formatFileSize(maxSize)} each
-            </p>
-          </>
-        )}
+        <Upload className="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
+        <p className="font-medium">
+          {isDragActive ? 'Drop the files here' : 'Choose files or drop them here'}
+        </p>
+        <p className="text-muted-foreground">
+          PDF, image, Word or Excel. Up to {maxFiles} files, {formatFileSize(maxSize)} each.
+        </p>
       </div>
 
       {fileRejections.length > 0 && (
-        <div className="text-sm text-destructive">
+        <div role="alert" className="space-y-1 text-sm text-destructive">
           {fileRejections.map(({ file, errors }) => (
-            <p key={file.name}>
-              {file.name}: {errors.map(e => e.message).join(', ')}
+            <p key={file.name} className="break-words">
+              {file.name}: {errors.map((e) => e.message).join(', ')}
             </p>
           ))}
         </div>
       )}
 
       {selectedFiles.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Selected Files ({selectedFiles.length})</p>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">
+              {selectedFiles.length} {selectedFiles.length === 1 ? 'file' : 'files'} chosen
+            </p>
             <Button variant="ghost" size="sm" onClick={clearAll} disabled={isUploading}>
-              Clear All
+              Remove all
             </Button>
           </div>
-          
-          {selectedFiles.map((file, index) => {
-            const Icon = getFileIcon(file.type);
-            return (
-              <div
+
+          <ul className="divide-y rounded-xl border">
+            {selectedFiles.map((file, index) => (
+              <li
                 key={`${file.name}-${index}`}
-                className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg"
+                className="flex items-center gap-3 px-3 py-2 text-sm"
               >
-                <Icon className="h-8 w-8 text-muted-foreground flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{file.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="break-all font-medium">{file.name}</p>
+                  <p className="text-muted-foreground">{formatFileSize(file.size)}</p>
                 </div>
                 {!isUploading && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
+                    aria-label={`Remove ${file.name}`}
                     onClick={() => removeFile(index)}
                   >
-                    <X className="h-4 w-4" />
+                    <X />
                   </Button>
                 )}
-              </div>
-            );
-          })}
+              </li>
+            ))}
+          </ul>
 
-          {isUploading && (
+          {isUploading ? (
             <div className="space-y-2">
-              <Progress value={progress} />
-              <p className="text-sm text-center text-muted-foreground">
-                Uploading... {progress}%
+              <Progress value={progress} aria-label="Upload progress" />
+              <p role="status" className="text-sm tabular-nums text-muted-foreground">
+                Uploading, {progress}%
               </p>
             </div>
-          )}
-
-          {!isUploading && (
-            <Button onClick={handleUpload} className="w-full">
-              <Upload className="mr-2 h-4 w-4" />
-              Upload {selectedFiles.length} File{selectedFiles.length > 1 ? 's' : ''}
+          ) : (
+            <Button
+              onClick={() => void handleUpload()}
+              className="w-full"
+              disabled={!!blockedReason}
+            >
+              <Upload />
+              Upload {selectedFiles.length} {selectedFiles.length === 1 ? 'file' : 'files'}
             </Button>
           )}
         </div>
       )}
+      {blockedReason && <p className="text-sm text-muted-foreground">{blockedReason}</p>}
     </div>
   );
 };

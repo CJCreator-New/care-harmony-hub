@@ -14,7 +14,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     channel: vi.fn(() => mockChannel),
     removeChannel: vi.fn(),
-  }
+  },
 }));
 
 // Mock AuthContext
@@ -22,18 +22,16 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     hospital: { id: 'hosp-123' },
     profile: { user_id: 'user-456' },
-    primaryRole: 'doctor'
-  })
+    primaryRole: 'doctor',
+  }),
 }));
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } }
+    defaultOptions: { queries: { retry: false } },
   });
   return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      {children}
-    </QueryClientProvider>
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 };
 
@@ -49,7 +47,6 @@ describe('useRealtimeUpdates', () => {
     expect(supabase.channel).toHaveBeenCalledWith('public:patient_queue');
     expect(supabase.channel).toHaveBeenCalledWith('public:lab_orders');
     expect(supabase.channel).toHaveBeenCalledWith('public:prescriptions');
-    expect(supabase.channel).toHaveBeenCalledWith('public:critical_value_alerts');
 
     // Verify subscriptions for core tables
     expect(mockChannel.on).toHaveBeenCalledWith(
@@ -69,9 +66,9 @@ describe('useRealtimeUpdates', () => {
 
   it('should cleanup subscription on unmount', () => {
     const { unmount } = renderHook(() => useRealtimeUpdates(), { wrapper: createWrapper() });
-    
+
     unmount();
-    
+
     expect(supabase.removeChannel).toHaveBeenCalledWith(mockChannel);
   });
 });

@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { Skeleton } from '@/components/ui/skeleton';
 
 // Hook to dynamically import recharts
 export function useRecharts() {
@@ -19,13 +18,4 @@ export function useRecharts() {
   }, []);
 
   return { components, loading };
-}
-
-// Chart loading skeleton
-export function ChartSkeleton() {
-  return (
-    <div className="w-full h-[400px] flex items-center justify-center">
-      <Skeleton className="w-full h-full" />
-    </div>
-  );
 }

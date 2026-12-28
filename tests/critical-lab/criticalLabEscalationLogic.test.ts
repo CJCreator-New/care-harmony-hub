@@ -33,7 +33,8 @@ import {
   type ChannelResult,
   type HospitalRangeRow,
 } from '../../supabase/functions/_shared/criticalLabEscalation.ts';
-import { STANDARD_LAB_PANELS, ESCALATION_INTERVALS_MS } from '@/modules/critical-lab-escalation';
+import { ED_AFTER_MIN, ON_CALL_AFTER_MIN } from '@/lib/clinical/criticalResultSafeguard';
+import { STANDARD_LAB_PANELS } from '@/modules/critical-lab-escalation';
 
 const UUID = '11111111-2222-4333-8444-555555555555';
 const NOW = new Date('2026-11-05T12:00:00Z');
@@ -47,10 +48,21 @@ describe('parseAnalyteValue (strict)', () => {
     [7, 7],
   ])('parses %j', (raw, expected) => expect(parseAnalyteValue(raw)).toBe(expected));
 
-  it.each(['', '  ', 'CRITICAL_ALERT', 'hemolysed', '<0.01', '>500', '6,9', '6.9 mmol/L', 'NaN', null, undefined, NaN, Infinity])(
-    'refuses %j',
-    (raw) => expect(parseAnalyteValue(raw)).toBeNull()
-  );
+  it.each([
+    '',
+    '  ',
+    'CRITICAL_ALERT',
+    'hemolysed',
+    '<0.01',
+    '>500',
+    '6,9',
+    '6.9 mmol/L',
+    'NaN',
+    null,
+    undefined,
+    NaN,
+    Infinity,
+  ])('refuses %j', (raw) => expect(parseAnalyteValue(raw)).toBeNull());
 });
 
 describe('gradeAnalyte fails closed', () => {
@@ -69,7 +81,10 @@ describe('gradeAnalyte fails closed', () => {
   });
 
   it('the old frontend payload ("CRITICAL_ALERT" text) is review_required, never normal', () => {
-    const g = gradeAnalyte({ code: 'k', value: 'CRITICAL PANIC VALUES DETECTED: Potassium (6.9)' }, k);
+    const g = gradeAnalyte(
+      { code: 'k', value: 'CRITICAL PANIC VALUES DETECTED: Potassium (6.9)' },
+      k
+    );
     expect(g.grade).toBe('review_required');
     expect(g.reason).toBe('unparseable_value');
     expect(g.value).toBeNull();
@@ -82,17 +97,25 @@ describe('gradeAnalyte fails closed', () => {
   });
 
   it('a range with no critical limits cannot grade and is review_required', () => {
-    const g = gradeAnalyte({ code: 'alp', value: '900' }, { warning_low: 44, warning_high: 147, source: 'hospital' });
+    const g = gradeAnalyte(
+      { code: 'alp', value: '900' },
+      { warning_low: 44, warning_high: 147, source: 'hospital' }
+    );
     expect(g.grade).toBe('review_required');
   });
 
   it('zero is a real threshold (the old code treated 0 as "no limit")', () => {
-    const g = gradeAnalyte({ code: 'x', value: '0' }, { critical_low: 0, critical_high: 10, source: 'hospital' });
+    const g = gradeAnalyte(
+      { code: 'x', value: '0' },
+      { critical_low: 0, critical_high: 10, source: 'hospital' }
+    );
     expect(g.grade).toBe('critical_low');
   });
 
   it('conflicting units are review_required; mmol/L and mEq/L are equivalent', () => {
-    expect(gradeAnalyte({ code: 'glu', value: '25', unit: 'mmol/L' }, defaultRangeFor('glu')).reason).toBe('unit_mismatch');
+    expect(
+      gradeAnalyte({ code: 'glu', value: '25', unit: 'mmol/L' }, defaultRangeFor('glu')).reason
+    ).toBe('unit_mismatch');
     expect(gradeAnalyte({ code: 'k', value: '6.9', unit: 'mEq/L' }, k).grade).toBe('critical_high');
     expect(unitsConflict('x10^3/µL', 'K/uL')).toBe(false);
     expect(unitsConflict(undefined, 'mg/dL')).toBe(false);
@@ -105,7 +128,10 @@ describe('decideResult', () => {
 
   it('critical analyte -> alert with that severity and headline', () => {
     const d = decideResult(
-      [gradeAnalyte({ code: 'na', value: '140' }, na), gradeAnalyte({ code: 'k', value: '6.9' }, k)],
+      [
+        gradeAnalyte({ code: 'na', value: '140' }, na),
+        gradeAnalyte({ code: 'k', value: '6.9' }, k),
+      ],
       false
     );
     expect(d).toMatchObject({ requiresAlert: true, severity: 'critical_high' });
@@ -125,19 +151,39 @@ describe('decideResult', () => {
   });
 
   it('all normal and not flagged -> no alert', () => {
-    expect(decideResult([gradeAnalyte({ code: 'k', value: '4.1' }, k)], false).requiresAlert).toBe(false);
+    expect(decideResult([gradeAnalyte({ code: 'k', value: '4.1' }, k)], false).requiresAlert).toBe(
+      false
+    );
   });
 
   it('only emits severities allowed by the lab_critical_alerts CHECK', () => {
-    const graded = ['6.9', '2.0', 'x'].map((v) => decideResult([gradeAnalyte({ code: 'k', value: v }, k)], false));
+    const graded = ['6.9', '2.0', 'x'].map((v) =>
+      decideResult([gradeAnalyte({ code: 'k', value: v }, k)], false)
+    );
     for (const d of graded) expect(ALERT_SEVERITIES).toContain(d.severity);
   });
 });
 
 describe('range resolution', () => {
   const rows: HospitalRangeRow[] = [
-    { test_code: '2823-3', age_group: 'adult', critical_low: '3.0', critical_high: '6.0', warning_low: null, warning_high: null, unit_of_measure: 'mmol/L' },
-    { test_code: 'k', age_group: 'neonatal', critical_low: 2.5, critical_high: 7.5, warning_low: null, warning_high: null, unit_of_measure: 'mmol/L' },
+    {
+      test_code: '2823-3',
+      age_group: 'adult',
+      critical_low: '3.0',
+      critical_high: '6.0',
+      warning_low: null,
+      warning_high: null,
+      unit_of_measure: 'mmol/L',
+    },
+    {
+      test_code: 'k',
+      age_group: 'neonatal',
+      critical_low: 2.5,
+      critical_high: 7.5,
+      warning_low: null,
+      warning_high: null,
+      unit_of_measure: 'mmol/L',
+    },
   ];
 
   it('hospital range (matched by LOINC) wins over the default', () => {
@@ -151,12 +197,17 @@ describe('range resolution', () => {
   });
 
   it('geriatric falls back to adult hospital range', () => {
-    expect(resolveRange('k', rows, 'geriatric')).toMatchObject({ source: 'hospital', critical_high: 6 });
+    expect(resolveRange('k', rows, 'geriatric')).toMatchObject({
+      source: 'hospital',
+      critical_high: 6,
+    });
   });
 
   it('neonates/infants never fall back to adult defaults: ungraded -> review', () => {
     expect(resolveRange('glu', [], 'infant')).toBeNull();
-    expect(gradeAnalyte({ code: 'glu', value: '60' }, resolveRange('glu', [], 'infant')).grade).toBe('review_required');
+    expect(
+      gradeAnalyte({ code: 'glu', value: '60' }, resolveRange('glu', [], 'infant')).grade
+    ).toBe('review_required');
   });
 
   it('adult with no hospital row uses the built-in default', () => {
@@ -192,10 +243,12 @@ describe('server defaults stay in sync with the UI panel thresholds', () => {
     }
   });
 
-  it('ladder timing matches the module constants (0 / 5 / 10 minutes)', () => {
-    expect(ESCALATION_DELAY_MINUTES.primary * 60_000).toBe(ESCALATION_INTERVALS_MS.primary);
-    expect(ESCALATION_DELAY_MINUTES.on_call * 60_000).toBe(ESCALATION_INTERVALS_MS.on_call);
-    expect(ESCALATION_DELAY_MINUTES.er * 60_000).toBe(ESCALATION_INTERVALS_MS.er);
+  it('the notices of the server and the bar in the app move on at the same minutes', () => {
+    expect(ESCALATION_DELAY_MINUTES).toEqual({
+      primary: 0,
+      on_call: ON_CALL_AFTER_MIN,
+      er: ED_AFTER_MIN,
+    });
   });
 });
 
@@ -210,14 +263,21 @@ describe('buildLadderSchedule', () => {
 });
 
 describe('decideDispatchOutcome (honest status)', () => {
-  const r = (channel: ChannelResult['channel'], status: ChannelResult['status']): ChannelResult => ({
+  const r = (
+    channel: ChannelResult['channel'],
+    status: ChannelResult['status']
+  ): ChannelResult => ({
     channel,
     status,
     recipient_profile_id: UUID,
   });
 
   it('in-app delivered -> dispatched, even with the pager hook unconfigured', () => {
-    const o = decideDispatchOutcome([r('in_app', 'delivered'), r('pager', 'not_configured')], 1, NOW);
+    const o = decideDispatchOutcome(
+      [r('in_app', 'delivered'), r('pager', 'not_configured')],
+      1,
+      NOW
+    );
     expect(o).toMatchObject({ status: 'dispatched', error_message: null, delivered_count: 1 });
   });
 
@@ -229,7 +289,11 @@ describe('decideDispatchOutcome (honest status)', () => {
 
   it('nothing delivered (pager not configured does not count) -> retry in 1 min', () => {
     const o = decideDispatchOutcome([r('in_app', 'failed'), r('pager', 'not_configured')], 1, NOW);
-    expect(o).toMatchObject({ status: 'pending', retry_at: '2026-11-05T12:01:00.000Z', delivered_count: 0 });
+    expect(o).toMatchObject({
+      status: 'pending',
+      retry_at: '2026-11-05T12:01:00.000Z',
+      delivered_count: 0,
+    });
   });
 
   it('no recipients at all -> retry, then failed after the last attempt', () => {
@@ -253,19 +317,38 @@ describe('worker authentication (service credentials only)', () => {
   const headers = (h: Record<string, string>) => (name: string) => h[name.toLowerCase()] ?? null;
 
   it('accepts the shared secret header', () => {
-    expect(isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: secret }), { workerSecret: secret })).toBe(true);
+    expect(
+      isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: secret }), { workerSecret: secret })
+    ).toBe(true);
   });
 
   it('accepts Bearer <service-role key>', () => {
-    expect(isWorkerAuthorized(headers({ authorization: `Bearer ${serviceKey}` }), { serviceRoleKey: serviceKey })).toBe(true);
+    expect(
+      isWorkerAuthorized(headers({ authorization: `Bearer ${serviceKey}` }), {
+        serviceRoleKey: serviceKey,
+      })
+    ).toBe(true);
   });
 
   it('rejects a user JWT, a wrong secret, and an unset/short secret', () => {
     const userJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig';
-    expect(isWorkerAuthorized(headers({ authorization: `Bearer ${userJwt}` }), { workerSecret: secret, serviceRoleKey: serviceKey })).toBe(false);
-    expect(isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: secret + 'x' }), { workerSecret: secret })).toBe(false);
-    expect(isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: '' }), { workerSecret: '' })).toBe(false);
-    expect(isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: 'short' }), { workerSecret: 'short' })).toBe(false);
+    expect(
+      isWorkerAuthorized(headers({ authorization: `Bearer ${userJwt}` }), {
+        workerSecret: secret,
+        serviceRoleKey: serviceKey,
+      })
+    ).toBe(false);
+    expect(
+      isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: secret + 'x' }), {
+        workerSecret: secret,
+      })
+    ).toBe(false);
+    expect(isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: '' }), { workerSecret: '' })).toBe(
+      false
+    );
+    expect(
+      isWorkerAuthorized(headers({ [WORKER_SECRET_HEADER]: 'short' }), { workerSecret: 'short' })
+    ).toBe(false);
     expect(isWorkerAuthorized(headers({}), {})).toBe(false);
   });
 
@@ -283,7 +366,10 @@ describe('parseCriticalLabRequest', () => {
       lab_order_id: UUID,
       analytes: [{ code: 'k', name: 'Potassium', value: '6.9', unit: 'mmol/L' }],
     });
-    expect(r).toMatchObject({ ok: true, value: { action: 'create_alert', manual_critical: false } });
+    expect(r).toMatchObject({
+      ok: true,
+      value: { action: 'create_alert', manual_critical: false },
+    });
   });
 
   it('rejects the old contract (labResultId/labResult) and non-UUID ids', () => {
@@ -293,23 +379,55 @@ describe('parseCriticalLabRequest', () => {
 
   it('requires analytes or the manual flag', () => {
     expect(parseCriticalLabRequest({ lab_order_id: UUID, analytes: [] }).ok).toBe(false);
-    expect(parseCriticalLabRequest({ lab_order_id: UUID, analytes: [], manual_critical: true }).ok).toBe(true);
+    expect(
+      parseCriticalLabRequest({ lab_order_id: UUID, analytes: [], manual_critical: true }).ok
+    ).toBe(true);
   });
 
   it('rejects analytes with no code or an object value', () => {
-    expect(parseCriticalLabRequest({ lab_order_id: UUID, analytes: [{ value: '1' }] }).ok).toBe(false);
-    expect(parseCriticalLabRequest({ lab_order_id: UUID, analytes: [{ code: 'k', value: {} }] }).ok).toBe(false);
+    expect(parseCriticalLabRequest({ lab_order_id: UUID, analytes: [{ value: '1' }] }).ok).toBe(
+      false
+    );
+    expect(
+      parseCriticalLabRequest({ lab_order_id: UUID, analytes: [{ code: 'k', value: {} }] }).ok
+    ).toBe(false);
   });
 
   it('acknowledge needs alert_id or lab_order_id; legacy alertId is accepted', () => {
-    expect(parseCriticalLabRequest({ action: 'acknowledge' }).ok).toBe(false);
-    expect(parseCriticalLabRequest({ action: 'acknowledge', alertId: UUID })).toMatchObject({ ok: true, value: { alert_id: UUID } });
-    expect(parseCriticalLabRequest({ action: 'acknowledge', lab_order_id: UUID })).toMatchObject({ ok: true });
+    const request = {
+      action: 'acknowledge',
+      read_back: { clinician_name: 'Dr A', confirmed: true },
+    };
+    expect(parseCriticalLabRequest(request).ok).toBe(false);
+    expect(parseCriticalLabRequest({ ...request, alertId: UUID })).toMatchObject({
+      ok: true,
+      value: { alert_id: UUID },
+    });
+    expect(parseCriticalLabRequest({ ...request, lab_order_id: UUID })).toMatchObject({ ok: true });
+  });
+
+  it('acknowledge is refused without a named, confirmed read-back', () => {
+    const read_backs = [
+      undefined,
+      {},
+      { clinician_name: 'Dr A' },
+      { clinician_name: 'Dr A', confirmed: 'true' },
+      { clinician_name: '  ', confirmed: true },
+    ];
+    for (const read_back of read_backs)
+      expect(
+        parseCriticalLabRequest({ action: 'acknowledge', lab_order_id: UUID, read_back }).ok
+      ).toBe(false);
   });
 
   it('process_escalations clamps the limit', () => {
-    expect(parseCriticalLabRequest({ action: 'process_escalations', limit: 10_000 })).toMatchObject({ ok: true, value: { limit: 200 } });
-    expect(parseCriticalLabRequest({ action: 'process_escalations' })).toMatchObject({ ok: true, value: { limit: 50 } });
+    expect(parseCriticalLabRequest({ action: 'process_escalations', limit: 10_000 })).toMatchObject(
+      { ok: true, value: { limit: 200 } }
+    );
+    expect(parseCriticalLabRequest({ action: 'process_escalations' })).toMatchObject({
+      ok: true,
+      value: { limit: 50 },
+    });
   });
 
   it('rejects unknown actions and non-object bodies', () => {
@@ -327,7 +445,13 @@ describe('messages', () => {
   });
 
   it('in-app message names the escalation level', () => {
-    const m = inAppMessage({ level: 'er', testName: 'BMP — Potassium', severity: 'critical_high', value: '6.9', unit: 'mmol/L' });
+    const m = inAppMessage({
+      level: 'er',
+      testName: 'BMP — Potassium',
+      severity: 'critical_high',
+      value: '6.9',
+      unit: 'mmol/L',
+    });
     expect(m.title).toMatch(/ESCALATED \(ED, 10 min\)/);
     expect(m.message).toContain('6.9 mmol/L');
   });

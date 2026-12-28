@@ -17,8 +17,8 @@ import { getDevTestRole } from '@/utils/devRoleSwitch';
  * matches what the guard allows. Other roles the user holds are not used.
  */
 export function usePermissions() {
-  const { primaryRole, roles } = useAuth();
-  const persistedTestRole = getDevTestRole(roles);
+  const { primaryRole } = useAuth();
+  const persistedTestRole = getDevTestRole();
 
   const actingRole = useMemo(
     () => resolveActingRole({ primaryRole, testRole: persistedTestRole }),

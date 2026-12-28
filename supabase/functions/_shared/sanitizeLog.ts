@@ -11,7 +11,7 @@
  *   and any key containing a sensitive word has its value replaced with
  *   `[redacted]`. `patient_name`, `firstName`, `dob`, `medication_name`,
  *   `clinical_notes`, `contact_email` are all redacted.
- * - String values are scrubbed for SSN, card numbers, e-mail addresses, phone
+ * - String values are scrubbed for Aadhaar, SSN, card numbers, e-mail addresses, phone
  *   numbers, MRN and DOB labels.
  * - Nested objects and arrays are walked (bounded depth). Error objects are
  *   reduced to their name and scrubbed message: stacks and raw error bodies are
@@ -61,20 +61,26 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 /**
- * Scrub free text. Replaces SSNs, card numbers, e-mail addresses, phone numbers,
- * MRN and DOB labels, and caps the length.
+ * Scrub free text. Replaces Aadhaar, card and SSN numbers, e-mail addresses, phone
+ * numbers, MRN and DOB labels, and caps the length.
  */
 export function sanitizeLogMessage(message: unknown): string {
   const msg = typeof message === 'string' ? message : String(message ?? '');
 
-  return msg
-    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]')
-    .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[CARD]')
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
-    .replace(/\b\d{3}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[PHONE]')
-    .replace(/\bMRN\s*[:#]?\s*[\w-]{4,12}\b/gi, '[MRN]')
-    .replace(/\bDOB\s*[:#]?\s*[\d/-]{8,10}\b/gi, '[DOB]')
-    .substring(0, MAX_STRING_LENGTH);
+  return (
+    msg
+      .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]')
+      .replace(/(^|[^\w-])\d{4}([\s-]?)\d{4}\2\d{4}\2\d{4}(?![\w-])/g, '$1[CARD]')
+      .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
+      // Indian numbers: +91 98765 43210, and Aadhaar 2345 6789 0123. The character before and after
+      // is checked, so that a part of a record id is left alone.
+      .replace(/(^|[^\w-])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\w-])/g, '$1[PHONE]')
+      .replace(/(^|[^\w-])[2-9]\d{3}([\s-]?)\d{4}\2\d{4}(?![\w-])/g, '$1[AADHAAR]')
+      .replace(/\b\d{3}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[PHONE]')
+      .replace(/\bMRN\s*[:#]?\s*[\w-]{4,12}\b/gi, '[MRN]')
+      .replace(/\bDOB\s*[:#]?\s*[\d/-]{8,10}\b/gi, '[DOB]')
+      .substring(0, MAX_STRING_LENGTH)
+  );
 }
 
 /**

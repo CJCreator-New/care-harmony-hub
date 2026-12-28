@@ -45,8 +45,8 @@ async function fillAndSubmit() {
   await user.click(screen.getByRole('button', { name: /Next/i }));
 
   await user.type(screen.getByLabelText(/^Email/), 'ada@example.test');
-  await user.type(screen.getByLabelText(/^Password/), 'StrongP@ss1');
-  await user.type(screen.getByLabelText(/Confirm Password/), 'StrongP@ss1');
+  await user.type(screen.getByLabelText(/^Password/), 'StrongP@ss12');
+  await user.type(screen.getByLabelText(/Confirm Password/), 'StrongP@ss12');
   await user.click(screen.getByRole('button', { name: /Next/i }));
 
   await user.click(screen.getByLabelText(/Terms of Service/));
@@ -60,7 +60,10 @@ describe('Patient self-registration (S0-03)', () => {
   });
 
   it('registers only through register-patient, without a hospital id or security answer', async () => {
-    mockInvoke.mockResolvedValue({ data: { success: true, confirmation_email_sent: true }, error: null });
+    mockInvoke.mockResolvedValue({
+      data: { success: true, confirmation_email_sent: true },
+      error: null,
+    });
 
     await fillAndSubmit();
 
@@ -73,7 +76,7 @@ describe('Patient self-registration (S0-03)', () => {
       lastName: 'Lovelace',
       dateOfBirth: '1980-01-02',
       email: 'ada@example.test',
-      password: 'StrongP@ss1',
+      password: 'StrongP@ss12',
     });
     expect(JSON.stringify(options.body)).not.toMatch(/hospital_id|hospitalId|security/i);
 
@@ -89,15 +92,22 @@ describe('Patient self-registration (S0-03)', () => {
     const body = { error: 'We could not match these details to a patient record.' };
     mockInvoke.mockResolvedValue({
       data: null,
-      error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => body } },
+      error: {
+        message: 'Edge Function returned a non-2xx status code',
+        context: { json: async () => body },
+      },
     });
 
     await fillAndSubmit();
 
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Registration Failed', description: body.error, variant: 'destructive' }),
-      ),
+        expect.objectContaining({
+          title: 'Registration Failed',
+          description: body.error,
+          variant: 'destructive',
+        })
+      )
     );
     expect(mockNavigate).not.toHaveBeenCalled();
   });

@@ -10,7 +10,8 @@
  */
 
 import { OrderItemIntent, PatientClinicalContext, SafetyFinding } from '../types';
-import { LocalDdiRepositoryPort, RxNormTerminologyPort } from '../ports';
+import { LocalContraindicationRule, LocalDdiRepositoryPort, RxNormTerminologyPort } from '../ports';
+import { sameMedicine } from './drugNameMatch';
 
 export interface CriticalPairDefinition {
   readonly pattern1: RegExp;
@@ -96,9 +97,7 @@ export async function evaluateDrugInteractions(
 ): Promise<readonly SafetyFinding[]> {
   const findings: SafetyFinding[] = [];
 
-  // Pool of all active medications: existing active prescriptions + items being ordered
   const existingMeds = patient.activeMedications || [];
-  const allMedNames = [...existingMeds.map((m) => m.drugName), ...items.map((i) => i.drugName)];
 
   // 1. In-Process Critical Pairs Check (Static Rules)
   // Check newly ordered items against existing meds AND against other items in the same draft order
@@ -190,41 +189,9 @@ export async function evaluateDrugInteractions(
     });
   }
 
-  // 3. Local Tenant Database Contraindication Checks (if repo provided)
+  // 3. The hospital's own interaction list (if repo provided)
   if (localDdiRepo) {
-    for (const item of items) {
-      try {
-        const localRules = await localDdiRepo.findLocalContraindications(
-          item.drugRxcui || item.drugName,
-          patient.hospitalId
-        );
-
-        for (const rule of localRules) {
-          const hasConflict = allMedNames.some((m) =>
-            m.toLowerCase().includes(rule.interactingDrug.toLowerCase())
-          );
-
-          if (hasConflict) {
-            findings.push({
-              code: `LOCAL_DDI_${item.clientItemId}_${rule.severity.toUpperCase()}`,
-              kind: 'DRUG_DRUG_INTERACTION',
-              severity: rule.severity === 'contraindicated' ? 'CRITICAL' : 'SERIOUS',
-              isHardStop: rule.severity === 'contraindicated',
-              requiresPhysicianOverride: true,
-              clientItemId: item.clientItemId,
-              drugName: item.drugName,
-              interactingSubject: rule.interactingDrug,
-              title: `Institutional Contraindication: ${item.drugName} + ${rule.interactingDrug}`,
-              detail: `Hospital clinical policy restricts concurrent administration of ${item.drugName} and ${rule.interactingDrug}.`,
-              clinicalRecommendation: rule.clinicalRecommendation,
-              source: 'LOCAL_FORMULARY',
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('Local DDI repository lookup error (non-fatal, continuing):', err);
-      }
-    }
+    findings.push(...(await evaluateHospitalList(items, patient, localDdiRepo, findings)));
   }
 
   // 4. RxNorm External Terminology Query with Fail-Closed CDS Invariant
@@ -293,4 +260,128 @@ export async function evaluateDrugInteractions(
   }
 
   return findings;
+}
+
+export const HOSPITAL_LIST_EMPTY_CODE = 'HOSPITAL_INTERACTION_LIST_EMPTY';
+export const HOSPITAL_LIST_UNREADABLE_CODE = 'CDS_HOSPITAL_INTERACTION_LIST_UNAVAILABLE';
+
+const RULE_SEVERITY = {
+  contraindicated: 'CRITICAL',
+  serious: 'SERIOUS',
+  moderate: 'MODERATE',
+  minor: 'INFORMATIONAL',
+} as const;
+
+const isNever = (rule: LocalContraindicationRule) => rule.severity === 'contraindicated';
+
+/**
+ * Checks the order against the hospital's own list. A pair that a built-in rule has
+ * already reported is not reported twice: the doctor gives one reason per pair. The
+ * exception is a pair the hospital never allows. That is reported in any case, because
+ * the built-in rule can ask for no more than a reason.
+ */
+async function evaluateHospitalList(
+  items: readonly OrderItemIntent[],
+  patient: PatientClinicalContext,
+  repo: LocalDdiRepositoryPort,
+  reported: readonly SafetyFinding[]
+): Promise<SafetyFinding[]> {
+  const findings: SafetyFinding[] = [];
+  const existing = (patient.activeMedications ?? []).map((m) => m.drugName);
+  const pairKey = (a: string, b: string) =>
+    [a, b]
+      .map((n) => n.toLowerCase())
+      .sort()
+      .join('|');
+  const pairsOf = (list: readonly SafetyFinding[]) =>
+    new Set(list.map((one) => pairKey(one.drugName, one.interactingSubject ?? '')));
+  const seen = pairsOf(reported);
+  const stopped = pairsOf(reported.filter((finding) => finding.isHardStop));
+
+  try {
+    for (const item of items) {
+      const rules = [
+        ...(await repo.findLocalContraindications(item.drugName, patient.hospitalId)),
+        ...(item.drugRxcui
+          ? await repo.findLocalContraindications(item.drugRxcui, patient.hospitalId)
+          : []),
+      ].sort((a, b) => Number(isNever(b)) - Number(isNever(a)));
+      const otherMedicines = [
+        ...existing,
+        ...items.filter((other) => other !== item).map((other) => other.drugName),
+      ];
+
+      for (const rule of rules) {
+        if (rule.ageMonths && !isWithinAge(patient, rule.ageMonths)) continue;
+        const subjects = rule.isAgeRule
+          ? [rule.interactingDrug]
+          : otherMedicines.filter((name) => sameMedicine(name, rule.interactingDrug));
+        if (patient.isPregnant && rule.contraindicatedInPregnancy) subjects.push('Pregnancy');
+        if (patient.isBreastfeeding && rule.contraindicatedInLactation) {
+          subjects.push('Breastfeeding');
+        }
+
+        for (const subject of subjects) {
+          const key = pairKey(item.drugName, subject);
+          if (isNever(rule) ? stopped.has(key) : seen.has(key)) continue;
+          seen.add(key);
+          if (isNever(rule)) stopped.add(key);
+          const mustAnswer = isNever(rule) || rule.severity === 'serious';
+          findings.push({
+            code: `LOCAL_DDI_${item.clientItemId}_${subject.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
+            kind: 'DRUG_DRUG_INTERACTION',
+            severity: RULE_SEVERITY[rule.severity],
+            isHardStop: isNever(rule),
+            requiresPhysicianOverride: mustAnswer,
+            clientItemId: item.clientItemId,
+            drugName: item.drugName,
+            interactingSubject: subject,
+            title: `${item.drugName} with ${subject}`,
+            detail:
+              rule.description ||
+              `Your hospital's interaction list names ${item.drugName} with ${rule.interactingDrug}.`,
+            clinicalRecommendation: rule.clinicalRecommendation,
+            source: 'LOCAL_FORMULARY',
+          });
+        }
+      }
+    }
+
+    if (await repo.isListEmpty?.(patient.hospitalId)) {
+      findings.push({
+        code: HOSPITAL_LIST_EMPTY_CODE,
+        kind: 'DRUG_DRUG_INTERACTION',
+        severity: 'INFORMATIONAL',
+        isHardStop: false,
+        requiresPhysicianOverride: false,
+        drugName: 'Hospital interaction list',
+        title: "Your hospital's interaction list is empty",
+        detail: 'Only the built-in rules were checked for this order.',
+        clinicalRecommendation: 'Check less common combinations in a reference.',
+        source: 'ENGINE',
+      });
+    }
+  } catch (err) {
+    findings.push({
+      code: HOSPITAL_LIST_UNREADABLE_CODE,
+      kind: 'UPSTREAM_CDS_DEGRADATION',
+      severity: 'SERIOUS',
+      isHardStop: false,
+      requiresPhysicianOverride: true,
+      drugName: 'Hospital interaction list',
+      title: "Your hospital's interaction list could not be read",
+      detail:
+        `Only the built-in rules were checked. ${err instanceof Error ? err.message : ''}`.trim(),
+      clinicalRecommendation:
+        'Check the combination in a reference, then write down what you checked.',
+      source: 'ENGINE',
+    });
+  }
+  return findings;
+}
+
+/** Without a date of birth the patient counts as an adult; that gap already blocks the order. */
+function isWithinAge(patient: PatientClinicalContext, range: { min: number; max: number }) {
+  const months = patient.ageMonths ?? patient.ageYears * 12;
+  return months >= range.min && months < range.max;
 }

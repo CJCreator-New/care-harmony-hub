@@ -4,8 +4,9 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import type { Tables } from '@/integrations/supabase/types';
 import { fieldEncryption } from '@/utils/dataProtection';
-import { mergeIntakeIntoPatientRecord, type IntakeClinicalText } from '../core/intakeRecord';
+import { sameMedicine } from '../core/drugNameMatch';
 import {
   ageFromDateOfBirth,
   mapGender,
@@ -18,8 +19,6 @@ import {
   AuditSafetyEvent,
   LocalContraindicationRule,
   LocalDdiRepositoryPort,
-  RxNormTerminologyPort,
-  TerminologyInteraction,
 } from '../ports';
 
 export class SupabaseLocalDdiAdapter implements LocalDdiRepositoryPort {
@@ -35,118 +34,95 @@ export class SupabaseLocalDdiAdapter implements LocalDdiRepositoryPort {
     drugNameOrRxcui: string,
     hospitalId: string
   ): Promise<readonly LocalContraindicationRule[]> {
-    // Only letters, digits, spaces, dots and hyphens reach the PostgREST filter:
-    // commas, parentheses and quotes would change the .or() expression (SECF-18).
-    const term = drugNameOrRxcui.replace(/[^a-zA-Z0-9 .-]+/g, ' ').replace(/\s+/g, ' ').trim();
-    if (term.length < 2) return [];
-    try {
-      const { data, error } = await supabase
-        .from('drug_interactions')
-        .select('drug_a, drug_b, severity, description')
-        .eq('hospital_id', hospitalId)
-        .or(`drug_a.ilike.%${term}%,drug_b.ilike.%${term}%`);
+    const names = (name: string, rxcui: string) =>
+      sameMedicine(name, drugNameOrRxcui) || (rxcui !== '0' && rxcui === drugNameOrRxcui);
 
-      if (error || !data) return [];
-
-      return data.map((row: any) => {
-        const isDrugA = String(row.drug_a || '').toLowerCase().includes(term.toLowerCase());
-        const otherDrug = isDrugA ? row.drug_b : row.drug_a;
-        return {
+    return (await this.readList(hospitalId)).flatMap((row) => {
+      const isFirst = names(row.drug1_name, row.drug1_rxcui);
+      if (!isFirst && !names(row.drug2_name, row.drug2_rxcui)) return [];
+      const ageMonths = readAgeRange(row.age_ranges);
+      return [
+        {
           primaryDrug: drugNameOrRxcui,
-          interactingDrug: otherDrug,
-          severity: row.severity === 'contraindicated' ? 'contraindicated' : 'serious',
-          clinicalRecommendation: row.description || 'Consult with clinical pharmacist.',
-        };
+          interactingDrug: isFirst ? row.drug2_name : row.drug1_name,
+          severity: readSeverity(row.severity),
+          description: row.description,
+          clinicalRecommendation: row.clinical_recommendation || 'Ask the pharmacist.',
+          ...(ageMonths ? { ageMonths, isAgeRule: row.drug2_rxcui === '0' } : {}),
+          contraindicatedInPregnancy: row.contraindicated_in_pregnancy === true,
+          contraindicatedInLactation: row.contraindicated_in_lactation === true,
+        },
+      ];
+    });
+  }
+
+  async isListEmpty(hospitalId: string): Promise<boolean> {
+    return (await this.readList(hospitalId)).length === 0;
+  }
+
+  /**
+   * The whole list of one hospital. The names in it are bare ("Ibuprofen") and an
+   * order says "Ibuprofen 400 mg tablet", so the match is made here and not in the
+   * query. One assessment asks once per medicine; they share one read.
+   */
+  private readList(hospitalId: string): Promise<InteractionRow[]> {
+    if (this.list?.hospitalId !== hospitalId || Date.now() - this.list.readAt > LIST_MAX_AGE_MS) {
+      const list = { hospitalId, readAt: Date.now(), rows: fetchInteractions(hospitalId) };
+      this.list = list;
+      // A failed read is not kept, so that the next check tries again.
+      list.rows.catch(() => {
+        if (this.list === list) this.list = undefined;
       });
-    } catch {
-      return [];
     }
+    return this.list.rows;
+  }
+
+  private list?: { hospitalId: string; readAt: number; rows: Promise<InteractionRow[]> };
+}
+
+const LIST_MAX_AGE_MS = 60_000;
+const PAGE = 1000;
+
+type InteractionRow = Pick<
+  Tables<'drug_interactions'>,
+  | 'drug1_name'
+  | 'drug1_rxcui'
+  | 'drug2_name'
+  | 'drug2_rxcui'
+  | 'severity'
+  | 'description'
+  | 'clinical_recommendation'
+  | 'age_ranges'
+  | 'contraindicated_in_pregnancy'
+  | 'contraindicated_in_lactation'
+>;
+
+async function fetchInteractions(hospitalId: string): Promise<InteractionRow[]> {
+  const rows: InteractionRow[] = [];
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await supabase
+      .from('drug_interactions')
+      .select(
+        'drug1_name, drug1_rxcui, drug2_name, drug2_rxcui, severity, description, clinical_recommendation, age_ranges, contraindicated_in_pregnancy, contraindicated_in_lactation'
+      )
+      .eq('hospital_id', hospitalId)
+      .order('id')
+      .range(start, start + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) return rows;
   }
 }
 
-export class HttpRxNormAdapter implements RxNormTerminologyPort {
-  private readonly baseUrl = 'https://rxnav.nlm.nih.gov/REST';
-  private readonly timeoutMs: number;
+/** A severity this app does not know is treated as serious. */
+const readSeverity = (value: string): LocalContraindicationRule['severity'] =>
+  value === 'contraindicated' || value === 'moderate' || value === 'minor' ? value : 'serious';
 
-  constructor(timeoutMs = 4000) {
-    this.timeoutMs = timeoutMs;
-  }
-
-  async checkInteractions(
-    rxcuis: readonly string[],
-    signal?: AbortSignal
-  ): Promise<{
-    readonly interactions: readonly TerminologyInteraction[];
-    readonly isDegraded: boolean;
-    readonly error?: string;
-  }> {
-    if (rxcuis.length < 2) {
-      return { interactions: [], isDegraded: false };
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    // If caller provided an abort signal, listen to it
-    if (signal) {
-      signal.addEventListener('abort', () => controller.abort());
-    }
-
-    try {
-      const query = rxcuis.join('+');
-      const res = await fetch(`${this.baseUrl}/interaction/list.json?rxcuis=${query}`, {
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        return {
-          interactions: [],
-          isDegraded: true,
-          error: `RxNorm API responded with HTTP status ${res.status}`,
-        };
-      }
-
-      const data = await res.json();
-      const interactions: TerminologyInteraction[] = [];
-
-      if (data?.interactionTypeGroup) {
-        for (const group of data.interactionTypeGroup) {
-          for (const type of group.interactionType || []) {
-            for (const pair of type.interactionPair || []) {
-              const concepts = pair.interactionConcept || [];
-              const drug1 = concepts[0]?.minConceptItem?.name || 'Drug A';
-              const drug2 = concepts[1]?.minConceptItem?.name || 'Drug B';
-              const severityRaw = pair.severity?.toLowerCase() || 'unknown';
-              const severity: 'high' | 'medium' | 'low' | 'unknown' =
-                severityRaw === 'high' || severityRaw === 'contraindicated'
-                  ? 'high'
-                  : severityRaw === 'moderate'
-                    ? 'medium'
-                    : 'low';
-
-              interactions.push({
-                drug1,
-                drug2,
-                severity,
-                description: pair.description || 'Potential clinical interaction.',
-              });
-            }
-          }
-        }
-      }
-
-      return { interactions, isDegraded: false };
-    } catch (err: any) {
-      const isAbort = err.name === 'AbortError';
-      return {
-        interactions: [],
-        isDegraded: true,
-        error: isAbort ? `RxNorm API timed out after ${this.timeoutMs}ms` : err.message,
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+function readAgeRange(value: unknown): { min: number; max: number } | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { min_age_months: min, max_age_months: max } = value as Record<string, unknown>;
+  if (min == null && max == null) return undefined;
+  return { min: Number(min ?? 0), max: max == null ? Infinity : Number(max) };
 }
 
 /**
@@ -157,7 +133,9 @@ export class HttpRxNormAdapter implements RxNormTerminologyPort {
 export class SupabaseActivityLogAuditAdapter implements AuditLoggerPort {
   async logSafetyEvent(event: AuditSafetyEvent): Promise<string> {
     try {
-      const overridesCount = Number((event.details as Record<string, unknown>)?.overridesCount ?? 0);
+      const overridesCount = Number(
+        (event.details as Record<string, unknown>)?.overridesCount ?? 0
+      );
       const { data, error } = await supabase
         .from('activity_logs')
         .insert({
@@ -178,36 +156,6 @@ export class SupabaseActivityLogAuditAdapter implements AuditLoggerPort {
       return data?.id || 'logged-audit-id';
     } catch (err) {
       console.warn('Activity log audit exception:', err);
-      return 'unrecorded-audit-exception';
-    }
-  }
-}
-
-/** @deprecated writes to public.audit_logs, which the live schema lacks. Use SupabaseActivityLogAuditAdapter. */
-export class SupabaseAuditLoggerAdapter implements AuditLoggerPort {
-  async logSafetyEvent(event: AuditSafetyEvent): Promise<string> {
-    try {
-      const { data, error } = await supabase
-        .from('audit_logs')
-        .insert({
-          hospital_id: event.hospitalId,
-          performed_by: event.performedBy,
-          action_type: event.actionType,
-          resource_type: event.resourceType,
-          resource_id: event.resourceId || '00000000-0000-0000-0000-000000000000',
-          details: event.details,
-        })
-        .select('id')
-        .single();
-
-      if (error) {
-        console.warn('Failed to insert order safety audit log entry:', error.message);
-        return 'unrecorded-audit-fallback';
-      }
-
-      return data?.id || 'logged-audit-id';
-    } catch (err) {
-      console.warn('Audit logger exception:', err);
       return 'unrecorded-audit-exception';
     }
   }
@@ -244,7 +192,9 @@ export async function loadActivePrescriptionMedications(
     return { medications: [], gaps: ['existing prescriptions could not be loaded'] };
   }
 
-  const items = (data || []).flatMap((rx: any) => (Array.isArray(rx.prescription_items) ? rx.prescription_items : []));
+  const items = (data || []).flatMap((rx: any) =>
+    Array.isArray(rx.prescription_items) ? rx.prescription_items : []
+  );
   const plain: string[] = [];
   const encrypted: Array<{ meta: any }> = [];
   let unreadable = 0;
@@ -274,7 +224,12 @@ export async function loadActivePrescriptionMedications(
       // ciphertext (decryptFields' test-mode fallback) is not a drug name.
       encrypted.forEach((e, i) => {
         const n = Array.isArray(decrypted) ? decrypted[i] : undefined;
-        if (typeof n === 'string' && n && !n.startsWith(ENCRYPTED_PREFIX) && n !== e.meta?.encrypted) {
+        if (
+          typeof n === 'string' &&
+          n &&
+          !n.startsWith(ENCRYPTED_PREFIX) &&
+          n !== e.meta?.encrypted
+        ) {
           plain.push(n);
         } else {
           unreadable++;
@@ -285,9 +240,13 @@ export async function loadActivePrescriptionMedications(
     }
   }
   if (unreadable > 0) {
-    gaps.push(`${unreadable} existing prescription item(s) could not be decrypted for interaction screening`);
+    gaps.push(
+      `${unreadable} existing prescription item(s) could not be decrypted for interaction screening`
+    );
   }
-  const medications = [...new Map(plain.map((n) => [n.toLowerCase().trim(), { drugName: n.trim() }])).values()];
+  const medications = [
+    ...new Map(plain.map((n) => [n.toLowerCase().trim(), { drugName: n.trim() }])).values(),
+  ];
   return { medications, gaps };
 }
 
@@ -328,7 +287,11 @@ export async function loadPatientClinicalRecord(
 
   let activePrescriptionMedications: ActivePatientMedication[] = [];
   try {
-    const active = await loadActivePrescriptionMedications(patientId, (patient as any).hospital_id, options);
+    const active = await loadActivePrescriptionMedications(
+      patientId,
+      (patient as any).hospital_id,
+      options
+    );
     activePrescriptionMedications = active.medications;
     gaps.push(...active.gaps);
   } catch {
@@ -346,43 +309,4 @@ export async function loadPatientClinicalRecord(
     activePrescriptionMedications,
     gaps,
   };
-}
-
-/**
- * Writes allergies / home medications captured at intake into the patient's
- * structured record (CLIN-14). Additive merge, see `mergeIntakeIntoPatientRecord`.
- * Never throws; callers should warn the user when `ok` is false, because the
- * prescriber's safety screen will not see the intake allergies.
- */
-export async function writeIntakeToPatientRecord(
-  patientId: string,
-  intake: IntakeClinicalText
-): Promise<{ ok: boolean; changed: boolean; error?: string }> {
-  try {
-    if (!patientId) return { ok: false, changed: false, error: 'patient id missing' };
-    if (!intake.allergies?.trim() && !intake.currentMedications?.trim()) return { ok: true, changed: false };
-    const { data, error } = await supabase
-      .from('patients')
-      .select('allergies, current_medications')
-      .eq('id', patientId)
-      .maybeSingle();
-    if (error || !data) return { ok: false, changed: false, error: error?.message ?? 'patient not found' };
-    const patch = mergeIntakeIntoPatientRecord(data as any, intake);
-    if (!patch) return { ok: true, changed: false };
-    // `.select` makes PostgREST return the updated rows. Without it, an UPDATE
-    // that row-level security filters out "succeeds" with no error and no
-    // change, and the nurse never sees the could-not-save warning.
-    const { data: updated, error: updateError } = await supabase
-      .from('patients')
-      .update(patch as any)
-      .eq('id', patientId)
-      .select('id');
-    if (updateError) return { ok: false, changed: false, error: updateError.message };
-    if (!Array.isArray(updated) || updated.length === 0) {
-      return { ok: false, changed: false, error: 'patient record was not updated (not permitted or not found)' };
-    }
-    return { ok: true, changed: true };
-  } catch (err) {
-    return { ok: false, changed: false, error: err instanceof Error ? err.message : String(err) };
-  }
 }

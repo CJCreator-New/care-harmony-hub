@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
-import { UserRole } from '@/types/auth';
+import type { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
+import { changeStaffRoles, StaffChangeError, type StaffMember } from './staffRoles';
 import {
   Dialog,
   DialogContent,
@@ -12,23 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import { Loader2, User, Mail, Phone, Shield } from 'lucide-react';
-
-interface StaffMember {
-  id: string;
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string | null;
-  avatar_url: string | null;
-  roles: UserRole[];
-  created_at: string;
-}
 
 interface EditStaffModalProps {
   open: boolean;
@@ -37,151 +22,72 @@ interface EditStaffModalProps {
   onSuccess: () => void;
 }
 
-const availableRoles: { value: UserRole; label: string; description: string }[] = [
-  { value: 'admin', label: getRoleLabel('admin'), description: 'Full system access' },
-  { value: 'doctor', label: getRoleLabel('doctor'), description: 'Consultations, prescriptions, lab orders' },
-  { value: 'nurse', label: getRoleLabel('nurse'), description: 'Vitals, patient prep, doctor assistance' },
-  { value: 'receptionist', label: getRoleLabel('receptionist'), description: 'Check-in, appointments, billing' },
-  { value: 'pharmacist', label: getRoleLabel('pharmacist'), description: 'Dispensing, inventory management' },
-  { value: 'lab_technician', label: getRoleLabel('lab_technician'), description: 'Lab tests, results entry' },
+const ROLES: { value: UserRole; description: string }[] = [
+  { value: 'admin', description: 'Everything, including staff and settings' },
+  { value: 'doctor', description: 'Consultations, prescriptions, lab orders' },
+  { value: 'nurse', description: 'Vitals, preparing patients, ward care' },
+  { value: 'receptionist', description: 'Check-in, appointments, billing' },
+  { value: 'pharmacist', description: 'Dispensing and medicine stock' },
+  { value: 'lab_technician', description: 'Lab tests and results' },
 ];
 
-const roleColors: Record<UserRole, string> = {
-  admin: 'bg-purple-500/10 text-purple-500 border-purple-500/20',
-  doctor: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
-  nurse: 'bg-green-500/10 text-green-500 border-green-500/20',
-  receptionist: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-  pharmacist: 'bg-pink-500/10 text-pink-500 border-pink-500/20',
-  lab_technician: 'bg-cyan-500/10 text-cyan-500 border-cyan-500/20',
-  patient: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
-};
+const roleList = (roles: UserRole[]) => roles.map(getRoleLabel).join(', ');
 
-export function EditStaffModal({
-  open,
-  onOpenChange,
-  staff,
-  onSuccess,
-}: EditStaffModalProps) {
+/** Changes what a person can see and do. Their name and phone are theirs to change. */
+export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditStaffModalProps) {
+  const { user, profile } = useAuth();
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    phone: '',
-  });
-  const [selectedRoles, setSelectedRoles] = useState<UserRole[]>([]);
+  const [selected, setSelected] = useState<UserRole[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (staff) {
-      setFormData({
-        first_name: staff.first_name,
-        last_name: staff.last_name,
-        phone: staff.phone || '',
-      });
-      setSelectedRoles(staff.roles);
+    if (open && staff) {
+      setSelected(staff.roles);
+      setError(null);
     }
-  }, [staff]);
+  }, [open, staff]);
 
-  const toggleRole = (role: UserRole) => {
-    setSelectedRoles(prev =>
-      prev.includes(role)
-        ? prev.filter(r => r !== role)
-        : [...prev, role]
+  if (!staff) return null;
+  const name = `${staff.first_name} ${staff.last_name}`;
+  const added = selected.filter((role) => !staff.roles.includes(role));
+  const removed = staff.roles.filter((role) => !selected.includes(role));
+
+  const toggle = (role: UserRole) => {
+    setError(null);
+    setSelected((before) =>
+      before.includes(role) ? before.filter((item) => item !== role) : [...before, role]
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!staff) return;
-
-    if (selectedRoles.length === 0) {
-      toast({
-        title: 'Error',
-        description: 'Please select at least one role',
-        variant: 'destructive',
-      });
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (selected.length === 0) {
+      setError('Choose at least one role. To take away all access, use Remove access.');
       return;
     }
-
-    setIsLoading(true);
+    if (!user?.id || !profile?.hospital_id) return;
+    setIsSaving(true);
     try {
-      // Update profile
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          first_name: formData.first_name,
-          last_name: formData.last_name,
-          phone: formData.phone || null,
-        })
-        .eq('id', staff.id);
-
-      if (profileError) throw profileError;
-
-      // Get current roles
-      const { data: currentRoles } = await supabase
-        .from('user_roles')
-        .select('id, role')
-        .eq('user_id', staff.user_id);
-
-      const currentRoleValues = (currentRoles || []).map(r => r.role as UserRole);
-
-      // Roles to add
-      const rolesToAdd = selectedRoles.filter(r => !currentRoleValues.includes(r));
-      
-      // Roles to remove
-      const rolesToRemove = currentRoleValues.filter(r => !selectedRoles.includes(r));
-
-      // Add new roles
-      if (rolesToAdd.length > 0) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('hospital_id')
-          .eq('id', staff.id)
-          .single();
-
-        const { error: addError } = await supabase
-          .from('user_roles')
-          .insert(
-            rolesToAdd.map(role => ({
-              user_id: staff.user_id,
-              role,
-              hospital_id: profile?.hospital_id,
-            }))
-          );
-
-        if (addError) throw addError;
-      }
-
-      // Remove old roles
-      if (rolesToRemove.length > 0) {
-        const roleIdsToRemove = (currentRoles || [])
-          .filter(r => rolesToRemove.includes(r.role as UserRole))
-          .map(r => r.id);
-
-        const { error: removeError } = await supabase
-          .from('user_roles')
-          .delete()
-          .in('id', roleIdsToRemove);
-
-        if (removeError) throw removeError;
-      }
-
-      toast({
-        title: 'Staff Updated',
-        description: 'Staff member details have been updated successfully.',
+      await changeStaffRoles({
+        hospitalId: profile.hospital_id,
+        actorId: user.id,
+        userId: staff.user_id,
+        wanted: selected,
+        action: 'staff_role_change',
       });
-
+      toast({ title: `Roles of ${name} saved` });
       onSuccess();
       onOpenChange(false);
-    } catch (error) {
-      console.error('Error updating staff:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to update staff member. Please try again.',
-        variant: 'destructive',
-      });
+    } catch (cause) {
+      setError(
+        cause instanceof StaffChangeError
+          ? cause.message
+          : 'The roles were not saved. Check the connection and try again.'
+      );
+      onSuccess();
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
@@ -189,129 +95,61 @@ export function EditStaffModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <User className="h-5 w-5 text-primary" />
-            Edit Staff Member
-          </DialogTitle>
-          <DialogDescription>
-            Update staff member details and roles
+          <DialogTitle>Roles of {name}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {staff.email}. Roles decide what {staff.first_name} can see and do.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Basic Info */}
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="first_name">First Name</Label>
-                <Input
-                  id="first_name"
-                  value={formData.first_name}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, first_name: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="last_name">Last Name</Label>
-                <Input
-                  id="last_name"
-                  value={formData.last_name}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, last_name: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="email"
-                  value={staff?.email || ''}
-                  disabled
-                  className="pl-10 bg-muted"
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Email cannot be changed
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="phone"
-                  type="tel"
-                  placeholder="+1 (555) 123-4567"
-                  value={formData.phone}
-                  onChange={(e) =>
-                    setFormData(prev => ({ ...prev, phone: e.target.value }))
-                  }
-                  className="pl-10"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Roles */}
-          <div className="space-y-3">
-            <Label className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-primary" />
-              Roles
-            </Label>
-            <div className="grid gap-2">
-              {availableRoles.map((role) => (
+        <form onSubmit={save} className="space-y-6">
+          <fieldset>
+            <legend className="sr-only">Roles</legend>
+            <div className="divide-y rounded-lg border">
+              {ROLES.map(({ value, description }) => (
                 <label
-                  key={role.value}
-                  className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                    selectedRoles.includes(role.value)
-                      ? 'border-primary bg-primary/5'
-                      : 'border-border hover:border-muted-foreground/50'
-                  }`}
+                  key={value}
+                  className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-muted"
                 >
                   <Checkbox
-                    checked={selectedRoles.includes(role.value)}
-                    onCheckedChange={() => toggleRole(role.value)}
+                    className="mt-0.5"
+                    checked={selected.includes(value)}
+                    onCheckedChange={() => toggle(value)}
                   />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className={roleColors[role.value]}>
-                        {role.label}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {role.description}
-                    </p>
-                  </div>
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-medium">{getRoleLabel(value)}</span>
+                    <span className="block text-muted-foreground">{description}</span>
+                  </span>
                 </label>
               ))}
             </div>
-          </div>
+          </fieldset>
+
+          {added.length + removed.length > 0 && (
+            <div role="status" className="rounded-lg bg-muted p-3 text-sm">
+              <p className="font-medium">When you save, {name}:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {added.length > 0 && <li>gets the access of {roleList(added)}</li>}
+                {removed.length > 0 && <li>loses the access of {roleList(removed)}</li>}
+              </ul>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                'Save Changes'
-              )}
+            <Button
+              type="submit"
+              loading={isSaving}
+              disabled={selected.length > 0 && added.length + removed.length === 0}
+            >
+              Save roles
             </Button>
           </DialogFooter>
         </form>

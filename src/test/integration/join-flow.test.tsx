@@ -74,8 +74,8 @@ describe('Join Flow', () => {
 
     await user.type(screen.getByLabelText('First Name'), 'Alex');
     await user.type(screen.getByLabelText('Last Name'), 'Rivers');
-    await user.type(screen.getByLabelText('Password'), 'StrongP@ss1');
-    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss1');
+    await user.type(screen.getByLabelText('Password'), 'StrongP@ss12');
+    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss12');
 
     await user.click(screen.getByRole('button', { name: /Join Team/i }));
 
@@ -83,7 +83,7 @@ describe('Join Flow', () => {
       expect(mockInvoke).toHaveBeenCalledWith('accept-invitation-signup', {
         body: {
           token: 'token-123',
-          password: 'StrongP@ss1',
+          password: 'StrongP@ss12',
           firstName: 'Alex',
           lastName: 'Rivers',
         },
@@ -119,8 +119,8 @@ describe('Join Flow', () => {
 
     await user.type(screen.getByLabelText('First Name'), 'Alex');
     await user.type(screen.getByLabelText('Last Name'), 'Rivers');
-    await user.type(screen.getByLabelText('Password'), 'StrongP@ss1');
-    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss1');
+    await user.type(screen.getByLabelText('Password'), 'StrongP@ss12');
+    await user.type(screen.getByLabelText('Confirm Password'), 'StrongP@ss12');
 
     await user.click(screen.getByRole('button', { name: /Join Team/i }));
 

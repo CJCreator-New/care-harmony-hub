@@ -1,15 +1,12 @@
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Thermometer, Heart, Droplets, Wind, ChevronDown } from "lucide-react";
-import { HPITemplateSelector } from "../HPITemplateSelector";
-import { HPIData } from "@/types/soap";
-import { useLatestVitals } from "@/hooks/useVitalSigns";
-import { format } from "date-fns";
-import { inferTemperatureUnit } from "@/modules/vital-signs";
+import type { InputHTMLAttributes, ReactNode } from 'react';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useLatestVitals } from '@/hooks/useVitalSigns';
+import { format } from 'date-fns';
+import { inferTemperatureUnit } from '@/modules/vital-signs';
 import {
   HEIGHT_UNITS,
   TEMPERATURE_UNITS,
@@ -20,7 +17,11 @@ import {
   switchTemperatureUnit,
   switchWeightUnit,
   weightNeedsUnit,
-} from "./consultationVitals";
+} from './consultationVitals';
+import { addPrompts, HISTORY_PROMPTS } from '../prompts';
+import type { UpdateVisit, VisitDraft } from '../useVisitDraft';
+import { NEEDED } from '../visitRules';
+import { StepHeading, StepSection } from './StepSection';
 
 function UnitToggle<T extends string>({
   name,
@@ -34,7 +35,11 @@ function UnitToggle<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={`${name} unit`} className="inline-flex rounded-md border">
+    <div
+      role="group"
+      aria-label={`${name} unit`}
+      className="inline-flex shrink-0 rounded-md border"
+    >
       {options.map((o) => (
         <button
           key={o.value}
@@ -42,8 +47,10 @@ function UnitToggle<T extends string>({
           aria-pressed={value === o.value}
           aria-label={`${name} in ${o.label}`}
           onClick={() => onChange(o.value)}
-          className={`px-1.5 text-xs leading-5 first:rounded-l-md last:rounded-r-md ${
-            value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+          className={`h-6 min-w-7 px-1.5 text-xs font-medium first:rounded-l-md last:rounded-r-md ${
+            value === o.value
+              ? 'bg-primary text-primary-foreground'
+              : 'text-muted-foreground hover:bg-muted'
           }`}
         >
           {o.label}
@@ -53,9 +60,38 @@ function UnitToggle<T extends string>({
   );
 }
 
+interface VitalInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+  id: string;
+  label: string;
+  /** Unit switch, for measurements whose unit the doctor must state. */
+  unit?: ReactNode;
+  hint?: ReactNode;
+  onValueChange: (value: string) => void;
+}
+
+function VitalInput({ id, label, unit, hint, onValueChange, ...input }: VitalInputProps) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <Label htmlFor={id}>{label}</Label>
+        {unit}
+      </div>
+      <Input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onChange={(e) => onValueChange(e.target.value)}
+        {...input}
+      />
+      {hint && <div id={`${id}-hint`}>{hint}</div>}
+    </div>
+  );
+}
+
 interface ChiefComplaintStepProps {
-  data: Record<string, any>;
-  onUpdate: (field: string, value: any) => void;
+  data: Partial<VisitDraft>;
+  onUpdate: UpdateVisit;
   patient?: {
     id: string;
     first_name: string;
@@ -63,28 +99,26 @@ interface ChiefComplaintStepProps {
   };
 }
 
-export function ChiefComplaintStep({
-  data,
-  onUpdate,
-  patient,
-}: ChiefComplaintStepProps) {
+export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintStepProps) {
   const vitals = data.vitals || {};
-  const { data: latestVitals, isLoading: vitalsLoading } = useLatestVitals(patient?.id || "");
+  const { data: latestVitals, isLoading: vitalsLoading } = useLatestVitals(patient?.id || '');
 
   // Only fill fields the doctor has NOT already entered — prevents silent overwrite.
   // Weight/height are copied without a unit (CLIN-09): the doctor must state it.
   const handleUseNurseVitals = () => {
     const patch = buildNurseVitalsPatch(vitals, latestVitals);
     if (Object.keys(patch).length > 0) {
-      onUpdate("vitals", { ...vitals, ...patch });
+      onUpdate('vitals', { ...vitals, ...patch });
     }
   };
 
   const handleVitalsChange = (key: string, value: string) => {
-    onUpdate("vitals", { ...vitals, [key]: value });
+    onUpdate('vitals', { ...vitals, [key]: value });
   };
 
-  const statedTemperatureUnit = isTemperatureUnit(vitals.temperature_unit) ? vitals.temperature_unit : undefined;
+  const statedTemperatureUnit = isTemperatureUnit(vitals.temperature_unit)
+    ? vitals.temperature_unit
+    : undefined;
   const inferredTemperatureUnit =
     !statedTemperatureUnit && vitals.temperature
       ? inferTemperatureUnit(parseFloat(vitals.temperature))
@@ -92,215 +126,201 @@ export function ChiefComplaintStep({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold mb-1">Chief Complaint & History</h2>
-        <p className="text-sm text-muted-foreground">
-          Document the patient's primary complaint and relevant history
+      <StepHeading
+        title="Chief complaint and history"
+        description="Why the patient came, and the story behind it."
+      />
+
+      <div className="space-y-2">
+        <Label htmlFor="chief_complaint">Chief complaint *</Label>
+        <Textarea
+          id="chief_complaint"
+          placeholder="In the patient's own words"
+          className="min-h-20"
+          aria-required="true"
+          aria-describedby="chief_complaint-hint"
+          value={data.chief_complaint || ''}
+          onChange={(e) => onUpdate('chief_complaint', e.target.value)}
+        />
+        <p id="chief_complaint-hint" className="text-sm text-muted-foreground">
+          {NEEDED.complaint}
         </p>
       </div>
 
-      {/* Vitals Section */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center justify-between">
-            <span>Vital Signs</span>
-            {vitalsLoading && (
-              <span className="text-xs text-muted-foreground">Loading vitals…</span>
-            )}
-          </CardTitle>
-          {latestVitals && (
-            <Alert className="mt-2 py-2 border-blue-200 bg-blue-50/50">
-              <AlertDescription className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-blue-700">
-                  <strong>Nurse vitals available</strong>
-                  {latestVitals.recorder && (
-                    <> — recorded by {latestVitals.recorder.first_name} {latestVitals.recorder.last_name}</>
-                  )}
-                  {latestVitals.recorded_at && (
-                    <> at {format(new Date(latestVitals.recorded_at), 'MMM d, h:mm a')}</>
-                  )}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-6 text-xs shrink-0 border-blue-300 hover:bg-blue-100"
-                  onClick={handleUseNurseVitals}
-                >
-                  <ChevronDown className="h-3 w-3 mr-1" />
-                  Use these vitals
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="consult-temperature" className="flex items-center gap-2">
-                  <Thermometer className="h-4 w-4" />
-                  Temperature
-                </Label>
-                <UnitToggle
-                  name="Temperature"
-                  value={statedTemperatureUnit ?? inferredTemperatureUnit}
-                  options={TEMPERATURE_UNITS}
-                  onChange={(unit) => onUpdate("vitals", { ...vitals, ...switchTemperatureUnit(vitals, unit) })}
-                />
-              </div>
-              <Input
-                id="consult-temperature"
-                type="number"
-                step="0.1"
-                placeholder={statedTemperatureUnit === "fahrenheit" ? "98.6" : "37.0"}
-                value={vitals.temperature || ""}
-                onChange={(e) => handleVitalsChange("temperature", e.target.value)}
-              />
-              {inferredTemperatureUnit && (
-                <p className="text-xs text-muted-foreground">
-                  Unit not stated; read as {inferredTemperatureUnit === "celsius" ? "°C" : "°F"} from the value.
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Heart className="h-4 w-4" />
-                Heart Rate (bpm)
-              </Label>
-              <Input
-                type="number"
-                placeholder="72"
-                value={vitals.heart_rate || ""}
-                onChange={(e) => handleVitalsChange("heart_rate", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Droplets className="h-4 w-4" />
-                Blood Pressure
-              </Label>
-              <Input
-                placeholder="120/80"
-                value={vitals.blood_pressure || ""}
-                onChange={(e) => handleVitalsChange("blood_pressure", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Wind className="h-4 w-4" />
-                Resp. Rate (rpm)
-              </Label>
-              <Input
-                type="number"
-                placeholder="16"
-                value={vitals.respiratory_rate || ""}
-                onChange={(e) => handleVitalsChange("respiratory_rate", e.target.value)}
-              />
-            </div>
+      <div className="space-y-2">
+        <Label htmlFor="history">History</Label>
+        <Textarea
+          id="history"
+          className="min-h-36"
+          aria-describedby="history-hint"
+          value={data.history_of_present_illness || ''}
+          onChange={(e) => onUpdate('history_of_present_illness', e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p id="history-hint" className="text-sm text-muted-foreground">
+            Write freely, or add prompts. Prompts you leave empty are not saved.
+          </p>
+          <div role="group" aria-label="Add prompts" className="flex flex-wrap gap-1.5">
+            {Object.entries(HISTORY_PROMPTS).map(([name, prompts]) => (
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onUpdate('history_of_present_illness', (now) => addPrompts(now, prompts))
+                }
+              >
+                {name}
+              </Button>
+            ))}
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
-            <div className="space-y-2">
-              <Label>O2 Saturation (%)</Label>
-              <Input
-                type="number"
-                placeholder="98"
-                value={vitals.oxygen_saturation || ""}
-                onChange={(e) => handleVitalsChange("oxygen_saturation", e.target.value)}
+        </div>
+      </div>
+
+      <StepSection title="Vital signs">
+        {vitalsLoading && (
+          <Skeleton role="status" aria-label="Loading nurse vitals" className="h-12 w-full" />
+        )}
+        {latestVitals && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-muted px-4 py-3 text-sm"
+          >
+            <p className="min-w-0">
+              <span className="font-medium">Nurse vitals available</span>
+              {latestVitals.recorder && (
+                <>
+                  {' '}
+                  recorded by {latestVitals.recorder.first_name} {latestVitals.recorder.last_name}
+                </>
+              )}
+              {latestVitals.recorded_at && (
+                <>, {format(new Date(latestVitals.recorded_at), 'd MMM yyyy, HH:mm')}</>
+              )}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={handleUseNurseVitals}>
+              Use these vitals
+            </Button>
+          </div>
+        )}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.25rem,100%),1fr))] gap-4">
+          <VitalInput
+            id="consult-temperature"
+            label="Temperature"
+            step="0.1"
+            placeholder={statedTemperatureUnit === 'fahrenheit' ? '98.6' : '37.0'}
+            value={vitals.temperature || ''}
+            onValueChange={(value) => handleVitalsChange('temperature', value)}
+            unit={
+              <UnitToggle
+                name="Temperature"
+                value={statedTemperatureUnit ?? inferredTemperatureUnit}
+                options={TEMPERATURE_UNITS}
+                onChange={(unit) =>
+                  onUpdate('vitals', { ...vitals, ...switchTemperatureUnit(vitals, unit) })
+                }
               />
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="consult-weight">Weight</Label>
-                <UnitToggle
-                  name="Weight"
-                  value={vitals.weight_unit}
-                  options={WEIGHT_UNITS}
-                  onChange={(unit) => onUpdate("vitals", { ...vitals, ...switchWeightUnit(vitals, unit) })}
-                />
-              </div>
-              <Input
-                id="consult-weight"
-                type="number"
-                step="0.1"
-                placeholder={vitals.weight_unit === "lb" ? "150" : "70"}
-                value={vitals.weight || ""}
-                onChange={(e) => handleVitalsChange("weight", e.target.value)}
-                aria-invalid={weightNeedsUnit(vitals)}
+            }
+            hint={
+              inferredTemperatureUnit && (
+                <p className="text-xs text-muted-foreground">
+                  Unit not stated; read as {inferredTemperatureUnit === 'celsius' ? '°C' : '°F'}{' '}
+                  from the value.
+                </p>
+              )
+            }
+          />
+          <VitalInput
+            id="consult-heart-rate"
+            label="Heart rate (/min)"
+            placeholder="72"
+            value={vitals.heart_rate || ''}
+            onValueChange={(value) => handleVitalsChange('heart_rate', value)}
+          />
+          <VitalInput
+            id="consult-blood-pressure"
+            label="Blood pressure"
+            type="text"
+            inputMode="text"
+            placeholder="120/80"
+            value={vitals.blood_pressure || ''}
+            onValueChange={(value) => handleVitalsChange('blood_pressure', value)}
+          />
+          <VitalInput
+            id="consult-respiratory-rate"
+            label="Breathing rate (/min)"
+            placeholder="16"
+            value={vitals.respiratory_rate || ''}
+            onValueChange={(value) => handleVitalsChange('respiratory_rate', value)}
+          />
+          <VitalInput
+            id="consult-oxygen"
+            label="SpO₂ (%)"
+            placeholder="98"
+            value={vitals.oxygen_saturation || ''}
+            onValueChange={(value) => handleVitalsChange('oxygen_saturation', value)}
+          />
+          <VitalInput
+            id="consult-weight"
+            label="Weight"
+            step="0.1"
+            placeholder={vitals.weight_unit === 'lb' ? '150' : '70'}
+            value={vitals.weight || ''}
+            onValueChange={(value) => handleVitalsChange('weight', value)}
+            aria-invalid={weightNeedsUnit(vitals)}
+            unit={
+              <UnitToggle
+                name="Weight"
+                value={vitals.weight_unit}
+                options={WEIGHT_UNITS}
+                onChange={(unit) =>
+                  onUpdate('vitals', { ...vitals, ...switchWeightUnit(vitals, unit) })
+                }
               />
-              {weightNeedsUnit(vitals) && (
-                <p role="alert" className="text-xs text-amber-700">
+            }
+            hint={
+              weightNeedsUnit(vitals) && (
+                <p role="alert" className="text-sm font-medium text-warning">
                   Select kg or lb. Weight without a unit is not used for dose checks.
                 </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="consult-height">Height</Label>
-                <UnitToggle
-                  name="Height"
-                  value={vitals.height_unit}
-                  options={HEIGHT_UNITS}
-                  onChange={(unit) => handleVitalsChange("height_unit", unit)}
-                />
-              </div>
-              <Input
-                id="consult-height"
-                type="number"
-                placeholder={vitals.height_unit === "in" ? "68" : "170"}
-                value={vitals.height || ""}
-                onChange={(e) => handleVitalsChange("height", e.target.value)}
-                aria-invalid={heightNeedsUnit(vitals)}
+              )
+            }
+          />
+          <VitalInput
+            id="consult-height"
+            label="Height"
+            placeholder={vitals.height_unit === 'in' ? '68' : '170'}
+            value={vitals.height || ''}
+            onValueChange={(value) => handleVitalsChange('height', value)}
+            aria-invalid={heightNeedsUnit(vitals)}
+            unit={
+              <UnitToggle
+                name="Height"
+                value={vitals.height_unit}
+                options={HEIGHT_UNITS}
+                onChange={(unit) => handleVitalsChange('height_unit', unit)}
               />
-              {heightNeedsUnit(vitals) && (
-                <p role="alert" className="text-xs text-amber-700">
+            }
+            hint={
+              heightNeedsUnit(vitals) && (
+                <p role="alert" className="text-sm font-medium text-warning">
                   Select cm or in.
                 </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Pain Level (0-10)</Label>
-              <Input
-                type="number"
-                min="0"
-                max="10"
-                placeholder="0"
-                value={vitals.pain_level || ""}
-                onChange={(e) => handleVitalsChange("pain_level", e.target.value)}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Chief Complaint */}
-      <div className="space-y-2">
-        <Label htmlFor="chief_complaint">Chief Complaint *</Label>
-        <Textarea
-          id="chief_complaint"
-          placeholder="Enter the patient's primary complaint in their own words..."
-          className="min-h-24"
-          value={data.chief_complaint || ""}
-          onChange={(e) => onUpdate("chief_complaint", e.target.value)}
-        />
-      </div>
-
-      {/* History of Present Illness - Structured */}
-      <HPITemplateSelector
-        value={data.hpi_data || { template_type: 'OLDCARTS' }}
-        onChange={(hpi) => onUpdate("hpi_data", hpi)}
-      />
-
-      {/* Additional HPI Notes */}
-      <div className="space-y-2">
-        <Label htmlFor="hpi_notes">Additional HPI Notes</Label>
-        <Textarea
-          id="hpi_notes"
-          placeholder="Any additional details about the present illness..."
-          className="min-h-24"
-          value={data.hpi_notes || ""}
-          onChange={(e) => onUpdate("hpi_notes", e.target.value)}
-        />
-      </div>
+              )
+            }
+          />
+          <VitalInput
+            id="consult-pain"
+            label="Pain (0-10)"
+            min="0"
+            max="10"
+            placeholder="0"
+            value={vitals.pain_level || ''}
+            onValueChange={(value) => handleVitalsChange('pain_level', value)}
+          />
+        </div>
+      </StepSection>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flatRouteManifest } from '@/config/routeManifest';
-import { redirectRoutes, protectedRoutes } from '@/routes/routeDefinitions';
+import { protectedRoutes, publicRoutes, redirectRoutes } from '@/routes/routeDefinitions';
 
 describe('route manifest contract', () => {
   it('defines unique hrefs for every manifest entry', () => {
@@ -8,25 +8,16 @@ describe('route manifest contract', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it('requires feature flags for all tier3 routes', () => {
-    const tier3Routes = flatRouteManifest.filter((route) => route.releaseTier === 'tier3');
-
-    expect(tier3Routes.length).toBeGreaterThan(0);
-    tier3Routes.forEach((route) => {
-      expect(route.featureFlag).toBeTruthy();
-    });
-  });
-
   it('keeps fixed admin navigation routes available', () => {
     const protectedPaths = protectedRoutes.map((route) => route.path);
     const redirectPaths = redirectRoutes.map((route) => route.path);
     const manifestHrefs = flatRouteManifest.map((route) => route.href);
 
-    expect(protectedPaths).toContain('/kiosk');
     expect(protectedPaths).toContain('/integration/workflow');
     expect(redirectPaths).toContain('/workflow');
     expect(redirectPaths).toContain('/administration');
-    expect(manifestHrefs).toContain('/nurse/protocols');
+    expect(redirectPaths).toContain('/nurse/protocols');
+    expect(manifestHrefs).not.toContain('/nurse/protocols');
   });
 
   it('hides business and pharmacy routes from doctor and nurse sidebars', () => {
@@ -40,5 +31,24 @@ describe('route manifest contract', () => {
     expect(billing?.allowedRoles).not.toContain('nurse');
     expect(reports?.allowedRoles).not.toContain('doctor');
     expect(reports?.allowedRoles).not.toContain('nurse');
+  });
+
+  it('lists every page in the menu, unless the page is opened from another one', () => {
+    const openedFromAnotherPage = ['/patients/:id', '/consultations/:id'];
+    const listed = new Set(flatRouteManifest.map((route) => route.href));
+    const missing = protectedRoutes
+      .map((route) => route.path)
+      .filter((path) => !listed.has(path) && !openedFromAnotherPage.includes(path));
+    expect(missing).toEqual([]);
+  });
+
+  it('sends every retired address to a page that exists', () => {
+    const paths = new Set([...protectedRoutes, ...publicRoutes].map((route) => route.path));
+    const targets = redirectRoutes.map(
+      (route) => (route.element as { props: { to: string } }).props.to
+    );
+    const known = (to: string) =>
+      paths.has(to) || redirectRoutes.some((route) => route.path === to);
+    expect(targets.filter((to) => !known(to))).toEqual([]);
   });
 });

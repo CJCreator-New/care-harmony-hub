@@ -1,242 +1,282 @@
 import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { PageHeader } from '@/components/ui/page-header';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Calendar, Clock, User, Plus } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { Calendar, Plus } from 'lucide-react';
 import { usePatientAppointments } from '@/lib/hooks/patients';
-import { usePatientAppointmentRequests } from '@/lib/hooks/appointments';
+import { usePatientAppointmentRequests, type AppointmentRequest } from '@/lib/hooks/appointments';
 import { RequestAppointmentModal } from '@/components/patient/RequestAppointmentModal';
+import { PatientStatusBadge, VisitSummary } from '@/components/patient/PatientRecordRows';
+import {
+  formatClock,
+  formatDay,
+  nextVisits,
+  waitingRequests,
+} from '@/components/patient/patientFormat';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
 import { PatientVideoCallModal } from '@/components/telemedicine/PatientVideoCallModal';
-import { format, parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
+import { isVideoVisit } from '@/components/telemedicine/videoVisit';
+import { parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
 
-const statusColors: Record<string, string> = {
-  scheduled: 'bg-info/10 text-info border-info/20',
-  checked_in: 'bg-warning/10 text-warning border-warning/20',
-  in_progress: 'bg-primary/10 text-primary border-primary/20',
-  completed: 'bg-success/10 text-success border-success/20',
-  cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
-  no_show: 'bg-muted text-muted-foreground border-muted',
-  // receptionist review states
-  needs_review: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-  pending_approval: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-};
+interface VisitListProps {
+  resource: string;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  isEmpty: boolean;
+  emptyTitle: string;
+  emptyDescription: string;
+  emptyAction?: React.ReactNode;
+  children: React.ReactNode;
+}
 
-const requestStatusColors: Record<string, string> = {
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  approved: 'bg-success/10 text-success border-success/20',
-  rejected: 'bg-destructive/10 text-destructive border-destructive/20',
-  scheduled: 'bg-info/10 text-info border-info/20',
-};
+function VisitList({
+  resource,
+  isLoading,
+  isError,
+  onRetry,
+  isEmpty,
+  emptyTitle,
+  emptyDescription,
+  emptyAction,
+  children,
+}: VisitListProps) {
+  if (isError) return <DataError resource={resource} onRetry={onRetry} />;
+  if (isLoading) {
+    return (
+      <div className="surface divide-y" role="status" aria-label={`Loading ${resource}`}>
+        {['a', 'b', 'c'].map((key) => (
+          <div key={key} className="space-y-2 p-4">
+            <Skeleton className="h-5 w-48 max-w-full" />
+            <Skeleton className="h-5 w-64 max-w-full" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (isEmpty) {
+    return (
+      <div className="surface">
+        <EmptyState
+          icon={Calendar}
+          title={emptyTitle}
+          description={emptyDescription}
+          action={emptyAction}
+        />
+      </div>
+    );
+  }
+  return <ul className="surface divide-y">{children}</ul>;
+}
 
 export default function PatientAppointmentsPage() {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
-  const { appointments = [], loading: isLoading } = usePatientAppointments();
-  const { appointmentRequests: requests = [], isLoading: requestsLoading } = usePatientAppointmentRequests();
-  const skeletonKeys = ['apt-1', 'apt-2', 'apt-3'];
-  
-  const today = startOfDay(new Date());
-  const upcomingAppointments = appointments.filter(
-    (apt) => isAfter(parseISO(apt.scheduled_date), today) || 
-             format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') === format(today, 'yyyy-MM-dd')
-  );
-  const pastAppointments = appointments.filter(
-    (apt) => isBefore(parseISO(apt.scheduled_date), today) &&
-             format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') !== format(today, 'yyyy-MM-dd')
-  );
-  const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const {
+    appointments = [],
+    loading: isLoading,
+    error: appointmentsError,
+    refetch: refetchAppointments,
+  } = usePatientAppointments();
+  const {
+    appointmentRequests: requests = [],
+    isLoading: requestsLoading,
+    error: requestsError,
+    refetch: refetchRequests,
+    cancelAppointmentRequest,
+    isCancelling,
+  } = usePatientAppointmentRequests();
+  const [toCancel, setToCancel] = useState<AppointmentRequest | null>(null);
 
-  const AppointmentCard = ({ appointment }: { appointment: typeof appointments[0] }) => (
-    <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex gap-4">
-            <div className="flex flex-col items-center justify-center h-14 w-14 rounded-lg bg-primary/10 text-primary shrink-0">
-              <span className="text-xs font-medium">
-                {format(parseISO(appointment.scheduled_date), 'MMM')}
-              </span>
-              <span className="text-xl font-bold leading-none">
-                {format(parseISO(appointment.scheduled_date), 'd')}
-              </span>
-            </div>
-            <div className="space-y-1">
-              <h3 className="font-semibold">{appointment.appointment_type}</h3>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  {appointment.scheduled_time}
-                </span>
-                {appointment.doctor && (
-                  <span className="flex items-center gap-1">
-                    <User className="h-3.5 w-3.5" />
-                    Dr. {appointment.doctor.first_name} {appointment.doctor.last_name}
-                  </span>
-                )}
-              </div>
-              {appointment.reason_for_visit && (
-                <p className="text-sm text-muted-foreground mt-2">
-                  <span className="font-medium">Reason:</span> {appointment.reason_for_visit}
-                </p>
-              )}
-            </div>
-          </div>
-          <Badge className={statusColors[appointment.status] || statusColors.scheduled}>
-            {appointment.status.replace('_', ' ')}
-          </Badge>
-        </div>
-      </CardContent>
-    </Card>
+  const today = startOfDay(new Date());
+  // Today or later, whatever the status: a call can still arrive on any of these.
+  const fromToday = appointments.filter((apt) => !isBefore(parseISO(apt.scheduled_date), today));
+  const ahead = nextVisits(appointments);
+  // A visit that ended today is past. One cancelled for a later day stays, so the patient sees it.
+  const upcomingAppointments = fromToday.filter(
+    (apt) => ahead.includes(apt) || isAfter(parseISO(apt.scheduled_date), today)
   );
+  const pastAppointments = appointments.filter((apt) => !upcomingAppointments.includes(apt));
+  const pendingRequests = waitingRequests(requests);
+
+  // Soonest first, then the cancelled ones.
+  const upcomingInOrder = [...ahead, ...upcomingAppointments.filter((apt) => !ahead.includes(apt))];
+  const nextVisit = ahead[0];
+  const count = (value: number, unknown: boolean) => (unknown ? '' : ` (${value})`);
+  const visitsUnknown = isLoading || Boolean(appointmentsError);
+  const blocked = hasNoAccess(appointmentsError);
+
+  const appointmentList = {
+    resource: 'your appointments',
+    isLoading,
+    isError: Boolean(appointmentsError),
+    onRetry: () => void refetchAppointments(),
+  };
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">My Appointments</h1>
-            <p className="text-muted-foreground">View and manage your scheduled visits</p>
-          </div>
-          <Button onClick={() => setIsRequestModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Request Appointment
-          </Button>
-        </div>
-
-        <Tabs defaultValue="upcoming" className="w-full">
-          <TabsList>
-            <TabsTrigger value="upcoming">
-              Upcoming ({upcomingAppointments.length})
-            </TabsTrigger>
-            <TabsTrigger value="requests">
-              Requests ({pendingRequests.length})
-            </TabsTrigger>
-            <TabsTrigger value="past">
-              Past ({pastAppointments.length})
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="upcoming" className="mt-4">
-            {isLoading ? (
-              <div className="space-y-4">
-                {skeletonKeys.map((key) => (
-                  <Skeleton key={key} className="h-24 w-full" />
-                ))}
-              </div>
-            ) : upcomingAppointments.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-1">No upcoming appointments</h3>
-                  <p className="text-muted-foreground text-center">
-                    You don't have any scheduled appointments at this time.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {upcomingAppointments.map((apt) => (
-                  <AppointmentCard key={apt.id} appointment={apt} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="requests" className="mt-4">
-            {requestsLoading ? (
-              <div className="space-y-4">
-                {skeletonKeys.map((key) => (
-                  <Skeleton key={key} className="h-24 w-full" />
-                ))}
-              </div>
-            ) : requests.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-1">No appointment requests</h3>
-                  <p className="text-muted-foreground text-center">
-                    Request an appointment and it will appear here.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {requests.map((req) => (
-                  <Card key={req.id} className="hover:shadow-md transition-shadow">
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex gap-4">
-                          <div className="flex flex-col items-center justify-center h-14 w-14 rounded-lg bg-primary/10 text-primary shrink-0">
-                            <span className="text-xs font-medium">
-                              {format(parseISO(req.preferred_date), 'MMM')}
-                            </span>
-                            <span className="text-xl font-bold leading-none">
-                              {format(parseISO(req.preferred_date), 'd')}
-                            </span>
-                          </div>
-                          <div className="space-y-1">
-                            <h3 className="font-semibold">{req.appointment_type}</h3>
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                              {req.preferred_time && (
-                                <span className="flex items-center gap-1">
-                                  <Clock className="h-3.5 w-3.5" />
-                                  {req.preferred_time}
-                                </span>
-                              )}
-                            </div>
-                            {req.reason_for_visit && (
-                              <p className="text-sm text-muted-foreground mt-2">
-                                <span className="font-medium">Reason:</span> {req.reason_for_visit}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <Badge className={requestStatusColors[req.status] || requestStatusColors.pending}>
-                          {req.status}
-                        </Badge>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="past" className="mt-4">
-            {isLoading ? (
-              <div className="space-y-4">
-                {skeletonKeys.map((key) => (
-                  <Skeleton key={key} className="h-24 w-full" />
-                ))}
-              </div>
-            ) : pastAppointments.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center justify-center py-12">
-                  <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-1">No past appointments</h3>
-                  <p className="text-muted-foreground text-center">
-                    Your appointment history will appear here.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                {pastAppointments.map((apt) => (
-                  <AppointmentCard key={apt.id} appointment={apt} />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
-
-        <RequestAppointmentModal
-          open={isRequestModalOpen}
-          onOpenChange={setIsRequestModalOpen}
+      <div className="space-y-6 text-base">
+        <PageHeader
+          title="My appointments"
+          description={
+            nextVisit &&
+            `Next: ${formatDay(nextVisit.scheduled_date)}, ${formatClock(nextVisit.scheduled_time)}`
+          }
+          actions={
+            !blocked && (
+              <Button onClick={() => setIsRequestModalOpen(true)}>
+                <Plus aria-hidden="true" />
+                Request a visit
+              </Button>
+            )
+          }
         />
 
-        {/* Listen for incoming telemedicine calls on each upcoming appointment channel */}
-        {upcomingAppointments.map((apt) => (
+        {blocked ? (
+          <NoAccess error={appointmentsError} />
+        ) : (
+          <Tabs defaultValue="upcoming">
+            <TabsList>
+              <TabsTrigger value="upcoming">
+                Upcoming{count(upcomingAppointments.length, visitsUnknown)}
+              </TabsTrigger>
+              <TabsTrigger value="requests">
+                Requests{count(pendingRequests.length, requestsLoading || Boolean(requestsError))}
+              </TabsTrigger>
+              <TabsTrigger value="past">
+                Past{count(pastAppointments.length, visitsUnknown)}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="upcoming">
+              <VisitList
+                {...appointmentList}
+                isEmpty={upcomingAppointments.length === 0}
+                emptyTitle="No upcoming appointments"
+                emptyDescription="Ask for a day and time. The front desk will confirm it."
+                emptyAction={
+                  <Button variant="outline" onClick={() => setIsRequestModalOpen(true)}>
+                    Request a visit
+                  </Button>
+                }
+              >
+                {upcomingInOrder.map((apt) => (
+                  <li key={apt.id} className="space-y-2 p-4">
+                    <VisitSummary visit={apt} />
+                    {/* The call reaches the patient only while this page is open. */}
+                    {isVideoVisit(apt.appointment_type) && (
+                      <p className="text-sm font-medium">
+                        The doctor calls you on this page. Open it a few minutes before the time and
+                        keep it open.
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
+
+            <TabsContent value="requests">
+              <VisitList
+                resource="your appointment requests"
+                isLoading={requestsLoading}
+                isError={Boolean(requestsError)}
+                onRetry={() => void refetchRequests()}
+                isEmpty={requests.length === 0}
+                emptyTitle="No requests"
+                emptyDescription="A visit you ask for shows here until the front desk confirms it."
+              >
+                {requests.map((req) => (
+                  <li
+                    key={req.id}
+                    className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold">
+                        {formatDay(req.preferred_date)}
+                        {req.preferred_time && <>, {formatClock(req.preferred_time)}</>}
+                      </p>
+                      <p className="break-words">{req.appointment_type}</p>
+                      {req.reason_for_visit && (
+                        <p className="break-words text-muted-foreground">
+                          Reason: {req.reason_for_visit}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PatientStatusBadge kind="request" status={req.status} />
+                      {req.status === 'pending' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Cancel the request for ${formatDay(req.preferred_date)}`}
+                          onClick={() => setToCancel(req)}
+                        >
+                          Cancel request
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
+
+            <TabsContent value="past">
+              <VisitList
+                {...appointmentList}
+                isEmpty={pastAppointments.length === 0}
+                emptyTitle="No past appointments"
+                emptyDescription="Your appointment history will appear here."
+              >
+                {pastAppointments.map((apt) => (
+                  <li key={apt.id} className="p-4">
+                    <VisitSummary visit={apt} />
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
+          </Tabs>
+        )}
+
+        <RequestAppointmentModal open={isRequestModalOpen} onOpenChange={setIsRequestModalOpen} />
+
+        <AlertDialog open={!!toCancel} onOpenChange={(open) => !open && setToCancel(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Cancel your request for {toCancel && formatDay(toCancel.preferred_date)}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                The front desk will no longer book it. You can ask for another day at any time.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep the request</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={isCancelling}
+                onClick={() => toCancel && cancelAppointmentRequest(toCancel.id)}
+              >
+                Cancel the request
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Listen for incoming telemedicine calls on every visit from today on */}
+        {fromToday.map((apt) => (
           <PatientVideoCallModal
             key={apt.id}
             listening

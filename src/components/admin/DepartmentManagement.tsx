@@ -2,24 +2,25 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { DataError } from '@/components/common/DataStatus';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useAudit } from '@/hooks/useAudit';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
-import { 
-  Building2, 
-  Plus, 
-  Users,
-  Loader2,
-  Edit,
-  Trash2,
-} from 'lucide-react';
+import { Building2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 interface Department {
   id: string;
@@ -43,28 +44,23 @@ export function DepartmentManagement() {
     description: '',
   });
 
-  const { data: departments, isLoading } = useQuery({
+  const {
+    data: departments,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['departments', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.from('departments') as any)
+      const { data, error } = await supabase
+        .from('departments')
         .select('*')
         .eq('hospital_id', hospital.id)
         .order('name', { ascending: true });
-      
+
       if (error) throw error;
       return (data || []) as Department[];
-    },
-    enabled: !!hospital?.id,
-  });
-
-  const { data: staffCounts } = useQuery({
-    queryKey: ['department-staff-counts', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return {};
-      // For now, return empty counts since we don't have department assignment on profiles
-      return {};
     },
     enabled: !!hospital?.id,
   });
@@ -72,38 +68,43 @@ export function DepartmentManagement() {
   const addMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       if (!hospital?.id) throw new Error('No hospital');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
-        .insert({
-          hospital_id: hospital.id,
-          name: data.name,
-          code: data.code || null,
-          description: data.description || null,
-        });
+      const { error } = await supabase.from('departments').insert({
+        hospital_id: hospital.id,
+        name: data.name,
+        code: data.code || null,
+        description: data.description || null,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       setIsAddOpen(false);
       resetForm();
-      toast({ title: 'Department created successfully' });
+      toast({ title: 'Department created' });
     },
-    onError: (error: any) => {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not create the department',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
+      const { data: saved, error } = await supabase
+        .from('departments')
         .update({
           name: data.name,
           code: data.code || null,
           description: data.description || null,
         })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
       if (error) throw error;
+      // A refused update returns no error, only no row.
+      if (!saved?.length) throw new Error('Nothing was changed.');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
@@ -111,15 +112,24 @@ export function DepartmentManagement() {
       resetForm();
       toast({ title: 'Department updated' });
     },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not save the department',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
+      const { data: removed, error } = await supabase
+        .from('departments')
         .update({ is_active: false })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
       if (error) throw error;
+      if (!removed?.length) throw new Error('Nothing was changed.');
       void logActivity({
         actionType: 'DEPARTMENT_DEACTIVATED',
         entityType: 'departments',
@@ -131,6 +141,13 @@ export function DepartmentManagement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       toast({ title: 'Department removed' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not remove the department',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -155,139 +172,139 @@ export function DepartmentManagement() {
     }
   };
 
-  const activeDepartments = departments?.filter(d => d.is_active) || [];
+  const activeDepartments = departments?.filter((d) => d.is_active) || [];
+
+  const closeForm = () => {
+    setIsAddOpen(false);
+    setEditingDept(null);
+    resetForm();
+  };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              Departments
-            </CardTitle>
-            <CardDescription>Manage hospital departments and units</CardDescription>
-          </div>
-          <Dialog open={isAddOpen || !!editingDept} onOpenChange={(open) => {
-            if (!open) {
-              setIsAddOpen(false);
-              setEditingDept(null);
-              resetForm();
-            }
-          }}>
-            <DialogTrigger asChild>
-              <Button size="sm" onClick={() => setIsAddOpen(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Add Department
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{editingDept ? 'Edit Department' : 'Add New Department'}</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 pt-4">
-                <div className="space-y-2">
-                  <Label>Department Name *</Label>
-                  <Input
-                    value={formData.name}
-                    onChange={(e) => setFormData(p => ({ ...p, name: e.target.value }))}
-                    placeholder="e.g., Emergency Department"
-                  />
-                  {!formData.name.trim() && (
-                    <p className="text-xs text-destructive">Department name is required.</p>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label>Department Code</Label>
-                  <Input
-                    value={formData.code}
-                    onChange={(e) => setFormData(p => ({ ...p, code: e.target.value }))}
-                    placeholder="e.g., ED"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Description</Label>
-                  <Textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData(p => ({ ...p, description: e.target.value }))}
-                    placeholder="Brief description of the department..."
-                    rows={3}
-                  />
-                </div>
-                <Button 
-                  className="w-full" 
-                  onClick={handleSubmit}
-                  disabled={!formData.name || addMutation.isPending || updateMutation.isPending}
-                >
-                  {(addMutation.isPending || updateMutation.isPending) && (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  )}
-                  {editingDept ? 'Update Department' : 'Create Department'}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+    <section className="surface min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+        <h2 className="text-base font-semibold">Departments</h2>
+        <Button variant="outline" size="sm" onClick={() => setIsAddOpen(true)}>
+          <Plus aria-hidden="true" />
+          Add department
+        </Button>
+      </div>
+
+      {isError ? (
+        <div className="p-4">
+          <DataError resource="departments" onRetry={() => void refetch()} />
         </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : activeDepartments.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground">
-            No departments configured. Add your first department above.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {activeDepartments.map((dept) => (
-              <div
-                key={dept.id}
-                className="flex items-center justify-between p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-medium">{dept.name}</h4>
-                      {dept.code && (
-                        <Badge variant="secondary" className="text-xs">{dept.code}</Badge>
-                      )}
-                    </div>
-                    {dept.description && (
-                      <p className="text-sm text-muted-foreground line-clamp-1">{dept.description}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(dept)}>
-                    <Edit className="h-4 w-4" />
-                  </Button>
-                  <ConfirmDestructiveAction
-                    trigger={
-                      <Button variant="ghost" size="icon" aria-label={`Remove ${dept.name}`}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    }
-                    title={`Remove ${dept.name}?`}
-                    description={
-                      <p>
-                        The department will be hidden from staff assignment and scheduling. The reason is saved in
-                        the audit history.
-                      </p>
-                    }
-                    confirmLabel="Remove department"
-                    isPending={deleteMutation.isPending}
-                    onConfirm={(reason) => deleteMutation.mutateAsync({ id: dept.id, reason })}
-                  />
-                </div>
+      ) : isLoading ? (
+        <div className="space-y-3 p-4" role="status" aria-label="Loading departments">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ) : activeDepartments.length === 0 ? (
+        <EmptyState
+          icon={Building2}
+          title="No departments yet"
+          description="Departments are used for staff assignment and scheduling."
+        />
+      ) : (
+        <ul className="divide-y">
+          {activeDepartments.map((dept) => (
+            <li key={dept.id} className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <div className="min-w-0">
+                <h3 className="break-words text-sm font-medium">
+                  {dept.name}
+                  {dept.code && (
+                    <span className="identifier ml-2 font-normal text-muted-foreground">
+                      {dept.code}
+                    </span>
+                  )}
+                </h3>
+                {dept.description && (
+                  <p className="break-words text-sm text-muted-foreground">{dept.description}</p>
+                )}
               </div>
-            ))}
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit ${dept.name}`}
+                  onClick={() => openEdit(dept)}
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+                <ConfirmDestructiveAction
+                  trigger={
+                    <Button variant="ghost" size="icon" aria-label={`Remove ${dept.name}`}>
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  }
+                  title={`Remove ${dept.name}?`}
+                  description={
+                    <p>
+                      The department will be hidden from staff assignment and scheduling. The reason
+                      is saved in the audit history.
+                    </p>
+                  }
+                  confirmLabel="Remove department"
+                  isPending={deleteMutation.isPending}
+                  onConfirm={(reason) => deleteMutation.mutateAsync({ id: dept.id, reason })}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={isAddOpen || !!editingDept} onOpenChange={(open) => !open && closeForm()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingDept ? `Edit ${editingDept.name}` : 'Add department'}</DialogTitle>
+            <DialogDescription>
+              Departments are used for staff assignment and scheduling.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="department-name">Department name (required)</Label>
+              <Input
+                id="department-name"
+                value={formData.name}
+                onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                placeholder="Emergency department"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="department-code">Department code</Label>
+              <Input
+                id="department-code"
+                value={formData.code}
+                onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
+                placeholder="ED"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="department-description">Description</Label>
+              <Textarea
+                id="department-description"
+                value={formData.description}
+                onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                rows={3}
+              />
+            </div>
           </div>
-        )}
-      </CardContent>
-    </Card>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeForm}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSubmit}
+              disabled={!formData.name}
+              loading={addMutation.isPending || updateMutation.isPending}
+            >
+              {editingDept ? 'Save department' : 'Add department'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

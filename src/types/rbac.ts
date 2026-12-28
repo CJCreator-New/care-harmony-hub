@@ -1,4 +1,4 @@
-// Enhanced RBAC System for CareSync HIMS
+// Enhanced RBAC System for CareHarmony HIMS
 // Implements 9 roles with granular permissions and clear hierarchies
 
 export type UserRole =
@@ -269,43 +269,43 @@ export const ROLE_INFO: Record<
   admin: {
     label: 'Administrator',
     description: 'Hospital administration and staff management',
-    color: 'bg-purple-500',
+    color: 'bg-primary',
     icon: 'Settings',
   },
   doctor: {
     label: 'Doctor',
     description: 'Patient consultations and medical care',
-    color: 'bg-blue-500',
+    color: 'bg-info',
     icon: 'Stethoscope',
   },
   nurse: {
     label: 'Nurse',
     description: 'Patient care and vital monitoring',
-    color: 'bg-pink-500',
+    color: 'bg-primary',
     icon: 'Heart',
   },
   receptionist: {
     label: 'Receptionist',
     description: 'Appointments and patient coordination',
-    color: 'bg-green-500',
+    color: 'bg-success',
     icon: 'UserCheck',
   },
   pharmacist: {
     label: 'Pharmacist',
     description: 'Medication dispensing and inventory',
-    color: 'bg-orange-500',
+    color: 'bg-warning',
     icon: 'Pill',
   },
   lab_technician: {
     label: 'Lab Technician',
     description: 'Laboratory testing and results',
-    color: 'bg-cyan-500',
+    color: 'bg-info',
     icon: 'TestTube2',
   },
   patient: {
     label: 'Patient',
     description: 'Access to personal health records',
-    color: 'bg-gray-500',
+    color: 'bg-muted-foreground',
     icon: 'User',
   },
 };
@@ -337,16 +337,6 @@ export function hasAnyPermission(role: UserRole | undefined, permissions: Permis
 export function hasAllPermissions(role: UserRole | undefined, permissions: Permission[]): boolean {
   if (!role) return false;
   return permissions.every((permission) => hasPermission(role, permission));
-}
-
-export function canAccessRole(userRole: UserRole, targetRole: UserRole): boolean {
-  // Admins can access roles below them
-  if (userRole === 'admin') {
-    return ROLE_HIERARCHY[targetRole] < ROLE_HIERARCHY.admin;
-  }
-
-  // Users can only access their own role level or below
-  return ROLE_HIERARCHY[targetRole] <= ROLE_HIERARCHY[userRole];
 }
 
 // Role Validation

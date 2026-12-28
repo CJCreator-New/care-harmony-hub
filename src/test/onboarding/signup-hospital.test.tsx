@@ -49,8 +49,8 @@ async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('First Name *'), 'Ava');
   await user.type(screen.getByLabelText('Last Name *'), 'Stone');
   await user.type(screen.getByLabelText('Admin Email *'), 'admin@caresync.com');
-  await user.type(screen.getByLabelText('Password *'), 'StrongP@ss1');
-  await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss1');
+  await user.type(screen.getByLabelText('Password *'), 'StrongP@ss12');
+  await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss12');
   await user.click(screen.getByRole('button', { name: 'Create Account' }));
 }
 
@@ -66,43 +66,53 @@ describe('Hospital signup onboarding (FUNC-03)', () => {
     });
   });
 
-  it('creates the hospital with the userId returned by signup, not the stale auth state', { timeout: 20000 }, async () => {
-    const user = userEvent.setup();
-    render(<SignupPage />);
+  it(
+    'creates the hospital with the userId returned by signup, not the stale auth state',
+    { timeout: 20000 },
+    async () => {
+      const user = userEvent.setup();
+      render(<SignupPage />);
 
-    await fillAndSubmit(user);
+      await fillAndSubmit(user);
 
-    await waitFor(() => {
-      expect(mockCreateHospitalAndProfile).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'CareSync General', license_number: 'LIC-12345' }),
-        'user-new-1'
-      );
-    });
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/hospital/role-setup');
-    });
-    expect(toast.error).not.toHaveBeenCalled();
-  });
+      await waitFor(() => {
+        expect(mockCreateHospitalAndProfile).toHaveBeenCalledWith(
+          expect.objectContaining({ name: 'CareSync General', license_number: 'LIC-12345' }),
+          'user-new-1'
+        );
+      });
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      });
+      expect(toast.error).not.toHaveBeenCalled();
+    }
+  );
 
-  it('shows the server reason when hospital creation is refused, and sends the user to account setup', { timeout: 20000 }, async () => {
-    mockCreateHospitalAndProfile.mockResolvedValue({
-      error: new Error('This account already belongs to a hospital. Ask an administrator for access.'),
-    });
+  it(
+    'shows the server reason when hospital creation is refused, and sends the user to account setup',
+    { timeout: 20000 },
+    async () => {
+      mockCreateHospitalAndProfile.mockResolvedValue({
+        error: new Error(
+          'This account already belongs to a hospital. Ask an administrator for access.'
+        ),
+      });
 
-    const user = userEvent.setup();
-    render(<SignupPage />);
+      const user = userEvent.setup();
+      render(<SignupPage />);
 
-    await fillAndSubmit(user);
+      await fillAndSubmit(user);
 
-    await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith(
-        'Hospital setup failed',
-        expect.objectContaining({
-          description: expect.stringContaining('This account already belongs to a hospital.'),
-        })
-      );
-    });
-    expect(mockNavigate).toHaveBeenCalledWith('/hospital/account-setup');
-    expect(mockNavigate).not.toHaveBeenCalledWith('/hospital/role-setup');
-  });
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          'Hospital setup failed',
+          expect.objectContaining({
+            description: expect.stringContaining('This account already belongs to a hospital.'),
+          })
+        );
+      });
+      expect(mockNavigate).toHaveBeenCalledWith('/hospital/account-setup');
+      expect(mockNavigate).not.toHaveBeenCalledWith('/dashboard');
+    }
+  );
 });

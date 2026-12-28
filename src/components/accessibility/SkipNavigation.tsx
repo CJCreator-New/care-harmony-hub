@@ -12,8 +12,7 @@ export function SkipNavigation({
   return (
     <a
       href={`#${targetId}`}
-      className="absolute left-4 top-4 z-[100] -translate-y-20 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg ring-2 ring-ring ring-offset-2 transition-transform focus:translate-y-0 focus:outline-none"
-      aria-label={label}
+      className="fixed left-4 top-4 z-skip -translate-y-24 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-lg transition-transform focus:translate-y-0"
     >
       {label}
     </a>

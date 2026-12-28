@@ -1,322 +1,470 @@
 /**
- * Tests for the discharge workflow React hook (`useDischargePipeline`).
- *
- * Imports go through the discharge-pipeline module's public entry point, as its
- * README requires. The pure state-machine rules (role mapping, transitions,
- * rollback, AMA) are covered by src/modules/discharge-pipeline/tests; this file
- * covers the hook: queries, actions, error reporting, and realtime wiring.
+ * The discharge page, for each role: what it asks the server, and what it shows when the server or the
+ * database says no. The rules themselves are tested in workflow5DischargePipeline.test.ts, the server
+ * in dischargeService.test.ts.
  */
-
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'sonner';
-import { useDischargePipeline, getRoleStep } from '@/modules/discharge-pipeline';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { tableRows, tableErrors, mockInvoke, mockChannel, mockRemoveChannel, authState } =
-  vi.hoisted(() => ({
-    tableRows: {} as Record<string, unknown[]>,
-    tableErrors: {} as Record<string, unknown>,
-    mockInvoke: vi.fn(),
-    mockChannel: vi.fn(),
-    mockRemoveChannel: vi.fn(),
-    authState: {
-      user: { id: 'u1' } as { id: string } | null,
-      hospital: { id: 'h1' } as { id: string } | null,
-      primaryRole: 'doctor' as string | null,
-    },
-  }));
+import DischargeWorkflowPage from '@/pages/workflow/DischargeWorkflowPage';
+import type { Discharge } from '@/modules/discharge-pipeline';
 
-vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+type Row = Record<string, unknown>;
+const { tables, errors, invoke, auth } = vi.hoisted(() => ({
+  tables: {} as Record<string, unknown[]>,
+  errors: {} as Record<string, { code?: string; message: string }>,
+  invoke: vi.fn(),
+  auth: { primaryRole: 'pharmacist' as string },
 }));
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+vi.mock('@/components/layout/DashboardLayout', () => ({
+  DashboardLayout: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+}));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => authState,
+  useAuth: () => ({
+    hospital: { id: 'h1' },
+    user: { id: 'u-me' },
+    profile: { id: 'p-me' },
+    primaryRole: auth.primaryRole,
+  }),
 }));
-
 vi.mock('@/integrations/supabase/client', () => {
-  // Chainable query builder. `single()` resolves to the first row; otherwise to all rows.
-  const builder = (table: string): any => {
-    let single = false;
-    const b: any = {};
-    for (const m of ['select', 'eq', 'order']) b[m] = () => b;
-    b.single = () => {
-      single = true;
-      return b;
+  const from = (table: string) => {
+    const filters: Record<string, unknown> = {};
+    const answer = (single: boolean) => {
+      const error = errors[table] ?? null;
+      const rows = ((tables[table] ?? []) as Row[]).filter((row) =>
+        Object.entries(filters).every(([column, wanted]) =>
+          Array.isArray(wanted) ? wanted.includes(row[column]) : row[column] === wanted
+        )
+      );
+      return { data: error ? null : single ? (rows[0] ?? null) : rows, count: rows.length, error };
     };
-    b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
-      const rows = (tableRows[table] ?? []) as unknown[];
-      const error = tableErrors[table] ?? null;
-      const data = single ? (rows[0] ?? null) : rows;
-      return Promise.resolve({ data, error }).then(resolve, reject);
+    const builder: Record<string, unknown> = {};
+    for (const name of ['select', 'neq', 'gte', 'order', 'limit', 'or'])
+      builder[name] = () => builder;
+    builder.eq = (column: string, value: unknown) => {
+      if (column !== 'hospital_id' && column !== 'is_active') filters[column] = value;
+      return builder;
     };
-    return b;
+    builder.in = (column: string, value: unknown[]) => ((filters[column] = value), builder);
+    builder.maybeSingle = async () => answer(true);
+    builder.then = (resolve: (value: unknown) => unknown) =>
+      Promise.resolve(answer(false)).then(resolve);
+    return builder;
   };
-  const channel = (name: string) => {
-    mockChannel(name);
-    const ch: any = {};
-    ch.on = () => ch;
-    ch.subscribe = () => ch;
-    return ch;
-  };
+  const channel = { on: () => channel, subscribe: () => channel };
   return {
     supabase: {
-      from: (table: string) => builder(table),
-      functions: { invoke: (...args: unknown[]) => mockInvoke(...args) },
-      channel,
-      removeChannel: (...args: unknown[]) => mockRemoveChannel(...args),
+      from,
+      functions: { invoke },
+      channel: () => channel,
+      removeChannel: vi.fn(),
     },
   };
 });
 
-const workflow = {
-  id: 'wf1',
-  hospital_id: 'h1',
-  patient_id: 'p1',
-  status: 'in_progress',
-  current_step: 'pharmacist',
+const meena = {
+  id: 'patient-1',
+  first_name: 'Meena',
+  last_name: 'Rao',
+  mrn: 'MRN-42',
+  date_of_birth: '1985-03-02',
+  gender: 'female',
+  phone: '9876512345',
 };
+const discharge = (more: Partial<Discharge> = {}): Discharge => ({
+  id: 'wf-1',
+  patient_id: 'patient-1',
+  initiated_by: 'p-doctor',
+  status: 'staging',
+  current_step: 'pharmacist',
+  doctor_signed: true,
+  pharmacy_cleared: false,
+  billing_cleared: false,
+  rejection_reason: null,
+  clinical_notes: { diagnosis: 'Asthma', goingTo: 'Home' },
+  metadata: { history: [] },
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+  patient: {
+    ...meena,
+    allergies: ['Penicillin'],
+    current_medications: ['Metformin 500 mg'],
+    insurance_provider: null,
+    insurance_policy_number: null,
+  },
+  ...more,
+});
+const invoice = (more: Row = {}) => ({
+  id: 'inv-1',
+  patient_id: 'patient-1',
+  invoice_number: 'INV-2041',
+  total: 1500,
+  paid_amount: 300,
+  status: 'partial',
+  created_at: '2026-12-20T09:00:00Z',
+  ...more,
+});
+const medicine = (more: Row = {}) => ({
+  id: 'item-1',
+  medication_name: 'Salbutamol',
+  dosage: '100 mcg',
+  frequency: 'BD',
+  duration: '5 days',
+  instructions: null,
+  is_dispensed: true,
+  ...more,
+});
+const refusal = (body: Row) => ({
+  data: null,
+  error: Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+    context: new Response(JSON.stringify(body), { status: 409 }),
+  }),
+});
+const sent = () => invoke.mock.calls.map(([, options]) => (options as { body: Row }).body);
 
-function wrapperFor(client: QueryClient) {
-  return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+async function openPage(role: string, path = '/workflow/discharge') {
+  auth.primaryRole = role;
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <DischargeWorkflowPage />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+  await waitFor(
+    () =>
+      expect(screen.queryByRole('status', { name: 'Loading discharges' })).not.toBeInTheDocument(),
+    { timeout: 8000 }
+  );
+  return userEvent.setup();
 }
 
-function newClient() {
-  return new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-}
+// Radix Select asks for these; jsdom has neither.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => undefined;
 
-describe('useDischargePipeline', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    for (const k of Object.keys(tableRows)) delete tableRows[k];
-    for (const k of Object.keys(tableErrors)) delete tableErrors[k];
-    mockInvoke.mockResolvedValue({ data: { ok: true }, error: null });
-    authState.user = { id: 'u1' };
-    authState.hospital = { id: 'h1' };
-    authState.primaryRole = 'doctor';
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  for (const key of Object.keys(tables)) delete tables[key];
+  for (const key of Object.keys(errors)) delete errors[key];
+  tables.discharge_workflows = [discharge()];
+  tables.patients = [meena];
+  tables.prescriptions = [
+    {
+      id: 'rx-1',
+      patient_id: 'patient-1',
+      status: 'dispensed',
+      created_at: '2026-12-20T09:00:00Z',
+      items: [medicine()],
+    },
+  ];
+  invoke.mockResolvedValue({ data: { success: true, told: { nurse: 1 } }, error: null });
+});
 
-  describe('current queue step', () => {
-    it('derives the queue step from the signed-in role', () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-      expect(result.current.currentRoleStep).toBe(getRoleStep('doctor'));
-      expect(result.current.currentRoleStep).toBe('doctor');
-    });
-
-    it('uses the explicit queue step override when given', () => {
-      const { result } = renderHook(() => useDischargePipeline(undefined, 'nurse'), {
-        wrapper: wrapperFor(newClient()),
-      });
-      expect(result.current.currentRoleStep).toBe('nurse');
-    });
-
-    it('has no queue step for a role outside the pipeline', () => {
-      authState.primaryRole = 'patient';
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-      expect(result.current.currentRoleStep).toBeNull();
-    });
+describe('which discharges wait for whom', () => {
+  it.each([
+    ['pharmacist', 'Clear medicines for Meena Rao'],
+    ['receptionist', 'Clear bill for Meena Rao'],
+    ['admin', 'Clear bill for Meena Rao'],
+  ])('shows a new discharge to %s at the same time', async (role, action) => {
+    await openPage(role);
+    expect(screen.getByRole('button', { name: action })).toBeInTheDocument();
+    expect(screen.getByText('1 waiting for you, 0 with others')).toBeInTheDocument();
   });
 
-  describe('queries', () => {
-    it('loads the workflow and its audit trail for a given workflow id', async () => {
-      tableRows.discharge_workflows = [workflow];
-      tableRows.discharge_workflow_audit = [{ id: 'a1', workflow_id: 'wf1', action: 'initiate' }];
-
-      const { result } = renderHook(() => useDischargePipeline('wf1'), {
-        wrapper: wrapperFor(newClient()),
-      });
-
-      await waitFor(() => expect(result.current.isLoadingWorkflow).toBe(false));
-      expect(result.current.workflow).toEqual(workflow);
-      expect(result.current.workflowAudit).toEqual([
-        { id: 'a1', workflow_id: 'wf1', action: 'initiate' },
-      ]);
-    });
-
-    it('does not query a workflow when no id is given', () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-      expect(result.current.workflow).toBeNull();
-      expect(result.current.workflowAudit).toEqual([]);
-    });
-
-    it('returns the queue of in-progress workflows for the current step', async () => {
-      tableRows.discharge_workflows = [workflow];
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-      await waitFor(() => expect(result.current.isLoadingQueue).toBe(false));
-      expect(result.current.myQueue).toEqual([workflow]);
-    });
-
-    it('reports a failed workflow query as no workflow, without a toast (current behavior)', async () => {
-      // Known gap: query errors are not surfaced to the user. This test pins that
-      // behavior so a change to it is deliberate.
-      tableErrors.discharge_workflows = { message: 'boom' };
-      const { result } = renderHook(() => useDischargePipeline('wf1'), {
-        wrapper: wrapperFor(newClient()),
-      });
-      await waitFor(() => expect(result.current.isLoadingWorkflow).toBe(false));
-      expect(result.current.workflow).toBeNull();
-      expect(toast.error).not.toHaveBeenCalled();
-    });
+  it('shows a nurse where it is, without a way to release it', async () => {
+    await openPage('nurse');
+    expect(screen.getByRole('heading', { name: 'With others' })).toBeInTheDocument();
+    expect(screen.getByText('Pharmacy: waiting')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Release/ })).not.toBeInTheDocument();
   });
 
-  describe('actions', () => {
-    it('initiates a discharge with the initiate action and patient id', async () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-
-      await act(async () => {
-        await result.current.initiateDischarge({ patientId: 'p1', consultationId: 'c1' });
-      });
-
-      expect(mockInvoke).toHaveBeenCalledWith('discharge-workflow', {
-        body: expect.objectContaining({
-          action: 'initiate',
-          patientId: 'p1',
-          consultationId: 'c1',
-        }),
-      });
-    });
-
-    it('approves a step with the workflow id', async () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-
-      await act(async () => {
-        await result.current.approveStep({ workflowId: 'wf1', patientId: 'p1' });
-      });
-
-      expect(mockInvoke).toHaveBeenCalledWith('discharge-workflow', {
-        body: expect.objectContaining({ action: 'approve', workflowId: 'wf1' }),
-      });
-    });
-
-    it('sends the rejection type with a reject action', async () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-
-      await act(async () => {
-        await result.current.rejectStep({
-          workflowId: 'wf1',
-          patientId: 'p1',
-          reason: 'Vitals unstable',
-          rejectionType: 'clinical',
-        } as any);
-      });
-
-      expect(mockInvoke).toHaveBeenCalledWith('discharge-workflow', {
-        body: expect.objectContaining({
-          action: 'reject',
-          reason: 'Vitals unstable',
-          metadata: { rejectionType: 'clinical' },
-        }),
-      });
-    });
-
-    it('cancels a workflow with the cancel action', async () => {
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-
-      await act(async () => {
-        await result.current.cancelWorkflow({ workflowId: 'wf1' });
-      });
-
-      expect(mockInvoke).toHaveBeenCalledWith('discharge-workflow', {
-        body: expect.objectContaining({ action: 'cancel', workflowId: 'wf1' }),
-      });
-    });
+  it('says that the database update is missing, instead of "nothing waiting"', async () => {
+    errors.discharge_workflows = { code: '42703', message: 'column does not exist' };
+    await openPage('doctor');
+    expect(
+      await screen.findByText(/20261228_discharge\.sql has not been applied/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/waiting for you/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start a discharge' })).not.toBeInTheDocument();
   });
 
-  describe('error reporting', () => {
-    it('shows the server error message and rejects when the function returns an error payload', async () => {
-      mockInvoke.mockResolvedValue({ data: { error: 'Step already advanced' }, error: null });
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
+  it('shows a failed load as failed', async () => {
+    errors.discharge_workflows = { message: 'offline' };
+    await openPage('pharmacist');
+    expect(
+      await screen.findByText('Could not load the discharges.', {}, { timeout: 8000 })
+    ).toBeInTheDocument();
+  });
+});
 
-      await act(async () => {
-        await expect(
-          result.current.approveStep({ workflowId: 'wf1', patientId: 'p1' })
-        ).rejects.toThrow('Step already advanced');
-      });
+describe('pharmacy', () => {
+  it("lists this patient's own medicines, answers none of them, and sends the answers", async () => {
+    const user = await openPage('pharmacist');
+    await user.click(screen.getByRole('button', { name: 'Clear medicines for Meena Rao' }));
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText(/Salbutamol/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Penicillin')).toBeInTheDocument();
+    expect(within(dialog).getByText('Metformin 500 mg')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Furosemide|Torsemide|Lisinopril/)).not.toBeInTheDocument();
+    for (const radio of within(dialog).getAllByRole('radio')) expect(radio).not.toBeChecked();
 
-      expect(toast.error).toHaveBeenCalledWith('Step already advanced');
+    await user.click(within(dialog).getByRole('button', { name: 'Clear the medicines' }));
+    expect(invoke).not.toHaveBeenCalled();
+    expect(within(dialog).getByText('Choose what happens with this medicine.')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Takes home' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Clear the medicines' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      action: 'approve',
+      workflowId: 'wf-1',
+      clearance: 'pharmacy',
+      metadata: { medicines: [{ name: 'Salbutamol', decision: 'takes_home' }] },
     });
+    expect(toast.success).toHaveBeenCalledWith(
+      'Medicines cleared',
+      expect.objectContaining({ description: 'A notice went to 1 nurse.' })
+    );
+  });
 
-    it('shows a toast when the transport itself fails', async () => {
-      mockInvoke.mockResolvedValue({ data: null, error: new Error('network down') });
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
+  it('does not let a medicine go home that was never dispensed', async () => {
+    tables.prescriptions = [
+      {
+        id: 'rx-1',
+        patient_id: 'patient-1',
+        status: 'verified',
+        created_at: '2026-12-20T09:00:00Z',
+        items: [medicine({ is_dispensed: false })],
+      },
+    ];
+    const user = await openPage('pharmacist');
+    await user.click(screen.getByRole('button', { name: 'Clear medicines for Meena Rao' }));
+    await user.click(await screen.findByRole('radio', { name: 'Takes home' }));
+    expect(screen.getByText(/Not dispensed yet. Dispense it first/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear the medicines' }));
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
-      await act(async () => {
-        await expect(result.current.cancelWorkflow({ workflowId: 'wf1' })).rejects.toThrow(
-          'network down'
-        );
-      });
+  it('cannot clear when the prescriptions did not load', async () => {
+    errors.prescriptions = { message: 'offline' };
+    const user = await openPage('pharmacist');
+    await user.click(screen.getByRole('button', { name: 'Clear medicines for Meena Rao' }));
+    expect(
+      await screen.findByText("Could not load this patient's prescriptions.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear the medicines' })).toBeDisabled();
+  });
 
-      expect(toast.error).toHaveBeenCalledWith('network down');
+  it('keeps the reason on screen when sending back fails', async () => {
+    invoke.mockResolvedValue(refusal({ error: 'This discharge is already with the doctor.' }));
+    const user = await openPage('pharmacist');
+    await user.click(screen.getByRole('button', { name: 'Clear medicines for Meena Rao' }));
+    await user.click(screen.getByRole('button', { name: 'Send back to the doctor' }));
+    await user.type(screen.getByLabelText('What has to change?'), 'Two blood thinners');
+    await user.click(screen.getByRole('button', { name: 'Send back' }));
+    expect(
+      await screen.findByText('This discharge is already with the doctor.')
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('What has to change?')).toHaveValue('Two blood thinners');
+    expect(sent()[0]).toMatchObject({
+      action: 'reject',
+      returnTo: 'doctor',
+      reason: 'Two blood thinners',
     });
+  });
+});
 
-    it('refuses actions for a role that cannot act on discharge workflows, before calling the server', async () => {
-      authState.primaryRole = null;
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
+describe('billing', () => {
+  it("shows this patient's real balance and asks why they may leave with it", async () => {
+    tables.invoices = [invoice()];
+    const user = await openPage('receptionist');
+    await user.click(screen.getByRole('button', { name: 'Clear bill for Meena Rao' }));
+    expect(await screen.findByText('INV-2041')).toBeInTheDocument();
+    const clear = screen.getByRole('button', { name: /^Clear with ₹1,200(\.00)? due$/ });
+    await user.click(clear);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(screen.getByText('Write at least 5 characters.')).toBeInTheDocument();
 
-      await act(async () => {
-        await expect(result.current.initiateDischarge({ patientId: 'p1' })).rejects.toThrow(
-          'You do not have permission to act on discharge workflows'
-        );
-      });
+    await user.type(screen.getByLabelText(/Why may the patient leave/), 'Insurer pays on Friday');
+    await user.click(clear);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ clearance: 'billing', reason: 'Insurer pays on Friday' });
+  });
 
-      expect(mockInvoke).not.toHaveBeenCalled();
-      expect(toast.error).toHaveBeenCalledWith(
-        'You do not have permission to act on discharge workflows'
-      );
+  it('clears at nothing due without a reason', async () => {
+    tables.invoices = [invoice({ paid_amount: 1500, status: 'paid' })];
+    const user = await openPage('receptionist');
+    await user.click(screen.getByRole('button', { name: 'Clear bill for Meena Rao' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear the bill' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0].reason).toBeUndefined();
+  });
+
+  it('does not take "never billed" for "nothing due"', async () => {
+    tables.invoices = [];
+    const user = await openPage('receptionist');
+    await user.click(screen.getByRole('button', { name: 'Clear bill for Meena Rao' }));
+    expect(await screen.findByText(/This patient has no invoice at all/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear the bill' }));
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('nurse', () => {
+  const ready = discharge({
+    status: 'in_progress',
+    current_step: 'nurse',
+    pharmacy_cleared: true,
+    billing_cleared: true,
+  });
+
+  it('ticks nothing in advance, and needs every check and a score', async () => {
+    tables.discharge_workflows = [ready];
+    const user = await openPage('nurse');
+    await user.click(screen.getByRole('button', { name: 'Release for Meena Rao' }));
+    for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+    expect(screen.getByLabelText('NEWS2 score now')).toHaveValue('');
+
+    for (const box of screen.getAllByRole('checkbox')) await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Release the patient' }));
+    expect(screen.getByText('Write the score, 0 to 20.')).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('NEWS2 score now'), '1');
+    await user.click(screen.getByRole('button', { name: 'Release the patient' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      action: 'approve',
+      clearance: 'nurse',
+      metadata: { news2: 1 },
     });
   });
 
-  describe('canAct and realtime', () => {
-    it('cannot act without a signed-in user', () => {
-      authState.user = null;
-      const { result } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
-      expect(result.current.canAct).toBe(false);
+  it('does not release a patient with a high score', async () => {
+    tables.discharge_workflows = [ready];
+    const user = await openPage('nurse');
+    await user.click(screen.getByRole('button', { name: 'Release for Meena Rao' }));
+    await user.type(screen.getByLabelText('NEWS2 score now'), '7');
+    expect(screen.getByText(/Above 4 the patient should not leave/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Release the patient' })).toBeDisabled();
+  });
+});
+
+describe('doctor', () => {
+  // CLIN-28: the old dialog filtered the first page of patients in the browser, and once crashed on it.
+  it('finds a patient by name on the server, and can change the choice', async () => {
+    tables.discharge_workflows = [];
+    const user = await openPage('doctor');
+    await user.click(screen.getByRole('button', { name: 'Start a discharge' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start a discharge' });
+    await user.type(within(dialog).getByRole('searchbox'), 'Meena');
+    await user.click(await within(dialog).findByRole('button', { name: /Meena Rao/ }));
+    expect(within(dialog).getByLabelText('Diagnosis')).toHaveValue('');
+    await user.click(within(dialog).getByRole('button', { name: 'Change patient' }));
+    expect(within(dialog).getByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('opens a new discharge for the patient in the link, with nothing answered', async () => {
+    tables.discharge_workflows = [];
+    tables.consultations = [
+      {
+        id: 'visit-1',
+        patient_id: 'patient-1',
+        final_diagnosis: ['Asthma'],
+        created_at: '2026-12-20T09:00:00Z',
+      },
+    ];
+    tables.lab_orders = [
+      { id: 'lab-1', patient_id: 'patient-1', status: 'pending', test_name: 'Creatinine' },
+    ];
+    invoke.mockResolvedValue({
+      data: { success: true, told: { pharmacist: 0, receptionist: 2 } },
+      error: null,
     });
+    const user = await openPage('doctor', '/workflow/discharge?patient=patient-1');
+    const dialog = await screen.findByRole('dialog', { name: 'Start a discharge' });
+    expect(within(dialog).getByText('Meena Rao')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Results not back yet: Creatinine/)).toBeInTheDocument();
 
-    it('subscribes to the hospital channel and removes it on unmount', () => {
-      const { unmount } = renderHook(() => useDischargePipeline(), {
-        wrapper: wrapperFor(newClient()),
-      });
+    await user.click(within(dialog).getByRole('button', { name: 'Sign and start' }));
+    expect(invoke).not.toHaveBeenCalled();
+    expect(within(dialog).getByText('Choose the condition.')).toBeInTheDocument();
 
-      expect(mockChannel).toHaveBeenCalledWith('discharge-workflows:h1');
-      unmount();
-      expect(mockRemoveChannel).toHaveBeenCalledTimes(1);
+    await user.click(within(dialog).getByRole('button', { name: /Use “Asthma” from the visit/ }));
+    await user.click(within(dialog).getByLabelText('Going to'));
+    await user.click(await screen.findByRole('option', { name: 'Home' }));
+    await user.click(within(dialog).getByLabelText('Condition when leaving'));
+    await user.click(await screen.findByRole('option', { name: 'Improved' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Sign and start' }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      action: 'initiate',
+      patientId: 'patient-1',
+      consultationId: 'visit-1',
+      metadata: { diagnosis: 'Asthma', goingTo: 'Home', condition: 'Improved' },
     });
+    // No pharmacist has a notice, so the screen does not say that pharmacy knows.
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Discharge of Meena Rao started',
+      expect.objectContaining({
+        description:
+          'A notice went to 2 people at the front desk. No pharmacist got a notice. Tell them yourself.',
+      })
+    );
+  });
 
-    it('does not subscribe without a hospital', () => {
-      authState.hospital = null;
-      renderHook(() => useDischargePipeline(), { wrapper: wrapperFor(newClient()) });
-      expect(mockChannel).not.toHaveBeenCalled();
+  it('records leaving against advice in one step, with the words of the doctor', async () => {
+    tables.discharge_workflows = [];
+    const user = await openPage('doctor', '/workflow/discharge?patient=patient-1');
+    const dialog = await screen.findByRole('dialog', { name: 'Start a discharge' });
+    await user.click(within(dialog).getByLabelText(/leaving against medical advice/));
+    await user.click(within(dialog).getByLabelText(/understands the decision/));
+    await user.click(within(dialog).getByLabelText(/signed the form/));
+    await user.type(
+      within(dialog).getByLabelText(/Risks you explained/),
+      'May stop breathing. Has a sick child.'
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Record leaving against advice' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      action: 'discharge_ama',
+      patientId: 'patient-1',
+      reason: 'May stop breathing. Has a sick child.',
+    });
+  });
+
+  it('signs a returned discharge again, with the reason it came back in view', async () => {
+    tables.discharge_workflows = [
+      discharge({
+        status: 'in_progress',
+        current_step: 'doctor',
+        doctor_signed: false,
+        rejection_reason: 'Two blood thinners',
+      }),
+    ];
+    const user = await openPage('doctor');
+    await user.click(screen.getByRole('button', { name: 'Sign again for Meena Rao' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Two blood thinners')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('What did you change?'), 'Stopped aspirin');
+    await user.click(within(dialog).getByRole('button', { name: 'Sign again' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({
+      action: 'approve',
+      clearance: 'doctor',
+      reason: 'Stopped aspirin',
     });
   });
 });

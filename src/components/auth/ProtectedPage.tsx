@@ -4,9 +4,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { UserRole } from '@/types/auth';
 import { hasAnyRole, resolveActingRole } from '@/modules/rbac';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { AccessDenied } from '@/components/auth/RoleProtectedRoute';
+import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Button } from '@/components/ui/button';
+import { getRoleLabel } from '@/types/rbac';
 
 interface ProtectedPageProps {
   children: ReactNode;
@@ -19,7 +20,7 @@ interface ProtectedPageProps {
  * Enhanced page protection wrapper that provides a second layer of route protection.
  * This wrapper ensures that even if the route-level protection is bypassed,
  * the page itself cannot be rendered for unauthorized users.
- * 
+ *
  * Usage:
  * ```tsx
  * export default function AdminPage() {
@@ -37,19 +38,14 @@ export function ProtectedPage({
   label = 'Page',
   critical = false,
 }: ProtectedPageProps) {
-  const { isAuthenticated, isLoading, roles, primaryRole } = useAuth();
+  const { isAuthenticated, isLoading, primaryRole } = useAuth();
   const location = useLocation();
 
   // Show loading state while auth is being resolved
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="min-h-[70vh] flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-muted-foreground">Loading...</p>
-          </div>
-        </div>
+        <PageSkeleton />
       </DashboardLayout>
     );
   }
@@ -60,7 +56,7 @@ export function ProtectedPage({
   }
 
   // Acting role: test role override, else primary role (same as the route guard).
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
   const actingRole = resolveActingRole({ primaryRole, testRole: persistedTestRole });
   const effectiveRoles = actingRole ? [actingRole] : [];
 
@@ -81,28 +77,11 @@ export function ProtectedPage({
 
     return (
       <DashboardLayout>
-        <div className="min-h-[70vh] flex items-center justify-center bg-background">
-          <div className="text-center max-w-md mx-auto px-4">
-            <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
-              <ShieldAlert className="h-8 w-8 text-destructive" />
-            </div>
-            <h1 className="text-2xl font-bold mb-2">Access Denied</h1>
-            <p className="text-muted-foreground mb-2">
-              You don't have permission to access {label}.
-            </p>
-            {critical && (
-              <p className="text-sm text-destructive font-medium mb-4">
-                This is a security-critical page.
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground mb-6">
-              Your role{effectiveRoles.length !== 1 ? 's' : ''}: {effectiveRoles.join(', ')}
-            </p>
-            <Button onClick={() => window.history.back()}>
-              Go Back
-            </Button>
-          </div>
-        </div>
+        <AccessDenied>
+          You do not have permission to open {label}
+          {actingRole && ` as ${getRoleLabel(actingRole)}`}. If you need it for your work, ask your
+          administrator.
+        </AccessDenied>
       </DashboardLayout>
     );
   }
@@ -117,6 +96,6 @@ export const AdminProtectedPage: React.FC<Omit<ProtectedPageProps, 'allowedRoles
   <ProtectedPage {...props} allowedRoles={['admin']} critical={true} />
 );
 
-export const SettingsProtectedPage: React.FC<Omit<ProtectedPageProps, 'allowedRoles'>> = (props) => (
-  <ProtectedPage {...props} allowedRoles={['admin']} critical={true} />
-);
+export const SettingsProtectedPage: React.FC<Omit<ProtectedPageProps, 'allowedRoles'>> = (
+  props
+) => <ProtectedPage {...props} allowedRoles={['admin']} critical={true} />;

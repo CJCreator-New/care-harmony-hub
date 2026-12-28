@@ -1,97 +1,59 @@
-# Playwright E2E Test Suite
+# End-to-end tests
 
-This folder contains a generic, observable Playwright Test setup designed to exercise major user journeys with deterministic mock data.
+Whole journeys through the built app, with real clicks, in several browsers at a time. The name of a
+test says what it protects. No password and no server is needed.
 
-## What is included
+| File                | What it protects                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `smoke.spec.ts`     | Every role signs in and gets its own first page. A wrong password or code does not.                        |
+| `walk-in.spec.ts`   | Front desk, nurse and doctor see one new patient through to a finished note.                               |
+| `pharmacy.spec.ts`  | Check, dispense, stock, part of a prescription, two pharmacists at once, what the patient reads.           |
+| `lab.spec.ts`       | Sample, result, critical value, read-back, and the red bar on everybody's screen.                          |
+| `billing.spec.ts`   | Invoice, payment, and a payment that is not taken twice.                                                   |
+| `discharge.spec.ts` | Doctor, pharmacy, billing and nurse clear one patient, or hold them.                                       |
+| `imaging.spec.ts`   | Order, safety questions before the scan, signed report.                                                    |
+| `portal.spec.ts`    | A patient asks for a visit and gets a time.                                                                |
+| `safety.spec.ts`    | Interactions, allergies, wristband, second nurse, and what happens when a check cannot run.                |
+| `ward.spec.ts`      | Dangerous vitals, work without a connection, live lists, sign-out, a screen left alone.                    |
+| `access.spec.ts`    | Every role against every address of `src/modules/rbac/lib/routePolicy.ts`, old addresses, search, no role. |
 
-- `playwright.config.ts`
-- `mockData.ts` deterministic users/entities/notifications/settings
-- `utils.ts` shared helpers (`login`, `navigateTo`, API interception, error collection)
-- Route-level coverage specs:
-  - `home-page.spec.ts`
-  - `login-page.spec.ts`
-  - `dashboard-page.spec.ts`
-  - `settings-page.spec.ts`
-- Journey/flow specs:
-  - `auth-and-onboarding.spec.ts`
-  - `primary-business-flow.spec.ts`
-  - `edit-and-delete-flow.spec.ts`
-  - `notifications-and-settings-flow.spec.ts`
+Not covered: hospital sign-up, setting up the authenticator app, invitations, video visits, stock, reports.
 
-## Install and browser setup
+## Run
 
-```bash
-npm install
-npx playwright install
+```sh
+npm run test:e2e                                  # everything
+npm run test:e2e:smoke                            # sign-in for each role and one visit
+npm run test:e2e -- lab.spec.ts --project=desktop # one file, one screen size
+npm run test:e2e:ui                               # watch it
 ```
 
-## Run locally
+Playwright builds the app and serves it on port 4180. A server that already runs there is used again:
+stop it after a change in `src`. `E2E_CHROMIUM_PATH` points to another Chromium. When a test fails, `test-results/` has a picture and the text of each open screen.
 
-```bash
-# Standard E2E run
-npm run test:e2e
+The build uses the real sign-in, not the one for developers (`VITE_E2E_MOCK_AUTH`). That one skips the
+second factor, the audit log, and the warning about work that is not sent yet.
 
-# Headed + visible slow interactions for walkthroughs
-npm run test:e2e:ui
+## The hospital
 
-# Role setup coverage (Admin, Doctor, Nurse, Receptionist, Lab, Pharmacist, Patient Portal)
-npm run test:e2e:roles:setup
+`support/` holds a hospital in memory: the tables, their access rules and defaults (`database.ts`,
+`access.ts`, read from the live schema and the migration), sign-in and live updates (`server.ts`), and
+the code in `supabase/functions` as it is (`edge.ts`). A test fails when these rules refuse a
+request, when the app asks for something the hospital does not know, and on any error in a console.
+PostgreSQL functions are written again by hand in `server.ts`: change them there when a migration does.
+Do not answer a request inside a test. Teach the hospital, or it is a bug in the app.
 
-# Headless one-off run
-npx playwright test --headless
+## Add a journey
+
+```ts
+test('lab: what must not break @phone', async ({ hospital }) => {
+  const lab = await hospital.openAs('lab_technician', '/laboratory');
+  await lab.getByRole('button', { name: 'Send order' }).click(); // words from the screen
+  expect(hospital.db.find('lab_orders', { status: 'pending' })).toHaveLength(1);
+});
 ```
 
-## Run in CI
-
-```bash
-CI=true npx playwright test --reporter=line
-```
-
-Recommended CI artifacts to upload:
-
-- `playwright-report/`
-- `test-results/`
-
-## Mock data and deterministic state
-
-- Tests call `installMockApi(page)` which intercepts `**/api/**` with `page.route` and returns JSON from `mockData.ts`.
-- `resetMockState()` is called before each test to keep initial state consistent.
-- `enableTestMode(page)` sets `localStorage.TEST_MODE=true` before app scripts run.
-
-## Adding new tests
-
-1. Add a new `*.spec.ts` in `tests/e2e`.
-2. Reuse helpers from `utils.ts`:
-   - `navigateTo(page, '/route')`
-   - `login(page)`
-   - `installMockApi(page)`
-   - `createErrorCollector(page)`
-3. Wrap major actions in `test.step('...')` for readable execution.
-4. Prefer semantic selectors:
-   - `getByRole`
-   - `getByLabel`
-   - `getByText`
-   - `getByTestId`
-5. If UI is hard to target, add stable `data-testid` attributes in app code.
-6. Extend `mockData.ts` and corresponding API route handlers when new flows require new entities.
-
-## Role coverage matrix
-
-The suite `role-setup-coverage.spec.ts` validates the same deterministic setup pattern for:
-
-- Admin
-- Doctor
-- Nurse
-- Receptionist
-- Lab (`lab_technician`)
-- Pharmacist
-- Patient Portal (`patient`)
-
-## Failure artifact interpretation
-
-- `trace`: available on first retry. Open with:
-  - `npx playwright show-trace <trace.zip>`
-- `screenshot`: captured automatically on failure.
-- `video`: recorded on first retry for visual debugging.
-
-Use `test.step` names in traces to locate exact failing stages quickly.
+Check the saved row and the next person's screen. `hospital.pass(5)` moves the clock five minutes,
+`connection`, `loseAnswer` and `breakDown` make trouble. `@phone` also runs it with the nurse, doctor
+and patient on a phone. `@smoke` runs first in CI: keep that part under a minute. Then break the app
+on purpose, and see the test go red.

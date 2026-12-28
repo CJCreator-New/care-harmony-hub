@@ -1,8 +1,10 @@
 import { ReactNode } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { ShieldAlert, Loader2 } from 'lucide-react';
+import { PageSkeleton } from '@/components/common/PageSkeleton';
+import { RouteFallback } from '@/components/common/RouteFallback';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
 import { usePermissionAudit } from '@/lib/hooks';
@@ -13,6 +15,23 @@ interface RoleProtectedRouteProps {
   children: ReactNode;
   redirectTo?: string;
   showUnauthorized?: boolean;
+}
+
+/** Shown inside the app shell, so every page the person may open is one click away. */
+export function AccessDenied({ children }: { children: ReactNode }) {
+  return (
+    <div className="max-w-measure space-y-6">
+      <PageHeader title="Access Denied" description={children} />
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to="/dashboard">Open dashboard</Link>
+        </Button>
+        <Button variant="outline" onClick={() => window.history.back()}>
+          Go back
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -28,28 +47,14 @@ export function RoleProtectedRoute({
   const { isAuthenticated, isLoading, roles, primaryRole, user } = useAuth();
   const location = useLocation();
   const { logPermissionDenial } = usePermissionAudit();
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
 
   if (isLoading || (isAuthenticated && roles.length === 0 && !persistedTestRole)) {
-    if (isAuthenticated) {
-      return (
-        <DashboardLayout>
-          <div className="min-h-[70vh] flex items-center justify-center bg-background">
-            <div className="flex flex-col items-center gap-4">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <p className="text-muted-foreground">Loading...</p>
-            </div>
-          </div>
-        </DashboardLayout>
-      );
-    }
+    if (!isAuthenticated) return <RouteFallback />;
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
+      <DashboardLayout>
+        <PageSkeleton />
+      </DashboardLayout>
     );
   }
 
@@ -83,18 +88,10 @@ export function RoleProtectedRoute({
     if (showUnauthorized) {
       return (
         <DashboardLayout>
-          <div className="min-h-[70vh] flex items-center justify-center bg-background">
-            <div className="text-center max-w-md mx-auto px-4">
-              <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
-                <ShieldAlert className="h-8 w-8 text-destructive" />
-              </div>
-              <h1 className="text-2xl font-bold mb-2">Access Denied</h1>
-              <p className="text-muted-foreground mb-6">
-                You don't have permission to access this page. Please contact your administrator if you believe this is an error.
-              </p>
-              <Button onClick={() => window.history.back()}>Go Back</Button>
-            </div>
-          </div>
+          <AccessDenied>
+            You do not have permission to open this page. If you need it for your work, ask your
+            administrator.
+          </AccessDenied>
         </DashboardLayout>
       );
     }

@@ -1,445 +1,164 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AIAssistanceSetting } from '@/components/admin/AIAssistanceSetting';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Separator } from '@/components/ui/separator';
+import { PageHeader } from '@/components/ui/page-header';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActivityLog } from '@/hooks/useActivityLog';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { SettingsProtectedPage } from '@/components/auth/ProtectedPage';
-import { 
-  Building2, 
-  Phone, 
-  Mail, 
-  MapPin, 
-  FileText, 
-  Bell,
-  Save,
-  Upload,
-  Loader2
-} from 'lucide-react';
 
-interface HospitalSettings {
-  notifications: {
-    emailAppointmentReminders: boolean;
-    emailLabResults: boolean;
-    emailPrescriptionReady: boolean;
-    smsAppointmentReminders: boolean;
-  };
-  workingHours: {
-    start: string;
-    end: string;
-  };
-  appointmentDuration: number;
-}
-
-const defaultSettings: HospitalSettings = {
-  notifications: {
-    emailAppointmentReminders: true,
-    emailLabResults: true,
-    emailPrescriptionReady: true,
-    smsAppointmentReminders: false,
-  },
-  workingHours: {
-    start: '08:00',
-    end: '18:00',
-  },
-  appointmentDuration: 30,
+const EMPTY = {
+  name: '',
+  address: '',
+  city: '',
+  state: '',
+  zip: '',
+  phone: '',
+  email: '',
+  license_number: '',
 };
+type Details = typeof EMPTY;
 
 // Internal component - wrapped with ProtectedPage for admin-only access
 function HospitalSettingsPageContent() {
-  const { hospital } = useAuth();
+  const { hospital, reloadProfile } = useAuth();
   const { logActivity } = useActivityLog();
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState<Details>(EMPTY);
   const [isSaving, setIsSaving] = useState(false);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    address: '',
-    city: '',
-    state: '',
-    zip: '',
-    phone: '',
-    email: '',
-    license_number: '',
-  });
-
-  const [settings, setSettings] = useState<HospitalSettings>(defaultSettings);
-
   useEffect(() => {
-    if (hospital) {
-      setFormData({
-        name: hospital.name || '',
-        address: hospital.address || '',
-        city: hospital.city || '',
-        state: hospital.state || '',
-        zip: hospital.zip || '',
-        phone: hospital.phone || '',
-        email: hospital.email || '',
-        license_number: hospital.license_number || '',
-      });
-
-      // Load settings from hospital.settings JSON
-      loadSettings();
-    }
+    if (!hospital) return;
+    setFormData({
+      name: hospital.name ?? '',
+      address: hospital.address ?? '',
+      city: hospital.city ?? '',
+      state: hospital.state ?? '',
+      zip: hospital.zip ?? '',
+      phone: hospital.phone ?? '',
+      email: hospital.email ?? '',
+      license_number: hospital.license_number ?? '',
+    });
   }, [hospital]);
 
-  const loadSettings = async () => {
-    if (!hospital?.id) return;
-    
-    const { data } = await supabase
-      .from('hospitals')
-      .select('settings')
-      .eq('id', hospital.id)
-      .single();
+  const change = (name: keyof Details, value: string) =>
+    setFormData((before) => ({ ...before, [name]: value }));
 
-    if (data?.settings) {
-      setSettings({ ...defaultSettings, ...(data.settings as any) });
-    }
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleNotificationChange = (key: keyof HospitalSettings['notifications']) => {
-    setSettings(prev => ({
-      ...prev,
-      notifications: {
-        ...prev.notifications,
-        [key]: !prev.notifications[key],
-      },
-    }));
-  };
-
-  const handleSave = async () => {
-    if (!hospital?.id) return;
-
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!hospital) return;
     setIsSaving(true);
     try {
-      const { error } = await supabase
+      const { data: saved, error } = await supabase
         .from('hospitals')
-        .update({
-          name: formData.name,
-          address: formData.address,
-          city: formData.city,
-          state: formData.state,
-          zip: formData.zip,
-          phone: formData.phone,
-          email: formData.email,
-          license_number: formData.license_number,
-          settings: settings as unknown as Record<string, any>,
-        })
-        .eq('id', hospital.id);
-
+        .update(formData)
+        .eq('id', hospital.id)
+        .select('id');
       if (error) throw error;
+      // A refused update returns no error, only no row.
+      if (!saved?.length) throw new Error('Nothing was changed.');
 
       await logActivity({
         actionType: 'settings_update',
         entityType: 'hospital',
         entityId: hospital.id,
-        details: { updated_fields: Object.keys(formData) },
+        details: {
+          updated_fields: Object.keys(EMPTY).filter(
+            (key) => formData[key as keyof Details] !== (hospital[key as keyof Details] ?? '')
+          ),
+        },
       });
-
+      toast({ title: 'Settings saved' });
+      // The receipt and the menu take the name and address from here.
+      await reloadProfile();
+    } catch (error) {
       toast({
-        title: "Settings saved",
-        description: "Hospital settings have been updated successfully.",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to save settings",
-        variant: "destructive",
+        title: 'Could not save the settings',
+        description:
+          error instanceof Error ? error.message : 'Nothing was changed. Check the connection.',
+        variant: 'destructive',
       });
     } finally {
       setIsSaving(false);
     }
   };
 
+  const field = (
+    name: keyof Details,
+    label: string,
+    props: React.ComponentProps<typeof Input> = {}
+  ) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={name}>{label}</Label>
+      <Input
+        id={name}
+        name={name}
+        value={formData[name]}
+        onChange={(event) => change(name, event.target.value)}
+        {...props}
+      />
+    </div>
+  );
+
   return (
     <DashboardLayout>
-      <div className="space-y-6 max-w-4xl">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Hospital Settings</h1>
-          <p className="text-muted-foreground">
-            Manage your hospital information and notification preferences.
-          </p>
-        </div>
+      <div className="max-w-3xl space-y-6">
+        <PageHeader title="Hospital settings" description={hospital?.name} />
 
-        {/* Hospital Information */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-5 w-5" />
-              Hospital Information
-            </CardTitle>
-            <CardDescription>
-              Update your hospital's basic information and contact details.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <form onSubmit={save} className="surface" aria-labelledby="details-title">
+          <h2 id="details-title" className="border-b px-4 py-3 text-base font-semibold sm:px-6">
+            Hospital details
+          </h2>
+          <div className="space-y-4 p-4 sm:p-6">
+            <p className="text-sm text-muted-foreground">Printed on every bill and receipt.</p>
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="name">Hospital Name</Label>
-                <Input
-                  id="name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleInputChange}
-                  placeholder="Enter hospital name"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="license_number">License Number</Label>
-                <Input
-                  id="license_number"
-                  name="license_number"
-                  value={formData.license_number}
-                  onChange={handleInputChange}
-                  placeholder="Enter license number"
-                />
-              </div>
+              {field('name', 'Hospital name', { autoComplete: 'organization', required: true })}
+              {field('license_number', 'Licence number')}
             </div>
-
-            <Separator />
-
-            <div className="space-y-2">
-              <Label htmlFor="address">Address</Label>
-              <Input
-                id="address"
-                name="address"
-                value={formData.address}
-                onChange={handleInputChange}
-                placeholder="Street address"
-              />
+            {field('address', 'Street address', { autoComplete: 'street-address' })}
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
+              {field('city', 'City', { autoComplete: 'address-level2' })}
+              {field('state', 'State', { autoComplete: 'address-level1' })}
+              {field('zip', 'PIN code', { autoComplete: 'postal-code', inputMode: 'numeric' })}
             </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="space-y-2">
-                <Label htmlFor="city">City</Label>
-                <Input
-                  id="city"
-                  name="city"
-                  value={formData.city}
-                  onChange={handleInputChange}
-                  placeholder="City"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="state">State</Label>
-                <Input
-                  id="state"
-                  name="state"
-                  value={formData.state}
-                  onChange={handleInputChange}
-                  placeholder="State"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="zip">ZIP Code</Label>
-                <Input
-                  id="zip"
-                  name="zip"
-                  value={formData.zip}
-                  onChange={handleInputChange}
-                  placeholder="ZIP code"
-                />
-              </div>
-            </div>
-
-            <Separator />
-
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number</Label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="phone"
-                    name="phone"
-                    value={formData.phone}
-                    onChange={handleInputChange}
-                    placeholder="(555) 555-5555"
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Email Address</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                    placeholder="hospital@example.com"
-                    className="pl-10"
-                  />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Notification Preferences */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bell className="h-5 w-5" />
-              Notification Preferences
-            </CardTitle>
-            <CardDescription>
-              Configure how and when notifications are sent to patients.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-4">
-              <h4 className="text-sm font-medium">Email Notifications</h4>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label>Appointment Reminders</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Send email reminders 24 hours before appointments
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settings.notifications.emailAppointmentReminders}
-                    onCheckedChange={() => handleNotificationChange('emailAppointmentReminders')}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label>Lab Results Ready</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Notify patients when their lab results are available
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settings.notifications.emailLabResults}
-                    onCheckedChange={() => handleNotificationChange('emailLabResults')}
-                  />
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label>Prescription Ready</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Notify patients when their prescription is ready for pickup
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settings.notifications.emailPrescriptionReady}
-                    onCheckedChange={() => handleNotificationChange('emailPrescriptionReady')}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-4">
-              <h4 className="text-sm font-medium">SMS Notifications</h4>
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label>Appointment Reminders</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Send SMS reminders 2 hours before appointments
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.notifications.smsAppointmentReminders}
-                  onCheckedChange={() => handleNotificationChange('smsAppointmentReminders')}
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">Phone number</Label>
+                <PhoneInput
+                  id="phone"
+                  autoComplete="tel"
+                  value={formData.phone}
+                  onChange={(phone) => change('phone', phone)}
                 />
               </div>
+              {field('email', 'Email address', { type: 'email', autoComplete: 'email' })}
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Working Hours */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Working Hours</CardTitle>
-            <CardDescription>
-              Set your hospital's operating hours for appointment scheduling.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="space-y-2">
-                <Label htmlFor="start_time">Opening Time</Label>
-                <Input
-                  id="start_time"
-                  type="time"
-                  value={settings.workingHours.start}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    workingHours: { ...prev.workingHours, start: e.target.value }
-                  }))}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="end_time">Closing Time</Label>
-                <Input
-                  id="end_time"
-                  type="time"
-                  value={settings.workingHours.end}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    workingHours: { ...prev.workingHours, end: e.target.value }
-                  }))}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="duration">Default Appointment Duration</Label>
-                <Input
-                  id="duration"
-                  type="number"
-                  min="15"
-                  max="120"
-                  step="15"
-                  value={settings.appointmentDuration}
-                  onChange={(e) => setSettings(prev => ({
-                    ...prev,
-                    appointmentDuration: parseInt(e.target.value) || 30
-                  }))}
-                />
-                <p className="text-xs text-muted-foreground">Minutes</p>
-              </div>
+            <div className="flex justify-end">
+              <Button type="submit" loading={isSaving} disabled={!hospital}>
+                Save changes
+              </Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </form>
 
-        {/* Save Button */}
-        <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={isSaving} size="lg">
-            {isSaving ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <Save className="mr-2 h-4 w-4" />
-                Save Changes
-              </>
-            )}
-          </Button>
-        </div>
+        <section className="surface" aria-labelledby="ai-title">
+          <h2 id="ai-title" className="border-b px-4 py-3 text-base font-semibold sm:px-6">
+            AI assistance
+          </h2>
+          <div className="p-4 sm:p-6">
+            <AIAssistanceSetting />
+          </div>
+        </section>
       </div>
     </DashboardLayout>
   );
 }
 
-// Export wrapped with protection layer to prevent unauthorized direct access
 export default function HospitalSettingsPage() {
   return (
     <SettingsProtectedPage label="Hospital Settings">

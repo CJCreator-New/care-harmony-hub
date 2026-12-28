@@ -1,391 +1,335 @@
 import { useState } from 'react';
-import { formatCurrency } from '@/lib/currency';
+import { Building2, Package, Plus, Search } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { DataError } from '@/components/common/DataStatus';
+import { dateText } from '@/components/inventory/stock';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { OrderDetailsDialog } from '@/components/suppliers/OrderDetailsDialog';
+import { OrderDialog } from '@/components/suppliers/OrderDialog';
+import { OrderStatusBadge } from '@/components/suppliers/OrderStatusBadge';
+import { ReceiveDialog } from '@/components/suppliers/ReceiveDialog';
+import { SupplierDialog } from '@/components/suppliers/SupplierDialog';
+import {
+  hasArrivals,
+  isOpenOrder,
+  markSent,
+  orderHistory,
+  type PurchaseOrder,
+} from '@/components/suppliers/orders';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SkeletonTable } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useSave, useStock } from '@/hooks/useStock';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Plus,
-  Search,
-  Building2,
-  Package,
-  Phone,
-  Mail,
-  Clock,
-  CheckCircle,
-  Truck,
-} from 'lucide-react';
-import { format } from 'date-fns';
-import {
-  useSuppliers,
-  useCreateSupplier,
+  FINISHED_ORDERS_SHOWN,
   usePurchaseOrders,
-  useUpdatePurchaseOrderStatus,
+  useSuppliers,
+  type Supplier,
 } from '@/hooks/useSuppliers';
-import { CreatePurchaseOrderModal } from '@/components/suppliers/CreatePurchaseOrderModal';
+import { formatCurrency } from '@/lib/currency';
+import { formatPhone } from '@/lib/format/phone';
 
-const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-  pending: { label: 'Pending', color: 'bg-yellow-100 text-yellow-800', icon: <Clock className="h-3 w-3" /> },
-  ordered: { label: 'Ordered', color: 'bg-blue-100 text-blue-800', icon: <Package className="h-3 w-3" /> },
-  shipped: { label: 'Shipped', color: 'bg-purple-100 text-purple-800', icon: <Truck className="h-3 w-3" /> },
-  received: { label: 'Received', color: 'bg-green-100 text-green-800', icon: <CheckCircle className="h-3 w-3" /> },
+const NOT_RECORDED = 'Not recorded';
+
+const itemsText = ({ items }: PurchaseOrder) => {
+  const ordered = items.reduce((sum, item) => sum + item.quantity, 0);
+  const came = items.reduce((sum, item) => sum + (item.received_quantity ?? 0), 0);
+  return `${items.length} ${items.length === 1 ? 'item' : 'items'}${
+    came > 0 ? `, ${came.toLocaleString('en-IN')} of ${ordered.toLocaleString('en-IN')} came` : ''
+  }`;
 };
 
 export default function SuppliersPage() {
   const [searchTerm, setSearchTerm] = useState('');
-  const [isAddSupplierOpen, setIsAddSupplierOpen] = useState(false);
-  const [isCreateOrderOpen, setIsCreateOrderOpen] = useState(false);
-  const [newSupplier, setNewSupplier] = useState({
-    name: '',
-    contact_person: '',
-    email: '',
-    phone: '',
-    address: '',
-    payment_terms: '',
-    notes: '',
-  });
+  const [supplier, setSupplier] = useState<Supplier | 'new' | null>(null);
+  const [isOrdering, setIsOrdering] = useState(false);
+  const [receiving, setReceiving] = useState<PurchaseOrder | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const { data: suppliers, isLoading: suppliersLoading } = useSuppliers();
-  const { data: orders, isLoading: ordersLoading } = usePurchaseOrders();
-  const createSupplier = useCreateSupplier();
-  const updateOrderStatus = useUpdatePurchaseOrderStatus();
+  const suppliers = useSuppliers();
+  const orders = usePurchaseOrders();
+  const stock = useStock();
+  const sending = useSave(markSent);
 
-  const filteredSuppliers = suppliers?.filter((s) =>
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.contact_person?.toLowerCase().includes(searchTerm.toLowerCase())
+  const found = suppliers.data?.filter((one) =>
+    `${one.name} ${one.contact_person ?? ''}`.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const open = orders.data?.filter(isOpenOrder) ?? [];
+  // Finished orders need nobody, so they go last. The rest keep the newest first.
+  const rows = [...open, ...(orders.data?.filter((order) => !isOpenOrder(order)) ?? [])];
+  const notSent = open.filter((order) => order.status === 'pending' && !hasArrivals(order)).length;
 
-  const handleAddSupplier = () => {
-    if (!newSupplier.name) return;
-    createSupplier.mutate(newSupplier, {
-      onSuccess: () => {
-        setIsAddSupplierOpen(false);
-        setNewSupplier({
-          name: '',
-          contact_person: '',
-          email: '',
-          phone: '',
-          address: '',
-          payment_terms: '',
-          notes: '',
-        });
-      },
-    });
+  const send = async (order: PurchaseOrder) => {
+    if (await sending.run(order)) toast.success(`${order.order_number} marked as sent`);
+    else toast.error(`${order.order_number} was not changed. Try again.`);
   };
 
-  const handleStatusUpdate = (orderId: string, newStatus: string) => {
-    updateOrderStatus.mutate({ id: orderId, status: newStatus });
+  const details = (order: PurchaseOrder) => (
+    <button
+      type="button"
+      className="identifier text-left text-primary hover:underline"
+      onClick={() => setOpenId(order.id)}
+    >
+      <span className="sr-only">Open order </span>
+      {order.order_number}
+    </button>
+  );
+  const actions = (order: PurchaseOrder) => {
+    if (!isOpenOrder(order)) return null;
+    const forOrder = <span className="sr-only"> {order.order_number}</span>;
+    return (
+      <>
+        {order.status === 'pending' && !hasArrivals(order) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void send(order)}
+            disabled={sending.isPending}
+          >
+            Mark as sent{forOrder}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={() => setReceiving(order)}>
+          Receive{forOrder}
+        </Button>
+      </>
+    );
   };
-
-  const pendingOrders = orders?.filter((o) => o.status === 'pending').length || 0;
-  const totalOrders = orders?.length || 0;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Supplier Management</h1>
-            <p className="text-muted-foreground">Manage suppliers and purchase orders</p>
-          </div>
-          <div className="flex gap-2">
-            <Dialog open={isAddSupplierOpen} onOpenChange={setIsAddSupplierOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Building2 className="mr-2 h-4 w-4" />
-                  Add Supplier
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Add New Supplier</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4 pt-4">
-                  <div className="space-y-2">
-                    <Label>Company Name *</Label>
-                    <Input
-                      value={newSupplier.name}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })}
-                      placeholder="Supplier name"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Contact Person</Label>
-                    <Input
-                      value={newSupplier.contact_person}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, contact_person: e.target.value })}
-                      placeholder="Contact name"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label>Email</Label>
-                      <Input
-                        type="email"
-                        value={newSupplier.email}
-                        onChange={(e) => setNewSupplier({ ...newSupplier, email: e.target.value })}
-                        placeholder="email@example.com"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Phone</Label>
-                      <Input
-                        value={newSupplier.phone}
-                        onChange={(e) => setNewSupplier({ ...newSupplier, phone: e.target.value })}
-                        placeholder="(555) 123-4567"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Address</Label>
-                    <Textarea
-                      value={newSupplier.address}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, address: e.target.value })}
-                      placeholder="Full address"
-                      rows={2}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Payment Terms</Label>
-                    <Input
-                      value={newSupplier.payment_terms}
-                      onChange={(e) => setNewSupplier({ ...newSupplier, payment_terms: e.target.value })}
-                      placeholder="e.g., Net 30"
-                    />
-                  </div>
-                  <Button onClick={handleAddSupplier} className="w-full" disabled={createSupplier.isPending}>
-                    {createSupplier.isPending ? 'Adding...' : 'Add Supplier'}
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-            <Button onClick={() => setIsCreateOrderOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Order
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          title="Suppliers"
+          description={
+            orders.isError
+              ? 'Order counts unavailable'
+              : orders.data
+                ? `${open.length} open ${open.length === 1 ? 'order' : 'orders'}, ${notSent} not sent yet`
+                : 'Counting orders'
+          }
+          actions={
+            <>
+              <Button variant="outline" onClick={() => setSupplier('new')}>
+                Add supplier
+              </Button>
+              <Button
+                onClick={() => setIsOrdering(true)}
+                disabled={!stock.products || !orders.data}
+              >
+                <Plus aria-hidden="true" />
+                New order
+              </Button>
+            </>
+          }
+        />
 
-        {/* Stats */}
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Suppliers</CardTitle>
-              <Building2 className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{suppliers?.length || 0}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Pending Orders</CardTitle>
-              <Clock className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{pendingOrders}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
-              <Package className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{totalOrders}</div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Content Tabs */}
-        <Tabs defaultValue="suppliers">
+        <Tabs defaultValue="orders">
           <TabsList>
+            <TabsTrigger value="orders">Purchase orders</TabsTrigger>
             <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
-            <TabsTrigger value="orders">Purchase Orders</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="suppliers" className="mt-4">
-            <Card>
-              <CardHeader className="pb-3">
-                <div className="flex items-center gap-4">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      placeholder="Search suppliers..."
-                      className="pl-9"
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Supplier</TableHead>
-                      <TableHead>Contact</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Payment Terms</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {suppliersLoading ? (
+          <TabsContent value="orders" className="space-y-4">
+            {stock.isError && (
+              <DataError
+                resource="the stock list, which a new order needs"
+                onRetry={() => void stock.refetch()}
+              />
+            )}
+            {orders.isError ? (
+              <DataError resource="purchase orders" onRetry={() => void orders.refetch()} />
+            ) : orders.isLoading ? (
+              <div role="status" aria-label="Loading purchase orders">
+                <SkeletonTable rows={6} columns={5} />
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="surface">
+                <EmptyState
+                  icon={Package}
+                  title="No purchase orders"
+                  description="Orders you save show here until everything has come."
+                />
+              </div>
+            ) : (
+              <>
+                <div className="surface hidden md:block">
+                  <Table scrollLabel="Purchase orders">
+                    <TableHeader>
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8">
-                          <div className="flex justify-center">
-                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
-                          </div>
-                        </TableCell>
+                        <TableHead>Order</TableHead>
+                        <TableHead>Supplier</TableHead>
+                        <TableHead>Items</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Next step</TableHead>
                       </TableRow>
-                    ) : filteredSuppliers?.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                          No suppliers found
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredSuppliers?.map((supplier) => (
-                        <TableRow key={supplier.id}>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((order) => (
+                        <TableRow key={order.id}>
                           <TableCell>
-                            <div className="font-medium">{supplier.name}</div>
-                            {supplier.address && (
-                              <div className="text-sm text-muted-foreground">{supplier.address}</div>
-                            )}
+                            {details(order)}
+                            <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                              {dateText(order.ordered_at)}
+                            </span>
                           </TableCell>
-                          <TableCell>{supplier.contact_person || '-'}</TableCell>
-                          <TableCell>
-                            {supplier.email ? (
-                              <a href={`mailto:${supplier.email}`} className="flex items-center gap-1 text-primary hover:underline">
-                                <Mail className="h-3 w-3" />
-                                {supplier.email}
-                              </a>
-                            ) : '-'}
+                          <TableCell className="font-medium">
+                            {order.supplier?.name || NOT_RECORDED}
+                          </TableCell>
+                          <TableCell>{itemsText(order)}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {formatCurrency(order.total_amount)}
                           </TableCell>
                           <TableCell>
-                            {supplier.phone ? (
-                              <span className="flex items-center gap-1">
-                                <Phone className="h-3 w-3" />
-                                {supplier.phone}
-                              </span>
-                            ) : '-'}
+                            <OrderStatusBadge order={order} />
                           </TableCell>
-                          <TableCell>{supplier.payment_terms || '-'}</TableCell>
+                          <TableCell>
+                            <div className="flex justify-end gap-2">{actions(order)}</div>
+                          </TableCell>
                         </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <TableCardList>
+                  {rows.map((order) => (
+                    <TableCard
+                      key={order.id}
+                      title={
+                        <span className="flex flex-wrap items-start justify-between gap-2">
+                          <span className="min-w-0 break-words">
+                            {order.supplier?.name || NOT_RECORDED}
+                          </span>
+                          <OrderStatusBadge order={order} />
+                        </span>
+                      }
+                      fields={[
+                        { label: 'Order', value: details(order) },
+                        { label: 'Date', value: dateText(order.ordered_at) },
+                        { label: 'Items', value: itemsText(order) },
+                        { label: 'Total', value: formatCurrency(order.total_amount) },
+                      ]}
+                      actions={actions(order)}
+                    />
+                  ))}
+                </TableCardList>
+                {rows.length - open.length >= FINISHED_ORDERS_SHOWN && (
+                  <p className="text-sm text-muted-foreground">
+                    Every open order is shown, and the last {FINISHED_ORDERS_SHOWN} finished ones.
+                  </p>
+                )}
+              </>
+            )}
           </TabsContent>
 
-          <TabsContent value="orders" className="mt-4">
-            <Card>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order #</TableHead>
-                      <TableHead>Supplier</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Total</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {ordersLoading ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8">
-                          <div className="flex justify-center">
-                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ) : orders?.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                          No purchase orders found
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      orders?.map((order) => {
-                        const status = ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.pending;
-                        return (
-                          <TableRow key={order.id}>
-                            <TableCell className="font-medium">{order.order_number}</TableCell>
-                            <TableCell>{order.supplier?.name || 'Unknown'}</TableCell>
-                            <TableCell>{format(new Date(order.ordered_at), 'MMM d, yyyy')}</TableCell>
-                            <TableCell>{formatCurrency(order.total_amount ?? 0)}</TableCell>
-                            <TableCell>
-                              <Badge className={`gap-1 ${status.color}`}>
-                                {status.icon}
-                                {status.label}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-right">
-                              {order.status === 'pending' && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleStatusUpdate(order.id, 'ordered')}
-                                >
-                                  Mark Ordered
-                                </Button>
-                              )}
-                              {order.status === 'ordered' && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleStatusUpdate(order.id, 'shipped')}
-                                >
-                                  Mark Shipped
-                                </Button>
-                              )}
-                              {order.status === 'shipped' && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleStatusUpdate(order.id, 'received')}
-                                >
-                                  Mark Received
-                                </Button>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+          <TabsContent value="suppliers" className="space-y-4">
+            <SearchField
+              label="Search suppliers"
+              placeholder="Supplier or contact name"
+              className="sm:max-w-md"
+              value={searchTerm}
+              onChange={setSearchTerm}
+            />
+
+            {suppliers.isError ? (
+              <DataError resource="suppliers" onRetry={() => void suppliers.refetch()} />
+            ) : suppliers.isLoading ? (
+              <div role="status" aria-label="Loading suppliers">
+                <SkeletonTable rows={6} columns={4} />
+              </div>
+            ) : !found?.length ? (
+              <div className="surface">
+                {searchTerm ? (
+                  <EmptyState
+                    icon={Search}
+                    title="No suppliers match"
+                    description={`Nothing found for "${searchTerm}".`}
+                    action={
+                      <Button variant="outline" onClick={() => setSearchTerm('')}>
+                        Clear search
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    icon={Building2}
+                    title="No suppliers yet"
+                    description="Add a supplier to order from."
+                  />
+                )}
+              </div>
+            ) : (
+              <ul className="surface divide-y text-sm">
+                {found.map((one) => (
+                  <li
+                    key={one.id}
+                    className="flex flex-wrap items-start gap-x-6 gap-y-2 p-4 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:basis-52 [&>div]:break-words"
+                  >
+                    <div>
+                      <p className="font-medium">{one.name}</p>
+                      <p className="text-muted-foreground">{one.address}</p>
+                    </div>
+                    <div>
+                      <p>{one.contact_person || 'No contact recorded'}</p>
+                      {one.phone && (
+                        <a
+                          href={`tel:${one.phone.replace(/[^\d+]/g, '')}`}
+                          className="text-primary hover:underline"
+                        >
+                          {formatPhone(one.phone)}
+                        </a>
+                      )}
+                    </div>
+                    <div>
+                      {one.email && (
+                        <a href={`mailto:${one.email}`} className="text-primary hover:underline">
+                          {one.email}
+                        </a>
+                      )}
+                      <p className="text-muted-foreground">
+                        Payment terms: {one.payment_terms || 'not recorded'}
+                      </p>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => setSupplier(one)}>
+                      Edit<span className="sr-only"> {one.name}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </TabsContent>
         </Tabs>
       </div>
 
-      <CreatePurchaseOrderModal open={isCreateOrderOpen} onOpenChange={setIsCreateOrderOpen} />
+      <SupplierDialog supplier={supplier} onClose={() => setSupplier(null)} />
+      <OrderDetailsDialog
+        order={orders.data?.find(({ id }) => id === openId) ?? null}
+        onClose={() => setOpenId(null)}
+      />
+      <ReceiveDialog order={receiving} onClose={() => setReceiving(null)} />
+      {stock.products && orders.data && (
+        <OrderDialog
+          open={isOrdering}
+          onOpenChange={setIsOrdering}
+          products={stock.products}
+          history={orderHistory(orders.data, stock.products)}
+        />
+      )}
     </DashboardLayout>
   );
 }

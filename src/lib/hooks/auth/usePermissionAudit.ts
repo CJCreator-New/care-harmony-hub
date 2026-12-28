@@ -19,14 +19,12 @@ interface PermissionDenialRecord {
  * Helps identify and troubleshoot permission enforcement issues
  */
 export const usePermissionAudit = () => {
-  const { user, primaryRole } = useAuth();
+  const { user } = useAuth();
   const { logActivity } = useActivityLog();
   const location = useLocation();
 
   const logPermissionDenial = useCallback(
-    (
-      denialRecord: Omit<PermissionDenialRecord, 'timestamp'>
-    ): Promise<void> => {
+    (denialRecord: Omit<PermissionDenialRecord, 'timestamp'>): Promise<void> => {
       const auditRecord: PermissionDenialRecord = {
         ...denialRecord,
         timestamp: new Date().toISOString(),
@@ -56,7 +54,7 @@ export const usePermissionAudit = () => {
         console.error('Failed to log permission denial:', err);
       });
     },
-    [user, logActivity, location],
+    [user, logActivity, location]
   );
 
   return { logPermissionDenial };

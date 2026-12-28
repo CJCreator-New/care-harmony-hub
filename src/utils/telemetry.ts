@@ -77,7 +77,3 @@ export function recordClinicalMetric(
     // Telemetry must never break a clinical workflow.
   }
 }
-
-export function recordEvent(eventName: string, attributes: Attributes = {}): void {
-  log.info('clinical event', { event: eventName, ...safeAttributes(attributes) });
-}

@@ -1,240 +1,73 @@
-# CareHarmony HIMS - Hospital Management System
+# CareHarmony HIMS
 
-<div align="center">
-  <img src="public/pwa-512x512.png" alt="CareHarmony HIMS Logo" width="120" />
+A web app for hospitals and clinics in India. It follows a patient from the front desk to the doctor, the laboratory, the pharmacy, the bill and the discharge, and gives patients a portal for their own visits, medicines and results. One installation serves many hospitals; each one sees only its own data.
 
-**Modern Hospital Management Built for Safer Patient Care**
+- **What it does, and what it does not:** [Product guide](docs/PRODUCT_GUIDE.md)
+- **How to use it, by role:** [Doctor](docs/workflows/doctor.md), [Nurse](docs/workflows/nurse.md), [Receptionist](docs/workflows/receptionist.md), [Pharmacist](docs/workflows/pharmacist.md), [Lab Technician](docs/workflows/lab_technician.md), [Admin](docs/workflows/admin.md), [Patient](docs/workflows/patient.md)
+- **Everything else:** [Documentation index](docs/INDEX.md)
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.3-61dafb.svg)](https://reactjs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38bdf8.svg)](https://tailwindcss.com/)
-[![Supabase](https://img.shields.io/badge/Supabase-Backend-3ecf8e.svg)](https://supabase.com/)
-</div>
+## Built with
 
----
+React 18, TypeScript, Vite, Tailwind CSS and shadcn/ui in the browser. Supabase behind it: Postgres with row level security, sign-in, live updates, file storage and edge functions. There is no other server. See [System architecture](docs/product/SYSTEM_ARCHITECTURE.md).
 
-## 📋 Overview
+## Run it on your computer
 
-CareHarmony HIMS is a comprehensive, enterprise-grade Hospital Management System (HMS) designed to streamline healthcare operations from patient registration to discharge. Built with modern technologies and HIPAA-ready compliance, it serves clinics, hospitals, and multi-facility healthcare systems.
-
-> **Naming**: **CareHarmony HIMS** is the official product name (ADR-0011) — it is what the app, PWA
-> manifest and page titles display. Legacy references ("CareSync", "AROCORD-HIMS") are deprecated.
-
-### Key Highlights
-
-- 🏥 **Unified Operations** - OPD, IPD, OT, Pharmacy, Lab all in one platform
-- 🔐 **Enterprise Security** - Role-based access, audit logs, encryption
-- 📊 **Real-time Analytics** - Live dashboards and KPI tracking
-- 💳 **Smart Billing** - Insurance claims, payment plans, automated invoicing
-- 📱 **Patient Portal** - Self-service appointments, prescriptions, lab results
-
-## ⚡ Performance & Optimization
-
-The system has been finalized with advanced production optimizations:
-
-- **Lazy Load Architecture**: Dashboards are role-scoped and dynamically imported, reducing initial bundle size by 96%.
-- **Optimized Build Pipeline**: Uses SWC and Terser for high-performance minification and clean production bundles.
-- **Visual Bundle Analysis**: Built-in Rollup Visualizer for continuous performance monitoring.
-- **Real-time Event Bus**: Sub-millisecond clinical workflow updates via Supabase Realtime.
-
-## 📊 Product Strategy & Planning (v1.2.1)
-
-**New Integration**: Product-Strategy-Session Skill provides comprehensive market analysis, roadmap planning, and go-to-market strategy support:
+You need Git, Node.js 22 and a Supabase project that has the CareHarmony database.
 
 ```bash
-/product-strategy-session — Develop go-to-market strategy for telemedicine implementation
-/product-strategy-session — Create 3-year financial projections for hospital market expansion
-/product-strategy-session — Build competitive analysis for clinical AI features
-```
-
-**Documentation Hub**: start at the documentation index.
-
-- 🧭 [Product guide](./docs/PRODUCT_GUIDE.md) — End-to-end guide: roles, patient journey, architecture, setup, testing and known doc gaps
-- 📚 [Documentation index](./docs/INDEX.md) — All current business, technical, security and operational docs
-- 🏛️ [Architecture decisions](./docs/adr/) — ADR-0001 sets the Supabase-native runtime
-- 📖 [Development standards](./docs/product/DEVELOPMENT_STANDARDS.md) — Code patterns and development standards
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Node.js 18+ & npm
-- Git
-
-### Installation
-
-#### Development
-
-```bash
-# Clone the repository
-git clone <YOUR_GIT_URL>
+git clone <the address of this repository>
 cd care-harmony-hub
-
-# Install dependencies
-npm install
-
-# Start development server
+npm ci
+cp .env.example .env
 npm run dev
 ```
 
-The app will be available at `http://localhost:5173`. The former Kong/microservices stack has been removed from the repository (see ADR-0001) and is not needed to run the app.
+The app opens on `http://localhost:8080`.
 
-### Environment Setup
+Fill in two values in `.env` before you start:
 
-The project uses Lovable Cloud for backend services. Environment variables are automatically configured.
+| Variable                        | What it is                          |
+| ------------------------------- | ----------------------------------- |
+| `VITE_SUPABASE_URL`             | The address of the Supabase project |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | The public key of that project      |
 
-The former microservices stack and Kong gateway were removed from the repository and are not part of the runtime (ADR-0001).
+Everything that starts with `VITE_` ends up in the public app. **Never put a secret there.** Secrets belong in the edge functions of the project.
 
-### Pre-Deployment Validation
+The SQL files in this repository cannot build the database from nothing yet. See [the baseline notes](supabase/baseline/README.md). Without a database you can still run the tests. To look at the components on `/design-system`, put any `https://` address in the first variable and any text in the second.
 
-Before committing code or merging to main, ensure RLS policies are secure:
+## Commands
 
-```bash
-# Validate RLS policies locally (runs on git commit automatically)
-npm run validate:rls
+| Command                   | What it does                                                        |
+| ------------------------- | ------------------------------------------------------------------- |
+| `npm run dev`             | Starts the app for development                                      |
+| `npm run build`           | Builds the app into `dist/`                                         |
+| `npm run lint`            | Checks the code style                                               |
+| `npm run type-check`      | Checks the types                                                    |
+| `npm run lint:boundaries` | Checks that nothing reaches into a module in `src/modules/`         |
+| `npm run test:unit:all`   | Runs the Vitest tests                                               |
+| `npm run test:e2e`        | Runs the browser tests against a stand-in for the database          |
+| `npm run test:visual`     | Opens every page in every state and checks how it looks and behaves |
+| `npm run docs:data-model` | Writes the data model again from the database types                 |
 
-# Run full validation suite
-npm run validate:all
+Which test goes where is in [Testing strategy](docs/product/TESTING_STRATEGY.md). A commit runs Prettier, the type check, the module boundaries and the contract tests.
 
-# Troubleshoot: view validation script details
-cat scripts/validate-rls.ts
-```
-
-**What it checks:**
-
-- ✅ All PHI tables have hospital-scoped access
-- ✅ No unintended `USING(true)` policies on clinical data
-- ✅ Role-based access control enforced
-
-**Documentation:** See [docs/RBAC_PERMISSIONS.md](docs/RBAC_PERMISSIONS.md) for roles, permissions and access-control rationale.
-
-### Recent Updates (January 2026)
-
-✅ **All 8 Phases Complete**: Production-Ready Healthcare Management System
-
-- **Phase 1**: Foundation & Authentication System
-- **Phase 2**: Core Operations & Patient Management
-- **Phase 3**: Clinical Workflows & Consultations
-- **Phase 4**: Operations Management & Billing
-- **Phase 5**: Pharmacy & Laboratory Automation
-- **Phase 6**: Patient Portal & Mobile Experience
-- **Phase 7**: Analytics & Reporting System
-- **Phase 8**: Cross-Role Integration & Workflow Automation
-- **50+ database tables** with comprehensive RLS policies
-- **16+ edge functions** for advanced automation
-- **AI-powered task routing** and real-time communication
-
----
-
-## 📁 Project Structure
+## Where things are
 
 ```
-care-harmony-hub/
-├── src/
-│   ├── components/          # React components
-│   │   ├── admin/          # Admin dashboard components
-│   │   ├── appointments/   # Appointment scheduling
-│   │   ├── billing/        # Billing & invoicing
-│   │   ├── consultations/  # Clinical workflow
-│   │   ├── dashboard/      # Role-based dashboards
-│   │   ├── inventory/      # Stock management
-│   │   ├── landing/        # Marketing pages
-│   │   ├── nurse/          # Nursing workflow
-│   │   ├── patient/        # Patient portal
-│   │   ├── prescriptions/  # Rx management
-│   │   └── ui/             # Shadcn UI components
-│   ├── contexts/           # React contexts (Auth)
-│   ├── hooks/              # Custom React hooks
-│   ├── pages/              # Route pages
-│   ├── types/              # TypeScript types
-│   └── utils/              # Utility functions
-├── supabase/
-│   ├── functions/          # Edge functions
-│   └── migrations/         # Database migrations
-├── public/                 # Static assets
-└── docs/                   # Documentation
+src/               The app. Folders are explained in docs/product/FRONTEND_DEVELOPMENT.md
+src/modules/       Safety and access rules, each behind one entry point
+supabase/          Edge functions, and the SQL that an operator applies
+tests/             Contract, security, browser and visual tests
+docs/              Guides, decisions and procedures
+CONTEXT.md         The words we use
 ```
 
----
+## Before you change something
 
-## 🔑 User Roles
+1. Read [Development standards](docs/product/DEVELOPMENT_STANDARDS.md) and the [decision](docs/adr) that covers your area.
+2. For anything near patient data or access, go through the [Security checklist](docs/product/SECURITY_CHECKLIST.md).
+3. If you find a weakness, tell the repository owner directly. Do not open a public issue.
 
-| Role             | Description             | Key Capabilities                         |
-| ---------------- | ----------------------- | ---------------------------------------- |
-| **Admin**        | Hospital administrators | Full system access, settings, analytics  |
-| **Doctor**       | Physicians              | Consultations, prescriptions, lab orders |
-| **Nurse**        | Nursing staff           | Vitals, medication admin, patient prep   |
-| **Receptionist** | Front desk              | Registration, scheduling, check-in/out   |
-| **Pharmacist**   | Pharmacy staff          | Dispensing, inventory, refill requests   |
-| **Lab Tech**     | Laboratory staff        | Sample collection, result entry          |
-| **Patient**      | End users               | Portal access, appointments, records     |
+## Licence
 
----
-
-## 🛠️ Tech Stack
-
-### Frontend
-
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **Tailwind CSS** - Styling
-- **Shadcn/UI** - Component library
-- **Framer Motion** - Animations
-- **React Router** - Navigation
-- **TanStack Query** - Data fetching
-- **React Hook Form + Zod** - Form handling
-
-### Backend (Lovable Cloud)
-
-- **Supabase** - Database & Auth
-- **PostgreSQL** - Relational database
-- **Edge Functions** - Serverless logic
-- **Row Level Security** - Data protection
-
----
-
-## 📖 Documentation
-
-| Document                                                               | Description                         |
-| ---------------------------------------------------------------------- | ----------------------------------- |
-| [Product guide](docs/PRODUCT_GUIDE.md)                                 | Consolidated end-to-end guide       |
-| [Architecture](docs/product/SYSTEM_ARCHITECTURE.md)                    | System architecture & design        |
-| [Data Model](docs/product/DATA_MODEL.md)                               | Database structure & relations      |
-| [RBAC & permissions](docs/RBAC_PERMISSIONS.md)                         | Roles, permissions & access control |
-| [Security checklist](docs/product/SECURITY_CHECKLIST.md)               | Security review checklist           |
-| [Staging deployment](docs/operations/STAGING_DEPLOYMENT_VALIDATION.md) | Staging deployment validation       |
-| [Development standards](docs/product/DEVELOPMENT_STANDARDS.md)         | Coding and contribution standards   |
-
----
-
-## 🔒 Security & Compliance
-
-- ✅ HIPAA-ready architecture
-- ✅ NABH compliance support
-- ✅ End-to-end encryption
-- ✅ Role-based access control (RBAC)
-- ✅ Complete audit logging
-- ✅ Row Level Security (RLS)
-- ✅ Session management
-
----
-
-## 📞 Support
-
-- **Documentation**: [docs.careharmony.health](https://docs.lovable.dev)
-- **Email**: support@careharmony.health
-- **Schedule Demo**: [Book a 30-min demo](/hospital/signup)
-
----
-
-## 📄 License
-
-This project is proprietary software. All rights reserved.
-
----
-
-<div align="center">
-  <strong>Built with ❤️ for Healthcare</strong>
-</div>
+Proprietary software. All rights reserved.

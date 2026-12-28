@@ -48,8 +48,7 @@ describe('Signup Flow', () => {
     mockFrom.mockReturnValue(chain);
   });
 
-  afterEach(() => {
-  });
+  afterEach(() => {});
 
   it('completes signup and navigates to role setup', { timeout: 20000 }, async () => {
     const user = userEvent.setup();
@@ -72,13 +71,13 @@ describe('Signup Flow', () => {
     await user.type(screen.getByLabelText('Last Name *'), 'Stone');
     await user.type(screen.getByLabelText('Admin Email *'), 'admin@caresync.com');
 
-    await user.type(screen.getByLabelText('Password *'), 'StrongP@ss1');
-    await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss1');
+    await user.type(screen.getByLabelText('Password *'), 'StrongP@ss12');
+    await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss12');
 
     await user.click(screen.getByRole('button', { name: 'Create Account' }));
 
     await waitFor(() => {
-      expect(mockSignup).toHaveBeenCalledWith('admin@caresync.com', 'StrongP@ss1', 'Ava', 'Stone');
+      expect(mockSignup).toHaveBeenCalledWith('admin@caresync.com', 'StrongP@ss12', 'Ava', 'Stone');
     });
 
     await waitFor(() => {
@@ -98,7 +97,7 @@ describe('Signup Flow', () => {
     });
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/hospital/role-setup');
+      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
   });
 });

@@ -1,437 +1,332 @@
-/**
- * RadiologyReportingModal.tsx
- * Structured ACR Diagnostic Radiology Reporting Workspace
- *
- * Implements:
- * - Structured ACR reporting sections: History, Technique, Comparison, Findings, Impression
- * - Two-Stage Sign-Off: Preliminary Wet Read vs Finalized Digital Signature
- * - Critical Findings (Panic Read) flag & Closed-Loop Verbal Read-Back Documentation
- */
+import { useState } from 'react';
+import { format, parseISO } from 'date-fns';
+import { OctagonAlert } from 'lucide-react';
+import { toast } from 'sonner';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Field } from '@/components/inventory/Field';
+import { ChoiceGroup } from '@/components/lab/ChoiceGroup';
+import { labResults, orderNoteOf } from '@/components/lab/labOrder';
+import { LabOrderSummary } from '@/components/lab/LabOrderSummary';
+import { NotSaved, OrderDialog } from '@/components/lab/OrderDialog';
+import { fullName } from '@/components/patients/patientFormat';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import {
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  ShieldAlert,
-  Loader2,
-  PhoneCall,
-  Lock,
-} from 'lucide-react';
-import { RadiologyOrder, useRadiologyOrders } from '@/hooks/useRadiologyOrders';
-import {
-  CRITICAL_RADIOLOGY_FINDINGS,
-  validateCriticalReadBack,
-} from '@/lib/clinical/radiologyWorkflowRules';
 import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
+import { useSaveReading, type RadiologyOrder } from '@/hooks/useRadiologyOrders';
+import { CRITICAL_RADIOLOGY_FINDINGS } from '@/lib/clinical/radiologyWorkflowRules';
+import { imagingOf, reportOf } from './imaging';
 
-interface RadiologyReportingModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+const FINDINGS = [
+  ...CRITICAL_RADIOLOGY_FINDINGS.map(({ code, name }) => ({ value: code, label: name })),
+  { value: 'OTHER', label: 'Another critical finding' },
+];
+
+const dayAndTime = (iso: string) => format(parseISO(iso), 'd MMM yyyy, HH:mm');
+
+const isWebLink = (text: string) => {
+  try {
+    return ['https:', 'http:'].includes(new URL(text).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** A dose as typed, null when the field is empty, undefined when it is not a number. */
+const doseOf = (text: string) => {
+  if (!text.trim()) return null;
+  const value = Number(text.trim().replace(',', '.'));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+};
+
+function SignedReport({ order, onClose }: { order: RadiologyOrder; onClose: () => void }) {
+  const report = reportOf(order);
+  const { criticalFindingCode } = imagingOf(order);
+  const { acknowledgment } = labResults(order);
+  const finding = CRITICAL_RADIOLOGY_FINDINGS.find(({ code }) => code === criticalFindingCode);
+  const dose = [
+    report?.doseDlp && `DLP ${report.doseDlp} mGy·cm`,
+    report?.doseCtdiVol && `CTDIvol ${report.doseCtdiVol} mGy`,
+  ].filter(Boolean);
+  const parts = [
+    ['Impression', report?.impression ?? order.result_notes],
+    ['Findings', report?.findings],
+    ['Reason for the scan', report?.clinicalHistory],
+    ['How it was done', report?.technique],
+    ['Compared with', report?.comparison],
+    ['Dose', dose.join(', ')],
+    ['Reported by', report && `${report.radiologistName}, ${dayAndTime(report.finalizedAt)}`],
+  ] as const;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Radiology report</DialogTitle>
+        <DialogDescription>This report is signed and cannot be changed here.</DialogDescription>
+      </DialogHeader>
+      <LabOrderSummary order={order} />
+      {order.is_critical && (
+        <Alert variant="destructive">
+          <OctagonAlert aria-hidden="true" />
+          <AlertTitle>Critical finding{finding && `: ${finding.name}`}</AlertTitle>
+          <AlertDescription>
+            {acknowledgment
+              ? `Read back by ${acknowledgment.clinicianName}, ${dayAndTime(acknowledgment.acknowledgedAt)}.`
+              : 'No read-back is recorded yet.'}
+          </AlertDescription>
+        </Alert>
+      )}
+      <dl className="space-y-4 text-sm">
+        {parts.map(
+          ([label, text]) =>
+            text && (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="whitespace-pre-line break-words">{text}</dd>
+              </div>
+            )
+        )}
+      </dl>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+interface ReportFormProps {
+  order: RadiologyOrder;
+  onClose: () => void;
+  /** A critical finding is saved. Somebody has to be told now and say it back. */
+  onCritical: (order: RadiologyOrder) => void;
+}
+
+function ReportForm({ order, onClose, onCritical }: ReportFormProps) {
+  const { profile } = useAuth();
+  const imaging = imagingOf(order);
+  const save = useSaveReading();
+
+  const [text, setText] = useState({
+    findings: '',
+    impression: imaging.preliminaryRead?.impression ?? '',
+    clinicalHistory: imaging.clinicalIndication ?? orderNoteOf(order) ?? '',
+    technique: '',
+    comparison: '',
+    studyLink: imaging.studyLink ?? '',
+    doseDlp: '',
+    doseCtdiVol: '',
+  });
+  const [isCritical, setIsCritical] = useState(!!order.is_critical);
+  const [finding, setFinding] = useState(imaging.criticalFindingCode ?? '');
+  const [problems, setProblems] = useState<Partial<Record<keyof typeof text | 'finding', string>>>(
+    {}
+  );
+
+  const submit = (final: boolean) => {
+    if (!profile) return;
+    const doseDlp = doseOf(text.doseDlp);
+    const doseCtdiVol = doseOf(text.doseCtdiVol);
+    const studyLink = text.studyLink.trim();
+    const found: typeof problems = {
+      ...(final && !text.findings.trim() && { findings: 'Write what the images show.' }),
+      ...(!text.impression.trim() && { impression: 'Write the impression.' }),
+      ...(isCritical && !finding && { finding: 'Choose the critical finding.' }),
+      ...(studyLink &&
+        !isWebLink(studyLink) && {
+          studyLink: 'This is not a link. It should start with https://',
+        }),
+      ...(doseDlp === undefined && { doseDlp: 'Type a number, or leave it empty.' }),
+      ...(doseCtdiVol === undefined && { doseCtdiVol: 'Type a number, or leave it empty.' }),
+    };
+    setProblems(found);
+    const [first] = Object.keys(found);
+    if (first) {
+      document.getElementById(`report-${first}`)?.focus();
+      return;
+    }
+    const reading = {
+      impression: text.impression.trim(),
+      radiologistName: fullName(profile),
+      isCritical,
+      criticalFindingCode: isCritical ? finding : null,
+      studyLink: studyLink || null,
+    };
+    save.mutate(
+      {
+        order,
+        reading: final
+          ? {
+              final,
+              ...reading,
+              clinicalHistory: text.clinicalHistory.trim(),
+              technique: text.technique.trim(),
+              comparison: text.comparison.trim(),
+              findings: text.findings.trim(),
+              doseDlp,
+              doseCtdiVol,
+            }
+          : { final, ...reading },
+      },
+      {
+        onSuccess: ({ order: saved, doctorTold }) => {
+          const done = final ? 'Report signed.' : 'First impression saved.';
+          onClose();
+          if (!isCritical) {
+            toast.success(done);
+            return;
+          }
+          toast.warning(done, {
+            description: doctorTold
+              ? 'The ordering doctor has a message in the app. Phone them as well.'
+              : 'No doctor was messaged. Phone the ordering doctor now.',
+            duration: 12_000,
+          });
+          onCritical(saved);
+        },
+      }
+    );
+  };
+
+  /** Everything the label, the error and the control need to belong together. */
+  const field = (key: keyof typeof text) => ({
+    id: `report-${key}`,
+    value: text[key],
+    'aria-invalid': !!problems[key],
+    'aria-describedby': problems[key] ? `report-${key}-error` : undefined,
+    onChange: ({ target }: { target: { value: string } }) => {
+      setText((now) => ({ ...now, [key]: target.value }));
+      setProblems((now) => ({ ...now, [key]: undefined }));
+    },
+  });
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Radiology report</DialogTitle>
+        <DialogDescription>
+          If the doctor cannot wait for the full report, save the first impression.
+        </DialogDescription>
+      </DialogHeader>
+      <LabOrderSummary order={order} />
+
+      <div className="space-y-4">
+        <Field id="report-findings" label="Findings *" error={problems.findings}>
+          <Textarea rows={5} {...field('findings')} />
+        </Field>
+        <Field id="report-impression" label="Impression *" error={problems.impression}>
+          <Textarea rows={3} {...field('impression')} />
+        </Field>
+
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="report-critical"
+            className="mt-0.5"
+            checked={isCritical}
+            onCheckedChange={(checked) => setIsCritical(checked === true)}
+          />
+          <Label htmlFor="report-critical" className="font-normal leading-normal">
+            Critical finding: a doctor must know now
+          </Label>
+        </div>
+        {isCritical && (
+          <div id="report-finding" tabIndex={-1} className="space-y-2">
+            <ChoiceGroup
+              label="Which finding? *"
+              value={finding}
+              onValueChange={(code) => {
+                setFinding(code);
+                setProblems((now) => ({ ...now, finding: undefined }));
+              }}
+              options={FINDINGS}
+            />
+            {problems.finding && (
+              <p role="alert" className="text-sm text-destructive">
+                {problems.finding}
+              </p>
+            )}
+          </div>
+        )}
+
+        <Field id="report-clinicalHistory" label="Reason for the scan">
+          <Textarea rows={2} {...field('clinicalHistory')} />
+        </Field>
+        <Field id="report-technique" label="How it was done (optional)">
+          <Textarea rows={2} {...field('technique')} />
+        </Field>
+        <Field id="report-comparison" label="Compared with (optional)">
+          <Input
+            autoComplete="off"
+            placeholder="Chest X-ray of 3 Mar 2026"
+            {...field('comparison')}
+          />
+        </Field>
+        <Field
+          id="report-studyLink"
+          label="Link to the images (optional)"
+          error={problems.studyLink}
+        >
+          <Input inputMode="url" autoComplete="off" {...field('studyLink')} />
+        </Field>
+        {imaging.modality === 'ct' && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="report-doseDlp" label="DLP (mGy·cm, optional)" error={problems.doseDlp}>
+              <Input inputMode="decimal" autoComplete="off" {...field('doseDlp')} />
+            </Field>
+            <Field
+              id="report-doseCtdiVol"
+              label="CTDIvol (mGy, optional)"
+              error={problems.doseCtdiVol}
+            >
+              <Input inputMode="decimal" autoComplete="off" {...field('doseCtdiVol')} />
+            </Field>
+          </div>
+        )}
+      </div>
+
+      <NotSaved error={save.error} />
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => submit(false)}
+          disabled={!profile || save.isPending}
+          loading={save.isPending && !save.variables.reading.final}
+        >
+          Save first impression
+        </Button>
+        <Button
+          onClick={() => submit(true)}
+          disabled={!profile || save.isPending}
+          loading={save.isPending && save.variables.reading.final}
+        >
+          Sign report
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+interface RadiologyReportingModalProps extends Omit<ReportFormProps, 'order'> {
   order: RadiologyOrder | null;
 }
 
-export function RadiologyReportingModal({
-  open,
-  onOpenChange,
-  order,
-}: RadiologyReportingModalProps) {
-  const { profile } = useAuth();
-  const { submitPreliminaryRead, submitFinalReport, recordCriticalFindingReadBack } =
-    useRadiologyOrders();
-
-  const [clinicalHistory, setClinicalHistory] = useState('');
-  const [technique, setTechnique] = useState('');
-  const [comparison, setComparison] = useState('No prior comparison studies available on PACS.');
-  const [findings, setFindings] = useState('');
-  const [impression, setImpression] = useState('');
-
-  // Critical finding alert state
-  const [isCritical, setIsCritical] = useState(false);
-  const [criticalCode, setCriticalCode] = useState<string>('PNEUMO-TENSION');
-  const [doctorName, setDoctorName] = useState('');
-  const [doctorPhone, setDoctorPhone] = useState('');
-  const [readBackConfirmed, setReadBackConfirmed] = useState(false);
-
-  // Initialize fields from order
-  useEffect(() => {
-    if (order && open) {
-      setClinicalHistory(order.metadata?.clinicalIndication || order.notes || '');
-      setTechnique(
-        `${order.metadata?.modality?.toUpperCase() || 'CT'} examination of the ${order.metadata?.anatomicalRegion?.replace('_', ' ') || 'chest'} performed with ${
-          order.metadata?.contrastProtocol?.replace('_', ' ') || 'standard protocol'
-        }. Reconstructed in axial, coronal, and sagittal planes.`
-      );
-
-      // Existing preliminary read
-      if (order.metadata?.preliminaryRead) {
-        setImpression(order.metadata.preliminaryRead.impression);
-      }
-
-      // Existing final report results
-      if (order.results) {
-        setClinicalHistory(order.results.clinicalHistory || '');
-        setTechnique(order.results.technique || '');
-        setComparison(order.results.comparison || '');
-        setFindings(order.results.findings || '');
-        setImpression(order.results.impression || '');
-      }
-
-      setIsCritical(!!order.is_critical);
-      if (order.metadata?.criticalFindingCode) {
-        setCriticalCode(order.metadata.criticalFindingCode);
-      }
-      if (order.doctor) {
-        setDoctorName(`Dr. ${order.doctor.first_name} ${order.doctor.last_name}`);
-      }
-    }
-  }, [order, open]);
-
-  if (!order) return null;
-
-  const isAlreadyFinalized = order.status === 'completed';
-  const radiologistName = profile
-    ? `Dr. ${profile.first_name} ${profile.last_name}, MD (Radiology)`
-    : 'Attending Radiologist';
-
-  const handleSavePreliminary = () => {
-    if (!impression.trim()) {
-      toast.error('Preliminary impression text is required.');
-      return;
-    }
-
-    submitPreliminaryRead.mutate(
-      {
-        orderId: order.id,
-        impression: impression.trim(),
-        radiologistName,
-        isCritical,
-        criticalFindingCode: isCritical ? criticalCode : undefined,
-      },
-      {
-        onSuccess: () => {
-          onOpenChange(false);
-        },
-      }
-    );
-  };
-
-  const handleFinalizeReport = () => {
-    if (!findings.trim()) {
-      toast.error('Detailed findings are required for a finalized report.');
-      return;
-    }
-    if (!impression.trim()) {
-      toast.error('Impression summary is required for a finalized report.');
-      return;
-    }
-
-    // If critical, enforce closed-loop read-back documentation
-    if (isCritical) {
-      const readBackValidation = validateCriticalReadBack({
-        orderingDoctorName: doctorName,
-        doctorPhoneNumber: doctorPhone,
-        readBackConfirmed,
-        calledAt: new Date().toISOString(),
-        radiologistName,
-      });
-
-      if (!readBackValidation.valid) {
-        toast.error(
-          readBackValidation.error ||
-            'Closed-loop verbal read-back documentation is mandatory for critical findings.'
-        );
-        return;
-      }
-    }
-
-    submitFinalReport.mutate(
-      {
-        orderId: order.id,
-        report: {
-          clinicalHistory,
-          technique,
-          comparison,
-          findings,
-          impression,
-          radiologistName,
-          isCritical,
-          criticalFindingCode: isCritical ? criticalCode : undefined,
-        },
-      },
-      {
-        onSuccess: () => {
-          if (isCritical && readBackConfirmed) {
-            recordCriticalFindingReadBack.mutate({
-              orderId: order.id,
-              readBack: {
-                orderingDoctorName: doctorName,
-                doctorPhoneNumber: doctorPhone,
-                readBackConfirmed: true,
-                calledAt: new Date().toISOString(),
-                radiologistName,
-              },
-            });
-          }
-          onOpenChange(false);
-        },
-      }
-    );
-  };
-
+export function RadiologyReportingModal({ order, ...form }: RadiologyReportingModalProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
-            Radiology Diagnostic Report Workspace
-          </DialogTitle>
-          <DialogDescription>
-            Structured ACR documentation with preliminary wet read and finalized digital signature.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2 text-xs">
-          {/* Patient & Study Header */}
-          <div className="p-3 bg-muted/60 rounded-lg border flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-            <div>
-              <p className="font-bold text-sm text-foreground">
-                {order.patient?.first_name} {order.patient?.last_name}
-              </p>
-              <p className="text-muted-foreground font-mono">MRN: {order.patient?.mrn}</p>
-            </div>
-            <div className="text-left sm:text-right">
-              <p className="font-semibold text-foreground">{order.test_name}</p>
-              <Badge
-                variant={isAlreadyFinalized ? 'default' : 'secondary'}
-                className="text-[10px] uppercase mt-0.5"
-              >
-                {isAlreadyFinalized
-                  ? 'Report Finalized & Locked'
-                  : order.metadata?.preliminaryRead
-                    ? 'Preliminary Read Active'
-                    : 'Unreported Study'}
-              </Badge>
-            </div>
-          </div>
-
-          {/* Section 1: Clinical History */}
-          <div className="space-y-1.5">
-            <Label className="font-bold text-xs">1. Clinical History & Indication</Label>
-            <Input
-              value={clinicalHistory}
-              onChange={(e) => setClinicalHistory(e.target.value)}
-              disabled={isAlreadyFinalized}
-              placeholder="Clinical reason, symptoms, or acute presentation..."
-            />
-          </div>
-
-          {/* Section 2: Technique & Comparison */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="font-bold text-xs">2. Technique & Protocol</Label>
-              <Input
-                value={technique}
-                onChange={(e) => setTechnique(e.target.value)}
-                disabled={isAlreadyFinalized}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="font-bold text-xs">3. Comparison Studies</Label>
-              <Input
-                value={comparison}
-                onChange={(e) => setComparison(e.target.value)}
-                disabled={isAlreadyFinalized}
-              />
-            </div>
-          </div>
-
-          {/* Section 4: Detailed Findings */}
-          <div className="space-y-1.5">
-            <Label className="font-bold text-xs">4. Detailed Diagnostic Findings</Label>
-            <Textarea
-              rows={4}
-              value={findings}
-              onChange={(e) => setFindings(e.target.value)}
-              disabled={isAlreadyFinalized}
-              placeholder="Systematic organ-by-organ evaluation (e.g. Lungs: No focal consolidation or pneumothorax. Mediastinum: Normal contour. Osseous: No acute fractures)..."
-            />
-          </div>
-
-          {/* Section 5: Impression */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <Label className="font-bold text-xs text-primary">
-                5. Impression (Diagnostic Conclusion) *
-              </Label>
-              <span className="text-[11px] text-muted-foreground">Numbered clinical summary</span>
-            </div>
-            <Textarea
-              rows={3}
-              value={impression}
-              onChange={(e) => setImpression(e.target.value)}
-              disabled={isAlreadyFinalized}
-              placeholder="1. Normal non-contrast head CT without acute intracranial hemorrhage or territorial infarction.&#10;2. No midline shift or mass effect."
-              className="font-medium"
-              required
-            />
-          </div>
-
-          {/* Critical Finding Panic Read Toggle */}
-          <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-lg space-y-3">
-            <label className="flex items-center gap-2 cursor-pointer font-bold text-destructive">
-              <Checkbox
-                checked={isCritical}
-                onCheckedChange={(c) => setIsCritical(!!c)}
-                disabled={isAlreadyFinalized}
-              />
-              <span className="flex items-center gap-1.5">
-                <ShieldAlert className="h-4 w-4" />
-                CRITICAL / LIFE-THREATENING FINDING (Joint Commission Panic Read)
-              </span>
-            </label>
-
-            {isCritical && (
-              <div className="space-y-3 pt-1 border-t border-destructive/20">
-                <div className="space-y-1">
-                  <Label className="text-xs">Critical Finding Classification *</Label>
-                  <Select
-                    value={criticalCode}
-                    onValueChange={setCriticalCode}
-                    disabled={isAlreadyFinalized}
-                  >
-                    <SelectTrigger className="bg-white dark:bg-slate-900 border-destructive/40 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="z-[200]">
-                      {CRITICAL_RADIOLOGY_FINDINGS.map((cf) => (
-                        <SelectItem key={cf.code} value={cf.code}>
-                          {cf.name} ({cf.recommendedAction})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Closed-Loop Read-Back Documentation */}
-                <div className="p-2.5 bg-white dark:bg-slate-950 border border-destructive/40 rounded-md space-y-2">
-                  <p className="font-bold text-foreground flex items-center gap-1.5">
-                    <PhoneCall className="h-3.5 w-3.5 text-destructive" />
-                    Closed-Loop Verbal Read-Back Documentation (Mandatory SLA: 30 Mins)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <Label className="text-[11px]">Ordering Physician Spoken To *</Label>
-                      <Input
-                        className="h-8 text-xs"
-                        placeholder="Dr. Name"
-                        value={doctorName}
-                        onChange={(e) => setDoctorName(e.target.value)}
-                        disabled={isAlreadyFinalized}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px]">Direct Phone Number Called *</Label>
-                      <Input
-                        className="h-8 text-xs"
-                        placeholder="Ext / Mobile (e.g. +91 98765 43210)"
-                        value={doctorPhone}
-                        onChange={(e) => setDoctorPhone(e.target.value)}
-                        disabled={isAlreadyFinalized}
-                      />
-                    </div>
-                  </div>
-                  <label className="flex items-center gap-2 cursor-pointer pt-1">
-                    <Checkbox
-                      checked={readBackConfirmed}
-                      onCheckedChange={(c) => setReadBackConfirmed(!!c)}
-                      disabled={isAlreadyFinalized}
-                    />
-                    <span className="text-[11px] font-medium text-foreground">
-                      Physician repeated verbal read-back of the critical finding and acknowledged
-                      immediate clinical action.
-                    </span>
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Radiologist Credential Signature */}
-          <div className="p-3 bg-muted/40 rounded-lg border flex justify-between items-center text-xs">
-            <div>
-              <p className="text-muted-foreground uppercase text-[10px] font-bold">
-                Reporting Radiologist
-              </p>
-              <p className="font-semibold text-foreground mt-0.5">{radiologistName}</p>
-            </div>
-            {isAlreadyFinalized && (
-              <Badge variant="default" className="bg-green-600 text-white flex items-center gap-1">
-                <Lock className="h-3 w-3" /> Digitally Signed
-              </Badge>
-            )}
-          </div>
-        </div>
-
-        <DialogFooter className="border-t pt-4 flex flex-col sm:flex-row gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-
-          {!isAlreadyFinalized && (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleSavePreliminary}
-                disabled={submitPreliminaryRead.isPending || !impression.trim()}
-              >
-                {submitPreliminaryRead.isPending ? 'Saving...' : 'Save Preliminary Read (Wet Read)'}
-              </Button>
-
-              <Button
-                type="button"
-                onClick={handleFinalizeReport}
-                disabled={submitFinalReport.isPending || !impression.trim() || !findings.trim()}
-                className="bg-primary text-white"
-              >
-                {submitFinalReport.isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Signing Report...
-                  </>
-                ) : (
-                  'Finalize & Sign Report'
-                )}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <OrderDialog order={order} onClose={form.onClose} className="sm:max-w-2xl">
+      {(study) =>
+        study.status === 'completed' ? (
+          <SignedReport order={study} onClose={form.onClose} />
+        ) : (
+          <ReportForm order={study} {...form} />
+        )
+      }
+    </OrderDialog>
   );
 }

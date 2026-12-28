@@ -1,356 +1,250 @@
-// @ts-nocheck
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Input } from '@/components/ui/input';
+import { Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import { CircleCheck, OctagonAlert, Search, Users } from 'lucide-react';
 import {
-  Users,
-  Clock,
-  Search,
-  Loader2,
-  CheckCircle,
-  AlertCircle,
-  Activity,
-  Heart,
-} from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-import { PatientPrepModal } from './PatientPrepModal';
-import { format, differenceInMinutes } from 'date-fns';
+  isEmergencyBypass,
+  needsIsolation,
+  peopleAhead,
+  queueReason,
+  useActiveQueue,
+  useQueueRealtime,
+  type QueueEntry,
+} from '@/hooks/useQueue';
 import { DataError } from '@/components/common/DataStatus';
+import { ageAndSex, fullName } from '@/components/patients/patientFormat';
+import { SearchField } from '@/components/ui/search-field';
+import { useEveryMinute } from '@/components/queue/useEveryMinute';
+import { formatWait, minutesWaited } from '@/components/queue/waitTime';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { AllergyLine } from './AllergyLine';
 
-export function NursePatientQueue({
-  onRecordVitals,
-}: { onRecordVitals?: (patient: any) => void } = {}) {
-  const { hospital } = useAuth();
+/** Rows shown before "Show all", so the sections below stay reachable on a phone. */
+const PREVIEW_ROWS = 10;
+
+const nameOf = (entry: QueueEntry) =>
+  (entry.patient && fullName(entry.patient)) || 'Unknown patient';
+
+const matches = (entry: QueueEntry, term: string) =>
+  [nameOf(entry), entry.patient?.mrn ?? '', `#${entry.queue_number}`].some((text) =>
+    text.toLowerCase().includes(term.trim().toLowerCase())
+  );
+
+const isPrepared = (entry: QueueEntry) => !!entry.prep?.some((prep) => prep.ready_for_doctor);
+
+interface NursePatientQueueProps {
+  onStartPrep: (entry: QueueEntry) => void;
+  onRecordVitals: (patient: NonNullable<QueueEntry['patient']>) => void;
+}
+
+/** The nurse's worklist: who is waiting to be prepared, in the order doctors see them. */
+export function NursePatientQueue({ onStartPrep, onRecordVitals }: NursePatientQueueProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [showAll, setShowAll] = useState(false);
+  const { data, isLoading, isError, refetch } = useActiveQueue();
+  useQueueRealtime();
+  useEveryMinute();
 
-  // Fetch patients in queue assigned to nurses
-  const {
-    data: queuePatients = [],
-    isLoading,
-    isError: queueError,
-    refetch,
-  } = useQuery<any[]>({
-    queryKey: ['nurse-queue', hospital?.id],
-    queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.from('patient_queue') as any)
-        .select(
-          `
-          *,
-          patient:patients(*),
-          appointment:appointments(*)
-        `
-        )
-        .eq('hospital_id', hospital?.id)
-        .in('status', ['waiting', 'called', 'in_prep'])
-        .order('queue_number', { ascending: true });
+  const waiting = (data ?? []).filter((entry) => entry.status !== 'in_service');
+  const found = waiting.filter((entry) => matches(entry, searchTerm));
+  const toPrepare = found.filter((entry) => !isPrepared(entry));
+  const ready = found.filter(isPrepared);
+  const shown = showAll ? toPrepare : toPrepare.slice(0, PREVIEW_ROWS);
 
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!hospital?.id,
-    refetchInterval: 10000, // Refresh every 10 seconds
-  });
+  const renderEntry = (entry: QueueEntry, isNext: boolean) => {
+    const name = nameOf(entry);
+    const reason = queueReason(entry) || entry.appointment?.reason_for_visit;
+    const ahead = peopleAhead(entry, waiting);
+    // Emergency bypass: intake is skipped, so nothing may stand between the patient and the doctor.
+    const skipsPrep = isEmergencyBypass(entry);
 
-  // Fetch prep status for patients
-  const { data: prepStatuses = [] } = useQuery<any[]>({
-    queryKey: ['prep-statuses', hospital?.id],
-    queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.from('patient_prep_checklists') as any)
-        .select('*')
-        .eq('hospital_id', hospital?.id)
-        .eq('ready_for_doctor', true);
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!hospital?.id,
-    refetchInterval: 10000,
-  });
-
-  const uniqueQueuePatients = Array.from(
-    new Map(queuePatients.map((item: any) => [item.patient_id, item])).values()
-  );
-
-  const filteredPatients = uniqueQueuePatients.filter(
-    (entry: any) =>
-      entry.patient?.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      entry.patient?.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      entry.patient?.mrn?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const getDisplayQueueNumber = (entry: any, index: number) => {
-    const duplicates = queuePatients.filter(
-      (item: any) => item.queue_number === entry.queue_number
-    ).length;
-    return duplicates > 1 ? index + 1 : entry.queue_number;
-  };
-
-  const getSafeWaitMinutes = (entry: any) => {
-    const raw = differenceInMinutes(new Date(), new Date(entry.check_in_time));
-    if (!Number.isFinite(raw) || raw < 0) return 0;
-    return Math.min(raw, 24 * 60);
-  };
-
-  // Predictive prioritization algorithm
-  const calculatePriorityScore = (entry: any) => {
-    let score = 0;
-
-    // Base priority from explicit priority level
-    const priorityWeights = { emergency: 100, urgent: 50, high: 25, normal: 0 };
-    score += priorityWeights[entry.priority] || 0;
-
-    // Infection control isolation boost
-    if (entry.notes?.includes('[ISOLATION REQUIRED]')) {
-      score += 40;
-    }
-
-    // Wait time factor (longer wait = higher priority)
-    const waitTimeMinutes = getSafeWaitMinutes(entry);
-    score += Math.min(waitTimeMinutes * 0.5, 30); // Cap at 30 points
-
-    // Age factor (elderly patients get slight boost)
-    const age = entry.patient?.date_of_birth
-      ? new Date().getFullYear() - new Date(entry.patient.date_of_birth).getFullYear()
-      : 0;
-    if (age > 65) score += 10;
-    else if (age > 50) score += 5;
-
-    // Appointment type priority
-    const appointmentPriority = {
-      emergency: 40,
-      urgent_care: 30,
-      follow_up: 10,
-      check_up: 5,
-      consultation: 5,
-    };
-    score += appointmentPriority[entry.appointment?.appointment_type] || 0;
-
-    return score;
-  };
-
-  // Sort patients by predictive priority with deterministic tie-breakers
-  const prioritizedPatients = [...filteredPatients].sort((a: any, b: any) => {
-    const scoreA = calculatePriorityScore(a);
-    const scoreB = calculatePriorityScore(b);
-    if (scoreB !== scoreA) {
-      return scoreB - scoreA; // Higher score = higher priority
-    }
-    // Tie-breaker 1: Earlier check-in time (FIFO for equal priority)
-    const timeA = a.check_in_time ? new Date(a.check_in_time).getTime() : 0;
-    const timeB = b.check_in_time ? new Date(b.check_in_time).getTime() : 0;
-    if (timeA !== timeB) {
-      return timeA - timeB;
-    }
-    // Tie-breaker 2: Lower queue number
-    const qNumA = Number(a.queue_number) || 0;
-    const qNumB = Number(b.queue_number) || 0;
-    if (qNumA !== qNumB) {
-      return qNumA - qNumB;
-    }
-    // Final tie-breaker: ID
-    return String(a.id).localeCompare(String(b.id));
-  });
-
-  const isPrepCompleted = (queueId: string) => {
-    return prepStatuses.some((status: any) => status.queue_entry_id === queueId);
-  };
-
-  const getStatusBadge = (entry: any) => {
-    if (isPrepCompleted(entry.id)) {
-      return <Badge className="bg-success">Ready for Doctor</Badge>;
-    }
-    if (entry.status === 'in_prep') {
-      return <Badge className="bg-blue-500">In Prep</Badge>;
-    }
-    if (entry.status === 'called') {
-      return <Badge className="bg-orange-500">Called</Badge>;
-    }
-    return <Badge variant="secondary">Waiting</Badge>;
-  };
-
-  const getPriorityBadge = (priority: string) => {
-    if (priority === 'emergency') {
-      return <Badge variant="destructive">Emergency</Badge>;
-    }
-    if (priority === 'urgent') {
-      return <Badge className="bg-orange-500">Urgent</Badge>;
-    }
-    return null;
-  };
-
-  return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Patient Queue
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {/* Search */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by name or MRN..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
+    return (
+      <li
+        key={entry.id}
+        className="grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto]"
+      >
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 break-words text-base font-semibold">{name}</h3>
+            {(entry.priority === 'emergency' || entry.priority === 'urgent') && (
+              <Badge variant={entry.priority}>
+                {entry.priority === 'emergency' ? 'Emergency' : 'Urgent'}
+              </Badge>
+            )}
+            {entry.priority === 'high' && <Badge variant="outline">High</Badge>}
+            {needsIsolation(entry) && (
+              <Badge variant="emergency">
+                <OctagonAlert aria-hidden="true" />
+                Isolation required
+              </Badge>
+            )}
+            {entry.status === 'called' && <Badge variant="secondary">Called</Badge>}
           </div>
 
-          {/* Queue List */}
-          <ScrollArea className="h-[600px]">
-            {queueError ? (
-              <DataError resource="the patient queue" onRetry={() => void refetch()} />
-            ) : isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : prioritizedPatients && prioritizedPatients.length > 0 ? (
-              <div className="space-y-3">
-                {prioritizedPatients.map((entry, index) => (
-                  <div
-                    key={entry.id}
-                    className={`p-4 rounded-lg border transition-colors ${
-                      isPrepCompleted(entry.id)
-                        ? 'bg-success/5 border-success/20'
-                        : 'bg-card hover:bg-accent/50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-lg">
-                            #{getDisplayQueueNumber(entry, index)}
-                          </span>
-                          <span className="font-medium">
-                            {entry.patient?.first_name || 'Unknown'}{' '}
-                            {entry.patient?.last_name || 'Patient'}
-                          </span>
-                          {getStatusBadge(entry)}
-                          {getPriorityBadge(entry.priority)}
-                          {entry.notes?.includes('[ISOLATION REQUIRED]') && (
-                            <Badge
-                              variant="destructive"
-                              className="bg-red-600 hover:bg-red-700 text-white animate-pulse flex items-center gap-1 font-semibold"
-                            >
-                              <AlertCircle className="h-3 w-3" />
-                              ISOLATION REQUIRED
-                            </Badge>
-                          )}
-                          <Badge
-                            variant="outline"
-                            className="text-xs bg-purple-50 text-purple-700 border-purple-200"
-                          >
-                            <Activity className="h-3 w-3 mr-1" />
-                            AI Prioritized
-                          </Badge>
-                        </div>
+          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+            <span>Token #{entry.queue_number}</span>
+            <span className="identifier text-foreground">{entry.patient?.mrn}</span>
+            <span>{ageAndSex(entry.patient?.date_of_birth, entry.patient?.gender)}</span>
+          </p>
 
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <span>MRN: {entry.patient?.mrn}</span>
-                          <span>
-                            {entry.patient?.date_of_birth
-                              ? new Date().getFullYear() -
-                                new Date(entry.patient.date_of_birth).getFullYear()
-                              : 'N/A'}{' '}
-                            yrs
-                          </span>
-                          <span className="capitalize">{entry.patient?.gender}</span>
-                        </div>
+          <AllergyLine allergies={entry.patient?.allergies} />
+          {skipsPrep && (
+            <p className="text-sm font-semibold text-destructive">
+              Emergency bypass: straight to the doctor, no preparation
+            </p>
+          )}
+          {reason && <p className="break-words text-sm">{reason}</p>}
 
-                        {entry.notes && (
-                          <div className="p-2 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs font-medium text-amber-800 dark:text-amber-300">
-                            {entry.notes}
-                          </div>
-                        )}
+          <p className="text-sm text-muted-foreground">
+            Waiting{' '}
+            <span className="font-medium tabular-nums text-foreground">
+              {formatWait(minutesWaited(entry.check_in_time))}
+            </span>
+            , since {format(new Date(entry.check_in_time), 'HH:mm')}
+            {ahead > 0 && `, ${ahead} ahead`}
+          </p>
+        </div>
 
-                        {entry.appointment?.reason_for_visit && (
-                          <p className="text-sm text-muted-foreground">
-                            Reason: {entry.appointment.reason_for_visit}
-                          </p>
-                        )}
+        <div className="flex flex-wrap items-start gap-2 sm:flex-col sm:items-stretch">
+          {!skipsPrep && !isPrepared(entry) && (
+            <Button
+              variant={isNext ? 'default' : 'outline'}
+              className="w-full"
+              aria-label={`Start prep for ${name}`}
+              onClick={() => onStartPrep(entry)}
+            >
+              Start prep
+            </Button>
+          )}
+          <Button
+            variant={skipsPrep ? 'outline' : 'ghost'}
+            className="flex-1 sm:flex-none"
+            aria-label={`Record vitals for ${name}`}
+            onClick={() => entry.patient && onRecordVitals(entry.patient)}
+          >
+            Record vitals
+          </Button>
+          <Button variant="ghost" className="flex-1 sm:flex-none" asChild>
+            <Link
+              to={`/hospital/nurse/medications?patient=${entry.patient_id}`}
+              aria-label={`Medicines due for ${name}`}
+            >
+              Medicines due
+            </Link>
+          </Button>
+        </div>
+      </li>
+    );
+  };
 
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3" />
-                          Waiting {getSafeWaitMinutes(entry)} min
-                          {entry.check_in_time && (
-                            <> • Checked in at {format(new Date(entry.check_in_time), 'h:mm a')}</>
-                          )}
-                        </div>
+  const nextId = toPrepare.find((entry) => !isEmergencyBypass(entry))?.id;
 
-                        {entry.patient?.allergies && entry.patient.allergies.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 text-red-500" />
-                            <span className="text-sm text-red-600">
-                              Allergies: {entry.patient.allergies.join(', ')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
+  return (
+    <section aria-labelledby="patient-queue-title">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <h2 id="patient-queue-title" className="text-base font-semibold">
+            To prepare
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Emergencies first, then priority, then token
+          </p>
+        </div>
+        <div className="w-full sm:w-64">
+          <SearchField
+            label="Search the queue by name, MRN or token"
+            placeholder="Name, MRN or token"
+            value={searchTerm}
+            onChange={setSearchTerm}
+          />
+        </div>
+      </div>
 
-                      <div className="ml-4 flex flex-col gap-2">
-                        {onRecordVitals && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onRecordVitals(entry.patient)}
-                          >
-                            <Heart className="mr-2 h-4 w-4" />
-                            Record Vitals
-                          </Button>
-                        )}
-                        {isPrepCompleted(entry.id) ? (
-                          <Button disabled className="bg-success">
-                            <CheckCircle className="mr-2 h-4 w-4" />
-                            Completed
-                          </Button>
-                        ) : (
-                          <Button onClick={() => setSelectedPatient(entry)} className="bg-primary">
-                            <Activity className="mr-2 h-4 w-4" />
-                            Start Prep
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <Users className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-muted-foreground">No patients in queue</p>
-                <p className="text-sm text-muted-foreground">
-                  Patients will appear here after check-in
-                </p>
-              </div>
-            )}
-          </ScrollArea>
-        </CardContent>
-      </Card>
-
-      {/* Patient Prep Modal */}
-      {selectedPatient && (
-        <PatientPrepModal
-          patient={selectedPatient.patient}
-          queueEntry={selectedPatient}
-          open={!!selectedPatient}
-          onClose={() => setSelectedPatient(null)}
-          onComplete={() => {
-            refetch();
-            setSelectedPatient(null);
-          }}
+      {isError && (
+        <DataError
+          resource={data ? 'the latest queue, so this list may be old' : 'the patient queue'}
+          onRetry={() => void refetch()}
+          className="mb-3"
         />
       )}
-    </div>
+      {isLoading ? (
+        <div role="status" aria-label="Loading the patient queue" className="surface divide-y">
+          {/* Same height as a real row, so nothing below moves when the queue arrives. */}
+          {[0, 1, 2, 3, 4].map((row) => (
+            <div
+              key={row}
+              className="grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_8rem]"
+            >
+              <div className="min-w-0 space-y-2.5">
+                <Skeleton className="h-6 w-48 max-w-full" />
+                <Skeleton className="h-4 w-64 max-w-full" />
+                <Skeleton className="h-4 w-full max-w-md" />
+                <Skeleton className="h-4 w-40 max-w-full" />
+              </div>
+              <Skeleton className="h-24" />
+            </div>
+          ))}
+        </div>
+      ) : !data ? null : found.length === 0 ? (
+        <div className="surface">
+          {searchTerm ? (
+            <EmptyState
+              icon={Search}
+              title={`No patient in the queue matches "${searchTerm}"`}
+              action={
+                <Button variant="outline" onClick={() => setSearchTerm('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Users}
+              title="No patients in the queue"
+              description="Patients appear here after check-in."
+            />
+          )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <div className="surface">
+            {toPrepare.length > 0 ? (
+              <ul className="divide-y">
+                {shown.map((entry) => renderEntry(entry, entry.id === nextId))}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={CircleCheck}
+                size="sm"
+                title="Everyone in the queue is prepared"
+                description="New check-ins appear here."
+              />
+            )}
+            {toPrepare.length > shown.length && (
+              <div className="border-t p-2">
+                <Button variant="ghost" className="w-full" onClick={() => setShowAll(true)}>
+                  Show all {toPrepare.length} patients
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {ready.length > 0 && (
+            <div>
+              <h2 className="mb-2 text-base font-semibold">
+                Ready for the doctor{' '}
+                <span className="text-sm font-normal text-muted-foreground">{ready.length}</span>
+              </h2>
+              <ul className="surface divide-y">
+                {ready.map((entry) => renderEntry(entry, false))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

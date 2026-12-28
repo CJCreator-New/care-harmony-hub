@@ -1,120 +1,150 @@
 # CareHarmony HIMS
 
-CareHarmony HIMS is an enterprise hospital information management system orchestrating clinical workflows, multi-role care coordination, and healthcare administration on a pure Supabase-native architecture.
+The words we use in the code, the documents and on the screen. CareHarmony HIMS is a hospital app: a patient moves from the front desk to the nurse, the doctor, the laboratory, the pharmacy and the bill, and each role hands over to the next.
 
-## Core Architectural Invariants
+## Rules that hold everywhere
 
-- **Pure Supabase-Native Backend**: All backend logic, authorization, and data lifecycle management reside strictly in PostgreSQL (Row-Level Security, triggers, stored procedures) and Deno Edge Functions. Standalone external application microservices are explicitly forbidden (ADR-0007).
-- **Fail-Closed Clinical Safety**: Ambiguous or failing drug-interaction checks, allergy mismatches, or missing vitals halt non-emergency fulfillment automatically.
-- **Strict Role Boundaries**: Seven canonical roles with explicit separation of billing concerns from direct clinical observation.
-- **Unified Branding**: Single canonical platform name is **CareHarmony HIMS**.
+- **Supabase is the whole back end.** Rules, access and data live in PostgreSQL and in Deno edge functions. There is no other server (ADR-0001, ADR-0007).
+- **If a safety check cannot run, the action does not go through.** A medicine whose check failed is not sent, and a discharge without its clearances is not released (ADR-0005).
+- **Seven roles, and billing apart from clinical work.** Doctors and nurses do not see invoices (ADR-0002).
+- **One name.** The product is called **CareHarmony HIMS** (ADR-0011).
 
 ## Language
 
 ### Roles
 
 **User Role**:
-One of seven canonical system access classifications (admin, doctor, nurse, receptionist, pharmacist, lab_technician, patient) that govern permissions, navigation, and workflow transitions.
+One of seven kinds of access: admin, doctor, nurse, receptionist, pharmacist, lab_technician, patient. It decides the pages, the permissions and the notices a person gets.
 _Avoid_: User type, profile level, account type, super_admin
 
 **Admin**:
-The hospital administrator responsible for staff provisioning, system configuration, compliance reporting, and audit log inspection.
+Runs the app for the hospital: staff, settings, reports, bills and the audit log.
 _Avoid_: Superuser, IT admin, manager
 
 **Doctor**:
-The licensed physician with clinical authority to perform consultations, record diagnoses, order laboratory investigations, and prescribe medications.
+Sees patients, writes the note, orders medicines, tests and scans, and signs a discharge.
 _Avoid_: Provider, clinician, physician
 
 **Nurse**:
-The clinical staff member responsible for patient intake, recording vital signs, administering medications, executing care protocols, and triage queue management.
+Takes vital signs, prepares patients, manages the queue, gives medicines and releases a patient at discharge.
 _Avoid_: Medical assistant, caregiver, sister
 
 **Receptionist**:
-The front-desk administrative staff member who registers patients, books appointments, executes check-in, and handles front-desk billing and copay collections.
+Registers patients, books visits, checks people in, makes bills and takes payments. The place is called the front desk.
 _Avoid_: Front desk clerk, receptionist-biller, registrar
 
 **Pharmacist**:
-The licensed medication specialist responsible for prescription review, drug-drug interaction safety checks, inventory dispensing, and medication reconciliation.
+Checks and dispenses prescriptions and keeps the stock.
 _Avoid_: Chemist, druggist, dispensary staff
 
 **Lab Technician**:
-The laboratory specialist responsible for specimen accessioning, running diagnostic assays, recording test results, and escalating critical values.
+Takes samples, enters results, reports scans and sees to it that a doctor hears a critical result.
 _Avoid_: Lab tech, pathologist, tester
 
 **Patient**:
-The individual receiving care whose protected health information (PHI), clinical history, appointments, and prescriptions are managed with hospital-scoped access and available via the patient portal.
+The person who receives care. A patient can have an account for the portal, and sees only their own record there.
 _Avoid_: Client, consumer, customer
 
-### Workflows & Lifecycle States
+### Arrival and visit
 
 **Patient Queue**:
-A shared, priority-ordered department pool (patient_queue) storing arriving patients (status: 'waiting' | 'in_consultation' | 'completed') supporting both doctor self-claim and triage nurse direct routing (ADR-0012). Check-in from front-desk reception automatically generates a waiting queue item.
+The list of patients who are in the hospital today (`patient_queue`). Its states are `waiting`, `called`, `in_prep`, `in_service` and `completed`. Check-in puts a patient in it. A doctor can take the next patient, or a nurse or receptionist can send a patient to a doctor (ADR-0012).
 _Avoid_: Nurse triage queue, waiting room list
 
-**Offline Clinical Queue**:
-A local encrypted IndexedDB synchronization queue capturing routine nurse vitals and progress notes during network drops, with fail-closed gating for high-risk medication, discharge, or billing operations (ADR-0013).
-_Avoid_: Unconstrained offline writes, offline prescribing
-
-**Concurrent Discharge Staging**:
-A parallelized preparation phase of the 4-stage discharge pipeline allowing pharmacy prescription reconciliation and receptionist billing finalization to run concurrently once the doctor signs, gated by an inviolable final nursing release lock (ADR-0014).
-_Avoid_: Uncoordinated discharge, non-sequential checkout
-
-**Moderated Portal Appointment**:
-An appointment workflow where self-registered Tier-1 patient bookings enter 'pending_confirmation' for receptionist verification before calendar slot blocking (ADR-0015).
-_Avoid_: Unfiltered self-booking, instant calendar locks
-
 **Emergency Triage Bypass**:
-An explicit, audited clinical pathway allowing a physician or triage nurse to initiate consultation or emergency intervention on a patient immediately, bypassing routine vital signs intake while logging a mandatory clinical rationale.
+Sending a patient to a doctor without the nurse's preparation. It needs a written reason, which stays in the record.
 _Avoid_: Unchecked walk-in, skip triage
 
 **Consultation**:
-A documented clinical encounter between a patient and a doctor, encompassing clinical notes, differential diagnoses, orders, and treatment recommendations. Completing a consultation encounter updates clinical records but does NOT initiate patient discharge.
-_Avoid_: Visit, appointment session, doctor meeting
+The doctor's part of a visit, with the note, the diagnoses and the orders. On the screen we say "visit". Completing it does not start a discharge (ADR-0009). A completed note is not changed; an addendum is added.
+_Avoid_: Appointment session, doctor meeting
 
-**Discharge Order**:
-An explicit, physician-initiated clinical order that triggers the 4-stage sequential discharge state machine (doctor ➔ pharmacist ➔ billing ➔ nurse ➔ completed).
-_Avoid_: Routine consultation sign-off, check-out
+**Moderated Portal Appointment**:
+A visit that a patient asks for in the portal (`appointment_requests`). The front desk sees it under Portal requests. It blocks no time in the calendar until the front desk has confirmed it (ADR-0015).
+_Avoid_: Self-booking, instant booking
+
+**Offline Clinical Queue**:
+Vital signs that a nurse recorded without a connection. They wait encrypted on the device and are sent later. Dispensing, billing and discharge need the connection (ADR-0013).
+_Avoid_: Offline prescribing, offline mode
+
+### Laboratory
 
 **Lab Order**:
-A physician-initiated diagnostic request progressing through ordered ➔ collected ➔ in_progress ➔ completed.
+A test that a doctor ordered (`lab_orders`). It goes `pending` ➔ `sample_collected` ➔ `completed`, or is `cancelled`. When a sample cannot be used, the same order goes back to `pending`. A scan is a lab order too, and is worked on under Radiology.
 _Avoid_: Test requisition, diagnostic request
 
-**Critical Lab Alert**:
-An automated clinical safety escalation triggered when lab results breach physiological limits, dispatching immediate notifications across an escalation chain (primary ➔ on_call ➔ er_staff) alongside a persistent browser modal requiring signed clinician acknowledgment.
+**Critical Result**:
+A laboratory value or a finding on a scan that a doctor must know now. The row for a laboratory value in `lab_critical_alerts` is a Critical Lab Alert. It shows in a red bar on every page that nobody can close (ADR-0010).
 _Avoid_: High-priority test, panic value
 
+**Read-back**:
+The doctor or nurse repeats the critical result to the laboratory, and the laboratory records it. Only this ends a Critical Result. Marking it as reviewed does not.
+_Avoid_: Acknowledgement, sign-off
+
 **Critical Lab Escalation Queue**:
-A durable, automated background escalation mechanism that monitors unacknowledged critical lab alerts and advances notifications from the ordering doctor to on-call staff (5 minutes) and the emergency department (10 minutes) with SMS/pager dispatch.
-_Avoid_: Polling alert list, manual follow-up
+The notices that the server sends while a Critical Result has no Read-back: the ordering doctor at once, the doctor on call after 5 minutes, the Emergency Department after 10 minutes. They are notices in the app only. The phone calls in the telephone procedure come first.
+_Avoid_: Automatic call, pager alert
 
-**Prescription Approval Workflow**:
-A strict clinical verification state machine (initiated ➔ pending_approval ➔ approved ➔ dispensed ➔ completed) requiring mandatory pharmacist review before medications can be dispensed from the pharmacy.
-_Avoid_: Script, drug order, manual dispensing
+### Medicines
 
-**Emergency Floor Stock Override**:
-A controlled exception to the standard pharmacy dispensing gate allowing immediate administration of STAT/emergency medication from floor stock without pre-dispense pharmacist approval, triggering an immutable audit trail and requiring retrospective pharmacist reconciliation within 2 hours.
-_Avoid_: Off-book dispensing, unverified drug administration
+**Prescription**:
+What the doctor ordered (`prescriptions`). Its state is `prescriptions.status` and nothing else: `pending` ➔ `verified` ➔ `partially_dispensed` or `dispensed`. It waits in `pending_clarification` while the doctor answers a question, and can be `cancelled` (ADR-0004).
+_Avoid_: Script, drug order
 
-**Patient Portal Two-Tier Identity**:
-A safety model for online patient registration: unverified patients can schedule and view future appointments, but access to historical clinical notes, lab results, and medication records remains locked until verified in-person or via authenticated hospital staff confirmation.
-_Avoid_: Immediate full record unmasking, unverified patient access
+**Dispensing**:
+The pharmacist gives out a checked prescription, all of it or a part. The stock goes down in the same step.
+_Avoid_: Manual dispensing, issue
 
 **Fail-Closed Clinical Decision Support (CDS)**:
-A non-negotiable clinical safety invariant where any failure, timeout, or ambiguity in drug interaction or allergy checking blocks automated order fulfillment, demanding an explicit physician override and logged clinical rationale.
-_Avoid_: Fail-open alert, passive warning, advisory notification
+Fixed rules that compare a medicine with the patient's allergies, other medicines, age and weight before it is sent. A dangerous finding cannot be overridden: the medicine is changed or removed. For a smaller one, or when a part of the patient's data is missing, the doctor writes the reason. If the check cannot run at all, nothing is sent. It is not AI.
+_Avoid_: Fail-open alert, passive warning, AI check
+
+**Emergency Floor Stock Override**:
+Giving an emergency medicine from the ward's own stock before a pharmacist has checked it. Decided in ADR-0006, not built yet.
+_Avoid_: Off-book dispensing
+
+### Discharge
+
+**Discharge Workflow**:
+The steps before a patient may leave, on the page Discharge. The doctor signs, pharmacy and billing clear in any order, then the nurse releases (ADR-0014). Anyone in it can send it back with a reason.
+_Avoid_: Checkout, release flow
+
+**Discharge Order**:
+The doctor's signature that starts a Discharge Workflow. Ending a Consultation is not one.
+_Avoid_: Consultation sign-off
+
+**Clearance**:
+One part of a Discharge Workflow that is done: by the doctor, pharmacy, billing or the nurse.
+_Avoid_: Approval stage
+
+### Billing
 
 **Front-Desk Billing**:
-Financial workflows handled at reception covering invoice generation, copayment processing, and initial charge recording.
+Making an invoice and writing down the payment. Receptionists and admins do it. No money moves through the app.
 _Avoid_: Cashiering, bookkeeping
 
 **Billing Boundary**:
-The strict architectural and database row-level security boundary that restricts billing and invoice access exclusively to admin and receptionist roles, forbidding access to clinical roles (doctor, nurse).
-_Avoid_: Clinical billing access, physician invoice review
+The rule that only admins and receptionists see invoices of other people. A patient sees their own (ADR-0002).
+_Avoid_: Clinical billing access
 
-**Discharge Workflow**:
-A strictly sequential 4-stage state machine (doctor ➔ pharmacist ➔ billing ➔ nurse ➔ completed) with reverse-step rejection rollback ensuring clinical clearance, medication reconciliation, financial settlement, and physical release.
-_Avoid_: Checkout, release flow, concurrent clearance
+### Between people
 
-**Patient Portal Access**:
-Immediate, real-time access for verified patients to view their own finalized appointments, dispensed prescriptions, and completed laboratory results via tenant-isolated RLS policies.
-_Avoid_: Embargoed portal, gated patient view
+**Notice**:
+A message in the app that tells the next person to act. It is under the bell. It is never an SMS, an email or a call.
+_Avoid_: Alert, push message
+
+**Task**:
+Work that waits for one person or one role on the page Hand-offs until somebody presses Done.
+_Avoid_: To-do, ticket
+
+**Patient Portal**:
+The pages for patients: visits, prescriptions, results, medical history and messages.
+_Avoid_: Patient app
+
+**Identity Verification**:
+A member of staff has seen the patient and checked who they are. The levels of the portal are decided in ADR-0008.
+_Avoid_: Online verification
+
+**AI Assistance**:
+Optional suggestions for the doctor in a visit. Off until an admin turns it on. No task needs it (ADR-0016).
+_Avoid_: AI diagnosis, copilot
