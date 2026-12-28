@@ -34,6 +34,19 @@ describe('free times of one doctor on one day', () => {
     expect(overlaps('09:14', 15, visit('09:00:00'))).toBe(true);
   });
 
+  it('sees a visit that runs past midnight, in both directions', () => {
+    const late = { scheduled_date: '2026-12-31', scheduled_time: '23:30:00', duration_minutes: 60 };
+    const early = {
+      scheduled_date: '2027-01-01',
+      scheduled_time: '00:15:00',
+      duration_minutes: 30,
+    };
+    expect(overlaps('00:15', 30, late, '2027-01-01')).toBe(true);
+    expect(overlaps('00:30', 30, late, '2027-01-01')).toBe(false);
+    expect(overlaps('23:30', 60, early, '2026-12-31')).toBe(true);
+    expect(overlaps('23:30', 60, late, '2027-01-01')).toBe(false);
+  });
+
   it('follows the slots of the day, not the weekly hours, once the day is laid out', () => {
     const slot = (id: string, start: string, end: string, is_booked: boolean | null) => ({
       id,

@@ -45,6 +45,17 @@ BEGIN
     UPDATE public.appointments SET status = 'scheduled' WHERE id = visit;
     ASSERT false, 'a cancelled visit took back a time that is booked';
   EXCEPTION WHEN exclusion_violation THEN NULL; END;
+  -- Past midnight, in both directions. A visit that starts when the other one ends is fine.
+  INSERT INTO public.appointments (doctor_id, scheduled_date, scheduled_time, duration_minutes) VALUES (dr, '2027-01-05', '23:30', 60);
+  BEGIN
+    INSERT INTO public.appointments (doctor_id, scheduled_date, scheduled_time) VALUES (dr, '2027-01-06', '00:15');
+    ASSERT false, 'a visit runs into one of the day before';
+  EXCEPTION WHEN exclusion_violation THEN NULL; END;
+  INSERT INTO public.appointments (doctor_id, scheduled_date, scheduled_time) VALUES (dr, '2027-01-06', '00:30'), (dr, '2027-01-08', '00:15');
+  BEGIN
+    INSERT INTO public.appointments (doctor_id, scheduled_date, scheduled_time, duration_minutes) VALUES (dr, '2027-01-07', '23:30', 60);
+    ASSERT false, 'a visit runs into one of the day after';
+  EXCEPTION WHEN exclusion_violation THEN NULL; END;
   UPDATE public.appointments SET status = 'checked_in' WHERE id = '00000000-0000-4000-8000-0000000000e2';
   UPDATE public.appointments SET status = 'completed' WHERE id = '00000000-0000-4000-8000-0000000000e2';
 END $$;

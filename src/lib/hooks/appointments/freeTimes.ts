@@ -1,3 +1,5 @@
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
+
 export interface FreeTime {
   /** "09:30" */
   start: string;
@@ -20,6 +22,8 @@ interface Hours {
 }
 
 interface Visit {
+  /** Needed only for a visit that may be on another day than the one asked about. */
+  scheduled_date?: string;
   scheduled_time: string;
   duration_minutes: number | null;
 }
@@ -34,10 +38,18 @@ const toMinutes = (time: string) => {
 const toClock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
+/** The day before, the day and the day after: a visit can run past midnight. */
+export const daysAround = (day: string) =>
+  [-1, 0, 1].map((offset) => format(addDays(parseISO(day), offset), 'yyyy-MM-dd'));
+
 /** True when a visit of `minutes` from `start` runs into one that is booked. */
-export const overlaps = (start: string, minutes: number, visit: Visit) => {
+export const overlaps = (start: string, minutes: number, visit: Visit, day?: string) => {
   const from = toMinutes(start);
-  const visitFrom = toMinutes(visit.scheduled_time);
+  const daysLater =
+    day && visit.scheduled_date
+      ? differenceInCalendarDays(parseISO(visit.scheduled_date), parseISO(day))
+      : 0;
+  const visitFrom = toMinutes(visit.scheduled_time) + daysLater * 24 * 60;
   return (
     from < visitFrom + (visit.duration_minutes ?? DEFAULT_MINUTES) && visitFrom < from + minutes
   );
@@ -65,11 +77,14 @@ export function freeTimes({
   slots,
   hours,
   booked,
+  day,
   now,
 }: {
   slots: Slot[];
   hours: Hours[];
   booked: Visit[];
+  /** The day asked about, when `booked` has visits of the days around it. */
+  day?: string;
   /** "HH:mm" when the day is today: what is past cannot be booked. */
   now?: string;
 }): FreeTime[] {
@@ -89,7 +104,7 @@ export function freeTimes({
     .filter((time) => {
       if (seen.has(time.start) || (now && time.start < now)) return false;
       seen.add(time.start);
-      return !booked.some((visit) => overlaps(time.start, time.minutes, visit));
+      return !booked.some((visit) => overlaps(time.start, time.minutes, visit, day));
     })
     .sort((a, b) => a.start.localeCompare(b.start));
 }

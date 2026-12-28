@@ -10,7 +10,7 @@
 --    This file only stops the same dose from being written down twice: the same line of a
 --    prescription, given within 30 minutes of the other, and both saved within one minute.
 --    Doses that are really minutes apart, and older ones entered one after another, still pass.
---  * Appointments. A doctor or a patient cannot have two that overlap. Existing overlaps stay,
+--  * Appointments. A doctor or a patient cannot have two that overlap, past midnight too. Existing overlaps stay,
 --    and their status can change: the rule looks at a new appointment, one that moves, and one
 --    that takes its time back after it was cancelled.
 --
@@ -69,12 +69,13 @@ BEGIN
     SELECT key FROM (VALUES ('doctor:' || NEW.doctor_id), ('patient:' || NEW.patient_id)) AS keys (key)
      WHERE key IS NOT NULL ORDER BY key
   LOOP
-    PERFORM pg_advisory_xact_lock(hashtextextended(who || ':' || NEW.scheduled_date, 0));
+    PERFORM pg_advisory_xact_lock(hashtextextended(who, 0));
   END LOOP;
   IF EXISTS (
     SELECT 1 FROM public.appointments AS other
      WHERE other.hospital_id = NEW.hospital_id
-       AND other.scheduled_date = NEW.scheduled_date
+       -- The days around it as well: a visit can run past midnight.
+       AND other.scheduled_date BETWEEN NEW.scheduled_date - 1 AND NEW.scheduled_date + 1
        AND other.id <> NEW.id
        AND other.status::text IN ('scheduled', 'checked_in', 'in_progress')
        AND (other.doctor_id = NEW.doctor_id OR other.patient_id = NEW.patient_id)

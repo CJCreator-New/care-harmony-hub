@@ -13,12 +13,12 @@ import {
   tellPatient,
   type PatientNotice,
 } from './appointmentEffects';
-import { freeTimes, overlaps } from './freeTimes';
+import { daysAround, freeTimes, overlaps } from './freeTimes';
 import { localDay, type PriorityLevel } from './useAppointments';
 
-/** Appointments that hold a doctor's time. */
 /** The database refused it: somebody saved an overlapping appointment after the check here. */
 const JUST_BOOKED = '23P01';
+/** Appointments that hold a doctor's time. */
 const HOLDS_TIME = ['scheduled', 'checked_in', 'in_progress'] as const;
 
 /** Portal requests nobody at the desk has answered yet. */
@@ -83,10 +83,10 @@ export function useFreeTimes(doctorId: string, day: string, movingAppointmentId?
           .eq('is_active', true),
         supabase
           .from('appointments')
-          .select('id, scheduled_time, duration_minutes')
+          .select('id, scheduled_date, scheduled_time, duration_minutes')
           .eq('hospital_id', hospital!.id)
           .eq('doctor_id', doctorId)
-          .eq('scheduled_date', day)
+          .in('scheduled_date', daysAround(day))
           .in('status', HOLDS_TIME),
       ]);
       const error = slots.error ?? hours.error ?? booked.error;
@@ -98,6 +98,7 @@ export function useFreeTimes(doctorId: string, day: string, movingAppointmentId?
           slots: slots.data ?? [],
           hours: hours.data ?? [],
           booked: (booked.data ?? []).filter((visit) => visit.id !== movingAppointmentId),
+          day,
           now: day === localDay() ? format(new Date(), 'HH:mm') : undefined,
         }),
       };
@@ -161,25 +162,29 @@ export function useBookAppointment() {
       }
 
       // Read again: another desk may have booked this time since the list was shown.
-      const { data: sameDay, error: sameDayError } = await supabase
+      const { data: nearby, error: nearbyError } = await supabase
         .from('appointments')
-        .select('id, patient_id, doctor_id, scheduled_time, duration_minutes')
+        .select('id, patient_id, doctor_id, scheduled_date, scheduled_time, duration_minutes')
         .eq('hospital_id', hospital.id)
-        .eq('scheduled_date', day)
+        .in('scheduled_date', daysAround(day))
         .in('status', HOLDS_TIME)
         .or(`patient_id.eq.${patientId}${doctor ? `,doctor_id.eq.${doctor.id}` : ''}`);
-      if (sameDayError) throw sameDayError;
-      const clashes = (sameDay ?? []).filter(
-        (visit) => visit.id !== booking.appointmentId && overlaps(time, minutes, visit)
+      if (nearbyError) throw nearbyError;
+      const clashes = (nearby ?? []).filter(
+        (visit) => visit.id !== booking.appointmentId && overlaps(time, minutes, visit, day)
       );
       const own = clashes.find((visit) => visit.patient_id === patientId);
       // Booked on an earlier try that could not close the request: link it, do not book it twice.
       const alreadyBooked =
-        requestId && own?.scheduled_time.slice(0, 5) === time ? own.id : undefined;
+        requestId && own?.scheduled_date === day && own.scheduled_time.slice(0, 5) === time
+          ? own.id
+          : undefined;
       if (!alreadyBooked) {
         if (own) {
           throw new Error(
-            `This patient already has an appointment at ${own.scheduled_time.slice(0, 5)} that day.`
+            own.scheduled_date === day
+              ? `This patient already has an appointment at ${own.scheduled_time.slice(0, 5)} that day.`
+              : `This patient already has an appointment on ${dayAndTime(own.scheduled_date, own.scheduled_time)}.`
           );
         }
         if (clashes.length > 0) {

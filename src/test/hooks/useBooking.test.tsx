@@ -135,6 +135,7 @@ describe('booking an appointment', () => {
             id: 'x',
             patient_id: 'p2',
             doctor_id: 'dr-1',
+            scheduled_date: '2026-12-30',
             scheduled_time: '09:50:00',
             duration_minutes: 20,
           },
@@ -153,6 +154,7 @@ describe('booking an appointment', () => {
             id: 'x',
             patient_id: 'p1',
             doctor_id: 'dr-9',
+            scheduled_date: '2026-12-30',
             scheduled_time: '10:00:00',
             duration_minutes: 15,
           },
@@ -160,6 +162,22 @@ describe('booking an appointment', () => {
       })
     );
     await expect(book()).rejects.toThrow('This patient already has an appointment at 10:00');
+  });
+
+  it('refuses a time that a visit of the evening before runs into', async () => {
+    const late = {
+      id: 'x',
+      patient_id: 'p1',
+      doctor_id: 'dr-9',
+      scheduled_date: '2026-12-29',
+      scheduled_time: '23:30:00',
+      duration_minutes: 60,
+    };
+    db.respond(world({ sameDay: [late] }));
+    await expect(book({ time: '00:15' })).rejects.toThrow(
+      'This patient already has an appointment on Tuesday 29 Dec 2026 at 23:30.'
+    );
+    expect(db.find('appointments', 'insert')).toHaveLength(0);
   });
 
   it('books nothing when the check for clashes fails', async () => {
@@ -210,6 +228,7 @@ describe('moving an appointment', () => {
             id: 'old',
             patient_id: 'p1',
             doctor_id: 'dr-1',
+            scheduled_date: '2026-12-30',
             scheduled_time: '10:05:00',
             duration_minutes: 15,
           },
@@ -310,6 +329,7 @@ describe('confirming a portal request', () => {
             id: 'first',
             patient_id: 'p1',
             doctor_id: 'dr-1',
+            scheduled_date: '2026-12-30',
             scheduled_time: '10:00:00',
             duration_minutes: 15,
           },

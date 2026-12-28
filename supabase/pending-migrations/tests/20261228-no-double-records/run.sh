@@ -23,11 +23,14 @@ sql -d app -f "$pending/20261228_no_double_records.sql" -f "$pending/20261228_no
 race() {
   sql -d app -c "BEGIN; $1; SELECT pg_sleep(2); COMMIT;" >/dev/null & first=$!
   sleep 0.7
-  if sql -d app -c "$1" 2>"$work/second"; then echo "$2: both were saved" >&2; exit 1; fi
+  if sql -d app -c "${3:-$1}" 2>"$work/second"; then echo "$2: both were saved" >&2; exit 1; fi
   grep -q "a moment ago" "$work/second" || { cat "$work/second" >&2; exit 1; }
   wait "$first"
 }
 race "INSERT INTO medication_administrations (prescription_item_id, status) VALUES ('00000000-0000-4000-8000-0000000000b1', 'given')" "dose"
 race "INSERT INTO appointments (doctor_id, scheduled_time) VALUES ('00000000-0000-4000-8000-0000000000d5', '11:00')" "appointment"
+# The same, with the second one on the next day.
+visit="INSERT INTO appointments (doctor_id, scheduled_date, scheduled_time, duration_minutes) VALUES ('00000000-0000-4000-8000-0000000000d6',"
+race "$visit '2027-01-05', '23:30', 60)" "appointment over midnight" "$visit '2027-01-06', '00:15', 30)"
 
 echo "no double records: $(sql -d app -At -f "$here/assertions.sql" | tail -1)"
