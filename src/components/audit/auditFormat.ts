@@ -1,3 +1,5 @@
+import type { Json } from '@/integrations/supabase/types';
+
 /**
  * Shows a table as stacked rows on a phone. There is one copy of each row in the page, so names
  * and entries are not read twice. Column headings are hidden there: cells must make sense alone.
@@ -12,5 +14,12 @@ export const codeToWords = (code: string) => {
 };
 
 /** The recorded details as text, or an empty string when there are none. */
-export const detailsText = (details: Record<string, unknown> | null | undefined) =>
-  details && Object.keys(details).length > 0 ? JSON.stringify(details) : '';
+export const detailsText = (details: Json | undefined) =>
+  details && (typeof details !== 'object' || Object.keys(details).length > 0)
+    ? JSON.stringify(details)
+    : '';
+
+/** The person's full name, or a plain note when the profile has none. */
+export const personName = (
+  person: { first_name: string | null; last_name: string | null } | null | undefined
+) => [person?.first_name, person?.last_name].filter(Boolean).join(' ') || 'Name not on record';

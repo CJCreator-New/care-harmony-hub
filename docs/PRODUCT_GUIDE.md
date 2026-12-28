@@ -126,7 +126,8 @@ governs it.
 - **Offline-first (ADR-0013)**: routine vitals and progress notes queue in an
   encrypted IndexedDB store (`src/modules/offline-store`) and replay on
   reconnection. Critical actions (dispensing, discharge, billing) are disabled
-  offline.
+  offline. Doses given during an outage are recorded afterwards with the time they
+  were given, up to 12 hours back; the repeat-dose check uses that time.
 - Emergency Triage Bypass lets a physician or triage nurse start care
   immediately, skipping routine vitals with a mandatory logged rationale.
 
@@ -192,8 +193,9 @@ completed`; only a pharmacist may approve/dispense (ADR-0004).
 - **Doctor** — owns the encounter: history, examination, diagnosis, lab orders,
   prescriptions, telemedicine, voice notes, discharge order. Reviews AI
   differential/treatment suggestions as decision support only.
-- **Nurse** — intake, vitals and NEWS2, queue push/routing, care protocols,
-  medication administration against the approved prescription, discharge release.
+- **Nurse** — intake, vitals and NEWS2, allergies and current medicines on the
+  patient record (doctors edit these too), queue push/routing, medication
+  administration against the approved prescription, discharge release.
 - **Receptionist** — registration, appointment management, check-in, portal
   request moderation, front-desk billing and copays.
 - **Pharmacist** — reviews and approves prescriptions, runs interaction checks,

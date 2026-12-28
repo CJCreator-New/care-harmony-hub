@@ -218,7 +218,58 @@ const labSeed = [
   [5, 'Arterial blood gas', 'pending', 'urgent', false, 'Biochemistry', 'arterial blood'],
 ] as const;
 
-export const lab_orders: Row[] = labSeed.map(
+/** Scans are lab orders of the category Radiology. One waits for the safety check, one for the report. */
+const imagingSeed = [
+  [4, 'Ultrasound abdomen and pelvis', 'pending', 'normal', 'Pain on the right side for two days'],
+  [6, 'CT head and brain', 'in_progress', 'urgent', 'Fall from a scooter, one episode of vomiting'],
+  [1, 'X-ray chest', 'completed', 'normal', 'Cough for three weeks'],
+] as const;
+
+const imaging_orders: Row[] = imagingSeed.map(
+  ([patientIndex, test_name, status, priority, clinicalIndication], index) => ({
+    id: uuid(5, index + 51),
+    hospital_id: HOSPITAL_ID,
+    patient_id: patientRef(patientIndex).id,
+    ordered_by: staffRef(0).id,
+    test_name,
+    test_category: 'Radiology',
+    status,
+    priority,
+    is_critical: false,
+    critical_notified: false,
+    critical_notified_at: null,
+    results: {
+      imaging: {
+        modality: (['ultrasound', 'ct', 'xray'] as const)[index],
+        anatomicalRegion: (['abdomen_pelvis', 'brain_head', 'chest'] as const)[index],
+        contrastProtocol: 'none',
+        clinicalIndication,
+        ...(status !== 'pending' && {
+          preScanSafety: { clearedAt: minutesAgo(40), clearedBy: staffRef(4).id },
+        }),
+      },
+      ...(status === 'completed' && {
+        report: {
+          findings: 'Both lungs are clear. The heart is of normal size.',
+          impression: 'Normal chest X-ray.',
+          radiologistName: 'Dr Ananya Krishnan',
+          finalizedAt: minutesAgo(25),
+        },
+      }),
+    },
+    result_notes: null,
+    ordered_at: minutesAgo(90 - index * 20),
+    completed_at: status === 'completed' ? minutesAgo(25) : null,
+    created_at: minutesAgo(90 - index * 20),
+    updated_at: minutesAgo(25),
+    patient: patientRef(patientIndex),
+    patients: patientRef(patientIndex),
+    ordered_by_profile: staffRef(0),
+    doctor: staffRef(0),
+  })
+);
+
+const sample_orders: Row[] = labSeed.map(
   (
     [patientIndex, test_name, status, priority, is_critical, test_category, specimen_type],
     index
@@ -249,6 +300,8 @@ export const lab_orders: Row[] = labSeed.map(
     doctor: staffRef(0),
   })
 );
+
+export const lab_orders: Row[] = [...sample_orders, ...imaging_orders];
 
 const prescriptionSeed = [
   [0, 'pending', 'Metformin', '500 mg', 'Twice daily', 'normal'],
@@ -380,7 +433,7 @@ export const invoices: Row[] = [
 }));
 
 export const consultations: Row[] = [
-  [1, 'treatment', 2],
+  [1, 'clinical_assessment', 2],
   [0, 'completed', 5],
 ].map(([patientIndex, status, current_step], index) => ({
   id: uuid(11, index + 1),

@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   MODALITY_CONFIGS,
-  DICOM_WINDOW_PRESETS,
   validatePreScanSafety,
   CRITICAL_RADIOLOGY_FINDINGS,
-  validateCriticalReadBack,
-  evaluateCriticalAlertSla,
   PreScanSafetyChecklist,
 } from '@/lib/clinical/radiologyWorkflowRules';
 
@@ -45,7 +42,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(false);
-      expect(result.blockers.some((b) => b.includes('pregnancy verification'))).toBe(true);
+      expect(result.blockers.some((b) => b.startsWith('Ask about pregnancy'))).toBe(true);
     });
 
     it('should block ionizing radiation when patient is confirmed pregnant', () => {
@@ -59,7 +56,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(false);
-      expect(result.blockers.some((b) => b.includes('Patient is confirmed PREGNANT'))).toBe(true);
+      expect(result.blockers.some((b) => b.startsWith('The patient is pregnant'))).toBe(true);
     });
 
     it('should clear pregnancy gate when test is verified negative', () => {
@@ -87,7 +84,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(false);
-      expect(result.blockers.some((b) => b.includes('Severe renal impairment'))).toBe(true);
+      expect(result.blockers.some((b) => b.includes('IV contrast can damage them'))).toBe(true);
     });
 
     it('should warn and suggest IV hydration when eGFR is 30-44 mL/min for CT contrast', () => {
@@ -101,7 +98,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(true); // warning only, not blocked
-      expect(result.warnings.some((w) => w.includes('pre-hydration'))).toBe(true);
+      expect(result.warnings.some((w) => w.includes('fluids before the contrast'))).toBe(true);
     });
 
     it('should block Gadolinium MRI contrast when eGFR < 30 mL/min due to NSF risk', () => {
@@ -115,7 +112,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(false);
-      expect(result.blockers.some((b) => b.includes('Nephrogenic Systemic Fibrosis'))).toBe(true);
+      expect(result.blockers.some((b) => b.includes('Gadolinium'))).toBe(true);
     });
 
     it('should block MRI scan if patient has cardiac pacemaker or ferromagnetic implant', () => {
@@ -129,7 +126,7 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
 
       const result = validatePreScanSafety(checklist);
       expect(result.cleared).toBe(false);
-      expect(result.blockers.some((b) => b.includes('PACEMAKER'))).toBe(true);
+      expect(result.blockers.some((b) => b.includes('pacemaker'))).toBe(true);
     });
 
     it('should clear fully compliant pre-scan checklist', () => {
@@ -149,25 +146,6 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
       expect(result.cleared).toBe(true);
       expect(result.blockers.length).toBe(0);
       expect(result.warnings.length).toBe(0);
-    });
-  });
-
-  describe('Decision A3: DICOM / PACS Window / Level Tissue Density Presets', () => {
-    it('should define correct Hounsfield Unit window settings for standard tissues', () => {
-      expect(DICOM_WINDOW_PRESETS.lung.windowWidth).toBe(1500);
-      expect(DICOM_WINDOW_PRESETS.lung.windowCenter).toBe(-600);
-
-      expect(DICOM_WINDOW_PRESETS.bone.windowWidth).toBe(2000);
-      expect(DICOM_WINDOW_PRESETS.bone.windowCenter).toBe(300);
-
-      expect(DICOM_WINDOW_PRESETS.soft_tissue.windowWidth).toBe(400);
-      expect(DICOM_WINDOW_PRESETS.soft_tissue.windowCenter).toBe(40);
-
-      expect(DICOM_WINDOW_PRESETS.brain.windowWidth).toBe(80);
-      expect(DICOM_WINDOW_PRESETS.brain.windowCenter).toBe(40);
-
-      expect(DICOM_WINDOW_PRESETS.stroke.windowWidth).toBe(40);
-      expect(DICOM_WINDOW_PRESETS.stroke.windowCenter).toBe(40);
     });
   });
 
@@ -197,67 +175,6 @@ describe('Workflow 8: Radiology, PACS, Pre-Scan Safety & Diagnostic Reporting', 
       expect(codes).toContain('PE-MASSIVE');
       expect(codes).toContain('PNEUMO-PERITONEUM');
       expect(codes).toContain('CORD-COMPRESS');
-    });
-
-    it('should enforce doctor name, phone, and verbal read-back confirmation', () => {
-      const invalidDetails = {
-        orderingDoctorName: '',
-        doctorPhoneNumber: '',
-        readBackConfirmed: false,
-        calledAt: new Date().toISOString(),
-        radiologistName: 'Dr. Shah',
-      };
-
-      const result1 = validateCriticalReadBack(invalidDetails);
-      expect(result1.valid).toBe(false);
-      expect(result1.error).toContain('physician name');
-
-      const missingConfirmation = {
-        ...invalidDetails,
-        orderingDoctorName: 'Dr. John Doe',
-        doctorPhoneNumber: '+91 98765 43210',
-        readBackConfirmed: false,
-      };
-      const result2 = validateCriticalReadBack(missingConfirmation);
-      expect(result2.valid).toBe(false);
-      expect(result2.error).toContain('read-back confirmation is required');
-
-      const validDetails = {
-        ...missingConfirmation,
-        readBackConfirmed: true,
-      };
-      const result3 = validateCriticalReadBack(validDetails);
-      expect(result3.valid).toBe(true);
-    });
-
-    it('should calculate 30-minute SLA countdown for pending critical findings', () => {
-      const findingTime = new Date('2026-09-11T10:00:00Z');
-      const now1015 = new Date('2026-09-11T10:15:00Z'); // 15 mins elapsed
-
-      const slaActive = evaluateCriticalAlertSla(findingTime, null, now1015);
-      expect(slaActive.isCompleted).toBe(false);
-      expect(slaActive.isBreached).toBe(false);
-      expect(slaActive.slaMinutesRemaining).toBe(15);
-      expect(slaActive.badgeVariant).toBe('secondary');
-
-      const now1035 = new Date('2026-09-11T10:35:00Z'); // 35 mins elapsed (breached)
-      const slaBreached = evaluateCriticalAlertSla(findingTime, null, now1035);
-      expect(slaBreached.isCompleted).toBe(false);
-      expect(slaBreached.isBreached).toBe(true);
-      expect(slaBreached.slaMinutesRemaining).toBe(0);
-      expect(slaBreached.badgeVariant).toBe('destructive');
-      expect(slaBreached.statusLabel).toContain('SLA BREACHED');
-    });
-
-    it('should record SLA compliance when read-back is completed within 30 minutes', () => {
-      const findingTime = new Date('2026-09-11T10:00:00Z');
-      const notifiedTime = new Date('2026-09-11T10:12:00Z'); // notified in 12 mins
-
-      const slaCompleted = evaluateCriticalAlertSla(findingTime, notifiedTime);
-      expect(slaCompleted.isCompleted).toBe(true);
-      expect(slaCompleted.isBreached).toBe(false);
-      expect(slaCompleted.badgeVariant).toBe('default');
-      expect(slaCompleted.statusLabel).toContain('Closed-Loop Confirmed');
     });
   });
 });

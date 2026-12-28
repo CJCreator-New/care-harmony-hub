@@ -85,13 +85,15 @@ describe('RecordVitalsModal', () => {
     expect(fake.written('vital_signs')).toEqual([]);
   });
 
-  it('says the doctor has a notice only after one was sent', async () => {
+  it('says that a notice was sent only after one was, and who can have it', async () => {
     open();
     type(/SpO2/, '84');
     expect(screen.getByText(/the doctor must know now/)).toBeInTheDocument();
-    expect(screen.queryByText(/has a notice/)).toBeNull();
+    expect(screen.queryByText(/Notice sent/)).toBeNull();
     save();
-    expect(await screen.findByText('The doctor has a notice.')).toBeInTheDocument();
+    expect(await screen.findByText('Notice sent to 1 person.')).toBeInTheDocument();
+    // With no active doctor it goes to the administrators, so "the doctor has it" is not certain.
+    expect(screen.getByText(/or to the administrators if no other doctor is active/)).toBeVisible();
     expect(trigger).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'vitals.critical_alert',
@@ -111,7 +113,7 @@ describe('RecordVitalsModal', () => {
     type(/SpO2/, '84');
     save();
     expect(await screen.findByText(/Not sent. Call the doctor now/)).toBeInTheDocument();
-    expect(screen.queryByText(/has a notice/)).toBeNull();
+    expect(screen.queryByText(/Notice sent/)).toBeNull();
   });
 
   it('still tells the doctor when saving fails, and keeps the readings', async () => {

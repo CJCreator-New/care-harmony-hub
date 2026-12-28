@@ -25,6 +25,8 @@ export interface LineEdit {
 
 export type LineField = 'givenBefore' | 'quantity' | 'stock' | 'confirmed' | 'batch' | 'supplier';
 
+export const fieldId = (itemId: string, field: LineField) => `dispense-${itemId}-${field}`;
+
 export interface Line {
   item: PrescriptionItem;
   /** `null`: some was given earlier, and nobody wrote down how many. */
@@ -79,9 +81,7 @@ export function dispenseLines(
       remaining === null
         ? ''
         : String(
-            chosen && !isOutside && !expired
-              ? Math.min(remaining, chosen.current_stock)
-              : remaining
+            chosen && !isOutside && !expired ? Math.min(remaining, chosen.current_stock) : remaining
           );
     const quantity = edit.quantity ?? suggested;
     const amount = wholeNumber(quantity);

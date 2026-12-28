@@ -52,7 +52,7 @@ function Receipt({ invoice }: { invoice: Invoice }) {
   );
   return (
     <article
-      aria-label={`Receipt for invoice ${invoice.invoice_number}`}
+      aria-label={`${paid > 0 ? 'Receipt' : 'Bill'} for invoice ${invoice.invoice_number}`}
       className="space-y-5 rounded-xl border p-4 text-sm sm:p-6 print:rounded-none print:border-0 print:p-0"
     >
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3 border-b pb-4">
@@ -61,7 +61,7 @@ function Receipt({ invoice }: { invoice: Invoice }) {
           <p className="font-semibold">
             {invoice.status === 'cancelled'
               ? 'Cancelled invoice'
-              : balance > 0
+              : paid === 0
                 ? 'Invoice'
                 : 'Invoice and receipt'}
           </p>
@@ -77,7 +77,7 @@ function Receipt({ invoice }: { invoice: Invoice }) {
         </p>
         {invoice.patient && (
           <p>
-            MRN <span className="identifier">{invoice.patient.mrn}</span>
+            <span className="identifier">{invoice.patient.mrn}</span>
           </p>
         )}
       </div>
@@ -181,7 +181,9 @@ export function ReceiptDialog({ open, onOpenChange, invoiceId }: ReceiptDialogPr
           body > [role="dialog"] > button { display: none !important; }
         `}</style>
         <DialogHeader className="print:hidden">
-          <DialogTitle>Invoice and receipt</DialogTitle>
+          <DialogTitle>
+            {invoice && paidOn(invoice) === 0 ? 'Bill' : 'Bill and receipt'}
+          </DialogTitle>
           <DialogDescription>
             {isError
               ? 'It cannot be printed until it has been read.'

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { DataError, StatValue } from '@/components/common/DataStatus';
+import { DataError } from '@/components/common/DataStatus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonTable } from '@/components/ui/skeleton';
-import { Stat, StatGroup } from '@/components/ui/stat-group';
 import {
   Select,
   SelectContent,
@@ -32,7 +31,7 @@ import {
   CONSULTATION_STEPS,
   useGetOrCreateConsultation,
 } from '@/hooks/useConsultations';
-import { differenceInHours, format, isToday } from 'date-fns';
+import { differenceInHours, format } from 'date-fns';
 import { StartConsultationModal } from '@/components/consultations/StartConsultationModal';
 import { usePermissions } from '@/hooks/usePermissions';
 
@@ -93,24 +92,6 @@ export default function ConsultationsPage() {
     return differenceInHours(new Date(), new Date(referenceTime)) > 24;
   };
 
-  const latestConsultationDate = consultations?.[0]?.created_at
-    ? new Date(consultations[0].created_at)
-    : null;
-  const todaysTotal = consultations?.filter((c) => isToday(new Date(c.created_at))).length || 0;
-  const fallbackDayTotal = latestConsultationDate
-    ? consultations?.filter(
-        (c) =>
-          format(new Date(c.created_at), 'yyyy-MM-dd') ===
-          format(latestConsultationDate, 'yyyy-MM-dd')
-      ).length || 0
-    : 0;
-  const totalLabel =
-    todaysTotal > 0
-      ? "Today's total"
-      : latestConsultationDate
-        ? `Latest activity (${format(latestConsultationDate, 'd MMM')})`
-        : "Today's total";
-
   const open = consultations?.filter((c) => c.status !== 'completed') ?? [];
   const overdueCount = open.filter(isStaleConsultation).length;
   const isFiltered = searchTerm !== '' || statusFilter !== 'all';
@@ -118,25 +99,6 @@ export default function ConsultationsPage() {
     setSearchTerm('');
     setStatusFilter('all');
   };
-
-  const figures = [
-    {
-      label: 'Active',
-      value: open.length - overdueCount,
-      hint: `${overdueCount} overdue`,
-    },
-    {
-      label: 'In assessment',
-      value: open.filter((c) => c.status === 'clinical_assessment').length,
-    },
-    { label: 'Pending handoff', value: open.filter((c) => c.status === 'handoff').length },
-    {
-      label: totalLabel,
-      value: todaysTotal > 0 ? todaysTotal : fallbackDayTotal,
-      hint:
-        todaysTotal === 0 && latestConsultationDate ? 'most recent day with records' : undefined,
-    },
-  ];
 
   const renderStatus = (consultation: ConsultationRow) => {
     const step = CONSULTATION_STEPS.find((s) => s.status === consultation.status);
@@ -326,24 +288,6 @@ export default function ConsultationsPage() {
             </>
           )}
         </section>
-
-        <StatGroup>
-          {figures.map((figure) => (
-            <Stat
-              key={figure.label}
-              label={figure.label}
-              hint={isLoading || isError ? undefined : figure.hint}
-              value={
-                <StatValue
-                  isLoading={isLoading}
-                  isError={isError}
-                  value={figure.value}
-                  resource={figure.label}
-                />
-              }
-            />
-          ))}
-        </StatGroup>
       </div>
 
       {canStartConsultation && (

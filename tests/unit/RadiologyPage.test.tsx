@@ -1,5 +1,6 @@
 /** The radiology screens from order to read-back, on a recorded database. */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { imagingOf } from '@/components/radiology/imaging';
@@ -15,6 +16,10 @@ const db = await vi.hoisted(async () =>
 const triggerWorkflow = vi.hoisted(() => vi.fn());
 const role = vi.hoisted(() => ({
   current: 'lab_technician' as 'doctor' | 'lab_technician' | 'nurse',
+}));
+vi.mock('sonner', async (original) => ({
+  ...(await original<typeof import('sonner')>()),
+  toast: { success: vi.fn(), warning: vi.fn() },
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: db.client }));
 vi.mock('@/contexts/AuthContext', () => ({
@@ -188,7 +193,7 @@ describe('images', () => {
     ];
     render(<RadiologyPage />);
     fireEvent.click((await screen.findAllByRole('button', { name: /^Images/ }))[0]);
-    expect(await screen.findByRole('link', { name: /Open this study/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /Open this scan/ })).toHaveAttribute(
       'href',
       'https://pacs.example.in/study/7'
     );
@@ -213,11 +218,18 @@ describe('report and read-back', () => {
     answer(/Which finding/, /Pneumoperitoneum/);
     press('Sign report');
     expect(await screen.findByText('Record the read-back')).toBeInTheDocument();
-    expect(await screen.findByText('No doctor was messaged. Phone the ordering doctor now.'));
+    // `told` was 0, so the screen must not say that the doctor knows.
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Report signed.',
+      expect.objectContaining({
+        description: 'No doctor was messaged. Phone the ordering doctor now.',
+      })
+    );
     expect(schemaProblems('lab_orders', written()[0], 'update')).toEqual([]);
 
     const save = screen.getByRole('button', { name: 'Save read-back' });
     expect(save).toBeDisabled();
+    await screen.findByRole('radiogroup', { name: /Who read it back/ });
     answer(/Who read it back/, /Dr Asha Rao, ordered this test.*98400 12345/);
     answer(/How did you reach them/, 'By phone');
     fireEvent.click(screen.getByLabelText(/They said the patient/));

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { isValidRoleTransition } from '@/utils/roleInterconnectionValidator';
+import { isValidRoleTransition } from './roleTransition';
 import { getRoleLabel } from '@/types/rbac';
 import { UserRole } from '@/types/auth';
 import { Button } from '@/components/ui/button';

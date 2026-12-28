@@ -152,7 +152,7 @@ export class DataMaskingService {
     {
       field: 'ssn',
       pattern: /^\d{3}-?\d{2}-?\d{4}$/,
-      maskFunction: (value: string) => value.replace(/(\d{3})-?(\d{2})-?(\d{4})/, 'XXX-XX-$3')
+      maskFunction: (value: string) => value.replace(/(\d{3})-?(\d{2})-?(\d{4})/, 'XXX-XX-$3'),
     },
     {
       field: 'medical_record_number',
@@ -165,23 +165,24 @@ export class DataMaskingService {
         const maskLength = Math.min(numbers.length - 1, 4); // Max 4 asterisks
         const asterisks = '*'.repeat(maskLength);
         return `MRN-${parts[1]}-${keepFirst}${asterisks}`;
-      }
+      },
     },
     {
       field: 'insurance_id',
       pattern: /^INS-[A-Z]{3}-\d+$/,
-      maskFunction: (value: string) => value.replace(/(INS-[A-Z]{3}-)(\d+)/, '$11****')
+      maskFunction: (value: string) => value.replace(/(INS-[A-Z]{3}-)(\d+)/, '$11****'),
     },
     {
       field: 'credit_card',
       pattern: /^\d{4}-?\d{4}-?\d{4}-?\d{4}$/,
-      maskFunction: (value: string) => value.replace(/(\d{4})-?(\d{4})-?(\d{4})-?(\d{4})/, 'XXXX-XXXX-XXXX-$4')
+      maskFunction: (value: string) =>
+        value.replace(/(\d{4})-?(\d{4})-?(\d{4})-?(\d{4})/, 'XXXX-XXXX-XXXX-$4'),
     },
     {
       field: 'phone',
       pattern: /[+\d][\d\s\-()]{3,}/,
-      maskFunction: (value: string) => value.replace(/\d{3}$/, 'XXX')
-    }
+      maskFunction: (value: string) => value.replace(/\d{3}$/, 'XXX'),
+    },
   ];
 
   /**
@@ -191,9 +192,9 @@ export class DataMaskingService {
     const masked = { ...data };
     const fields = fieldsToMask || this.getSensitiveFields();
 
-    fields.forEach(field => {
+    fields.forEach((field) => {
       if (masked[field]) {
-        const rule = this.maskingRules.find(r => r.field === field);
+        const rule = this.maskingRules.find((r) => r.field === field);
         if (rule && rule.pattern.test(masked[field])) {
           masked[field] = rule.maskFunction(masked[field]);
         }
@@ -208,14 +209,21 @@ export class DataMaskingService {
    */
   containsSensitiveData(data: Record<string, any>): boolean {
     const sensitiveFields = this.getSensitiveFields();
-    return sensitiveFields.some(field => data[field] !== undefined);
+    return sensitiveFields.some((field) => data[field] !== undefined);
   }
 
   /**
    * Get list of sensitive fields
    */
   private getSensitiveFields(): string[] {
-    return ['ssn', 'medical_record_number', 'insurance_id', 'credit_card', 'phone', 'date_of_birth'];
+    return [
+      'ssn',
+      'medical_record_number',
+      'insurance_id',
+      'credit_card',
+      'phone',
+      'date_of_birth',
+    ];
   }
 
   /**
@@ -226,65 +234,9 @@ export class DataMaskingService {
   }
 }
 
-// Secure data transmission service
-export class SecureTransmissionService {
-  private encryptionService: FieldEncryptionService;
-
-  constructor() {
-    this.encryptionService = new FieldEncryptionService();
-  }
-
-  /**
-   * Prepare data for secure transmission
-   */
-  async prepareForTransmission(data: Record<string, any>, sensitiveFields: string[]): Promise<{
-    data: Record<string, any>;
-    encryptionMetadata: Record<string, EncryptedData>;
-  }> {
-    const transmissionData = { ...data };
-    const encryptionMetadata: Record<string, EncryptedData> = {};
-
-    const fieldsToEncrypt = sensitiveFields.filter((field) => transmissionData[field]);
-    if (fieldsToEncrypt.length > 0) {
-      const encrypted = await this.encryptionService.encryptFields(
-        fieldsToEncrypt.map((field) => String(transmissionData[field]))
-      );
-      fieldsToEncrypt.forEach((field, i) => {
-        encryptionMetadata[field] = encrypted[i];
-        transmissionData[field] = `__ENCRYPTED__${encrypted[i].keyVersion}`;
-      });
-    }
-
-    return { data: transmissionData, encryptionMetadata };
-  }
-
-  /**
-   * Restore data after secure transmission
-   */
-  async restoreFromTransmission(
-    data: Record<string, any>,
-    encryptionMetadata: Record<string, EncryptedData>
-  ): Promise<Record<string, any>> {
-    const restored = { ...data };
-
-    const entries = Object.entries(encryptionMetadata).filter(
-      ([field]) => typeof restored[field] === 'string' && restored[field].startsWith('__ENCRYPTED__')
-    );
-    if (entries.length > 0) {
-      const decrypted = await this.encryptionService.decryptFields(entries.map(([, enc]) => enc));
-      entries.forEach(([field], i) => {
-        restored[field] = decrypted[i];
-      });
-    }
-
-    return restored;
-  }
-}
-
 // Singleton instances
 export const fieldEncryption = new FieldEncryptionService();
 export const dataMasking = new DataMaskingService();
-export const secureTransmission = new SecureTransmissionService();
 
 const ENCRYPTED_TOKEN_PREFIX = '__ENCRYPTED__';
 
@@ -305,7 +257,9 @@ export async function decryptRecordFields<T extends Record<string, any>>(
 
   const fields = Object.keys(metadata).filter((field) => {
     const value = record[field];
-    return typeof value === 'string' && value.startsWith(ENCRYPTED_TOKEN_PREFIX) && !!metadata[field];
+    return (
+      typeof value === 'string' && value.startsWith(ENCRYPTED_TOKEN_PREFIX) && !!metadata[field]
+    );
   });
   if (fields.length === 0) return record;
 

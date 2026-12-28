@@ -1,27 +1,21 @@
-/**
- * Audit Log Viewer Component
- * Admin-only dashboard for viewing and filtering activity logs
- * Supports pagination, filtering, sorting, and CSV export for compliance
- */
-
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { usePermissions } from '@/hooks/usePermissions';
+import { Download, RefreshCw } from 'lucide-react';
+
 import {
-  useActivityLogsPaginated,
-  useActivityLogFilterOptions,
-  ActivityLogFilterParams,
-} from '@/hooks/useActivityLogsPaginated';
-import { downloadLogsAsCSV, generateCSVWithMetadata } from '@/utils/auditLogExport';
-import { useAuth } from '@/contexts/AuthContext';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { DataError } from '@/components/common/DataStatus';
+  codeToWords,
+  detailsText,
+  personName,
+  STACKED_ON_PHONE,
+} from '@/components/audit/auditFormat';
 import { DataExportTool } from '@/components/audit/DataExportTool';
-import { codeToWords, detailsText, STACKED_ON_PHONE } from '@/components/audit/auditFormat';
+import { DataError } from '@/components/common/DataStatus';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
 import {
   Select,
   SelectContent,
@@ -29,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -37,212 +32,157 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Pagination } from '@/components/ui/pagination';
-import { AlertCircle, Download, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner';
-import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  readAllActivityLogs,
+  useActivityLogFilterOptions,
+  useActivityLogsPaginated,
+  type ActivityLogFilters,
+} from '@/hooks/useActivityLogsPaginated';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { usePermissions } from '@/hooks/usePermissions';
+import { auditLogCsv } from '@/utils/auditLogExport';
+import { recordActivity } from '@/utils/auditLogQueue';
+import { downloadCsv } from '@/utils/csv';
 
-/** Radix Select throws on an empty-string item value, so "all" uses a sentinel. */
-const ALL_OPTION = '__all__';
+/** Radix Select throws on an empty item value, so "all" has a value of its own. */
+const ALL = '__all__';
+const NO_FILTERS: ActivityLogFilters = { sortBy: 'created_at', sortOrder: 'desc' };
 
-export interface AuditLogViewerProps {
-  pageSize?: number;
-  showUserAgent?: boolean;
-}
-
-/**
- * Main Audit Log Viewer Component
- * Displays activity logs in a paginated, filterable table
- */
-export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLogViewerProps) {
-  // FUNC-17: usePermissions() has no `hasPermission`; calling it crashed the page.
+/** Who did what in this hospital. Only an admin can read it. */
+export function AuditLogViewer({ pageSize = 50 }: { pageSize?: number }) {
   const { can } = usePermissions();
-  const { hospital, profile } = useAuth();
+  const { hospital, user } = useAuth();
+  const mayRead = can('audit-logs');
 
-  const hasAuditPermission = can('audit-logs');
-
-  // Filter state
   const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<ActivityLogFilterParams>({
+  const [chosen, setChosen] = useState<ActivityLogFilters>(NO_FILTERS);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exported, setExported] = useState<{ failed: boolean; text: string } | null>(null);
+  const searchQuery = useDebouncedValue(chosen.searchQuery, 300);
+  const filters = { ...chosen, searchQuery };
+
+  const { data, isLoading, isError, isFetching, refetch } = useActivityLogsPaginated(
+    filters,
     page,
     pageSize,
-    sortBy: 'created_at',
-    sortOrder: 'desc',
-  });
+    mayRead
+  );
+  const options = useActivityLogFilterOptions(mayRead);
 
-  // Date range state
-  const [startDate, setStartDate] = useState<string>('');
-  const [endDate, setEndDate] = useState<string>('');
+  if (!mayRead) return <p>You do not have permission to view the audit log.</p>;
 
-  // Query data
-  const { data, isLoading, error, refetch } = useActivityLogsPaginated(filters, hasAuditPermission);
-
-  const { data: filterOptions, isLoading: isLoadingFilters } =
-    useActivityLogFilterOptions(hasAuditPermission);
-
-  // Handle filter changes
-  const handleFilterChange = (key: keyof ActivityLogFilterParams, value: any) => {
+  const change = (changes: Partial<ActivityLogFilters>) => {
     setPage(1);
-    setFilters((prev) => ({
-      ...prev,
-      [key]: value,
-      page: 1,
-    }));
+    setExported(null);
+    setChosen((before) => ({ ...before, ...changes }));
+  };
+  const toPage = (next: number) => {
+    setPage(next);
+    window.scrollTo({ top: 0 });
   };
 
-  // Handle date range filter
-  const handleDateRangeChange = (start: string, end: string) => {
-    setStartDate(start);
-    setEndDate(end);
-
-    const filters: ActivityLogFilterParams = {
-      page: 1,
-      pageSize,
-      sortBy: 'created_at',
-      sortOrder: 'desc',
-    };
-
-    if (start) {
-      filters.startDate = new Date(start);
-    }
-    if (end) {
-      filters.endDate = new Date(end);
-    }
-
-    setFilters(filters);
-    setPage(1);
-  };
-
-  // Handle pagination
-  const handlePageChange = (newPage: number) => {
-    setPage(newPage);
-    setFilters((prev) => ({
-      ...prev,
-      page: newPage,
-    }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Handle CSV export
-  const handleExport = () => {
-    if (!data?.logs || data.logs.length === 0) {
-      toast.error('No logs to export');
-      return;
-    }
-
+  const exportAll = async () => {
+    if (!hospital || !user) return;
+    setIsExporting(true);
+    setExported(null);
     try {
-      const csv = generateCSVWithMetadata(
-        data.logs,
-        `${profile?.first_name ?? ''} ${profile?.last_name ?? ''}`.trim(),
-        hospital?.name,
-        {
-          filename: `audit_logs_${hospital?.id}_${format(new Date(), 'yyyy-MM-dd_HHmmss')}.csv`,
-          includeDetails: true,
-          includeUserAgent: showUserAgent,
-          sanitizePHI: false, // Audit logs can include sensitive data for admins
-        }
-      );
-
-      downloadLogsAsCSV(data.logs, {
-        filename: `audit_logs_${hospital?.id}_${format(new Date(), 'yyyy-MM-dd_HHmmss')}.csv`,
+      const logs = await readAllActivityLogs(hospital.id, filters);
+      const outcome = await recordActivity({
+        user_id: user.id,
+        hospital_id: hospital.id,
+        action_type: 'data_export',
+        entity_type: 'activity_logs',
+        details: { exportType: 'activity_logs', recordCount: logs.length, exportFormat: 'CSV' },
       });
-
-      toast.success(`Exported ${data.logs.length} audit log entries`, {
-        duration: 5000,
+      if (outcome !== 'saved') throw new Error('The export could not be recorded.');
+      downloadCsv(`audit-log-${format(new Date(), 'yyyy-MM-dd-HHmm')}.csv`, auditLogCsv(logs));
+      setExported({
+        failed: false,
+        text: `${logs.length} ${logs.length === 1 ? 'entry' : 'entries'} exported`,
       });
-    } catch (err) {
-      toast.error(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } catch {
+      setExported({ failed: true, text: 'The export failed and no file was made. Try again.' });
+    } finally {
+      setIsExporting(false);
     }
-  };
-
-  // Handle refresh
-  const handleRefresh = () => {
-    refetch();
-    toast.success('Audit logs refreshed', { duration: 3000 });
   };
 
   const logs = data?.logs ?? [];
   const isFiltered = Boolean(
-    filters.searchQuery ||
-    filters.actionType ||
-    filters.entityType ||
-    filters.userId ||
-    startDate ||
-    endDate
+    chosen.searchQuery ||
+    chosen.actionType ||
+    chosen.entityType ||
+    chosen.userId ||
+    chosen.from ||
+    chosen.to
   );
 
-  if (!hasAuditPermission) {
-    return (
-      <p className="flex items-center gap-2">
-        <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
-        You do not have permission to view audit logs.
-      </p>
-    );
-  }
-
-  const selectFilter = (
+  const choice = (
     key: 'actionType' | 'entityType' | 'userId',
     label: string,
     allLabel: string,
-    options: Array<{ value: string; label: string }>
+    items: { value: string; label: string }[]
   ) => (
     <div className="space-y-1.5">
       <Label htmlFor={`audit-${key}`}>{label}</Label>
       <Select
-        value={filters[key] ?? ALL_OPTION}
-        onValueChange={(value) => handleFilterChange(key, value === ALL_OPTION ? undefined : value)}
+        value={chosen[key] ?? ALL}
+        onValueChange={(value) => change({ [key]: value === ALL ? undefined : value })}
       >
         <SelectTrigger id={`audit-${key}`}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL_OPTION}>{allLabel}</SelectItem>
-          {isLoadingFilters ? (
-            <SelectItem value="loading" disabled>
-              Loading...
+          <SelectItem value={ALL}>{allLabel}</SelectItem>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
             </SelectItem>
-          ) : (
-            options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))
-          )}
+          ))}
         </SelectContent>
       </Select>
     </div>
   );
-
-  const codeOptions = (codes: string[] | undefined) =>
-    (codes ?? []).map((code) => ({ value: code, label: codeToWords(code) }));
+  const codes = (values: string[] | undefined) =>
+    (values ?? []).map((value) => ({ value, label: codeToWords(value) }));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit Logs"
+        title="Audit log"
         description={
-          !isLoading && !error && data
+          data && !isError
             ? `${data.total} ${data.total === 1 ? 'entry' : 'entries'}${isFiltered ? ' match' : ''}`
             : undefined
         }
         descriptionPending={isLoading}
         actions={
           <>
-            <Button variant="outline" onClick={handleRefresh} disabled={isLoading}>
+            <Button variant="outline" onClick={() => void refetch()} loading={isFetching}>
               <RefreshCw aria-hidden="true" />
               Refresh
             </Button>
             <Button
               variant="outline"
-              onClick={handleExport}
-              disabled={isLoading || !data?.logs || data.logs.length === 0}
+              onClick={() => void exportAll()}
+              disabled={isError || !data?.total}
+              loading={isExporting}
             >
               <Download aria-hidden="true" />
-              Export CSV
+              {isFiltered ? 'Export these entries' : 'Export all entries'}
             </Button>
           </>
         }
       />
+      {exported && (
+        <p
+          role={exported.failed ? 'alert' : 'status'}
+          className={exported.failed ? 'text-sm text-destructive' : 'text-sm'}
+        >
+          {exported.text}
+        </p>
+      )}
 
       <section aria-labelledby="audit-filters" className="space-y-3">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
@@ -250,11 +190,21 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
             Filters
           </h2>
           {isFiltered && (
-            <Button variant="ghost" size="sm" onClick={() => handleDateRangeChange('', '')}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setPage(1);
+                setChosen(NO_FILTERS);
+              }}
+            >
               Clear all
             </Button>
           )}
         </div>
+        {options.isError && (
+          <DataError resource="the choices of the filters" onRetry={() => void options.refetch()} />
+        )}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="audit-search">Search</Label>
@@ -262,38 +212,26 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
               id="audit-search"
               type="search"
               placeholder="Action or entity"
-              value={filters.searchQuery ?? ''}
-              onChange={(e) => handleFilterChange('searchQuery', e.target.value)}
+              value={chosen.searchQuery ?? ''}
+              onChange={(event) => change({ searchQuery: event.target.value })}
             />
           </div>
-          {selectFilter(
-            'actionType',
-            'Action',
-            'All actions',
-            codeOptions(filterOptions?.actionTypes)
-          )}
-          {selectFilter(
-            'entityType',
-            'Entity',
-            'All entities',
-            codeOptions(filterOptions?.entityTypes)
-          )}
-          {selectFilter(
+          {choice('actionType', 'Action', 'All actions', codes(options.data?.actionTypes))}
+          {choice('entityType', 'Entity', 'All entities', codes(options.data?.entityTypes))}
+          {choice(
             'userId',
             'User',
             'All users',
-            (filterOptions?.userIds ?? []).map((user) => ({
-              value: user.id,
-              label: user.name || user.email,
-            }))
+            (options.data?.users ?? []).map(({ id, name }) => ({ value: id, label: name }))
           )}
           <div className="space-y-1.5">
             <Label htmlFor="audit-start">From</Label>
             <Input
               id="audit-start"
               type="date"
-              value={startDate}
-              onChange={(e) => handleDateRangeChange(e.target.value, endDate)}
+              max={chosen.to}
+              value={chosen.from ?? ''}
+              onChange={(event) => change({ from: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -301,18 +239,21 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
             <Input
               id="audit-end"
               type="date"
-              value={endDate}
-              onChange={(e) => handleDateRangeChange(startDate, e.target.value)}
+              min={chosen.from}
+              value={chosen.to ?? ''}
+              onChange={(event) => change({ to: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="audit-sort">Order</Label>
             <Select
-              value={`${filters.sortBy}-${filters.sortOrder}`}
+              value={`${chosen.sortBy}-${chosen.sortOrder}`}
               onValueChange={(value) => {
-                const [sortBy, sortOrder] = value.split('-');
-                handleFilterChange('sortBy', sortBy);
-                handleFilterChange('sortOrder', sortOrder);
+                const [sortBy, sortOrder] = value.split('-') as [
+                  ActivityLogFilters['sortBy'],
+                  ActivityLogFilters['sortOrder'],
+                ];
+                change({ sortBy, sortOrder });
               }}
             >
               <SelectTrigger id="audit-sort">
@@ -328,26 +269,25 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
         </div>
       </section>
 
-      {error ? (
+      {isError ? (
         <DataError resource="the audit log" onRetry={() => void refetch()} />
       ) : (
         <div className="surface overflow-hidden">
           <Table scrollLabel="Audit log" className={STACKED_ON_PHONE}>
             <TableHeader>
               <TableRow>
-                <TableHead>Timestamp</TableHead>
+                <TableHead>Time</TableHead>
                 <TableHead>User</TableHead>
                 <TableHead>Action</TableHead>
                 <TableHead>Entity</TableHead>
                 <TableHead>Details</TableHead>
-                {showUserAgent && <TableHead>IP address</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                Array.from({ length: 10 }).map((_, i) => (
+                Array.from({ length: 10 }, (_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={6}>
+                    <TableCell colSpan={5}>
                       {/* The height of a loaded row, so nothing below moves when the entries arrive. */}
                       <Skeleton className="h-32 w-full md:h-9" />
                     </TableCell>
@@ -355,15 +295,12 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
                 ))
               ) : logs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground md:py-8">
+                  <TableCell colSpan={5} className="text-center text-muted-foreground md:py-8">
                     {isFiltered ? 'No entries match these choices' : 'No audit entries yet'}
                   </TableCell>
                 </TableRow>
               ) : (
                 logs.map((log) => {
-                  const name = [log.user?.first_name, log.user?.last_name]
-                    .filter(Boolean)
-                    .join(' ');
                   const details = detailsText(log.details);
                   return (
                     <TableRow key={log.id}>
@@ -371,7 +308,7 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
                         {format(new Date(log.created_at), 'd MMM yyyy, HH:mm:ss')}
                       </TableCell>
                       <TableCell className="[overflow-wrap:anywhere]">
-                        <p className="font-medium">{name || 'Name not on record'}</p>
+                        <p className="font-medium">{personName(log.user)}</p>
                         <p className="text-xs text-muted-foreground">
                           {log.user?.email ?? log.user_id}
                         </p>
@@ -393,11 +330,6 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
                           {details || '—'}
                         </span>
                       </TableCell>
-                      {showUserAgent && (
-                        <TableCell className="identifier text-xs text-muted-foreground">
-                          {log.ip_address}
-                        </TableCell>
-                      )}
                     </TableRow>
                   );
                 })
@@ -408,18 +340,15 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
       )}
 
       {data && data.pageCount > 1 && (
-        <>
-          <Pagination
-            currentPage={page - 1}
-            totalPages={data.pageCount}
-            onPageChange={(p) => handlePageChange(p + 1)}
-            onPrevious={() => page > 1 && handlePageChange(page - 1)}
-            onNext={() => page < data.pageCount && handlePageChange(page + 1)}
-            pageSize={pageSize}
-            totalCount={data.total}
-          />
-          <p className="text-sm text-muted-foreground">The export holds this page only.</p>
-        </>
+        <Pagination
+          currentPage={page - 1}
+          totalPages={data.pageCount}
+          onPageChange={(next) => toPage(next + 1)}
+          onPrevious={() => toPage(page - 1)}
+          onNext={() => toPage(page + 1)}
+          pageSize={pageSize}
+          totalCount={data.total}
+        />
       )}
 
       <DataExportTool />
@@ -427,7 +356,6 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
   );
 }
 
-/** Route page: renders inside the app shell so navigation stays available (FUNC-17). */
 export default function AuditLogViewerPage() {
   return (
     <DashboardLayout>

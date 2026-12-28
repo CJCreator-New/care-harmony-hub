@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { fullName } from '@/components/patients/patientFormat';
 import {
@@ -41,7 +42,13 @@ import {
 import { cn } from '@/lib/utils';
 import { DoseSummary } from './DoseSummary';
 import { WristbandCheck } from './WristbandCheck';
-import { administrationBlock, givenOnAnotherOrder } from './medicationDoseGuard';
+import {
+  administrationBlock,
+  givenOnAnotherOrder,
+  isSameLocalDay,
+  MAX_HOURS_BACK,
+  timeInLastHours,
+} from './medicationDoseGuard';
 import { doseNotes, PRN_OTHER, PRN_REASONS, ROUTES, routeOnOrder } from './doseEntry';
 import { useKeptWhileClosing } from './useKeptWhileClosing';
 
@@ -111,6 +118,8 @@ function GiveDoseForm({
   /** One id for each opening: trying again after a failure cannot record the dose twice. */
   const [doseId] = useState(() => crypto.randomUUID());
   const [rights, setRights] = useState(NO_RIGHTS);
+  /** Null for a dose given now. Otherwise the clock time that the nurse typed, "08:10". */
+  const [earlierTime, setEarlierTime] = useState<string | null>(null);
   const [witness, setWitness] = useState('');
   const [witnessTyped, setWitnessTyped] = useState('');
   const [witnessConfirmed, setWitnessConfirmed] = useState(false);
@@ -129,8 +138,18 @@ function GiveDoseForm({
   const isHighAlert = isHighAlertMedication(medicationName);
   const rule = getPreconditionsForMedication(medicationName);
 
-  const line = { ...order, prescriptionItemId: order.itemId, administrations, now: new Date() };
-  const { lastGivenAt } = administrationBlock(line);
+  const now = new Date();
+  const isEarlier = earlierTime !== null;
+  const givenAt = isEarlier ? timeInLastHours(earlierTime, now) : now;
+  const givenClock = isEarlier && givenAt ? format(givenAt, 'HH:mm') : undefined;
+  // Every rule about time looks at the moment the patient had the dose.
+  const line = {
+    ...order,
+    prescriptionItemId: order.itemId,
+    administrations,
+    now: givenAt ?? now,
+  };
+  const { lastGivenAt, tooCloseTo } = administrationBlock(line);
   const otherOrderAt = givenOnAnotherOrder(line);
 
   // The list of nurses can be empty or unavailable. A typed name is the way that always works.
@@ -148,6 +167,7 @@ function GiveDoseForm({
   const rightsLeft = Object.values(rights).filter((ticked) => !ticked).length;
   // A disabled button always says what it is waiting for.
   const stillNeeded = [
+    !givenAt && 'the time it was given',
     !rights.rightPatient && 'the wristband code',
     isHighAlert && witnessName.length < 3 && 'the witness name',
     isHighAlert && !witnessConfirmed && 'the witness confirmation',
@@ -160,7 +180,7 @@ function GiveDoseForm({
     rightsLeft - (rights.rightPatient ? 0 : 1) > 0 &&
       `${rightsLeft - (rights.rightPatient ? 0 : 1)} of the 5 Rights`,
   ].filter(Boolean);
-  const canSave = areFiveRightsSatisfied(rights) && stillNeeded.length === 0;
+  const canSave = areFiveRightsSatisfied(rights) && stillNeeded.length === 0 && !tooCloseTo;
 
   const typed =
     <T,>(set: (value: T) => void) =>
@@ -170,14 +190,22 @@ function GiveDoseForm({
       onInput(true);
     };
 
+  /** What was checked for one time says nothing about another. */
+  const changeTime = (clock: string | null) => {
+    typed(setEarlierTime)(clock);
+    setRights((current) => ({ ...current, rightTime: false }));
+    setWitnessConfirmed(false);
+  };
+
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave || !givenAt) return;
     setProblem(null);
     try {
       await recordDose.mutateAsync({
         id: doseId,
         order,
         status: 'given',
+        givenAt: isEarlier ? givenAt : undefined,
         route,
         witnessId: isHighAlert && !typesWitness ? witness : null,
         notes: doseNotes({
@@ -192,6 +220,7 @@ function GiveDoseForm({
               }
             : undefined,
           witness: isHighAlert ? witnessName : undefined,
+          givenAt: givenClock,
           remarks,
         }),
       });
@@ -199,7 +228,9 @@ function GiveDoseForm({
       setProblem(doseProblem(error));
       return;
     }
-    toast.success(`Given and recorded: ${medicationName} for ${name}`);
+    toast.success(
+      `Given and recorded: ${medicationName} for ${name}${givenClock ? `, at ${givenClock}` : ''}`
+    );
     onInput(false);
     onClose();
   };
@@ -216,7 +247,7 @@ function GiveDoseForm({
     {
       key: 'rightTime',
       name: 'Right Time',
-      detail: `${order.frequency}; ${lastGivenAt ? `last given ${at(lastGivenAt)}` : 'no earlier dose recorded in the last month'}`,
+      detail: `${givenClock ? `Given at ${givenClock}; ` : ''}${order.frequency}; ${lastGivenAt ? `last given ${at(lastGivenAt)}` : 'no earlier dose recorded in the last month'}`,
     },
   ];
 
@@ -263,6 +294,60 @@ function GiveDoseForm({
           onInput(true);
         }}
       />
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium">Time given</p>
+          <SegmentedControl
+            label="Time given"
+            value={isEarlier ? 'earlier' : 'now'}
+            onValueChange={(value) => changeTime(value === 'now' ? null : '')}
+            options={[
+              { value: 'now', label: 'Now' },
+              { value: 'earlier', label: 'Earlier' },
+            ]}
+          />
+        </div>
+        {isEarlier && (
+          <div className="space-y-2">
+            <Label htmlFor="dose-time">Time it was given *</Label>
+            <Input
+              id="dose-time"
+              type="time"
+              value={earlierTime}
+              onChange={(event) => changeTime(event.target.value)}
+              aria-required="true"
+              aria-invalid={(earlierTime !== '' && !givenAt) || undefined}
+              aria-describedby="dose-time-note"
+              className="max-w-40 tabular-nums"
+            />
+            <p
+              id="dose-time-note"
+              className={cn(
+                'text-sm',
+                earlierTime && !givenAt ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            >
+              {earlierTime && givenAt
+                ? `${isSameLocalDay(givenAt, now) ? 'Today' : 'Yesterday'}, ${givenClock}`
+                : `It must be in the last ${MAX_HOURS_BACK} hours, and not later than now.`}
+            </p>
+          </div>
+        )}
+        {tooCloseTo && (
+          <Alert variant="destructive">
+            <OctagonAlert />
+            <AlertDescription className="mb-0.5 font-semibold">
+              A dose of this order is already on the record for {at(tooCloseTo)}
+            </AlertDescription>
+            <AlertDescription>
+              That is too close to {isEarlier ? 'the time you gave' : 'now'}, so this one cannot be
+              recorded. If it is the same dose, nothing more is needed. If {name} had both, call the
+              doctor now.
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
 
       {isHighAlert && (
         <section
@@ -327,7 +412,9 @@ function GiveDoseForm({
               checked={witnessConfirmed}
               onCheckedChange={(checked) => typed(setWitnessConfirmed)(checked === true)}
             />
-            Witness verifies 5 Rights & syringe/pump calibration
+            {givenClock
+              ? `The witness verified the 5 Rights & syringe/pump calibration at ${givenClock}, when the dose was given`
+              : 'Witness verifies 5 Rights & syringe/pump calibration'}
           </label>
         </section>
       )}
@@ -364,6 +451,8 @@ function GiveDoseForm({
             </div>
             <p id="precondition-note" className="text-sm text-muted-foreground">
               Safe Minimum: &gt;= {rule.minAllowed} {rule.unit}
+              {givenClock &&
+                `. Use the reading from before the dose at ${givenClock}, not one from now.`}
             </p>
           </div>
 
@@ -528,9 +617,11 @@ function GiveDoseForm({
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
-      {stillNeeded.length > 0 && (
+      {(tooCloseTo || stillNeeded.length > 0) && (
         <p id={stillNeededId} className="text-sm font-medium">
-          Still needed: {stillNeeded.join(', ')}.
+          {tooCloseTo
+            ? 'This dose cannot be recorded: it is too close to one on the record. See “Time given”.'
+            : `Still needed: ${stillNeeded.join(', ')}.`}
         </p>
       )}
 
@@ -542,7 +633,7 @@ function GiveDoseForm({
           onClick={() => void save()}
           loading={recordDose.isPending}
           disabled={!canSave}
-          aria-describedby={stillNeeded.length > 0 ? stillNeededId : undefined}
+          aria-describedby={tooCloseTo || stillNeeded.length > 0 ? stillNeededId : undefined}
         >
           Record as given
         </Button>

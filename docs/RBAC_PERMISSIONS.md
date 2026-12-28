@@ -558,22 +558,9 @@ The Phase 1C cross-reference audit that tracked this implementation was removed;
 
 ### Encryption at Rest
 
-All PHI is encrypted with `useHIPAACompliance()`:
-
-```typescript
-export function useHIPAACompliance(patientId: string) {
-  const [encrypted, setEncrypted] = useState<string>();
-  const [decrypted, setDecrypted] = useState<PatientData>();
-
-  useEffect(() => {
-    // Encrypt patient data before storage
-    const encrypted = encryptPHI(patientData);
-    setEncrypted(encrypted);
-  }, [patientId]);
-
-  return { encrypted, decrypted };
-}
-```
+Supabase encrypts the whole database on disk. The free text of a consultation is also encrypted
+field by field before it is saved. The key stays on the server, in the `phi-crypto` Edge Function;
+the browser never holds it. Code: `src/utils/dataProtection.ts` and `src/hooks/useConsultations.ts`.
 
 ### Secure Log Stripping
 

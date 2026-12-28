@@ -11,9 +11,8 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { UserRole } from '@/types/auth';
 import { sanitizeLogMessage } from '@/utils/sanitize';
-import { deviceManager } from '@/utils/deviceManager';
-import { passwordPolicyManager } from '@/utils/passwordPolicy';
-import { biometricAuthManager } from '@/utils/biometricAuth';
+import { finishActivityBeforeSignOut, forgetWaitingActivity } from '@/utils/auditLogQueue';
+import { passwordProblems } from '@/utils/passwordPolicy';
 import { useSessionTimeout } from '@/lib/hooks/auth';
 import { setUser as setSentryUser, clearUser as clearSentryUser } from '@/lib/monitoring/sentry';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
@@ -83,14 +82,6 @@ interface AuthContextType {
   reloadProfile: () => Promise<void>;
   confirmRoleSelection: (targetRole: UserRole) => void;
   switchRole: (targetRole: UserRole) => Promise<{ error: Error | null }>;
-  // Biometric authentication methods
-  isBiometricAvailable: () => boolean;
-  registerBiometric: (userName: string, userDisplayName: string) => Promise<boolean>;
-  authenticateWithBiometric: () => Promise<boolean>;
-  hasBiometricEnabled: () => Promise<boolean>;
-  // Password policy methods
-  validatePassword: (password: string) => Promise<{ isValid: boolean; errors: string[] }>;
-  generateSecurePassword: () => string;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -354,6 +345,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    // Only a signed-in person can write to the activity log.
+    await finishActivityBeforeSignOut();
+
     // A global sign-out needs the network. If it fails (offline, 5xx), auth-js
     // keeps the session in storage, so fall back to a local-only sign-out so a
     // reload shows the login page instead of restoring the session.
@@ -412,7 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (rolesData) {
         const userRoles = rolesData.map((r) => r.role as UserRole);
-        const devTestRole = getDevTestRole(userRoles);
+        const devTestRole = getDevTestRole();
         const effectiveRoles = devTestRole ? [devTestRole] : userRoles;
 
         setRoles(effectiveRoles);
@@ -480,6 +474,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT') {
         // SECF-05: covers sign-outs that bypass logout() (token refresh
         // failure, LoginPage/2FA cancellation, explicit signOut calls).
+        forgetWaitingActivity();
         void purgeClientState();
       }
       if (!isMounted) return;
@@ -582,7 +577,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await supabase.rpc('log_security_event', {
             p_user_id: null,
             p_event_type: 'login_failure',
-            p_ip_address: null,
             p_user_agent: navigator.userAgent,
             p_details: { email, error: error.message },
             p_severity: 'warning',
@@ -591,15 +585,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (data.user) {
-          // Register device and log successful login
-          const device = await deviceManager.registerDevice(data.user.id);
-          await deviceManager.updateDeviceActivity(device?.device_id || '');
-
           await supabase.rpc('log_security_event', {
             p_user_id: data.user.id,
             p_event_type: 'login_success',
-            p_device_id: device?.id,
-            p_ip_address: null,
             p_user_agent: navigator.userAgent,
             p_details: { email },
             p_severity: 'info',
@@ -686,13 +674,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        // Validate password against policy
-        const passwordValidation = await passwordPolicyManager.validatePassword(password);
-        if (!passwordValidation.isValid) {
+        const problems = passwordProblems(password);
+        if (problems.length > 0) {
           return {
-            error: new Error(
-              `Password does not meet requirements: ${passwordValidation.errors.join(', ')}`
-            ),
+            error: new Error(`Password does not meet requirements: ${problems.join(', ')}`),
           };
         }
 
@@ -715,7 +700,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await supabase.rpc('log_security_event', {
             p_user_id: null,
             p_event_type: 'signup_failure',
-            p_ip_address: null,
             p_user_agent: navigator.userAgent,
             p_details: { email, error: error.message },
             p_severity: 'warning',
@@ -740,7 +724,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await supabase.rpc('log_security_event', {
             p_user_id: data.user.id,
             p_event_type: 'signup_success',
-            p_ip_address: null,
             p_user_agent: navigator.userAgent,
             p_details: { email },
             p_severity: 'info',
@@ -934,48 +917,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user, profile?.email, profile?.hospital_id, hospital?.id, primaryRole]);
 
-  // Biometric authentication methods
-  const isBiometricAvailable = useCallback(() => {
-    return biometricAuthManager.isBiometricAvailable();
-  }, []);
-
-  const registerBiometric = useCallback(
-    async (userName: string, userDisplayName: string) => {
-      const currentUserId = user?.id;
-      if (!currentUserId) return false;
-      return await biometricAuthManager.registerBiometricCredential(
-        currentUserId,
-        userName,
-        userDisplayName
-      );
-    },
-    [user]
-  );
-
-  const authenticateWithBiometric = useCallback(async () => {
-    const currentUserId = user?.id;
-    if (!currentUserId) return false;
-    return await biometricAuthManager.authenticateWithBiometric(currentUserId);
-  }, [user]);
-
-  const hasBiometricEnabled = useCallback(async () => {
-    const currentUserId = user?.id;
-    if (!currentUserId) return false;
-    return await biometricAuthManager.hasBiometricEnabled(currentUserId);
-  }, [user]);
-
-  // Password policy methods
-  const validatePassword = useCallback(
-    async (password: string) => {
-      return await passwordPolicyManager.validatePassword(password, hospital?.id || undefined);
-    },
-    [hospital?.id]
-  );
-
-  const generateSecurePassword = useCallback(() => {
-    return passwordPolicyManager.generateSecurePassword();
-  }, []);
-
   return (
     <AuthContext.Provider
       value={{
@@ -997,12 +938,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         createHospitalAndProfile,
         switchRole,
-        isBiometricAvailable,
-        registerBiometric,
-        authenticateWithBiometric,
-        hasBiometricEnabled,
-        validatePassword,
-        generateSecurePassword,
       }}
     >
       {children}

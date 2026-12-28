@@ -61,7 +61,7 @@ You see patients, write the visit note, and order medicines, tests and referrals
 
 ## Not in the app
 
-- The follow-up date does not book a visit. The front desk is told to book any follow-up, but not the date, so tell the patient the date.
+- The follow-up date does not book a visit by itself. The front desk gets a notice with the date and books it.
 - A referral is not sent to the other hospital or doctor. It is written in the note and on your task list. Give the patient a letter.
 - Video calls are not recorded, and there is no chat in the call.
 - For an emergency outside the hospital, the patient must call 112 or 108. Do not wait for a video call.

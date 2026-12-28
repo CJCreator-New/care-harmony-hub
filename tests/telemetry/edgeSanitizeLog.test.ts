@@ -14,7 +14,11 @@ import {
   sanitizeObjectForLog,
 } from '../../supabase/functions/_shared/sanitizeLog.ts';
 import { errorHandler } from '../../supabase/functions/_shared/errorHandler.ts';
-import { REDACTED_KEY_WORDS as CLIENT_KEY_WORDS, redactForLog } from '../../src/utils/logger';
+import {
+  REDACTED_KEY_WORDS as CLIENT_KEY_WORDS,
+  redactForLog,
+  scrubLogString,
+} from '../../src/utils/logger';
 
 const PHI_SAMPLE = {
   patient_name: 'Jane Roe',
@@ -44,7 +48,19 @@ describe('edge log redaction: key list', () => {
   });
 
   it('covers the required PHI and contact keys', () => {
-    for (const word of ['name', 'mrn', 'dob', 'medication', 'notes', 'diagnosis', 'email', 'phone', 'address', 'ssn', 'allergies']) {
+    for (const word of [
+      'name',
+      'mrn',
+      'dob',
+      'medication',
+      'notes',
+      'diagnosis',
+      'email',
+      'phone',
+      'address',
+      'ssn',
+      'allergies',
+    ]) {
       expect(EDGE_KEY_WORDS).toContain(word);
     }
   });
@@ -77,6 +93,22 @@ describe('edge log redaction: values', () => {
     expect(sanitizeLogMessage('MRN: AB123456')).toContain('[MRN]');
   });
 
+  it.each([
+    ['call +91 98765 43210 now', 'call [PHONE] now'],
+    ['call 98765-43210', 'call [PHONE]'],
+    ['call 09876543210', 'call [PHONE]'],
+    ['call +919876543210', 'call [PHONE]'],
+    ['Aadhaar 2345 6789 0123, ok', 'Aadhaar [AADHAAR], ok'],
+    ['Aadhaar 234567890123', 'Aadhaar [AADHAAR]'],
+    // Record ids and times stay: without them an error cannot be traced.
+    ['row 00000011-2345-6789-8123-000000000001', 'row 00000011-2345-6789-8123-000000000001'],
+    ['at 1798441200000', 'at 1798441200000'],
+    ['₹12,500 for 30 days', '₹12,500 for 30 days'],
+  ])('app and server scrub Indian numbers alike: %s', (text, expected) => {
+    expect(sanitizeLogMessage(text)).toBe(expected);
+    expect(scrubLogString(text)).toBe(expected);
+  });
+
   it('reduces errors to name and scrubbed message', () => {
     const err = new Error('insert failed: Failing row contains (jane.roe@example.com)');
     const out = redactLogValue({ error: err }) as { error: { name: string; message: string } };
@@ -87,7 +119,18 @@ describe('edge log redaction: values', () => {
 
   it('serialises without PHI through sanitizeObjectForLog', () => {
     const json = sanitizeObjectForLog(PHI_SAMPLE);
-    for (const secret of ['Jane', 'MRN-0042871', '1984-03-12', 'warfarin', 'chest pain', 'jane.roe@example.com', '555-123-4567', '12 Elm St', '123-45-6789', 'penicillin']) {
+    for (const secret of [
+      'Jane',
+      'MRN-0042871',
+      '1984-03-12',
+      'warfarin',
+      'chest pain',
+      'jane.roe@example.com',
+      '555-123-4567',
+      '12 Elm St',
+      '123-45-6789',
+      'penicillin',
+    ]) {
       expect(json).not.toContain(secret);
     }
   });

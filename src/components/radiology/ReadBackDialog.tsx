@@ -104,7 +104,10 @@ function ReadBackForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Record the read-back</DialogTitle>
+        {/* Not the first text field: that is "Notes", at the end of the form. */}
+        <DialogTitle tabIndex={-1} data-autofocus="true">
+          Record the read-back
+        </DialogTitle>
         <DialogDescription>
           Tell a doctor or nurse the result. Ask them to say the patient, the test and the result
           back to you.

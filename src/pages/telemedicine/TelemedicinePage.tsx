@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { DataError, StatValue } from '@/components/common/DataStatus';
+import { DataError } from '@/components/common/DataStatus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -17,7 +17,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton, SkeletonTable } from '@/components/ui/skeleton';
-import { Stat, StatGroup } from '@/components/ui/stat-group';
 import {
   Table,
   TableBody,
@@ -108,18 +107,7 @@ export default function TelemedicinePage() {
     setCalling(visit);
   };
 
-  const countOf = (list: Visit[], status: string) =>
-    list.filter((visit) => visit.status === status).length;
-  const readyCount = countOf(todaysSessions, 'checked_in');
-  const figures = [
-    { label: 'Ready now', value: readyCount },
-    { label: 'Today', value: todaysSessions.length },
-    { label: 'Completed today', value: countOf(todaysSessions, 'completed') },
-    {
-      label: `Next ${DAYS_AHEAD} days`,
-      value: sessions.filter((visit) => visit.scheduled_date > today && !isOver(visit)).length,
-    },
-  ];
+  const readyCount = todaysSessions.filter((visit) => visit.status === 'checked_in').length;
 
   const when = (visit: Visit) =>
     `${formatDay(visit.scheduled_date)}, ${formatClock(visit.scheduled_time)}`;
@@ -201,11 +189,6 @@ export default function TelemedicinePage() {
                 icon={Video}
                 title="No video visits booked"
                 description={`Video visits of today and the next ${DAYS_AHEAD} days appear here. You can also call a patient who has any other visit booked.`}
-                action={
-                  <Button variant="outline" size="sm" onClick={openPicker}>
-                    Call another patient
-                  </Button>
-                }
               />
             )
           ) : (
@@ -264,23 +247,6 @@ export default function TelemedicinePage() {
             </>
           )}
         </section>
-
-        <StatGroup>
-          {figures.map((figure) => (
-            <Stat
-              key={figure.label}
-              label={figure.label}
-              value={
-                <StatValue
-                  isLoading={isLoading}
-                  isError={isError}
-                  value={figure.value}
-                  resource={figure.label}
-                />
-              }
-            />
-          ))}
-        </StatGroup>
       </div>
 
       {calling && <VideoCallModal appointment={calling} onClose={() => setCalling(null)} />}

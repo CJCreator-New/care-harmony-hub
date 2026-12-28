@@ -53,8 +53,8 @@ export function DepartmentManagement() {
     queryKey: ['departments', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.from('departments') as any)
+      const { data, error } = await supabase
+        .from('departments')
         .select('*')
         .eq('hospital_id', hospital.id)
         .order('name', { ascending: true });
@@ -68,8 +68,7 @@ export function DepartmentManagement() {
   const addMutation = useMutation({
     mutationFn: async (data: typeof formData) => {
       if (!hospital?.id) throw new Error('No hospital');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any).insert({
+      const { error } = await supabase.from('departments').insert({
         hospital_id: hospital.id,
         name: data.name,
         code: data.code || null,
@@ -83,7 +82,7 @@ export function DepartmentManagement() {
       resetForm();
       toast({ title: 'Department created' });
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast({
         title: 'Could not create the department',
         description: error.message,
@@ -94,15 +93,18 @@ export function DepartmentManagement() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
+      const { data: saved, error } = await supabase
+        .from('departments')
         .update({
           name: data.name,
           code: data.code || null,
           description: data.description || null,
         })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
       if (error) throw error;
+      // A refused update returns no error, only no row.
+      if (!saved?.length) throw new Error('Nothing was changed.');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
@@ -110,15 +112,24 @@ export function DepartmentManagement() {
       resetForm();
       toast({ title: 'Department updated' });
     },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not save the department',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('departments') as any)
+      const { data: removed, error } = await supabase
+        .from('departments')
         .update({ is_active: false })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
       if (error) throw error;
+      if (!removed?.length) throw new Error('Nothing was changed.');
       void logActivity({
         actionType: 'DEPARTMENT_DEACTIVATED',
         entityType: 'departments',
@@ -130,6 +141,13 @@ export function DepartmentManagement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['departments'] });
       toast({ title: 'Department removed' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not remove the department',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 

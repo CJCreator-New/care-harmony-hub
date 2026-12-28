@@ -378,7 +378,7 @@ function PrepForm({
             <RecordListField
               id="prep-allergies"
               label="New allergies"
-              placeholder="Separate with commas. Write NKDA if there are none at all"
+              hint="Separate with commas. Write NKDA if there are none at all."
               value={newAllergies}
               onChange={typed(setNewAllergies)}
             >
@@ -403,7 +403,7 @@ function PrepForm({
                     ? `On record: ${medicinesOnRecord.join(', ')}`
                     : undefined
               }
-              placeholder="Name and dose, separate with commas"
+              hint="Name and dose, separate with commas."
               value={newMedicines}
               onChange={typed(setNewMedicines)}
             >

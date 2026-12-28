@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { format, isValid, parseISO } from 'date-fns';
 import {
   Activity,
@@ -16,6 +16,7 @@ import { LatestResults } from '@/components/consultations/LabResults';
 import { EditPatientModal } from '@/components/patients/EditPatientModal';
 import { ageAndSex, formatDay } from '@/components/patients/patientFormat';
 import { PatientTimeline } from '@/components/patients/PatientTimeline';
+import { canEditRecordLists } from '@/components/patients/useRecordListsEdit';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -26,7 +27,9 @@ import { useGetOrCreateConsultation } from '@/hooks/useConsultations';
 import { usePermissions } from '@/hooks/usePermissions';
 import { usePatientVitalSigns } from '@/hooks/useVitalSigns';
 import { usePatient } from '@/lib/hooks/patients';
+import { cn } from '@/lib/utils';
 import { temperatureLabel } from '@/lib/temperatureLabel';
+import { readRecordLists } from '@/modules/order-safety';
 
 const Facts = ({ facts }: { facts: { label: string; value: ReactNode }[] }) => (
   <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -45,6 +48,7 @@ export default function PatientProfilePage() {
   const permissions = usePermissions();
   const startVisit = useGetOrCreateConsultation();
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
 
   const { data: patient, isError, refetch } = usePatient(id);
   const {
@@ -55,6 +59,13 @@ export default function PatientProfilePage() {
 
   const canEditDemographics = permissions.can('patients:write');
   const canCreateConsultation = permissions.can('consultations:write');
+  const canEditLists = canEditRecordLists(permissions.actingRole);
+  // `?edit=allergies` opens the same dialog, for a nurse whose preparation could not save them.
+  const isEditing = editModalOpen || (canEditLists && params.get('edit') === 'allergies');
+  const setIsEditing = (open: boolean) => {
+    setEditModalOpen(open);
+    if (!open && params.has('edit')) setParams({}, { replace: true });
+  };
 
   const openVisit = async () => {
     try {
@@ -111,7 +122,7 @@ export default function PatientProfilePage() {
   }
 
   const name = `${patient.first_name} ${patient.last_name}`;
-  const allergies = patient.allergies ?? [];
+  const { allergies, allergiesAsked, medicines } = readRecordLists(patient);
   const conditions = patient.chronic_conditions ?? [];
 
   const renderVitals = () => {
@@ -209,7 +220,7 @@ export default function PatientProfilePage() {
             actions={
               <>
                 {canEditDemographics && (
-                  <Button variant="outline" onClick={() => setEditModalOpen(true)}>
+                  <Button variant="outline" onClick={() => setIsEditing(true)}>
                     Edit details
                   </Button>
                 )}
@@ -224,16 +235,35 @@ export default function PatientProfilePage() {
           />
         </div>
 
-        {allergies.length > 0 ? (
-          <p className="flex items-start gap-2 rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-3 font-semibold text-destructive">
-            <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 break-words">Allergies: {allergies.join(', ')}</span>
-          </p>
-        ) : (
-          <p className="rounded-xl border bg-card px-4 py-3 text-sm">
-            No allergies recorded. That is not the same as no known allergies.
-          </p>
-        )}
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border px-4 py-3',
+            allergies.length > 0 ? 'border-destructive-border bg-destructive-subtle' : 'bg-card'
+          )}
+        >
+          {allergies.length > 0 ? (
+            <p className="flex min-w-0 items-start gap-2 font-semibold text-destructive">
+              <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">Allergies: {allergies.join(', ')}</span>
+            </p>
+          ) : (
+            <p className="text-sm">
+              {allergiesAsked
+                ? 'No known allergies.'
+                : 'No allergies recorded. That is not the same as no known allergies.'}
+            </p>
+          )}
+          {canEditLists && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="touch:min-h-11"
+              onClick={() => setIsEditing(true)}
+            >
+              Edit allergies
+            </Button>
+          )}
+        </div>
 
         <section aria-labelledby="patient-details" className="space-y-3">
           <h2 id="patient-details" className="text-base font-semibold">
@@ -246,6 +276,9 @@ export default function PatientProfilePage() {
                 { label: 'Email', value: patient.email },
                 { label: 'Blood type', value: patient.blood_type },
                 { label: 'Long-term conditions', value: conditions.join(', ') },
+                ...(canEditLists
+                  ? [{ label: 'Medicines taken now', value: medicines.join(', ') }]
+                  : []),
                 {
                   label: 'Emergency contact',
                   value: (patient.emergency_contact_name || patient.emergency_contact_phone) && (
@@ -327,7 +360,7 @@ export default function PatientProfilePage() {
                 description="Add the insurer and policy number under Edit details."
                 action={
                   canEditDemographics && (
-                    <Button variant="outline" onClick={() => setEditModalOpen(true)}>
+                    <Button variant="outline" onClick={() => setIsEditing(true)}>
                       Edit details
                     </Button>
                   )
@@ -338,7 +371,7 @@ export default function PatientProfilePage() {
         </Tabs>
       </div>
 
-      <EditPatientModal open={editModalOpen} onOpenChange={setEditModalOpen} patient={patient} />
+      <EditPatientModal open={isEditing} onOpenChange={setIsEditing} patient={patient} />
     </DashboardLayout>
   );
 }

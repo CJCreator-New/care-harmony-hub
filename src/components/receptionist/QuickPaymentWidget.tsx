@@ -31,7 +31,7 @@ export function QuickPaymentWidget() {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="w-full justify-start">
+        <Button variant="outline" className="w-full">
           <IndianRupee />
           Take a payment
         </Button>

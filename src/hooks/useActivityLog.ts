@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { sanitizeForLog } from '@/utils/sanitize';
@@ -64,7 +63,6 @@ interface LogActivityParams {
 
 export function useActivityLog() {
   const { user, hospital } = useAuth();
-  const queryClient = useQueryClient();
 
   const logActivity = useCallback(
     async ({ actionType, entityType, entityId, details = {} }: LogActivityParams) => {

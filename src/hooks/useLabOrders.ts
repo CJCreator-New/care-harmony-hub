@@ -281,43 +281,29 @@ export async function changeLabOrder(
 }
 
 /**
- * Writes any change to an order, whatever step it is at.
- * @deprecated Only LaboratoryPage and LabTechDashboard still use it. Use the steps below, which
- * check the step, keep what other screens saved and tell the right people. Then remove this.
+ * The messages the server sends by itself about a critical result, one doctor after the other,
+ * until somebody has read the result back. Null when it sends none for this order.
  */
-export function useUpdateLabOrder() {
-  const refresh = useRefreshOrders();
-  const { toast } = useToast();
-  const { primaryRole } = useAuth();
-  const { triggerWorkflow } = useWorkflowOrchestrator();
-  return useMutation({
-    mutationFn: async ({ id, updates }: { id: string; updates: LabOrderUpdate }) => {
-      if (!hasPermission(primaryRole, 'lab:write')) {
-        throw new Error('You do not have permission to update lab orders');
-      }
+export function useAutomaticMessages(orderId: string) {
+  const { hospital } = useAuth();
+  return useQuery({
+    queryKey: ['lab-orders', 'automatic-messages', hospital?.id, orderId],
+    enabled: !!hospital?.id,
+    refetchInterval: REFRESH_MS,
+    queryFn: async () => {
       const { data, error } = await supabase
-        .from('lab_orders')
-        .update(updates)
-        .eq('id', id)
-        .select()
+        .from('lab_critical_alerts')
+        .select(
+          'id, messages:lab_alert_escalations(id, escalation_level, status, scheduled_for, dispatched_at)'
+        )
+        .eq('hospital_id', hospital!.id)
+        .eq('lab_order_id', orderId)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (error) throw error;
-      if (!data) throw new OrderNotChangedError();
       return data;
     },
-    onSuccess: (saved, { updates }) => {
-      toast({ title: 'Lab order updated' });
-      if (updates.status === 'completed') {
-        void triggerWorkflow({
-          type: WORKFLOW_EVENT_TYPES.LAB_RESULTS_READY,
-          patientId: saved.patient_id,
-          data: { labOrderId: saved.id },
-        });
-      }
-    },
-    onError: (error) =>
-      toast({ title: 'Lab order not changed', description: whyNotSaved(error), variant: 'destructive' }),
-    onSettled: refresh,
   });
 }
 
@@ -480,7 +466,8 @@ export function useSaveLabResult() {
         priority: isCritical ? 'urgent' : 'normal',
       });
       // Nobody waits for the notice of an ordinary result. It is not mentioned on screen either.
-      if (!isCritical) return { order: { ...order, ...saved }, isCritical, doctorTold: false, check };
+      if (!isCritical)
+        return { order: { ...order, ...saved }, isCritical, doctorTold: false, check };
 
       const serverTold = check?.kind === 'alert_created' && check.primaryNotified;
       const { told } = await notice;
@@ -601,7 +588,9 @@ export function useCreateLabOrder() {
       toast({
         title: 'Lab order not saved',
         description:
-          error.code === '42501' ? 'Only a doctor can order a test.' : 'Nothing was sent. Try again.',
+          error.code === '42501'
+            ? 'Only a doctor can order a test.'
+            : 'Nothing was sent. Try again.',
         variant: 'destructive',
       });
       count('failure', null, error.code ?? error.message);

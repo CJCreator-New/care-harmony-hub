@@ -8,6 +8,8 @@ import {
   isAsNeeded,
   isForLine,
   isGivenStatus,
+  isInLastHours,
+  MAX_HOURS_BACK,
 } from '@/components/nurse/medicationDoseGuard';
 
 /** The prescription statuses after the pharmacist's check. "approved" is an older word for "verified". */
@@ -142,6 +144,8 @@ export interface DoseRecord {
   > & { patient: { id: string } };
   /** The words the table was made for, and "reassessed": how an as-needed dose worked. */
   status: 'given' | 'held' | 'refused' | 'reassessed';
+  /** When it was given, for a dose that is written down later. Now, when left out. */
+  givenAt?: Date;
   route?: string | null;
   witnessId?: string | null;
   notes?: string | null;
@@ -168,9 +172,15 @@ export function useRecordDose() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, order, status, route, witnessId, notes }: DoseRecord) => {
+    mutationFn: async ({ id, order, status, givenAt, route, witnessId, notes }: DoseRecord) => {
       if (!hospital?.id || !profile?.id)
         throw new DoseNotRecordedError('Your profile has not loaded. Sign in again.');
+      const now = new Date();
+      const time = givenAt ?? now;
+      if (!isInLastHours(time, now))
+        throw new DoseNotRecordedError(
+          `The time given must be in the last ${MAX_HOURS_BACK} hours, and not later than now.`
+        );
 
       if (status === 'given') {
         const { data, error } = await supabase
@@ -192,8 +202,12 @@ export function useRecordDose() {
           ...order,
           prescriptionItemId: order.itemId,
           administrations: data ?? [],
-          now: new Date(),
+          now: time,
         });
+        if (givenAt && block.tooCloseTo)
+          throw new DoseNotRecordedError(
+            `A dose of this order is on the record for ${clock(block.tooCloseTo)}, which is too close to the time you gave. If the patient had both, call the doctor now.`
+          );
         if (block.blocked && block.lastGivenAt)
           throw new DoseNotRecordedError(
             `This dose was given already, on ${clock(block.lastGivenAt)}. ${
@@ -214,7 +228,7 @@ export function useRecordDose() {
         dosage: order.dosage,
         route: route ?? null,
         administered_by: profile.id,
-        administered_at: new Date().toISOString(),
+        administered_at: time.toISOString(),
         witness_id: witnessId ?? null,
         status,
         notes: notes?.trim() || null,

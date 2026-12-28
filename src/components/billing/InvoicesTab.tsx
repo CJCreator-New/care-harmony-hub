@@ -3,7 +3,7 @@ import { FileText, Printer } from 'lucide-react';
 import { startOfToday, parseISO } from 'date-fns';
 
 import {
-  CardAmount,
+  BillCard,
   MONEY,
   MoneyHead,
   PatientCell,
@@ -21,7 +21,6 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Table,
   TableBody,
-  TableCard,
   TableCardList,
   TableCell,
   TableHead,
@@ -75,19 +74,20 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
   const [payFor, setPayFor] = useState<string | null>(null);
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
 
-  const actions = (invoice: Invoice) => (
-    <>
-      <Button size="sm" variant="ghost" onClick={() => setReceiptFor(invoice.id)}>
-        <Printer />
-        Receipt<span className="sr-only"> for invoice {invoice.invoice_number}</span>
-      </Button>
-      {canTakePayment && balanceOf(invoice) > 0 && (
-        <Button size="sm" variant="outline" onClick={() => setPayFor(invoice.id)}>
-          Take payment<span className="sr-only"> for invoice {invoice.invoice_number}</span>
-        </Button>
-      )}
-    </>
+  const printButton = (invoice: Invoice) => (
+    <Button size="sm" variant="ghost" className="px-2" onClick={() => setReceiptFor(invoice.id)}>
+      <Printer />
+      {invoice.paid_amount > 0 ? 'Receipt' : 'Print bill'}
+      <span className="sr-only"> for invoice {invoice.invoice_number}</span>
+    </Button>
   );
+  const payButton = (invoice: Invoice) =>
+    canTakePayment &&
+    balanceOf(invoice) > 0 && (
+      <Button size="sm" variant="outline" onClick={() => setPayFor(invoice.id)}>
+        Take payment<span className="sr-only"> for invoice {invoice.invoice_number}</span>
+      </Button>
+    );
 
   const renderEmpty = () => {
     if (search)
@@ -140,35 +140,28 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
     }));
     return (
       <div aria-busy={isPlaceholderData} className="space-y-4">
-        <TableCardList className="md:grid lg:hidden">
+        <TableCardList className="md:grid lg:grid-cols-2 xl:hidden">
           {rows.map(({ invoice, status, balance }) => (
-            <TableCard
+            <BillCard
               key={invoice.id}
-              title={<PatientCell patient={invoice.patient} />}
-              fields={[
-                { label: 'Balance', value: <CardAmount>{formatCurrency(balance)}</CardAmount> },
-                { label: 'Status', value: <Badge variant={status.variant}>{status.label}</Badge> },
-                {
-                  label: 'Total',
-                  value: <span className="tabular-nums">{formatCurrency(invoice.total)}</span>,
-                },
-                {
-                  label: 'Paid',
-                  value: (
-                    <span className="tabular-nums">{formatCurrency(invoice.paid_amount)}</span>
-                  ),
-                },
-                {
-                  label: 'Invoice',
-                  value: <span className="identifier break-all">{invoice.invoice_number}</span>,
-                },
-                { label: 'Date', value: formatDay(invoice.created_at) },
-              ]}
-              actions={actions(invoice)}
-            />
+              patient={invoice.patient}
+              amountLabel="Balance"
+              amount={formatCurrency(balance)}
+              action={payButton(invoice)}
+              status={<Badge variant={status.variant}>{status.label}</Badge>}
+              aside={printButton(invoice)}
+            >
+              <p>
+                <span className="identifier break-all">{invoice.invoice_number}</span>,{' '}
+                {formatDay(invoice.created_at)}
+              </p>
+              <p className="tabular-nums">
+                Total {formatCurrency(invoice.total)}, paid {formatCurrency(invoice.paid_amount)}
+              </p>
+            </BillCard>
           ))}
         </TableCardList>
-        <div className="surface hidden lg:block">
+        <div className="surface hidden xl:block">
           <Table scrollLabel="Invoices">
             <TableHeader>
               <TableRow>
@@ -190,7 +183,7 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
                     <span className="identifier block">{invoice.invoice_number}</span>
                     <span className="text-muted-foreground">{formatDay(invoice.created_at)}</span>
                   </TableCell>
-                  <TableCell className="min-w-40">
+                  <TableCell className="min-w-36">
                     <PatientCell patient={invoice.patient} />
                   </TableCell>
                   <TableCell>
@@ -204,7 +197,10 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
                     {formatCurrency(balance)}
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-1">{actions(invoice)}</div>
+                    <div className="flex justify-end gap-1">
+                      {printButton(invoice)}
+                      {payButton(invoice)}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -224,13 +220,16 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <SearchField
-          label="Search by invoice number, patient name or MRN"
-          placeholder="Invoice number, name or MRN"
-          className="min-w-0 flex-1 basis-72"
-          value={term}
-          onChange={setTerm}
-        />
+        {/* One patient has few invoices, so nothing stands between them and the payment. */}
+        {!patientId && (
+          <SearchField
+            label="Search by invoice number, patient name or MRN"
+            placeholder="Invoice number, name or MRN"
+            className="min-w-0 flex-1 basis-72"
+            value={term}
+            onChange={setTerm}
+          />
+        )}
         <SegmentedControl
           label="Which invoices"
           value={show}
@@ -241,11 +240,6 @@ export function InvoicesTab({ patientId, openCount, canTakePayment }: InvoicesTa
         />
       </div>
       {renderList()}
-      {/* FUNC-33: refunds and waivers were authorised by a client-side PIN and written straight to
-          invoices. They wait for the server-side adjust_invoice function (S1-01). */}
-      <p className="text-sm text-muted-foreground">
-        The app cannot record a refund or a waiver yet.
-      </p>
 
       <PaymentDialog
         open={!!payFor}

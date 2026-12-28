@@ -8,9 +8,7 @@
  *   - `sendDefaultPii` is false
  */
 import * as Sentry from '@sentry/react';
-import { redactForLog, scrubLogString, createLogger } from '@/utils/logger';
-
-const log = createLogger('sentry');
+import { redactForLog, scrubLogString } from '@/utils/logger';
 
 function stripQuery(url: unknown): unknown {
   if (typeof url !== 'string') return url;
@@ -162,21 +160,6 @@ export const captureException = (
   });
 };
 
-export const captureMessage = (
-  message: string,
-  level: Sentry.SeverityLevel = 'info',
-  context?: Record<string, unknown>
-) => {
-  Sentry.captureMessage(scrubLogString(message), {
-    level,
-    extra: redactForLog(context) as Record<string, unknown> | undefined,
-    tags: {
-      message_type: 'application_message',
-      healthcare_context: String(context?.healthcareContext || 'general'),
-    },
-  });
-};
-
 /** Set the Sentry user by ID, role and hospital only. E-mail is never sent. */
 export const setUser = (user: { id: string; role?: string; hospitalId?: string }) => {
   Sentry.setUser({
@@ -193,27 +176,4 @@ export const setUser = (user: { id: string; role?: string; hospitalId?: string }
 export const clearUser = () => {
   Sentry.setUser(null);
   Sentry.setContext('healthcare_user', null);
-};
-
-export const captureClinicalError = (
-  error: Error,
-  context: {
-    patientId?: string;
-    operation: string;
-    severity?: 'low' | 'medium' | 'high' | 'critical';
-    phiInvolved?: boolean;
-    [key: string]: any;
-  }
-) => {
-  Sentry.captureException(error, {
-    level: context.severity === 'critical' ? 'fatal' : 'error',
-    extra: redactForLog(context) as Record<string, unknown>,
-    tags: {
-      error_type: 'clinical_error',
-      operation: context.operation,
-      severity: context.severity || 'medium',
-      phi_involved: String(context.phiInvolved ?? false),
-      healthcare_context: 'clinical_workflow',
-    },
-  });
 };

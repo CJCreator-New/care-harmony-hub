@@ -31,10 +31,7 @@ export interface SafetyFindingRecord {
   override?: { reason?: string };
 }
 
-export type Prescription = Omit<
-  Tables<'prescriptions'>,
-  'allergy_alerts' | 'drug_interactions'
-> & {
+export type Prescription = Omit<Tables<'prescriptions'>, 'allergy_alerts' | 'drug_interactions'> & {
   allergy_alerts: SafetyFindingRecord[] | null;
   drug_interactions: SafetyFindingRecord[] | null;
   patient: { id: string; first_name: string; last_name: string; mrn: string } | null;
@@ -124,9 +121,7 @@ export function usePrescriptionStats() {
       const [toCheck, toDispense, dispensedToday] = await Promise.all([
         count().eq('status', 'pending'),
         count().in('status', ['verified', 'partially_dispensed']),
-        count()
-          .eq('status', 'dispensed')
-          .gte('dispensed_at', startOfDay(new Date()).toISOString()),
+        count().eq('status', 'dispensed').gte('dispensed_at', startOfDay(new Date()).toISOString()),
       ]);
       // A failed count must surface as a query error, never as a valid zero.
       const failed = [toCheck, toDispense, dispensedToday].find((result) => result.error);
@@ -332,9 +327,7 @@ async function readNow(prescriptionId: string, allowed: readonly string[]) {
   if (error || !data)
     throw new Error('The prescription could not be read. Nothing was changed. Try again.');
   if (!allowed.includes(data.status))
-    throw new Error(
-      `This prescription is ${statusInWords(data.status)} now. Nothing was changed.`
-    );
+    throw new Error(`This prescription is ${statusInWords(data.status)} now. Nothing was changed.`);
   return data;
 }
 

@@ -1,270 +1,139 @@
-/**
- * Hook for querying activity logs with pagination, filtering, and sorting
- * Supports hospital-scoped queries with RLS enforcement
- */
+import { useQuery } from '@tanstack/react-query';
+import { addDays, isValid } from 'date-fns';
 
-import { useQuery, UseQueryResult } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { Database } from '@/integrations/supabase/types';
+import type { Tables } from '@/integrations/supabase/types';
+import { readEveryRow } from '@/utils/csv';
 
-export interface ActivityLogFilterParams {
+export interface ActivityLogFilters {
   actionType?: string;
   userId?: string;
   entityType?: string;
-  startDate?: Date;
-  endDate?: Date;
+  /** A date as the date field gives it, "2026-04-18". It means that whole day on this computer. */
+  from?: string;
+  to?: string;
   searchQuery?: string;
-  page?: number;
-  pageSize?: number;
-  sortBy?: 'created_at' | 'action_type' | 'user_id';
-  sortOrder?: 'asc' | 'desc';
+  sortBy: 'created_at' | 'action_type';
+  sortOrder: 'asc' | 'desc';
 }
 
-export interface ActivityLogRow {
-  id: string;
-  user_id: string;
-  hospital_id: string | null;
-  action_type: string;
-  entity_type: string | null;
-  entity_id: string | null;
-  details: Record<string, any> | null;
-  ip_address: string | null;
-  user_agent: string | null;
-  new_values: Record<string, any> | null;
-  old_values: Record<string, any> | null;
-  severity: string | null;
-  created_at: string;
-  user?: {
-    first_name: string | null;
-    last_name: string | null;
-    email: string | null;
-  };
+export type ActivityLogRow = Tables<'activity_logs'> & {
+  user?: Pick<Tables<'profiles'>, 'first_name' | 'last_name' | 'email'> | null;
+};
+
+/** Midnight at the start of the day, by this computer's clock. */
+function startOfLocalDay(date: string | undefined): Date | undefined {
+  // Without a time, `new Date` would take the date as UTC: 05:30 in the morning in India.
+  const start = new Date(`${date}T00:00:00`);
+  return date && isValid(start) ? start : undefined;
 }
 
-export interface ActivityLogsPaginatedResponse {
-  logs: ActivityLogRow[];
-  total: number;
-  pageCount: number;
-  currentPage: number;
-  pageSize: number;
+function matching(hospitalId: string, filters: ActivityLogFilters, count?: 'exact') {
+  let query = supabase
+    .from('activity_logs')
+    .select('*, user:profiles!activity_logs_user_id_profiles_fkey(first_name, last_name, email)', {
+      count,
+    })
+    .eq('hospital_id', hospitalId);
+
+  if (filters.actionType) query = query.eq('action_type', filters.actionType);
+  if (filters.userId) query = query.eq('user_id', filters.userId);
+  if (filters.entityType) query = query.eq('entity_type', filters.entityType);
+
+  const from = startOfLocalDay(filters.from);
+  if (from) query = query.gte('created_at', from.toISOString());
+  const to = startOfLocalDay(filters.to);
+  if (to) query = query.lt('created_at', addDays(to, 1).toISOString());
+
+  // "Patient create" on the screen is "patient_create" in the table. The signs that are left out
+  // have a meaning in the filter itself.
+  const words = filters.searchQuery?.match(/[\p{L}\p{N}]+/gu);
+  if (words) {
+    const pattern = `%${words.join('%')}%`;
+    query = query.or(`action_type.ilike.${pattern},entity_type.ilike.${pattern}`);
+  }
+
+  // The id keeps the order fixed between pages when two entries have the same time.
+  return query.order(filters.sortBy, { ascending: filters.sortOrder === 'asc' }).order('id');
 }
 
-/**
- * Hook to fetch paginated activity logs with filtering and sorting
- * Automatically scopes to current hospital via RLS
- */
+/** One page of the audit log. The first page is 1. */
 export function useActivityLogsPaginated(
-  filters?: ActivityLogFilterParams,
-  enabled: boolean = true
-): UseQueryResult<ActivityLogsPaginatedResponse, Error> {
-  const { hospital, user } = useAuth();
+  filters: ActivityLogFilters,
+  page: number,
+  pageSize: number,
+  enabled = true
+) {
+  const { hospital } = useAuth();
 
   return useQuery({
-    queryKey: [
-      'activity-logs-paginated',
-      hospital?.id,
-      filters?.actionType,
-      filters?.userId,
-      filters?.entityType,
-      filters?.startDate?.toISOString(),
-      filters?.endDate?.toISOString(),
-      filters?.searchQuery,
-      filters?.page ?? 1,
-      filters?.pageSize ?? 50,
-      filters?.sortBy ?? 'created_at',
-      filters?.sortOrder ?? 'desc',
-    ],
+    queryKey: ['activity-logs-paginated', hospital?.id, filters, page, pageSize],
     queryFn: async () => {
-      if (!hospital?.id) {
-        throw new Error('Hospital context required');
-      }
-
-      const pageSize = filters?.pageSize ?? 50;
-      const page = filters?.page ?? 1;
-      const offset = (page - 1) * pageSize;
-
-      // Build initial query with joins
-      let query = supabase
-        .from('activity_logs')
-        .select(
-          `
-          id,
-          user_id,
-          hospital_id,
-          action_type,
-          entity_type,
-          entity_id,
-          details,
-          ip_address,
-          user_agent,
-          new_values,
-          old_values,
-          severity,
-          created_at,
-          user:user_id (
-            first_name,
-            last_name,
-            email
-          )
-        `,
-          { count: 'exact' }
-        )
-        .eq('hospital_id', hospital.id);
-
-      // Apply filters
-      if (filters?.actionType) {
-        query = query.eq('action_type', filters.actionType);
-      }
-
-      if (filters?.userId) {
-        query = query.eq('user_id', filters.userId);
-      }
-
-      if (filters?.entityType) {
-        query = query.eq('entity_type', filters.entityType);
-      }
-
-      if (filters?.startDate) {
-        query = query.gte(
-          'created_at',
-          filters.startDate.toISOString()
-        );
-      }
-
-      if (filters?.endDate) {
-        query = query.lte(
-          'created_at',
-          filters.endDate.toISOString()
-        );
-      }
-
-      // Apply search on action_type or entity_type for quick filtering
-      if (filters?.searchQuery) {
-        const searchTerm = `%${filters.searchQuery}%`;
-        query = query.or(
-          `action_type.ilike.${searchTerm},entity_type.ilike.${searchTerm}`
-        );
-      }
-
-      // Apply sorting
-      const sortBy = filters?.sortBy ?? 'created_at';
-      const sortOrder = filters?.sortOrder ?? 'desc';
-      query = query.order(sortBy, { ascending: sortOrder === 'asc' });
-
-      // Apply pagination
-      query = query.range(offset, offset + pageSize - 1);
-
-      const { data, error, count } = await query;
-
-      if (error) {
-        throw new Error(
-          `Failed to fetch activity logs: ${error.message}`
-        );
-      }
-
-      const total = count ?? 0;
-      const pageCount = Math.ceil(total / pageSize);
-
-      return {
-        logs: (data ?? []) as unknown as ActivityLogRow[],
-        total,
-        pageCount,
-        currentPage: page,
-        pageSize,
-      };
+      const first = (page - 1) * pageSize;
+      const { data, error, count } = await matching(hospital!.id, filters, 'exact').range(
+        first,
+        first + pageSize - 1
+      );
+      if (error) throw error;
+      if (count === null) throw new Error('The database did not return a total.');
+      const logs: ActivityLogRow[] = data;
+      return { logs, total: count, pageCount: Math.ceil(count / pageSize) };
     },
-    enabled: enabled && Boolean(hospital?.id),
-    staleTime: 1 * 60 * 1000, // 1 minute cache
-    gcTime: 5 * 60 * 1000, // 5 minute garbage collection
+    enabled: enabled && !!hospital?.id,
+    staleTime: 60_000,
   });
 }
 
-/**
- * Hook to get distinct values for filter dropdowns
- * Useful for populating filter UI
- */
-export function useActivityLogFilterOptions(
-  enabled: boolean = true
-): UseQueryResult<{
-  actionTypes: string[];
-  entityTypes: string[];
-  userIds: Array<{ id: string; name: string; email: string }>;
-}, Error> {
+/** Every entry that matches, for the export. Entries written after `until` are left out. */
+export function readAllActivityLogs(
+  hospitalId: string,
+  filters: ActivityLogFilters,
+  until = new Date()
+): Promise<ActivityLogRow[]> {
+  return readEveryRow<ActivityLogRow>((from, to) =>
+    matching(hospitalId, filters).lte('created_at', until.toISOString()).range(from, to)
+  );
+}
+
+const distinct = (values: (string | null)[]) =>
+  [...new Set(values.filter((value): value is string => !!value))].sort();
+
+/** The choices of the filters: the kinds of entry in the latest 1,000 entries, and all staff. */
+export function useActivityLogFilterOptions(enabled = true) {
   const { hospital } = useAuth();
 
   return useQuery({
     queryKey: ['activity-log-filter-options', hospital?.id],
     queryFn: async () => {
-      if (!hospital?.id) {
-        throw new Error('Hospital context required');
-      }
-
-      // Get distinct action types
-      const { data: actionTypeData } = await supabase
-        .from('activity_logs')
-        .select('action_type')
-        .eq('hospital_id', hospital.id)
-        .order('action_type')
-        .throwOnError();
-
-      // Get distinct entity types
-      const { data: entityTypeData } = await supabase
-        .from('activity_logs')
-        .select('entity_type')
-        .eq('hospital_id', hospital.id)
-        .not('entity_type', 'is', null)
-        .order('entity_type')
-        .throwOnError();
-
-      // Get user list for this hospital. There is no `staff` table (FUNC-17):
-      // staff are the hospital's profiles, and activity_logs.user_id is the auth user id.
-      const { data: staffData } = await supabase
-        .from('profiles')
-        .select('user_id, first_name, last_name, email')
-        .eq('hospital_id', hospital.id)
-        .throwOnError();
-
-      const actionTypes = Array.from(
-        new Set(
-          (actionTypeData ?? [])
-            .map((row) => row.action_type)
-            .filter(Boolean)
-        )
-      ).sort();
-
-      const entityTypes = Array.from(
-        new Set(
-          (entityTypeData ?? [])
-            .map((row) => row.entity_type)
-            .filter(Boolean)
-        )
-      ).sort();
-
-      const userIds = (
-        (staffData ?? []) as Array<{
-          user_id: string | null;
-          first_name: string | null;
-          last_name: string | null;
-          email: string | null;
-        }>
-      )
-        .map((staff) => ({
-          id: staff.user_id ?? '',
-          name: `${staff.first_name ?? ''} ${staff.last_name ?? ''}`.trim(),
-          email: staff.email ?? '',
-        }))
-        .filter((user) => user.id)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const [entries, people] = await Promise.all([
+        supabase
+          .from('activity_logs')
+          .select('action_type, entity_type')
+          .eq('hospital_id', hospital!.id)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+        // activity_logs.user_id is the sign-in id, which is `user_id` of a profile.
+        supabase
+          .from('profiles')
+          .select('user_id, first_name, last_name, email')
+          .eq('hospital_id', hospital!.id),
+      ]);
+      if (entries.error) throw entries.error;
+      if (people.error) throw people.error;
 
       return {
-        actionTypes,
-        entityTypes,
-        userIds,
+        actionTypes: distinct(entries.data.map((entry) => entry.action_type)),
+        entityTypes: distinct(entries.data.map((entry) => entry.entity_type)),
+        users: people.data
+          .map(({ user_id, first_name, last_name, email }) => ({
+            id: user_id,
+            name: [first_name, last_name].filter(Boolean).join(' ') || email,
+          }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
       };
     },
-    enabled: enabled && Boolean(hospital?.id),
-    staleTime: 10 * 60 * 1000, // 10 minute cache (relatively static data)
-    gcTime: 30 * 60 * 1000, // 30 minute garbage collection
+    enabled: enabled && !!hospital?.id,
+    staleTime: 10 * 60_000,
   });
 }

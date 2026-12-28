@@ -66,7 +66,7 @@ function SafetyForm({ order, onClose }: { order: RadiologyOrder; onClose: () => 
         {ordered.clinicalIndication && (
           <p className="break-words text-muted-foreground">Reason: {ordered.clinicalIndication}</p>
         )}
-        <p className="break-words">
+        <p className="break-words font-medium">
           {allergies.length > 0
             ? `Allergies: ${allergies.join(', ')}`
             : 'No allergies on the record. Ask the patient.'}
@@ -77,6 +77,7 @@ function SafetyForm({ order, onClose }: { order: RadiologyOrder; onClose: () => 
         <label htmlFor="scan-identity" className="flex cursor-pointer items-start gap-3 text-sm">
           <Checkbox
             id="scan-identity"
+            data-autofocus="true"
             className="mt-0.5"
             checked={answers.identityChecked}
             onCheckedChange={(checked) => set({ identityChecked: checked === true })}
@@ -185,7 +186,7 @@ function SafetyForm({ order, onClose }: { order: RadiologyOrder; onClose: () => 
       )}
       <NotSaved error={clearForScan.error} />
 
-      <DialogFooter className="items-center">
+      <DialogFooter className="sm:items-center">
         {open.length > 0 && (
           <p id="scan-open" className="text-sm text-muted-foreground sm:mr-auto">
             Still to answer: {open.join(', ')}.

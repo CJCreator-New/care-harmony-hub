@@ -172,6 +172,33 @@ describe('BillingPage', () => {
   });
 });
 
+describe('the list of invoices', () => {
+  const nameOf = (button: HTMLElement) => button.textContent;
+
+  it('has nothing under "To collect" that is already paid, whatever its status says', async () => {
+    tables.invoices = [
+      invoice('A', asha),
+      invoice('B', ravi, { paid_amount: 500, status: 'partial' }),
+    ];
+    show(<BillingPage />);
+    expect((await screen.findAllByText('INV-A')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('INV-B')).not.toBeInTheDocument();
+  });
+
+  it('calls it a receipt only once money has come in', async () => {
+    tables.invoices = [
+      invoice('A', asha),
+      invoice('B', ravi, { paid_amount: 200, status: 'partial' }),
+    ];
+    show(<BillingPage />);
+    await screen.findAllByText('INV-A');
+    const print = (number: string) =>
+      screen.getAllByRole('button', { name: new RegExp(`(Receipt|bill) ?for invoice ${number}`) });
+    expect(nameOf(print('INV-A')[0])).toContain('Print bill');
+    expect(nameOf(print('INV-B')[0])).toContain('Receipt');
+  });
+});
+
 describe('insurance claims', () => {
   const claim = (over = {}) => ({
     id: 'c1',

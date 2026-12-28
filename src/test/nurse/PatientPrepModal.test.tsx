@@ -251,7 +251,7 @@ describe('PatientPrepModal', () => {
     );
     type(/SpO2/, '85');
     finish();
-    expect(await screen.findByText('The doctor has a notice.')).toBeInTheDocument();
+    expect(await screen.findByText('Notice sent to 1 person.')).toBeInTheDocument();
     expect(await saysNotReady()).toBeInTheDocument();
     expect(trigger).toHaveBeenCalledTimes(1);
     expect(trigger.mock.calls[0][0].type).toBe('vitals.critical_alert');

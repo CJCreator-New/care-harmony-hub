@@ -138,7 +138,12 @@ export function useInvoices({
         .order('created_at', { ascending: false })
         .limit(INVOICE_PAGE);
       if (error) throw error;
-      return { invoices: (data ?? []) as Invoice[], total: count ?? data?.length ?? 0 };
+      const found = (data ?? []) as Invoice[];
+      return {
+        // The amounts decide what is owed, also when a status lags behind them.
+        invoices: show === 'open' ? found.filter((invoice) => balanceOf(invoice) > 0) : found,
+        total: count ?? found.length,
+      };
     },
     enabled: !!hospital?.id,
     placeholderData: keepPreviousData,

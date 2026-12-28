@@ -13,22 +13,6 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
   );
 }
 
-// Specialized skeleton components for common patterns
-
-function SkeletonCard({ className }: { className?: string }) {
-  return (
-    <div className={cn('surface p-5', className)}>
-      <Skeleton className="h-4 w-1/3 mb-4" />
-      <Skeleton className="h-8 w-2/3 mb-2" />
-      <Skeleton className="h-4 w-full mb-4" />
-      <div className="flex gap-2">
-        <Skeleton className="h-10 w-24" />
-        <Skeleton className="h-10 w-24" />
-      </div>
-    </div>
-  );
-}
-
 function SkeletonStats({ count = 4 }: { count?: number }) {
   const statKeys = Array.from({ length: count }, (_, i) => `stat-${i}`);
   return (
@@ -122,69 +106,4 @@ function SkeletonChart() {
   );
 }
 
-function SkeletonDashboard() {
-  return (
-    <div className="space-y-6">
-      {/* Stats row */}
-      <SkeletonStats count={4} />
-
-      {/* Charts row */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <SkeletonChart />
-        <SkeletonChart />
-      </div>
-
-      {/* Table */}
-      <SkeletonTable rows={5} columns={5} />
-    </div>
-  );
-}
-
-function SkeletonAppointment() {
-  return (
-    <div className="surface p-4">
-      <div className="flex items-start gap-4">
-        <Skeleton className="h-12 w-12 rounded-full" />
-        <div className="flex-1">
-          <Skeleton className="h-5 w-1/3 mb-2" />
-          <Skeleton className="h-4 w-1/4 mb-2" />
-          <Skeleton className="h-3 w-1/2" />
-        </div>
-        <Skeleton className="h-8 w-24" />
-      </div>
-    </div>
-  );
-}
-
-function SkeletonPatientCard() {
-  return (
-    <div className="surface p-5">
-      <div className="flex items-center gap-4 mb-4">
-        <Skeleton className="h-16 w-16 rounded-full" />
-        <div className="flex-1">
-          <Skeleton className="h-5 w-32 mb-2" />
-          <Skeleton className="h-4 w-24" />
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-      </div>
-    </div>
-  );
-}
-
-export {
-  Skeleton,
-  SkeletonCard,
-  SkeletonStats,
-  SkeletonTable,
-  SkeletonList,
-  SkeletonForm,
-  SkeletonChart,
-  SkeletonDashboard,
-  SkeletonAppointment,
-  SkeletonPatientCard,
-};
+export { Skeleton, SkeletonStats, SkeletonTable, SkeletonList, SkeletonForm, SkeletonChart };

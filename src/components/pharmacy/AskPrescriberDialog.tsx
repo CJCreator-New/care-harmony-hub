@@ -91,9 +91,7 @@ export function AskPrescriberDialog({
               value={text}
               aria-required
               aria-invalid={isMissing && !text.trim()}
-              aria-describedby={
-                isMissing && !text.trim() ? 'prescriber-question-error' : undefined
-              }
+              aria-describedby={isMissing && !text.trim() ? 'prescriber-question-error' : undefined}
               onChange={(event) => setText(event.target.value)}
             />
           </Field>

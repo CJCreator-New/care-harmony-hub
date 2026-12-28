@@ -1,124 +1,23 @@
-import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
-import { toast } from 'sonner';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { RecordListField } from '@/components/patients/RecordListField';
 import { useKeptWhileClosing } from '@/components/nurse/useKeptWhileClosing';
 import { fullName } from '@/components/patients/patientFormat';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { useActivityLog } from '@/hooks/useActivityLog';
-import type { Patient } from '@/lib/hooks/patients';
-import { refreshPatientRecord } from '@/lib/hooks/patients/refreshPatientRecord';
 import { cn } from '@/lib/utils';
-import {
-  normalizeAllergyList,
-  readRecordLists,
-  savePatientRecordLists,
-} from '@/modules/order-safety';
-
-/** Who may change allergies and medicines on the patient record. */
-export const canEditRecordLists = (role: string | null | undefined) =>
-  role === 'doctor' || role === 'nurse';
-
-const NOTHING = { allergies: '', medicines: '' };
-const NOBODY: { allergies: string[]; medicines: string[] } = { allergies: [], medicines: [] };
-
-/** State and saving of the allergy and medicine lists of one patient, from the moment of opening. */
-export function useRecordListsEdit(patient: Patient) {
-  const queryClient = useQueryClient();
-  const { logActivity } = useActivityLog();
-
-  /** What this person has on screen. A save is refused when the record no longer says this. */
-  const [lists, setLists] = useState(() => readRecordLists(patient));
-  const [added, setAdded] = useState(NOTHING);
-  const [removed, setRemoved] = useState(NOBODY);
-  const [isClash, setIsClash] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const hasChanges =
-    !!added.allergies.trim() ||
-    !!added.medicines.trim() ||
-    removed.allergies.length + removed.medicines.length > 0;
-
-  const change = <T,>(set: (value: T) => void) => {
-    return (value: T) => {
-      set(value);
-      setIsClash(false);
-      setProblem(null);
-    };
-  };
-
-  /** False when nothing was saved; the reason is then on screen. */
-  const save = async (): Promise<{ before: string; version: string } | boolean> => {
-    if (!hasChanges) return true;
-    const typed = normalizeAllergyList(added.allergies);
-    const saysNone = typed.recorded && typed.allergies.length === 0;
-    if (saysNone && lists.allergies.some((name) => !removed.allergies.includes(name))) {
-      setIsClash(true);
-      return false;
-    }
-
-    setProblem(null);
-    const result = await savePatientRecordLists(
-      patient.id,
-      {
-        allergies: added.allergies,
-        currentMedications: added.medicines,
-        removeAllergies: removed.allergies,
-        removeMedicines: removed.medicines,
-      },
-      lists
-    );
-    if (result.status === 'not-saved') {
-      setProblem(
-        'Nothing was saved. Your entries are still here. Check the connection and try again. If it fails again, ask your administrator.'
-      );
-      return false;
-    }
-    setLists(result.lists);
-    if (result.status === 'changed') {
-      setProblem(
-        'A colleague changed these lists while you had them open, so nothing was saved. Below is what the record says now. Check it, then save again.'
-      );
-      void refreshPatientRecord(queryClient);
-      return false;
-    }
-    setAdded(NOTHING);
-    setRemoved(NOBODY);
-    if (result.status === 'unchanged') {
-      toast.info('Nothing new to save: the record says this already');
-      return true;
-    }
-    toast.success('Allergies and medicines saved');
-    void logActivity({
-      actionType: 'patient_update',
-      entityType: 'patient',
-      entityId: patient.id,
-      details: { before: lists, after: result.lists },
-    });
-    void refreshPatientRecord(queryClient);
-    return { before: result.before, version: result.version };
-  };
-
-  return {
-    patient,
-    lists,
-    added,
-    setAdded: change(setAdded),
-    removed,
-    setRemoved: change(setRemoved),
-    isClash,
-    problem,
-    hasChanges,
-    save,
-  };
-}
+import type { useRecordListsEdit } from './useRecordListsEdit';
 
 export function RecordListsEditor({ edit }: { edit: ReturnType<typeof useRecordListsEdit> }) {
-  const { patient, lists, added, setAdded, removed, setRemoved, isClash, problem } = edit;
+  const { patient, lists, added, setAdded, removed, setRemoved, isClash, problem, failures } = edit;
   const name = fullName(patient);
+
+  // The save button is at the end of a long form, and what went wrong is said up here.
+  const message = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failures > 0) (message.current ?? document.getElementById('add-allergies'))?.focus();
+  }, [failures]);
 
   const setPart = (part: 'allergies' | 'medicines', item: string, isRemoved: boolean) =>
     setRemoved({
@@ -134,7 +33,7 @@ export function RecordListsEditor({ edit }: { edit: ReturnType<typeof useRecordL
         Allergies and medicines
       </h3>
       {problem && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" ref={message} tabIndex={-1}>
           <CircleAlert />
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
@@ -161,7 +60,7 @@ export function RecordListsEditor({ edit }: { edit: ReturnType<typeof useRecordL
         <RecordListField
           id="add-allergies"
           label="Add allergies"
-          placeholder="Separate with commas. Write NKDA if there are none at all"
+          hint="Separate with commas. Write NKDA if there are none at all."
           value={added.allergies}
           onChange={(allergies) => setAdded({ ...added, allergies })}
           error={
@@ -183,7 +82,7 @@ export function RecordListsEditor({ edit }: { edit: ReturnType<typeof useRecordL
         <RecordListField
           id="add-medicines"
           label="Add medicines"
-          placeholder="Name and dose, separate with commas"
+          hint="Name and dose, separate with commas."
           value={added.medicines}
           onChange={(medicines) => setAdded({ ...added, medicines })}
         />

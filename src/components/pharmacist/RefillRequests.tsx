@@ -32,12 +32,9 @@ export function RefillRequests() {
 
   const shown = requests.filter((r) => (r.status === 'pending') === (view === 'pending'));
 
-  const handleRefillAction = async (
-    requestId: string,
-    action: 'approved' | 'denied' | 'fulfilled'
-  ) => {
-    await updateRefillMutation.mutateAsync({ id: requestId, status: action });
-  };
+  // The hook says so when it is not saved, and the row keeps its buttons.
+  const handleRefillAction = (id: string, status: 'approved' | 'denied' | 'fulfilled') =>
+    updateRefillMutation.mutate({ id, status });
 
   return (
     <section aria-label="Refill requests" className="space-y-4">

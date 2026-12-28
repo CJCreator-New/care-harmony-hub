@@ -76,7 +76,11 @@ export type CriticalLabCheckOutcome =
   | { readonly kind: 'error'; readonly message: string };
 
 export type AcknowledgeOutcome =
-  | { readonly kind: 'acknowledged'; readonly alreadyAcknowledged: boolean; readonly cancelled: number }
+  | {
+      readonly kind: 'acknowledged';
+      readonly alreadyAcknowledged: boolean;
+      readonly cancelled: number;
+    }
   | { readonly kind: 'no_open_alert' }
   | { readonly kind: 'error'; readonly message: string };
 
@@ -87,8 +91,7 @@ interface InvokeResult {
 
 async function errorBody(error: unknown): Promise<Record<string, unknown> | null> {
   const ctx = (error as { context?: unknown } | null)?.context as
-    | { json?: () => Promise<unknown>; clone?: () => { json: () => Promise<unknown> } }
-    | undefined;
+    { json?: () => Promise<unknown>; clone?: () => { json: () => Promise<unknown> } } | undefined;
   if (!ctx || typeof ctx.json !== 'function') return null;
   try {
     const body = await (typeof ctx.clone === 'function' ? ctx.clone().json() : ctx.json());
@@ -106,11 +109,17 @@ async function errorMessage(error: unknown): Promise<string> {
   return 'critical-lab-check request failed';
 }
 
-export async function interpretCriticalLabCheckResponse(res: InvokeResult): Promise<CriticalLabCheckOutcome> {
+export async function interpretCriticalLabCheckResponse(
+  res: InvokeResult
+): Promise<CriticalLabCheckOutcome> {
   if (res.error) return { kind: 'error', message: await errorMessage(res.error) };
   const d = (res.data ?? {}) as Record<string, unknown>;
   if (d.success !== true) {
-    return { kind: 'error', message: typeof d.error === 'string' ? d.error : 'Unexpected response from critical-lab-check' };
+    return {
+      kind: 'error',
+      message:
+        typeof d.error === 'string' ? d.error : 'Unexpected response from critical-lab-check',
+    };
   }
   if (d.critical === false) return { kind: 'not_critical' };
   if (d.critical === true && typeof d.alert_id === 'string' && d.escalation_scheduled === true) {
@@ -142,42 +151,53 @@ export async function interpretAcknowledgeResponse(res: InvokeResult): Promise<A
       cancelled: typeof d.cancelled_escalations === 'number' ? d.cancelled_escalations : 0,
     };
   }
-  return { kind: 'error', message: typeof d.error === 'string' ? d.error : 'Unexpected response from critical-lab-check' };
+  return {
+    kind: 'error',
+    message: typeof d.error === 'string' ? d.error : 'Unexpected response from critical-lab-check',
+  };
 }
 
 type Invoke = (name: string, options: { body: unknown }) => Promise<InvokeResult>;
 
 /** Invokes the function and never throws: transport failures become `{ kind: 'error' }`. */
-export async function runCriticalLabCheck(invoke: Invoke, payload: CriticalLabCheckPayload): Promise<CriticalLabCheckOutcome> {
+export async function runCriticalLabCheck(
+  invoke: Invoke,
+  payload: CriticalLabCheckPayload
+): Promise<CriticalLabCheckOutcome> {
   try {
-    return await interpretCriticalLabCheckResponse(await invoke(CRITICAL_LAB_CHECK_FUNCTION, { body: payload }));
+    return await interpretCriticalLabCheckResponse(
+      await invoke(CRITICAL_LAB_CHECK_FUNCTION, { body: payload })
+    );
   } catch (err) {
     return { kind: 'error', message: err instanceof Error ? err.message : String(err) };
   }
 }
 
+export interface ReadBackDetails {
+  readonly clinicianName: string;
+  readonly clinicianRole: string;
+  readonly channel: string;
+  readonly confirmed: true;
+}
+
+/**
+ * Stops the calls to the on-call doctor and the emergency department. The server still accepts
+ * this without a read-back, so the type asks for one: nothing else may stop them.
+ */
 export async function acknowledgeCriticalLabAlert(
   invoke: Invoke,
-  args: {
-    labOrderId: string;
-    alertId?: string;
-    notes?: string;
-    readBack?: { clinicianName: string; clinicianRole: string; channel: string; confirmed: boolean };
-  },
+  args: { labOrderId: string; notes?: string; readBack: ReadBackDetails }
 ): Promise<AcknowledgeOutcome> {
   const body = {
     action: 'acknowledge' as const,
     lab_order_id: args.labOrderId,
-    alert_id: args.alertId,
     notes: args.notes,
-    read_back: args.readBack
-      ? {
-          clinician_name: args.readBack.clinicianName,
-          clinician_role: args.readBack.clinicianRole,
-          channel: args.readBack.channel,
-          confirmed: args.readBack.confirmed,
-        }
-      : undefined,
+    read_back: {
+      clinician_name: args.readBack.clinicianName,
+      clinician_role: args.readBack.clinicianRole,
+      channel: args.readBack.channel,
+      confirmed: args.readBack.confirmed,
+    },
   };
   try {
     return await interpretAcknowledgeResponse(await invoke(CRITICAL_LAB_CHECK_FUNCTION, { body }));

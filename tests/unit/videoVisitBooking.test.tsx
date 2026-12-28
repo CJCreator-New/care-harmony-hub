@@ -19,7 +19,12 @@ const db = await vi.hoisted(async () =>
 const signedIn = vi.hoisted(() => ({ role: 'receptionist' }));
 const calls = vi.hoisted(() => ({ listeningFor: [] as string[] }));
 
-vi.mock('@/integrations/supabase/client', () => ({ supabase: db.client }));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    ...db.client,
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u-raju' } } } }) },
+  },
+}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => {
     const role = signedIn.role as UserRole;
@@ -86,6 +91,7 @@ const request = {
   id: 'r1',
   patient_id: 'p1',
   doctor_id: 'dr-1',
+  status: 'pending',
   preferred_date: '2026-12-31',
   preferred_time: null,
   alternate_date: null,
@@ -102,6 +108,7 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   };
+  Element.prototype.scrollIntoView ??= () => {};
   db.reset();
   db.respond(answer);
   signedIn.role = 'receptionist';
@@ -136,7 +143,7 @@ describe('a video visit', () => {
     tables.appointments = [visit];
     show(<TelemedicinePage />);
     expect(await screen.findAllByText('Raju Nair')).not.toHaveLength(0);
-    expect(screen.getAllByRole('button', { name: 'Call Raju Nair' })[0]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: /^Call\s?Raju Nair$/ })[0]).toBeEnabled();
   });
 
   it('that the patient asked for stays one when it is booked, and is in My appointments', async () => {
@@ -144,7 +151,7 @@ describe('a video visit', () => {
     signedIn.role = 'patient';
     tables.appointments = [visit];
     show(<PatientAppointmentsPage />);
-    const row = (await screen.findByText(/^telemedicine$/i)).closest('li')!;
+    const row = (await screen.findByText(/^telemedicine/i)).closest('li')!;
     expect(within(row).getByText(/31 Dec 2026/)).toHaveTextContent('09:30');
     // This page is where the call reaches the patient.
     expect(calls.listeningFor).toContain('visit-1');

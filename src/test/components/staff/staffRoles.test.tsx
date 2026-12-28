@@ -142,7 +142,7 @@ describe('changing staff roles', () => {
 
   it('refuses to remove the last Admin, even if another hospital has one', async () => {
     db.user_roles.push(role('other', 'admin', 'h2'));
-    await expect(change('boss', ['doctor'])).rejects.toThrow('This is the only Admin');
+    await expect(change('boss', ['doctor'])).rejects.toThrow('This is the only administrator');
     expect(db.writes).toEqual([]);
 
     db.user_roles.push(role('nina', 'admin'));
@@ -185,7 +185,7 @@ describe('EditStaffModal', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^Doctor/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Save roles' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('This is the only Admin');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This is the only administrator');
     expect(screen.getByRole('checkbox', { name: /^Doctor/ })).toBeChecked();
     expect(onOpenChange).not.toHaveBeenCalled();
   });

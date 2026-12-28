@@ -47,7 +47,7 @@ export function RoleProtectedRoute({
   const { isAuthenticated, isLoading, roles, primaryRole, user } = useAuth();
   const location = useLocation();
   const { logPermissionDenial } = usePermissionAudit();
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
 
   if (isLoading || (isAuthenticated && roles.length === 0 && !persistedTestRole)) {
     if (!isAuthenticated) return <RouteFallback />;

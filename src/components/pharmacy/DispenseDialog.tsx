@@ -36,15 +36,17 @@ import {
 import { sourceInWords, type DispenseResult } from '@/modules/prescription-dispensing';
 import { getRoleLabel } from '@/types/rbac';
 
-import { DispenseLineFields, fieldId } from './DispenseLineFields';
+import { DispenseLineFields } from './DispenseLineFields';
 import {
   dispenseLines,
+  fieldId,
   isPartLine,
   toDispenseLine,
   type LineEdit,
   type LineField,
 } from './dispenseLines';
-import { MedicineLabels, type MedicineLabel } from './MedicineLabels';
+import type { MedicineLabel } from './medicineLabel';
+import { MedicineLabels } from './MedicineLabels';
 import { PrescriptionNotes } from './PrescriptionNotes';
 
 const WITNESS_ROLES = ['pharmacist', 'nurse', 'doctor', 'admin'] as const;
@@ -61,12 +63,7 @@ interface DispenseDialogProps {
  * Everything is filled in that the prescription and the stock already say, so a full supply takes
  * two ticks and one press. Opened only for a prescription that is approved.
  */
-export function DispenseDialog({
-  prescription,
-  onClose,
-  onDispensed,
-  onAsk,
-}: DispenseDialogProps) {
+export function DispenseDialog({ prescription, onClose, onDispensed, onAsk }: DispenseDialogProps) {
   const { patient, prescriber } = prescription;
   const { data: stock, isLoading, isError, refetch } = useMedications();
   const { mutateAsync: dispense, isPending } = useDispensePrescription();
@@ -199,7 +196,9 @@ export function DispenseDialog({
     <Dialog open onOpenChange={(open) => !open && !isPending && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{failed ? 'Not everything was dispensed' : 'Dispense medicines'}</DialogTitle>
+          <DialogTitle>
+            {failed ? 'Not everything was dispensed' : 'Dispense medicines'}
+          </DialogTitle>
           <DialogDescription>
             {patient
               ? `${patient.first_name} ${patient.last_name}, ${patient.mrn}`

@@ -3,7 +3,7 @@ import { CalendarClock, Plus, TriangleAlert } from 'lucide-react';
 import { format } from 'date-fns';
 
 import {
-  CardAmount,
+  BillCard,
   MONEY,
   MoneyHead,
   needsActionFirst,
@@ -32,7 +32,6 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Table,
   TableBody,
-  TableCard,
   TableCardList,
   TableCell,
   TableHead,
@@ -126,12 +125,13 @@ export function PlansTab({ canTakePayment }: { canTakePayment: boolean }) {
           </>
         ),
         remaining: formatCurrency(progress.remaining),
-        nextDue: progress.nextDue ? format(progress.nextDue, 'd MMM yyyy') : '—',
+        nextDue: progress.nextDue ? format(progress.nextDue, 'd MMM yyyy') : '',
         paid:
           progress.paidInstalments === null
-            ? '—'
-            : `${progress.paidInstalments} of ${plan.total_installments}`,
-        instalment: `${formatCurrency(plan.installment_amount)} ${(frequency?.label ?? '').toLowerCase()}`,
+            ? ''
+            : `${progress.paidInstalments} of ${plan.total_installments} paid`,
+        instalment: formatCurrency(plan.installment_amount),
+        howOften: (frequency?.label ?? '').toLowerCase(),
         action: canTakePayment && plan.invoice && !progress.isOver && (
           <Button
             size="sm"
@@ -149,41 +149,34 @@ export function PlansTab({ canTakePayment }: { canTakePayment: boolean }) {
     });
     return (
       <>
-        <TableCardList className="md:grid lg:hidden">
+        <TableCardList className="md:grid lg:grid-cols-2 xl:hidden">
           {rows.map(({ plan, ...row }) => (
-            <TableCard
+            <BillCard
               key={plan.id}
-              title={<PatientCell patient={plan.patient} />}
-              fields={[
-                { label: 'Still to pay', value: <CardAmount>{row.remaining}</CardAmount> },
-                { label: 'Status', value: row.status },
-                { label: 'Next due', value: row.nextDue },
-                { label: 'Instalments paid', value: row.paid },
-                {
-                  label: 'Instalment',
-                  value: <span className="tabular-nums">{row.instalment}</span>,
-                },
-                {
-                  label: 'Invoice',
-                  value: (
-                    <span className="identifier break-all">
-                      {plan.invoice?.invoice_number ?? '—'}
-                    </span>
-                  ),
-                },
-              ]}
-              actions={row.action}
-            />
+              patient={plan.patient}
+              amountLabel="Still to pay"
+              amount={row.remaining}
+              action={row.action}
+              status={row.status}
+            >
+              {row.nextDue && <p>Next due {row.nextDue}</p>}
+              <p className="tabular-nums">
+                {row.instalment} {row.howOften}
+                {row.paid && `, ${row.paid}`}
+              </p>
+              {plan.invoice && (
+                <p className="identifier break-all">{plan.invoice.invoice_number}</p>
+              )}
+            </BillCard>
           ))}
         </TableCardList>
-        <div className="surface hidden lg:block">
+        <div className="surface hidden xl:block">
           <Table scrollLabel="Payment plans">
             <TableHeader>
               <TableRow>
                 <TableHead>Patient</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Next due</TableHead>
-                <TableHead>Instalments paid</TableHead>
                 <MoneyHead>Instalment</MoneyHead>
                 <MoneyHead>Still to pay</MoneyHead>
                 <TableHead>
@@ -194,13 +187,18 @@ export function PlansTab({ canTakePayment }: { canTakePayment: boolean }) {
             <TableBody>
               {rows.map(({ plan, ...row }) => (
                 <TableRow key={plan.id}>
-                  <TableCell className="min-w-40">
+                  <TableCell className="min-w-36">
                     <PatientCell patient={plan.patient} />
                   </TableCell>
-                  <TableCell>{row.status}</TableCell>
-                  <TableCell className="whitespace-nowrap">{row.nextDue}</TableCell>
-                  <TableCell className="tabular-nums">{row.paid}</TableCell>
-                  <TableCell className={MONEY}>{row.instalment}</TableCell>
+                  <TableCell className="min-w-48">{row.status}</TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">
+                    {row.nextDue || '—'}
+                    <span className="block text-muted-foreground">{row.paid}</span>
+                  </TableCell>
+                  <TableCell className={MONEY}>
+                    {row.instalment}
+                    <span className="block text-muted-foreground">{row.howOften}</span>
+                  </TableCell>
                   <TableCell className={`${MONEY} font-semibold`}>{row.remaining}</TableCell>
                   <TableCell className="text-right">{row.action}</TableCell>
                 </TableRow>

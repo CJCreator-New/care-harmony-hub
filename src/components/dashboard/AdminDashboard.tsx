@@ -1,31 +1,24 @@
-import { memo } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { PatientQueue } from './PatientQueue';
-import { UpcomingAppointments } from './UpcomingAppointments';
-import { RecentActivity } from './RecentActivity';
 import { AdminRepairTool } from '@/components/admin/AdminRepairTool';
-import { AdminAnalytics } from '@/components/admin/AdminAnalytics';
-import { ResourceManagement } from '@/components/admin/ResourceManagement';
 import { DepartmentManagement } from '@/components/admin/DepartmentManagement';
-import { StaffOnboardingWizard } from '@/components/admin/StaffOnboardingWizard';
-import { RealTimeDashboard } from '@/components/admin/RealTimeDashboard';
-import { WorkflowMetricsDashboard } from '@/components/workflow/WorkflowMetricsDashboard';
+import { NeedsAttention } from '@/components/admin/NeedsAttention';
+import { ResourceManagement } from '@/components/admin/ResourceManagement';
+import { TodayInFigures } from '@/components/admin/TodayInFigures';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { useQueueRealtime } from '@/hooks/useQueue';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
 
-export function AdminDashboardComponent() {
+/** An admin's day: what needs someone now, then the figures, then what is set up rarely. */
+export function AdminDashboard() {
   const { hospital, roles } = useAuth();
   const needsRepair = !hospital || !roles.includes('admin');
+  useQueueRealtime();
 
   return (
     <DashboardPageTransition className="space-y-6">
       <DashboardSection>
-        <PageHeader
-          title="Dashboard"
-          description={hospital?.name}
-          actions={<StaffOnboardingWizard />}
-        />
+        <PageHeader title="Dashboard" description={hospital?.name} />
       </DashboardSection>
 
       {needsRepair && (
@@ -35,42 +28,24 @@ export function AdminDashboardComponent() {
       )}
 
       <DashboardSection>
-        <AdminAnalytics />
-      </DashboardSection>
-
-      <DashboardSection>
-        <Tabs defaultValue="overview">
+        <Tabs defaultValue="today">
           <TabsList>
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-            <TabsTrigger value="resources">Resources</TabsTrigger>
+            <TabsTrigger value="today">Today</TabsTrigger>
             <TabsTrigger value="departments">Departments</TabsTrigger>
+            <TabsTrigger value="resources">Resources</TabsTrigger>
           </TabsList>
-          <TabsContent value="overview" className="space-y-6">
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              <div className="min-w-0 space-y-6 lg:col-span-2">
-                <PatientQueue />
-                <UpcomingAppointments />
-              </div>
-              <div className="min-w-0">
-                <RecentActivity />
-              </div>
-            </div>
-            <WorkflowMetricsDashboard />
-          </TabsContent>
-          <TabsContent value="monitoring">
-            <RealTimeDashboard />
-          </TabsContent>
-          <TabsContent value="resources">
-            <ResourceManagement />
+          <TabsContent value="today" className="space-y-8">
+            <NeedsAttention />
+            <TodayInFigures />
           </TabsContent>
           <TabsContent value="departments">
             <DepartmentManagement />
+          </TabsContent>
+          <TabsContent value="resources">
+            <ResourceManagement />
           </TabsContent>
         </Tabs>
       </DashboardSection>
     </DashboardPageTransition>
   );
 }
-
-export const AdminDashboard = memo(AdminDashboardComponent);

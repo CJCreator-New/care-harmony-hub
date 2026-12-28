@@ -24,11 +24,9 @@ export interface RoutePolicy {
 
 const ALL: readonly UserRole[] = CANONICAL_ROLES;
 const ADMIN_ONLY: readonly UserRole[] = ['admin'];
-const ADMIN_DOCTOR: readonly UserRole[] = ['admin', 'doctor'];
 const ADMIN_DOCTOR_NURSE: readonly UserRole[] = ['admin', 'doctor', 'nurse'];
 const ADMIN_PHARMACIST: readonly UserRole[] = ['admin', 'pharmacist'];
 const ADMIN_RECEPTIONIST: readonly UserRole[] = ['admin', 'receptionist'];
-const ADMIN_LAB: readonly UserRole[] = ['admin', 'lab_technician'];
 const FRONT_DESK_CLINICAL: readonly UserRole[] = ['admin', 'doctor', 'nurse', 'receptionist'];
 const LAB_VIEWERS: readonly UserRole[] = ['admin', 'doctor', 'nurse', 'lab_technician'];
 const WORKFLOW_ROLES: readonly UserRole[] = [
@@ -92,7 +90,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   // Administration
   { path: '/settings', roles: ADMIN_ONLY, capability: C.HOSPITAL_SETTINGS },
   { path: '/settings/staff', roles: ADMIN_ONLY, capability: C.STAFF_MANAGE },
-  { path: '/settings/performance', roles: ADMIN_ONLY, capability: C.STAFF_READ },
   { path: '/settings/health', roles: ADMIN_ONLY, capability: C.SYSTEM_MAINTENANCE },
   { path: '/settings/audit-logs', roles: ADMIN_ONLY, capability: C.AUDIT_LOGS },
 

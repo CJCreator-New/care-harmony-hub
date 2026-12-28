@@ -35,13 +35,10 @@ describe('design tokens', () => {
 });
 
 describe('design system rules', () => {
-  // The DICOM viewer keeps its own dark reading-room palette.
-  const viewer = ['radiology/DicomViewerModal.tsx'];
-
   it('uses token colours, not raw palette classes', () => {
     const palette =
       /\b(?:bg|text|border|ring|from|via|to|fill|stroke|divide)-(?:red|rose|green|emerald|lime|yellow|amber|orange|blue|sky|cyan|indigo|teal|purple|violet|fuchsia|pink|gray|slate|zinc|neutral|stone)-\d{2,3}\b/;
-    expect(offenders(palette, viewer)).toEqual([]);
+    expect(offenders(palette)).toEqual([]);
   });
 
   it('keeps text at 12px or larger', () => {

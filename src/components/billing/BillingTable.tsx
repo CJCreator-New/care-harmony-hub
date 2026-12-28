@@ -38,9 +38,47 @@ export const MoneyHead = ({ children }: { children: ReactNode }) => (
 );
 export const MONEY = 'whitespace-nowrap text-right tabular-nums';
 
-/** The figure a card leads with. Wraps instead of being cut off. */
-export const CardAmount = ({ children }: { children: ReactNode }) => (
-  <span className="break-words text-lg font-semibold tabular-nums">{children}</span>
+interface BillCardProps {
+  patient?: PatientName | null;
+  amountLabel: string;
+  amount: string;
+  /** The one thing to do next. */
+  action?: ReactNode;
+  status: ReactNode;
+  /** Shown beside the small print, such as the button that prints. */
+  aside?: ReactNode;
+  children: ReactNode;
+}
+
+/** One row on a phone: who, how much and what to do come first, the rest is small print. */
+export const BillCard = ({
+  patient,
+  amountLabel,
+  amount,
+  action,
+  status,
+  aside,
+  children,
+}: BillCardProps) => (
+  <div className="surface min-w-0 space-y-3 p-4 text-sm">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      <div className="min-w-0 flex-1 basis-32">
+        <PatientCell patient={patient} />
+      </div>
+      <p>
+        <span className="block text-xs text-muted-foreground">{amountLabel}</span>
+        <span className="text-lg font-semibold tabular-nums">{amount}</span>
+      </p>
+    </div>
+    {action && <div className="grid sm:flex sm:justify-end">{action}</div>}
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1 basis-40 space-y-1 text-xs text-muted-foreground">
+        <div className="text-foreground">{status}</div>
+        {children}
+      </div>
+      {aside}
+    </div>
+  </div>
 );
 
 /** Moves the rows that need someone to the top and keeps the order within each half. */

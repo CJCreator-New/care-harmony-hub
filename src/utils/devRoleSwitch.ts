@@ -3,7 +3,7 @@ import { isValidRole } from '@/types/rbac';
 
 const TEST_ROLE_STORAGE_KEY = 'testRole';
 
-export const getDevTestRole = (roles: UserRole[]): UserRole | null => {
+export const getDevTestRole = (): UserRole | null => {
   if (!import.meta.env.DEV || import.meta.env.MODE === 'production') return null;
 
   try {

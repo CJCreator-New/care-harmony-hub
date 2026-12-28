@@ -36,13 +36,6 @@ export type ConsultationLifecycleStatus = 'scheduled' | 'in_progress' | 'complet
 export type WorkflowStageName =
   'patient_overview' | 'clinical_assessment' | 'treatment_planning' | 'final_review' | 'handoff';
 
-/** Normalise legacy / alternate status strings to ConsultationLifecycleStatus. */
-export const LEGACY_CONSULTATION_STATUS_MAP: Record<string, ConsultationLifecycleStatus> = {
-  active: 'in_progress',
-  'in-progress': 'in_progress',
-  in_service: 'in_progress',
-};
-
 export interface Consultation {
   id: string;
   hospital_id: string;

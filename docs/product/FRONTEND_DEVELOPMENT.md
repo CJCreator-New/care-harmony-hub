@@ -72,7 +72,6 @@ src/
 │   ├── usePatient.ts       # Patient data fetching
 │   ├── useAppointments.ts  # Appointment queries
 │   ├── usePrescriptions.ts # Prescription commands
-│   ├── useHIPAACompliance.ts
 │   ├── usePermissions.ts   # Role-based access
 │   ├── useNotifications.ts # Toast notifications
 │   └── useFormValidation.ts
@@ -737,22 +736,6 @@ export function useCreatePrescription() {
       queryClient.invalidateQueries({ queryKey: ['prescriptions'] });
     }
   });
-}
-
-// hooks/useHIPAACompliance.ts
-export function useHIPAACompliance() {
-  return {
-    encryptPHI: async (data: any) => {
-      return encrypt(data, process.env.HIPAA_KEY);
-    },
-    decryptPHI: async (encrypted: string) => {
-      return decrypt(encrypted, process.env.HIPAA_KEY);
-    },
-    sanitizeForLog: (data: any) => {
-      // Remove PII from logs
-      return sanitizeForLog(data);
-    }
-  };
 }
 
 // hooks/usePermissions.ts

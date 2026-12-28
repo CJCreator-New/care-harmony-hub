@@ -99,9 +99,9 @@ describe('the report', () => {
     });
     expect(formattedReport).toBe(
       [
-        'Potassium (K+): 6.5 mmol/L, critical high (normal 3.5 to 5.1)',
-        'Sodium (Na+): 138 mmol/L (normal 135 to 145)',
-        'Glucose (Fasting/Random): 60 mg/dL, low (normal 70 to 105)',
+        'Potassium (K+): 6.5 mmol/L, critical high (normal 3.5 to 5.1 mmol/L)',
+        'Sodium (Na+): 138 mmol/L (normal 135 to 145 mmol/L)',
+        'Glucose (Fasting/Random): 60 mg/dL, low (normal 70 to 105 mg/dL)',
       ].join('\n')
     );
     expect(hasCriticalPanic).toBe(true);

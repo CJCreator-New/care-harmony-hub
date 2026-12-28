@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
 
 import { DataError, displayStat } from '@/components/common/DataStatus';
-import { LowStockAlert } from '@/components/inventory/LowStockAlert';
+import { StockBlock } from '@/components/inventory/StockBlock';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import {
   PrescriptionItemLines,
@@ -15,8 +15,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
-import { usePendingPrescriptions, usePharmacyStats } from '@/hooks/usePharmacyLabStats';
-import { useMedicationStats, usePrescriptionsRealtime } from '@/lib/hooks/pharmacy';
+import { useHospitalRefillRequests } from '@/hooks/useRefillRequests';
+import {
+  usePrescriptions,
+  usePrescriptionsRealtime,
+  usePrescriptionStats,
+} from '@/lib/hooks/pharmacy';
 
 const VISIBLE_PRESCRIPTIONS = 10;
 
@@ -30,30 +34,28 @@ export function PharmacistDashboard() {
     isLoading: statsLoading,
     isError: statsError,
     refetch: refetchStats,
-  } = usePharmacyStats();
+  } = usePrescriptionStats();
   const {
-    data: inventoryStats,
-    isLoading: inventoryLoading,
-    isError: inventoryError,
-    refetch: refetchInventory,
-  } = useMedicationStats();
-  const {
-    data: pendingRx,
+    data: prescriptions,
     isLoading: rxLoading,
     isError: rxError,
     refetch: refetchRx,
-  } = usePendingPrescriptions();
+  } = usePrescriptions();
+  const refills = useHospitalRefillRequests('pending');
 
   // Enable realtime updates
   usePrescriptionsRealtime();
 
   const pharmacyStat = (value: number | undefined) =>
     displayStat({ isLoading: statsLoading, isError: statsError, value });
-  const stockStat = (value: number | undefined) =>
-    displayStat({ isLoading: inventoryLoading, isError: inventoryError, value });
 
-  const queue = sortPrescriptionQueue((pendingRx ?? []) as any[]);
-  const refills = stats?.refillRequests ?? 0;
+  // One that waits for the prescriber needs nobody here.
+  const queue = sortPrescriptionQueue(
+    (prescriptions?.rows ?? []).filter(({ status }) => status !== 'pending_clarification')
+  );
+  const alerts = queue.filter(
+    ({ allergy_alerts, drug_interactions }) => allergy_alerts?.length || drug_interactions?.length
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -63,14 +65,14 @@ export function PharmacistDashboard() {
           statsError
             ? 'Prescription counts unavailable'
             : stats
-              ? `${stats.pending} to dispense, ${stats.dispensedToday} dispensed today`
+              ? `${stats.toCheck} to check, ${stats.toDispense} to dispense`
               : 'Counting prescriptions'
         }
         actions={
           <>
             <Button variant="outline" asChild>
               <Link to="/pharmacy?tab=refills">
-                Refill requests{!statsError && refills > 0 && ` (${refills})`}
+                Refill requests{!!refills.data?.length && ` (${refills.data.length})`}
               </Link>
             </Button>
             <Button asChild>
@@ -88,13 +90,9 @@ export function PharmacistDashboard() {
         </h2>
 
         {rxError ? (
-          <DataError resource="pending prescriptions" onRetry={() => refetchRx()} />
+          <DataError resource="prescriptions" onRetry={() => refetchRx()} />
         ) : rxLoading ? (
-          <div
-            role="status"
-            aria-label="Loading pending prescriptions"
-            className="surface divide-y"
-          >
+          <div role="status" aria-label="Loading prescriptions" className="surface divide-y">
             {Array.from({ length: 5 }, (_, row) => (
               <div key={row} className="flex items-center gap-4 p-4">
                 <Skeleton className="h-6 w-20" />
@@ -132,7 +130,7 @@ export function PharmacistDashboard() {
                     </p>
                     <div className="flex w-full min-w-0 sm:w-36 sm:justify-end">
                       <Button size="sm" variant="outline" asChild>
-                        <Link to="/pharmacy">
+                        <Link to={`/pharmacy?prescription=${rx.id}`}>
                           {rx.status === 'pending' ? 'Review' : 'Dispense'}
                           <span className="sr-only"> for {patient}</span>
                         </Link>
@@ -155,8 +153,8 @@ export function PharmacistDashboard() {
           <div className="surface">
             <EmptyState
               icon={CheckCircle2}
-              title="All caught up!"
-              description="No pending prescriptions"
+              title="No prescriptions to check or dispense"
+              description="A prescription appears here as soon as a doctor signs it."
             />
           </div>
         )}
@@ -166,51 +164,23 @@ export function PharmacistDashboard() {
       <div hidden={rxLoading} className="space-y-6">
         <section aria-label="Pharmacy figures" className="space-y-3">
           {statsError && <DataError resource="pharmacy figures" onRetry={() => refetchStats()} />}
+          {refills.isError && (
+            <DataError resource="refill requests" onRetry={() => refills.refetch()} />
+          )}
           <StatGroup>
-            <Stat label="To dispense" value={pharmacyStat(stats?.pending)} />
-            <Stat label="Dispensed today" value={pharmacyStat(stats?.dispensedToday)} />
+            <Stat label="To check" value={pharmacyStat(stats?.toCheck)} />
+            <Stat label="To dispense" value={pharmacyStat(stats?.toDispense)} />
             <Stat
-              label="Drug alerts"
-              value={pharmacyStat(stats?.drugInteractionAlerts)}
-              hint="Open prescriptions with an interaction"
-              tone={stats?.drugInteractionAlerts ? 'critical' : 'neutral'}
+              label="With an alert"
+              value={displayStat({ isLoading: rxLoading, isError: rxError, value: alerts })}
+              hint="Allergy or interaction"
+              tone={alerts ? 'critical' : 'neutral'}
             />
-            <Stat label="Refill requests" value={pharmacyStat(stats?.refillRequests)} />
+            <Stat label="Dispensed today" value={pharmacyStat(stats?.dispensedToday)} />
           </StatGroup>
         </section>
 
-        <section aria-labelledby="stock-heading" className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="stock-heading" className="text-base font-semibold">
-              Stock
-            </h2>
-            <Link to="/inventory" className="text-sm font-medium text-primary hover:underline">
-              Open inventory
-            </Link>
-          </div>
-          {inventoryError && (
-            <DataError resource="stock figures" onRetry={() => refetchInventory()} />
-          )}
-          <StatGroup>
-            <Stat
-              label="Out of stock"
-              value={stockStat(inventoryStats?.outOfStock)}
-              tone={inventoryStats?.outOfStock ? 'critical' : 'neutral'}
-            />
-            <Stat
-              label="Low stock"
-              value={stockStat(inventoryStats?.lowStock)}
-              tone={inventoryStats?.lowStock ? 'warning' : 'neutral'}
-            />
-            <Stat
-              label="Expiring in 30 days"
-              value={stockStat(inventoryStats?.expiringSoon)}
-              tone={inventoryStats?.expiringSoon ? 'warning' : 'neutral'}
-            />
-            <Stat label="Items stocked" value={stockStat(inventoryStats?.total)} />
-          </StatGroup>
-          <LowStockAlert />
-        </section>
+        <StockBlock />
       </div>
     </div>
   );

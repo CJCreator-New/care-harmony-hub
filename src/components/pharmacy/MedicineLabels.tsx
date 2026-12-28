@@ -5,29 +5,18 @@ import { format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
 import { missingDirections, plainDirections } from '@/lib/clinical/plainDirections';
 import { formatPhone } from '@/lib/format/phone';
-import type { Prescription, PrescriptionItem } from '@/lib/hooks/pharmacy';
-import { itemProgress } from '@/modules/prescription-dispensing';
+import type { Prescription } from '@/lib/hooks/pharmacy';
 
-export interface MedicineLabel {
-  item: PrescriptionItem;
-  quantity: number | null;
-  /** "batch B12, expires 31 Jan 2099". */
-  detail: string | null;
-}
+import type { MedicineLabel } from './medicineLabel';
 
-/** Labels for what the prescription says was given. */
-export function labelsOf(prescription: Prescription): MedicineLabel[] {
-  const progress = itemProgress(prescription);
-  return prescription.items.flatMap((item) => {
-    const { given = null, detail = null } = progress.get(item.id) ?? {};
-    return given === 0 ? [] : [{ item, quantity: given, detail }];
-  });
-}
-
-/** An open dialog stops the page from scrolling, which would cut the print after one page. */
+/**
+ * An open dialog stops the page from scrolling, which would cut the print after one page.
+ * Paper is white in the dark theme too.
+ */
 const PRINT_ONLY_LABELS = `@media print {
   body > :not([data-print-sheet]) { display: none !important; }
   body[data-scroll-locked] { overflow: visible !important; }
+  [data-print-sheet], [data-print-sheet] * { border-color: black; color: black; }
 }`;
 
 interface MedicineLabelsProps {

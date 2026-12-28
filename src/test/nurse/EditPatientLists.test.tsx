@@ -71,7 +71,10 @@ const open = (over: Partial<Patient> = {}) => {
 const press = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = () => press('Save changes');
+const save = () => {
+  screen.getByRole('button', { name: 'Save changes' }).focus();
+  press('Save changes');
+};
 const written = () => fake.written('patients', 'update');
 
 beforeEach(() => {
@@ -168,6 +171,7 @@ describe('allergies and medicines on the patient record', () => {
     save();
     expect(await screen.findByText(/There are allergies on the list/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Add allergies/)).toBeInvalid();
+    expect(screen.getByLabelText(/Add allergies/)).toHaveFocus();
     expect(written()).toEqual([]);
   });
 
@@ -193,7 +197,9 @@ describe('allergies and medicines on the patient record', () => {
     type(/Add allergies/, 'Sulfa');
     type(/First name/, 'Aasha');
     save();
-    expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
+    const message = await screen.findByText(/Nothing was saved/);
+    // The button is at the end of a long form and the message at the start: it has to come into view.
+    await waitFor(() => expect(message.closest('[role="alert"]')).toHaveFocus());
     expect(screen.getByLabelText(/Add allergies/)).toHaveValue('Sulfa');
     expect(row.first_name).toBe('Asha');
     expect(onOpenChange).not.toHaveBeenCalled();

@@ -152,5 +152,3 @@ export function ConfirmDestructiveAction({
     </AlertDialog>
   );
 }
-
-export default ConfirmDestructiveAction;

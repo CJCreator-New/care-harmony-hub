@@ -1,112 +1,87 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
-import { render } from '@/test/test-utils';
-import { useLabTechStats, usePendingLabOrders } from '@/hooks/usePharmacyLabStats';
+import { screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { LabTechDashboard } from '@/components/dashboard/LabTechDashboard';
+import { createMockAuthContext } from '@/test/mocks/auth';
+import { render } from '@/test/test-utils';
 
+const db = await vi.hoisted(async () =>
+  (await import('@/test/frontdesk/recordingSupabase')).recordingSupabase()
+);
+vi.mock('@/integrations/supabase/client', () => ({ supabase: db.client }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ profile: { first_name: 'Ravi' }, hospital: { id: 'h1' } }),
+  useAuth: () =>
+    createMockAuthContext({ primaryRole: 'lab_technician', roles: ['lab_technician'] }),
 }));
-vi.mock('@/hooks/useLabOrders', () => ({
-  useUpdateLabOrder: () => ({ mutateAsync: vi.fn(), isPending: false }),
-}));
-vi.mock('@/hooks/usePharmacyLabStats', () => ({
-  useLabTechStats: vi.fn(),
-  usePendingLabOrders: vi.fn(),
-}));
-vi.mock('@/components/lab/CriticalValueAlert', () => ({ CriticalValueAlert: () => null }));
 
-const mockedStats = vi.mocked(useLabTechStats);
-const mockedOrders = vi.mocked(usePendingLabOrders);
-const refetchStats = vi.fn();
-const refetchOrders = vi.fn();
+const at = '2026-03-17T08:00:00Z';
+const order = (id: string, more: object = {}) => ({
+  id,
+  test_name: `Test ${id}`,
+  status: 'pending',
+  priority: 'normal',
+  is_critical: false,
+  created_at: at,
+  updated_at: at,
+  results: null,
+  patient: { id: 'p', first_name: 'Ravi', last_name: 'Kumar', mrn: 'MRN-1' },
+  ...more,
+});
 
-const zeroStats = {
-  pending: 0,
-  collected: 0,
-  inProgress: 0,
-  completedToday: 0,
-  urgent: 0,
-  critical: 0,
-  bloodTests: 0,
-  urineAnalysis: 0,
-  other: 0,
-};
+/** The figure next to a label in the strip below the list. */
+const figure = async (label: string) =>
+  within((await screen.findByText(label, { selector: 'dt, dt *' })).closest('div')!);
 
-function setQueries({
-  stats = zeroStats as typeof zeroStats | undefined,
-  statsError = false,
-  orders = [] as unknown[] | undefined,
-  ordersError = false,
-} = {}) {
-  mockedStats.mockReturnValue({
-    data: stats,
-    isLoading: false,
-    isError: statsError,
-    refetch: refetchStats,
-  } as unknown as ReturnType<typeof useLabTechStats>);
-  mockedOrders.mockReturnValue({
-    data: orders,
-    isLoading: false,
-    isError: ordersError,
-    refetch: refetchOrders,
-  } as unknown as ReturnType<typeof usePendingLabOrders>);
-}
+beforeEach(() => db.reset());
 
-/** The value is the <dd> that follows the metric's <dt>. */
-function statValue(title: string) {
-  const term = screen
-    .getAllByText(title)
-    .map((el) => el.closest('dt'))
-    .find(Boolean);
-  const value = term?.parentElement?.querySelector('dd [data-numeric]');
-  if (!value) throw new Error(`no value for ${title}`);
-  return value as HTMLElement;
-}
-
-describe('LabTechDashboard data states', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe('LabTechDashboard', () => {
+  it('never shows a count as 0 when nothing could be loaded', async () => {
+    db.respond(() => ({ error: { message: 'down' } }));
+    render(<LabTechDashboard />);
+    expect(await screen.findByText('Could not load lab orders.')).toBeInTheDocument();
+    expect(await screen.findByText('The counts could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('No open lab orders')).not.toBeInTheDocument();
+    for (const label of ['Critical, not read back', 'To collect', 'Finished today'])
+      expect((await figure(label)).getByText('—')).toBeInTheDocument();
   });
 
-  it('never shows the critical-values count as 0 when the lab stats query fails', () => {
-    setQueries({ statsError: true, stats: undefined });
+  it('says that nothing is open only after a list that did load', async () => {
+    db.respond(() => ({ data: [], count: 0 }));
     render(<LabTechDashboard />);
-
-    expect(statValue('Critical Values')).toHaveTextContent('—');
-    expect(statValue('Critical Values')).not.toHaveTextContent('0');
-  });
-
-  it('shows an urgent-orders error and not "No urgent orders" when stats fail', () => {
-    setQueries({ statsError: true, stats: undefined });
-    render(<LabTechDashboard />);
-
-    expect(screen.getByText('Could not load urgent orders.')).toBeInTheDocument();
-    expect(screen.queryByText('No urgent orders')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]);
-    expect(refetchStats).toHaveBeenCalled();
-  });
-
-  it('shows a lab-order error and not "All caught up!" when the pending orders query fails', () => {
-    setQueries({ ordersError: true, orders: undefined });
-    render(<LabTechDashboard />);
-
-    expect(screen.getByText('Could not load lab orders.')).toBeInTheDocument();
-    expect(screen.queryByText('All caught up!')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' }).slice(-1)[0]);
-    expect(refetchOrders).toHaveBeenCalled();
-  });
-
-  it('shows zero critical values and the all-clear wording only on a successful empty result', () => {
-    setQueries();
-    render(<LabTechDashboard />);
-
+    expect(await screen.findByText('No open lab orders')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(statValue('Critical Values')).toHaveTextContent('0');
-    expect(screen.getByText('No urgent orders')).toBeInTheDocument();
-    expect(screen.getByText('All caught up!')).toBeInTheDocument();
-    expect(statValue('Pending Orders')).toHaveTextContent('0');
+    expect((await figure('To collect')).getByText('0')).toBeInTheDocument();
+  });
+
+  it('shows the first ten to do, the most pressing first, and leaves out what is finished', async () => {
+    const routine = Array.from({ length: 11 }, (_, n) => order(`routine-${n}`));
+    const finished = order('finished', { status: 'completed', completed_at: at });
+    const urgent = order('urgent', { priority: 'urgent' });
+    const unread = order('unread', { status: 'completed', completed_at: at, is_critical: true });
+    db.respond(({ filters }) => {
+      const has = (name: string) => filters.some(([, column]) => column === name);
+      if (has('is_critical')) return { data: [unread] };
+      const statuses = filters.find(([, column]) => column === 'status')?.[2] as string[];
+      return { data: statuses.includes('pending') ? [...routine, urgent] : [finished], count: 3 };
+    });
+    render(<LabTechDashboard />);
+    const rows = (await screen.findAllByRole('row')).slice(1);
+    expect(rows).toHaveLength(10);
+    expect(within(rows[0]).getByRole('button', { name: /Record read-back/ })).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Test urgent')).toBeInTheDocument();
+    expect(screen.getByText(/10 of 13 shown/)).toBeInTheDocument();
+    expect(screen.queryByText('Test finished')).not.toBeInTheDocument();
+  });
+
+  it('opens the same checks as the laboratory page before a sample counts as collected', async () => {
+    db.respond(() => ({ data: [order('one')], count: 1 }));
+    render(<LabTechDashboard />);
+    const [, row] = await screen.findAllByRole('row');
+    within(row)
+      .getByRole('button', { name: /Collect sample/ })
+      .click();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Collect sample' }));
+    expect(dialog.getByRole('button', { name: 'Save sample' })).toBeDisabled();
+    expect(db.find('lab_orders', 'update')).toEqual([]);
   });
 });

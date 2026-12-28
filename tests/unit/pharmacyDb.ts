@@ -5,7 +5,12 @@
 import { schemaProblems } from '../support/schema';
 
 type Row = Record<string, any>;
-type Write = { table: string; operation: 'insert' | 'update' | 'delete'; payload: Row; matched: number };
+type Write = {
+  table: string;
+  operation: 'insert' | 'update' | 'delete';
+  payload: Row;
+  matched: number;
+};
 
 export const db = {
   tables: {} as Record<string, Row[]>,
@@ -13,8 +18,12 @@ export const db = {
   /** Runs before every statement: change a row to play a colleague, or return an error. */
   before: null as
     | null
-    | ((step: { table: string; operation: string; payload?: Row; nth: number }) =>
-        { message: string } | void),
+    | ((step: {
+        table: string;
+        operation: string;
+        payload?: Row;
+        nth: number;
+      }) => { message: string } | void),
   count: {} as Record<string, number>,
   rpc: null as null | ((name: string) => { data: unknown; error: { message: string } | null }),
 };

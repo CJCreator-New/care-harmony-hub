@@ -16,11 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ESTIMATED_BIRTH_DATE } from '@/components/patients/PatientRegistrationRules';
-import {
-  canEditRecordLists,
-  RecordListsEditor,
-  useRecordListsEdit,
-} from '@/components/patients/RecordListsEditor';
+import { RecordListsEditor } from '@/components/patients/RecordListsEditor';
+import { canEditRecordLists, useRecordListsEdit } from '@/components/patients/useRecordListsEdit';
 import { PhoneInput } from '@/components/ui/phone-input';
 import {
   Select,
@@ -117,7 +114,7 @@ function EditPatientForm({ patient: current, onClose }: { patient: Patient; onCl
   });
   const { isDirty } = form.formState;
 
-  /** Allergies and medicines go first: they must not wait for a mistake in an address. */
+  /** Allergies and medicines go first: if the other details then fail, these are safe. */
   const save = async (data?: EditPatientFormData) => {
     setIsSaving(true);
     try {

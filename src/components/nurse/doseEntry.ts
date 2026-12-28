@@ -53,17 +53,19 @@ export interface DoseNotesInput {
   site?: string;
   check?: { name: string; value: number; unit: string; override?: string };
   witness?: string;
+  /** Clock time of a dose that is written down later: the witness was there then, not now. */
+  givenAt?: string;
   remarks?: string;
 }
 
 /** Everything the table has no column for, in the order a doctor reads it. */
-export function doseNotes({ prn, site, check, witness, remarks }: DoseNotesInput): string {
+export function doseNotes({ prn, site, check, witness, givenAt, remarks }: DoseNotesInput): string {
   return [
     prn && `PRN for: ${prn.reason}. Before the dose: ${prn.score.trim()}.`,
     check && `${check.name} before the dose: ${check.value} ${check.unit}.`,
     check?.override &&
       `Given below the safe minimum on a doctor's verbal order: ${check.override.trim()}.`,
-    witness && `Witness: ${witness}.`,
+    witness && `Witness: ${witness}${givenAt ? `, at ${givenAt}` : ''}.`,
     site?.trim() && `Site: ${site.trim()}.`,
     remarks?.trim(),
   ]

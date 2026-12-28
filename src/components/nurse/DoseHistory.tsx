@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/table';
 import { fullName } from '@/components/patients/patientFormat';
 import type { Administration } from '@/hooks/useMedicationAdministration';
-import { isNotGivenStatus } from './medicationDoseGuard';
+import { isNotGivenStatus, isSameLocalDay } from './medicationDoseGuard';
 
 const SHOWN = 100;
 
@@ -29,6 +29,16 @@ const STATUS_WORDS: Record<string, string> = {
   not_given: 'Not given',
   reassessed: 'Reassessed',
 };
+
+const LATE_MS = 15 * 60_000;
+
+/** "recorded 14:20" when a dose was written down well after it was given. */
+function recordedLater({ administered_at, created_at }: Administration): string | null {
+  const given = new Date(administered_at);
+  const recorded = new Date(created_at);
+  if (!(Math.abs(recorded.getTime() - given.getTime()) > LATE_MS)) return null;
+  return `recorded ${format(recorded, isSameLocalDay(recorded, given) ? 'HH:mm' : 'd MMM, HH:mm')}`;
+}
 
 /** Everything recorded about doses in the last month, newest first. */
 export function DoseHistory({
@@ -52,7 +62,14 @@ export function DoseHistory({
 
   const rows = administrations.slice(0, SHOWN).map((record) => ({
     id: record.id,
-    time: format(new Date(record.administered_at), 'd MMM yyyy, HH:mm'),
+    time: (
+      <>
+        {format(new Date(record.administered_at), 'd MMM yyyy, HH:mm')}
+        {recordedLater(record) && (
+          <span className="block text-muted-foreground">{recordedLater(record)}</span>
+        )}
+      </>
+    ),
     patient: record.patient ? fullName(record.patient) : 'Name not available',
     medicine: record.medication_name,
     dose: record.dosage,

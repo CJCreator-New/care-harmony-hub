@@ -1,4 +1,3 @@
-import { PageSkeleton } from '@/components/common/PageSkeleton';
 import { RouteFallback } from '@/components/common/RouteFallback';
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
@@ -31,7 +30,6 @@ const Dashboard = lazy(() => import('../pages/Dashboard'));
 const PatientsPage = lazy(() => import('../pages/patients/PatientsPage'));
 const PatientProfilePage = lazy(() => import('../pages/patients/PatientProfilePage'));
 const StaffManagementPage = lazy(() => import('../pages/settings/StaffManagementPage'));
-const StaffPerformancePage = lazy(() => import('../pages/settings/StaffPerformancePage'));
 const HospitalSettingsPage = lazy(() => import('../pages/settings/HospitalSettingsPage'));
 const UserProfilePage = lazy(() => import('../pages/settings/UserProfilePage'));
 const ConsultationsPage = lazy(() => import('../pages/consultations/ConsultationsPage'));
@@ -111,7 +109,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     pendingRoleSelection,
   } = useAuth();
   const { decision } = useMfaAssurance();
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
   const effectiveRoleCount = persistedTestRole ? 1 : roles.length;
 
   if (isLoading) return <RouteFallback />;
@@ -283,6 +281,7 @@ export const redirectRoutes: RouteDefinition[] = [
   { path: '/workflow/optimization', element: <Navigate to="/integration/workflow" replace /> },
   { path: '/testing', element: <Navigate to="/dashboard" replace /> },
   { path: '/analytics', element: <Navigate to="/reports" replace /> },
+  { path: '/settings/performance', element: <Navigate to="/reports" replace /> },
   { path: '/workflow', element: <Navigate to="/integration/workflow" replace /> },
   { path: '/administration', element: <Navigate to="/settings" replace /> },
   { path: '/pharmacy/queue', element: <Navigate to="/pharmacy" replace /> },
@@ -495,10 +494,6 @@ export const protectedRoutes: RouteDefinition[] = [
   {
     path: '/settings/staff',
     element: withRoleAccess(<StaffManagementPage />),
-  },
-  {
-    path: '/settings/performance',
-    element: withRoleAccess(<StaffPerformancePage />),
   },
   {
     path: '/settings/health',

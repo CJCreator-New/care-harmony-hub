@@ -4,7 +4,7 @@
  * Every client log line, breadcrumb and telemetry event goes through this module.
  * Nothing it emits contains PHI or contact data:
  *   - structured context is passed through `redactForLog` (key-based, recursive)
- *   - free text is passed through `scrubLogString` (e-mail, phone, SSN, card, MRN, DOB patterns)
+ *   - free text is passed through `scrubLogString` (e-mail, phone, Aadhaar, SSN, card, MRN, DOB patterns)
  *
  * Sinks
  *   - development: browser console, redacted
@@ -59,18 +59,24 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 /**
- * Scrub free text. Replaces SSNs, card numbers, e-mail addresses, phone numbers,
- * MRN and DOB labels, and caps the length.
+ * Scrub free text. Replaces Aadhaar, card and SSN numbers, e-mail addresses, phone
+ * numbers, MRN and DOB labels, and caps the length.
  */
 export function scrubLogString(value: string): string {
-  return value
-    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]')
-    .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, '[CARD]')
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
-    .replace(/\b\d{3}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[PHONE]')
-    .replace(/\bMRN\s*[:#]?\s*[\w-]{4,12}\b/gi, '[MRN]')
-    .replace(/\bDOB\s*[:#]?\s*[\d/-]{8,10}\b/gi, '[DOB]')
-    .substring(0, MAX_STRING_LENGTH);
+  return (
+    value
+      .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN]')
+      .replace(/(^|[^\w-])\d{4}([\s-]?)\d{4}\2\d{4}\2\d{4}(?![\w-])/g, '$1[CARD]')
+      .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL]')
+      // Indian numbers: +91 98765 43210, and Aadhaar 2345 6789 0123. The character before and after
+      // is checked, so that a part of a record id is left alone.
+      .replace(/(^|[^\w-])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?![\w-])/g, '$1[PHONE]')
+      .replace(/(^|[^\w-])[2-9]\d{3}([\s-]?)\d{4}\2\d{4}(?![\w-])/g, '$1[AADHAAR]')
+      .replace(/\b\d{3}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[PHONE]')
+      .replace(/\bMRN\s*[:#]?\s*[\w-]{4,12}\b/gi, '[MRN]')
+      .replace(/\bDOB\s*[:#]?\s*[\d/-]{8,10}\b/gi, '[DOB]')
+      .substring(0, MAX_STRING_LENGTH)
+  );
 }
 
 /**

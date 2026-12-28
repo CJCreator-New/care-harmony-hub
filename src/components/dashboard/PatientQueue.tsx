@@ -17,7 +17,7 @@ const ROWS_SHOWN = 5;
 const statusLabels: Record<string, string> = {
   waiting: 'Waiting',
   called: 'Called',
-  in_prep: 'In preparation',
+  in_prep: 'With the nurse',
   in_service: 'In service',
   completed: 'Completed',
 };

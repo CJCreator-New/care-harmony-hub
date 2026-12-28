@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { format } from 'date-fns';
 import { recordingSupabase, type Call } from './recordingSupabase';
 
 const db = vi.hoisted(() => ({ client: null as unknown }));
@@ -332,6 +333,172 @@ describe('giving a dose', () => {
     );
     expect(fake.refusedWrites()).toEqual([]);
   });
+});
+
+describe('a dose that is written down later', () => {
+  // One fixed moment: these tests compare clock times.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 14, 30, 20) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const fourRights = () =>
+    ['Right Drug', 'Right Dose', 'Right Route', 'Right Time'].forEach((name) =>
+      tick(new RegExp(name))
+    );
+  const clockAt = (minutes: number) => format(new Date(ago(minutes)), 'HH:mm');
+  const earlier = (clock: string) => {
+    fireEvent.click(screen.getByRole('radio', { name: 'Earlier' }));
+    type(/Time it was given/, clock);
+  };
+  const save = () => screen.getByRole('button', { name: 'Record as given' });
+
+  it('is given now unless the nurse says otherwise', async () => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    expect(screen.getByRole('radio', { name: 'Now' })).toBeChecked();
+    expect(screen.queryByLabelText(/Time it was given/)).toBeNull();
+    scan('MRN-asha');
+    fourRights();
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(Date.now() - Date.parse(String(doses()[0].administered_at))).toBeLessThan(60_000);
+  });
+
+  it('saves the time it was given', async () => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    earlier(clockAt(180));
+    fourRights();
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const expected = new Date(ago(180));
+    expected.setSeconds(0, 0);
+    expect(doses()[0].administered_at).toBe(expected.toISOString());
+    expect(fake.refusedWrites()).toEqual([]);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['a time that has not come yet', '14:35'],
+    ['more than 12 hours ago', '02:25'],
+  ])('does not save %s', async (_, clock) => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    earlier(clock);
+    fourRights();
+    expect(save()).toBeDisabled();
+    expect(screen.getByText(/Still needed: the time it was given/)).toBeInTheDocument();
+    if (clock) {
+      expect(screen.getByLabelText(/Time it was given/)).toBeInvalid();
+      expect(screen.getByText(/last 12 hours, and not later than now/)).toBeInTheDocument();
+    }
+  });
+
+  it('asks for Right Time again when the time changes', async () => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    fourRights();
+    earlier(clockAt(180));
+    expect(screen.getByRole('checkbox', { name: /Right Time/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Right Time/ })).toHaveAccessibleName(
+      new RegExp(clockAt(180))
+    );
+    expect(screen.getByRole('checkbox', { name: /Right Drug/ })).toBeChecked();
+  });
+
+  it('is saved when it was long enough after the last dose', async () => {
+    world.administrations = [record({ administered_at: ago(23 * 60) })];
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    earlier(clockAt(10 * 60 + 30));
+    fourRights();
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(doses()).toHaveLength(1);
+  });
+
+  it('is refused when it is too close to a dose on the record, with what to do', async () => {
+    // Due now, but 9 hours ago it was only 3 hours after the last one.
+    world.administrations = [record({ administered_at: ago(12 * 60 + 30) })];
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    earlier(clockAt(9 * 60));
+    fourRights();
+    expect(screen.getByText(/already on the record/)).toBeInTheDocument();
+    expect(screen.getByText(/had both, call the doctor now/)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    expect(doses()).toEqual([]);
+  });
+
+  it('is refused when a colleague has recorded a later dose in the meantime', async () => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    earlier(clockAt(180));
+    fourRights();
+    world.administrations = [record({ administered_at: ago(60) })];
+    fireEvent.click(save());
+    expect(await screen.findByText(/Not recorded. A dose of this order is/)).toBeInTheDocument();
+    expect(doses()).toEqual([]);
+  });
+
+  it('needs the witness of that time for a high-alert medicine, and saves the time with the name', async () => {
+    world.prescriptions = [
+      rx(
+        'rx-1',
+        asha,
+        line('item-1', { medication_name: 'Insulin glargine', dosage: '10 units SC' })
+      ),
+    ];
+    await open();
+    press(/^Give: Insulin/);
+    scan('MRN-asha');
+    await choose(/Witnessing nurse/, 'Meera Iyer');
+    tick(/Witness verifies/);
+    const clock = clockAt(120);
+    earlier(clock);
+    // The tick was for a check made now, so it does not count for a dose given earlier.
+    const confirmation = screen.getByRole('checkbox', {
+      name: new RegExp(`witness.*${clock}`, 'i'),
+    });
+    expect(confirmation).not.toBeChecked();
+    expect(screen.getByText(new RegExp(`before the dose at ${clock}`))).toBeInTheDocument();
+    type(/Blood Glucose/, '140');
+    fourRights();
+    expect(save()).toBeDisabled();
+    fireEvent.click(confirmation);
+    fireEvent.click(save());
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(doses()[0]).toMatchObject({
+      witness_id: 'nurse-2',
+      notes: `Blood Glucose before the dose: 140 mg/dL. Witness: Meera Iyer, at ${clock}.`,
+    });
+  });
+
+  it.each([
+    [180, 0, true],
+    [16, 0, true],
+    [14, 0, false],
+  ])(
+    'the history of a dose given %i and recorded %i minutes ago says when it was recorded: %s',
+    async (given, recorded, isShown) => {
+      world.administrations = [record({ administered_at: ago(given), created_at: ago(recorded) })];
+      await open();
+      tab(/^History/);
+      const text = new RegExp(`recorded ${clockAt(recorded)}`);
+      await screen.findAllByText(/Nina Das/);
+      if (isShown) expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+      else expect(screen.queryByText(text)).toBeNull();
+    }
+  );
 });
 
 describe('a dose that was not given', () => {

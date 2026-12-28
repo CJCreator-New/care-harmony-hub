@@ -62,24 +62,13 @@ test.describe('Pharmacist Role @pharmacist @role', () => {
     });
   });
 
-  // ── PHA-TC-02: Inventory & Stock ──────────────────────────────────────────
+  // ── PHA-TC-02: Inventory ──────────────────────────────────────────────────
 
   test.describe('Inventory Management', () => {
-    test('PHA-TC-02 Inventory & Stock tab renders without crash', async ({ page }) => {
-      await page.goto('/pharmacy');
-      await page.waitForLoadState('networkidle');
-
-      await page.getByRole('tab', { name: /inventory|stock/i }).click();
-
-      await page.waitForLoadState('networkidle');
-      await expect(page.getByRole('main')).toBeVisible();
+    test('PHA-TC-02 inventory page renders without crash', async ({ page }) => {
+      await page.goto('/inventory');
+      await expect(page.getByRole('heading', { name: 'Inventory', level: 1 })).toBeVisible();
       await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
-    });
-
-    test('PHA-TC-02 inventory alert count is displayed', async ({ page }) => {
-      await page.goto('/pharmacy');
-      // The "Inventory Alerts" metric card should always be rendered (count may be 0)
-      await expect(page.getByText(/inventory alerts/i)).toBeVisible({ timeout: 10_000 });
     });
   });
 

@@ -70,7 +70,7 @@ export async function changeStaffRoles({
     }
     if (count === 0) {
       throw new StaffChangeError(
-        'This is the only Admin. Make someone else an Admin first. Nothing was changed.'
+        'This is the only administrator. Give someone else that role first. Nothing was changed.'
       );
     }
   }

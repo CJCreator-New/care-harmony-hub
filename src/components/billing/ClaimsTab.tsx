@@ -3,7 +3,7 @@ import { Plus, Shield, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
-  CardAmount,
+  BillCard,
   MONEY,
   MoneyHead,
   needsActionFirst,
@@ -32,7 +32,6 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Table,
   TableBody,
-  TableCard,
   TableCardList,
   TableCell,
   TableHead,
@@ -168,33 +167,32 @@ export function ClaimsTab({ canTakePayment }: { canTakePayment: boolean }) {
     );
     return (
       <>
-        <TableCardList className="md:grid lg:hidden">
+        <TableCardList className="md:grid lg:grid-cols-2 xl:hidden">
           {rows.map(({ claim, status, approved }) => (
-            <TableCard
+            <BillCard
               key={claim.id}
-              title={<PatientCell patient={claim.patient} />}
-              fields={[
-                {
-                  label: 'Claimed',
-                  value: <CardAmount>{formatCurrency(claim.claim_amount)}</CardAmount>,
-                },
-                { label: 'Status', value: status },
-                { label: 'Insurer', value: claim.insurance_provider },
-                { label: 'Approved', value: <span className="tabular-nums">{approved}</span> },
-                {
-                  label: 'Claim',
-                  value: <span className="identifier break-all">{claim.claim_number}</span>,
-                },
-                {
-                  label: 'Policy',
-                  value: <span className="identifier break-all">{claim.policy_number ?? '—'}</span>,
-                },
-              ]}
-              actions={actions(claim)}
-            />
+              patient={claim.patient}
+              amountLabel="Claimed"
+              amount={formatCurrency(claim.claim_amount)}
+              action={actions(claim)}
+              status={status}
+            >
+              {claim.approved_amount !== null && (
+                <p className="tabular-nums">Approved {approved}</p>
+              )}
+              <p>{claim.insurance_provider}</p>
+              <p className="break-words">
+                Claim <span className="identifier">{claim.claim_number}</span>
+                {claim.policy_number && (
+                  <>
+                    , policy <span className="identifier break-all">{claim.policy_number}</span>
+                  </>
+                )}
+              </p>
+            </BillCard>
           ))}
         </TableCardList>
-        <div className="surface hidden lg:block">
+        <div className="surface hidden xl:block">
           <Table scrollLabel="Insurance claims">
             <TableHeader>
               <TableRow>
@@ -217,7 +215,7 @@ export function ClaimsTab({ canTakePayment }: { canTakePayment: boolean }) {
                       {claim.insurance_provider}
                     </span>
                   </TableCell>
-                  <TableCell className="min-w-40">
+                  <TableCell className="min-w-36">
                     <PatientCell patient={claim.patient} />
                   </TableCell>
                   <TableCell>{status}</TableCell>

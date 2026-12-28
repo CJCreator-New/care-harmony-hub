@@ -3,13 +3,11 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActivityLog } from '@/hooks/useActivityLog';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { useCriticalLabAlerts } from '@/hooks/useCriticalLabAlerts';
 import { useTheme } from '@/contexts/ThemeContext';
 import { NotificationsSystem } from '@/components/common/NotificationsSystem';
 import { Breadcrumb } from '@/components/navigation/Breadcrumb';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
-import { CriticalLabAlertBanner } from '@/components/labs/CriticalLabAlertBanner';
 import { CriticalResultSafeguardBanner } from '@/components/safety/CriticalResultSafeguardBanner';
 import { GlobalSearchDialog } from '@/components/search/GlobalSearchDialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -105,14 +103,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   usePageTitle();
   const navigate = useNavigate();
   const location = useLocation();
-  const {
-    alerts: criticalLabAlerts,
-    isLoading: criticalLabsLoading,
-    acknowledgeAlert,
-    resolveAlert,
-  } = useCriticalLabAlerts();
 
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
 
   // Session timeout is handled centrally in AuthContext — no duplicate here.
 
@@ -439,18 +431,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         {/* Before the page in reading order, so a critical result is reached first. */}
         <StatusDock>
-          {/* S0-08 interim safeguard: unacknowledged critical results, independent of the escalation tables */}
+          {/* The only banner for critical results. It stays until the read-back is recorded (ADR-0010). */}
           <CriticalResultSafeguardBanner />
-          {/* CLIN-002: escalation-tracked critical results for clinical roles */}
-          {!criticalLabsLoading &&
-            criticalLabAlerts.map((alert) => (
-              <CriticalLabAlertBanner
-                key={alert.id}
-                alert={alert}
-                onAcknowledge={(notes) => acknowledgeAlert(alert.id, notes)}
-                onResolve={(notes) => resolveAlert(alert.id, notes)}
-              />
-            ))}
           <OfflineBanner />
           <LiveUpdatesBanner />
         </StatusDock>

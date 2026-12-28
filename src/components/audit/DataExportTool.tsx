@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useActivityLog } from '@/hooks/useActivityLog';
-import { supabase } from '@/integrations/supabase/client';
+import { format } from 'date-fns';
+import { Download } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -11,86 +11,61 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Download } from 'lucide-react';
-import { format } from 'date-fns';
-import { sanitizeForLog } from '@/utils/sanitize';
-import type { Database } from '@/integrations/supabase/types';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { recordActivity } from '@/utils/auditLogQueue';
+import { downloadCsv, readEveryRow, toCsv } from '@/utils/csv';
 
-type TableNames = keyof Database['public']['Tables'];
+const RECORDS = {
+  patients: 'Patient records',
+  appointments: 'Appointments',
+  prescriptions: 'Prescriptions',
+  lab_orders: 'Lab results',
+} as const;
+type RecordTable = keyof typeof RECORDS;
 
-const exportTypes: Record<string, { label: string; table: TableNames }> = {
-  patients: { label: 'Patient records', table: 'patients' },
-  appointments: { label: 'Appointments', table: 'appointments' },
-  prescriptions: { label: 'Prescriptions', table: 'prescriptions' },
-  lab_orders: { label: 'Lab results', table: 'lab_orders' },
-};
-
+/** All rows of one table as a CSV file. No file is made unless the export is in the audit log. */
 export function DataExportTool() {
-  const { profile } = useAuth();
-  const { logActivity } = useActivityLog();
-  const [selectedType, setSelectedType] = useState('');
+  const { hospital, user } = useAuth();
+  const [table, setTable] = useState<RecordTable | ''>('');
   const [isExporting, setIsExporting] = useState(false);
   const [outcome, setOutcome] = useState<{ failed: boolean; text: string } | null>(null);
 
-  const exportData = async () => {
-    if (!selectedType || !profile?.hospital_id) return;
-    const exportConfig = exportTypes[selectedType];
-    if (!exportConfig) return;
-
+  const exportRecords = async () => {
+    if (!table || !hospital || !user) return;
     setIsExporting(true);
     setOutcome(null);
     try {
-      const { data, error } = await supabase
-        .from(exportConfig.table)
-        .select('*')
-        .eq('hospital_id', profile.hospital_id);
-
-      if (error) throw error;
-
-      await logActivity({
-        actionType: 'data_export',
-        entityType: selectedType,
-        details: {
-          action: 'data_export',
-          exportType: selectedType,
-          recordCount: data?.length || 0,
-          exportFormat: 'CSV',
-        },
-      });
-
-      // Generate CSV
-      if (data && data.length > 0) {
-        const headers = Object.keys(data[0]).filter(
-          (key) => !['hospital_id', 'created_at', 'updated_at'].includes(key)
-        );
-
-        const csvContent = [
-          headers.join(','),
-          ...data.map((row) =>
-            headers
-              .map((header) => {
-                const value = (row as Record<string, unknown>)[header];
-                if (value === null || value === undefined) return '';
-                if (typeof value === 'object') return sanitizeForLog(value).replace(/"/g, '""');
-                return String(value).replace(/"/g, '""');
-              })
-              .join(',')
-          ),
-        ].join('\n');
-
-        const blob = new Blob([csvContent], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${selectedType}-export-${format(new Date(), 'yyyy-MM-dd-HHmm')}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        setOutcome({ failed: false, text: `${data.length} rows exported` });
-      } else {
-        setOutcome({ failed: false, text: 'There are no rows to export, so no file was made' });
+      const rows = await readEveryRow<{ id: string }>((from, to) =>
+        supabase.from(table).select('*').eq('hospital_id', hospital.id).order('id').range(from, to)
+      );
+      if (rows.length === 0) {
+        setOutcome({ failed: false, text: 'There are no rows to export, so no file was made.' });
+        return;
       }
-    } catch (error) {
-      console.error('Export failed:', error);
+
+      const recorded = await recordActivity({
+        user_id: user.id,
+        hospital_id: hospital.id,
+        action_type: 'data_export',
+        entity_type: table,
+        details: { exportType: table, recordCount: rows.length, exportFormat: 'CSV' },
+      });
+      if (recorded !== 'saved') throw new Error('The export could not be recorded.');
+
+      const columns = Object.keys(rows[0]).filter((column) => column !== 'hospital_id');
+      downloadCsv(
+        `${table}-${format(new Date(), 'yyyy-MM-dd-HHmm')}.csv`,
+        toCsv([
+          columns,
+          ...rows.map((row) => columns.map((column) => row[column as keyof typeof row])),
+        ])
+      );
+      setOutcome({
+        failed: false,
+        text: `${rows.length} ${rows.length === 1 ? 'row' : 'rows'} exported`,
+      });
+    } catch {
       setOutcome({ failed: true, text: 'The export failed and no file was made. Try again.' });
     } finally {
       setIsExporting(false);
@@ -100,20 +75,21 @@ export function DataExportTool() {
   return (
     <section className="surface min-w-0 space-y-4 p-4">
       <div>
-        <h2 className="text-base font-semibold">HIPAA-Compliant Data Export</h2>
+        <h2 className="text-base font-semibold">Export records</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          The CSV file contains personal identifiers. Every export is recorded in the audit log.
+          The CSV file names patients: keep it safe, and delete it when you no longer need it. Every
+          export is recorded in the audit log.
         </p>
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="export-type">Records</Label>
-        <Select value={selectedType} onValueChange={setSelectedType}>
+        <Select value={table} onValueChange={(value) => setTable(value as RecordTable)}>
           <SelectTrigger id="export-type">
             <SelectValue placeholder="Choose what to export" />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(exportTypes).map(([key, { label }]) => (
+            {Object.entries(RECORDS).map(([key, label]) => (
               <SelectItem key={key} value={key}>
                 {label}
               </SelectItem>
@@ -124,13 +100,12 @@ export function DataExportTool() {
 
       <Button
         variant="outline"
-        onClick={exportData}
-        disabled={!selectedType}
+        onClick={() => void exportRecords()}
+        disabled={!table}
         loading={isExporting}
-        className="w-full"
       >
         <Download aria-hidden="true" />
-        Export Data
+        Export records
       </Button>
 
       {outcome && (

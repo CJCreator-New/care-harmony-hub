@@ -65,7 +65,7 @@ export interface CriticalNotice {
   doctorId?: string | null;
 }
 
-/** Tells the doctor about critical vitals. Returns how many doctors have the notice: 0 means call. */
+/** Tells the doctor about critical vitals. Returns how many people have the notice: 0 means call. */
 export function useTellDoctorCritical() {
   const { isOnline } = useOfflineSync();
   const { triggerWorkflow } = useWorkflowOrchestrator();

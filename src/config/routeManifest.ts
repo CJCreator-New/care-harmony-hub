@@ -210,13 +210,6 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Staff performance',
-        href: '/settings/performance',
-        icon: Activity,
-        releaseTier: 'tier1',
-        testOwner: 'integration',
-      },
-      {
         label: 'Audit log',
         href: '/settings/audit-logs',
         icon: FileText,

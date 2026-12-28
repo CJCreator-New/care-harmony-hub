@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { format } from 'date-fns';
-import { CalendarCheck, CalendarPlus, LogIn, LogOut, MessageSquare } from 'lucide-react';
+import { CalendarCheck, CalendarPlus, LogIn, LogOut } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { ScheduleAppointmentModal } from '@/components/appointments/ScheduleAppointmentModal';
@@ -18,7 +18,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
-import { useAuth } from '@/contexts/AuthContext';
 import { peopleAhead, useActiveQueue, type QueueEntry } from '@/hooks/useQueue';
 import {
   usePendingAppointmentRequests,
@@ -32,7 +31,6 @@ import {
   type Appointment,
 } from '@/lib/hooks/appointments';
 import type { Patient } from '@/lib/hooks/patients';
-import { decideRouteAccess } from '@/modules/rbac';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
 
 const ARRIVALS_SHOWN = 6;
@@ -68,7 +66,6 @@ const whereNow = (entry: QueueEntry, queue: QueueEntry[]) => {
 
 /** What the desk is asked all day: who comes next, what was requested, and how long it will take. */
 export function ReceptionistDashboard() {
-  const { primaryRole } = useAuth();
   const [checkIn, setCheckIn] = useState<{ visit?: Appointment } | null>(null);
   const [booking, setBooking] = useState<{ patient?: Patient } | null>(null);
   const [checkOutOpen, setCheckOutOpen] = useState(false);
@@ -260,8 +257,6 @@ export function ReceptionistDashboard() {
     </section>
   );
 
-  const canOpenMessages = decideRouteAccess('/messages', primaryRole).allowed;
-
   return (
     <DashboardPageTransition className="space-y-6">
       <DashboardSection>
@@ -309,21 +304,7 @@ export function ReceptionistDashboard() {
                 </Button>
               )}
               {section('doctors', 'Doctors today', renderDoctors())}
-              {section(
-                'desk-tools',
-                canOpenMessages ? 'Payments and messages' : 'Payments',
-                <div className="grid gap-2">
-                  <QuickPaymentWidget />
-                  {canOpenMessages && (
-                    <Button variant="outline" asChild>
-                      <Link to="/messages">
-                        <MessageSquare />
-                        Messages
-                      </Link>
-                    </Button>
-                  )}
-                </div>
-              )}
+              {section('desk-tools', 'Payments', <QuickPaymentWidget />)}
             </div>
           </div>
 

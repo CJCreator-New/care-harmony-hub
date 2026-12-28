@@ -54,33 +54,34 @@ const nameOf = ({ patient }: RadiologyOrder) => (patient ? fullName(patient) : '
 const isFinished = ({ status }: RadiologyOrder) => status === 'completed' || status === 'cancelled';
 
 function StudyStatus({ order }: { order: RadiologyOrder }) {
+  const { preliminaryRead } = imagingOf(order);
   const [label, variant] =
     order.status === 'completed'
       ? (['Reported', 'success'] as const)
       : order.status === 'cancelled'
         ? (['Cancelled', 'secondary'] as const)
-        : imagingOf(order).preliminaryRead
+        : preliminaryRead
           ? (['First impression only', 'info'] as const)
           : order.status === 'pending'
             ? (['To check', 'secondary'] as const)
             : (['To report', 'info'] as const);
-  return (
-    <span className="flex flex-wrap gap-1">
-      {order.is_critical && <Badge variant="destructive">Critical finding</Badge>}
-      {needsReadBack(order) && <MinutesSinceResult order={order} />}
-      <Badge variant={variant}>{label}</Badge>
-    </span>
-  );
-}
-
-function Impression({ order }: { order: RadiologyOrder }) {
-  const text =
+  const impression =
     reportOf(order)?.impression ??
-    imagingOf(order).preliminaryRead?.impression ??
+    preliminaryRead?.impression ??
     (isFinished(order) ? order.result_notes : null);
-  if (!text) return <span className="text-muted-foreground">Not read yet</span>;
-  // A critical impression is never cut.
-  return <span className={cn('break-words', !order.is_critical && 'line-clamp-3')}>{text}</span>;
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap gap-1">
+        {order.is_critical && <Badge variant="destructive">Critical finding</Badge>}
+        {needsReadBack(order) && <MinutesSinceResult order={order} />}
+        <Badge variant={variant}>{label}</Badge>
+      </div>
+      {impression && (
+        // A critical impression is never cut.
+        <p className={cn('break-words', !order.is_critical && 'line-clamp-3')}>{impression}</p>
+      )}
+    </div>
+  );
 }
 
 function Study({ order }: { order: RadiologyOrder }) {
@@ -107,7 +108,7 @@ function PatientLine({ order: { patient } }: { order: RadiologyOrder }) {
   return (
     <span className="block break-words text-muted-foreground">
       <span className="identifier">{patient?.mrn ?? 'MRN not recorded'}</span>
-      {patient && ` ${ageAndSex(patient.date_of_birth, patient.gender)}`}
+      {patient && <span className="block">{ageAndSex(patient.date_of_birth, patient.gender)}</span>}
     </span>
   );
 }
@@ -228,7 +229,6 @@ export default function RadiologyPage() {
                 <TableHead>Patient</TableHead>
                 <TableHead>Scan</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Impression</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -242,14 +242,11 @@ export default function RadiologyPage() {
                     <span className="block break-words font-medium">{nameOf(order)}</span>
                     <PatientLine order={order} />
                   </TableCell>
-                  <TableCell className="max-w-72">
+                  <TableCell className="min-w-56 max-w-80">
                     <Study order={order} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="min-w-44 max-w-72">
                     <StudyStatus order={order} />
-                  </TableCell>
-                  <TableCell className="min-w-40 max-w-72">
-                    <Impression order={order} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap justify-end gap-2">{renderActions(order)}</div>
@@ -277,7 +274,6 @@ export default function RadiologyPage() {
               fields={[
                 { label: 'Scan', value: <Study order={order} /> },
                 { label: 'Status', value: <StudyStatus order={order} /> },
-                { label: 'Impression', value: <Impression order={order} /> },
               ]}
               actions={renderActions(order)}
             />

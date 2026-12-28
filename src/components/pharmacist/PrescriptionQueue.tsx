@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format, formatDistanceToNowStrict } from 'date-fns';
 import { CheckCircle2, Search } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import { DataError } from '@/components/common/DataStatus';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { AskPrescriberDialog } from '@/components/pharmacy/AskPrescriberDialog';
 import { DispenseDialog } from '@/components/pharmacy/DispenseDialog';
-import { MedicineLabels, type MedicineLabel } from '@/components/pharmacy/MedicineLabels';
+import type { MedicineLabel } from '@/components/pharmacy/medicineLabel';
+import { MedicineLabels } from '@/components/pharmacy/MedicineLabels';
 import { PrescriptionApprovalModal } from '@/components/pharmacy/PrescriptionApprovalModal';
 import { PrescriptionDetailsDialog } from '@/components/pharmacy/PrescriptionDetailsDialog';
 import { PrescriptionStatusBadge } from '@/components/pharmacy/PrescriptionStatusBadge';
@@ -89,6 +91,26 @@ export function PrescriptionQueue() {
   const cancelEmpty = useCancelEmptyPrescriptions();
   const isPharmacist = usePermissions().can('prescriptions:dispense');
 
+  const openNextStep = (prescription: Prescription) => {
+    const canAct =
+      isPharmacist && (prescription.status === 'pending' || canDispense(prescription.status));
+    const kind = prescription.status === 'pending' ? 'approve' : 'dispense';
+    setDialog({ kind: canAct ? kind : 'details', prescription });
+  };
+
+  // The dashboard links to one prescription. It opens once, and leaves the address clean.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get('prescription');
+  const openRows = open.data?.rows;
+  useEffect(() => {
+    if (!linkedId || !openRows) return;
+    const linked = openRows.find(({ id }) => id === linkedId);
+    if (linked) openNextStep(linked);
+    else toast.info('This prescription is not in the queue any more');
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each link
+  }, [linkedId, openRows]);
+
   const isAsked = ({ status }: Prescription) => status === 'pending_clarification';
   const inView = (data?.rows ?? []).filter(
     (one) => view === 'finished' || isAsked(one) === (view === 'asked')
@@ -121,23 +143,14 @@ export function PrescriptionQueue() {
     const isToCheck = one.status === 'pending';
     if (!isPharmacist || !(isToCheck || canDispense(one.status)))
       return (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setDialog({ kind: 'details', prescription: one })}
-        >
+        <Button variant="outline" size="sm" onClick={() => openNextStep(one)}>
           Details
           {forPatient}
         </Button>
       );
     return (
       <>
-        <Button
-          size="sm"
-          onClick={() =>
-            setDialog({ kind: isToCheck ? 'approve' : 'dispense', prescription: one })
-          }
-        >
+        <Button size="sm" onClick={() => openNextStep(one)}>
           {isToCheck
             ? 'Review & Approve'
             : one.status === 'partially_dispensed'
@@ -237,7 +250,9 @@ export function PrescriptionQueue() {
                     </TableCell>
                     <TableCell className="align-top">
                       <span className="block font-medium">{patientName(one)}</span>
-                      <span className="identifier text-muted-foreground">{one.patient?.mrn}</span>
+                      <span className="identifier whitespace-nowrap text-muted-foreground">
+                        {one.patient?.mrn}
+                      </span>
                     </TableCell>
                     <TableCell className="space-y-1.5 align-top">
                       <SafetyAlertBadges prescription={one} />
@@ -314,8 +329,8 @@ export function PrescriptionQueue() {
                 .slice(0, 3)
                 .map((one) => `${patientName(one)} (${prescriberName(one)})`)
                 .join(', ')}
-              {emptyOnes.length > 3 && ` and ${emptyOnes.length - 3} more`}. Ask the doctor to
-              write it again.
+              {emptyOnes.length > 3 && ` and ${emptyOnes.length - 3} more`}. Ask the doctor to write
+              it again.
             </p>
           </div>
           <Button

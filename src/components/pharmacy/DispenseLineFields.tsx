@@ -9,9 +9,7 @@ import { Label } from '@/components/ui/label';
 import { missingDirections, plainDirections } from '@/lib/clinical/plainDirections';
 import { isExpired, type StockItem } from '@/modules/prescription-dispensing';
 
-import { stockLabel, type Line, type LineEdit, type LineField } from './dispenseLines';
-
-export const fieldId = (itemId: string, field: LineField) => `dispense-${itemId}-${field}`;
+import { fieldId, stockLabel, type Line, type LineEdit, type LineField } from './dispenseLines';
 
 const stockDetail = (stock: StockItem) =>
   [
@@ -76,9 +74,7 @@ export function DispenseLineFields({
         <p>{plainDirections(item)}</p>
         {missing && <p className="font-medium text-warning">{missing.split('.')[0]}.</p>}
         <p className="text-muted-foreground">
-          {item.quantity == null
-            ? 'The doctor wrote no quantity'
-            : `${item.quantity} prescribed`}
+          {item.quantity == null ? 'The doctor wrote no quantity' : `${item.quantity} prescribed`}
           {!!line.given && `, ${line.given} given before`}
           {line.given === null && ', some given before'}
         </p>

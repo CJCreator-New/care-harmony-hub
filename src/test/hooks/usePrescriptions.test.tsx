@@ -190,9 +190,7 @@ describe('useDispensePrescription', () => {
     signIn('doctor');
     const { result } = renderHook(() => useDispensePrescription(), { wrapper });
     await expect(
-      act(() =>
-        result.current.mutateAsync({ prescriptionId: 'rx-1', seenVersion: 2, lines: [] })
-      )
+      act(() => result.current.mutateAsync({ prescriptionId: 'rx-1', seenVersion: 2, lines: [] }))
     ).rejects.toThrow('Only a pharmacist');
     expect(db.writes).toEqual([]);
   });

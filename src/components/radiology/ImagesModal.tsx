@@ -38,7 +38,9 @@ export function ImagesModal({
               <DialogHeader>
                 <DialogTitle>Images</DialogTitle>
                 <DialogDescription>
-                  Uploaded files belong to the patient. Check the date to see which study they show.
+                  {documents.length > 0
+                    ? 'Uploaded files belong to the patient. Check the date to see which scan they show.'
+                    : 'Where the images of this scan are kept.'}
                 </DialogDescription>
               </DialogHeader>
               <LabOrderSummary order={study} />
@@ -46,7 +48,7 @@ export function ImagesModal({
                 <Button variant="outline" className="justify-start" asChild>
                   <a href={studyLink} target="_blank" rel="noopener noreferrer">
                     <ExternalLink aria-hidden="true" />
-                    Open this study in the image system
+                    Open this scan in the image system
                     <span className="sr-only"> (new tab)</span>
                   </a>
                 </Button>

@@ -1,6 +1,6 @@
-﻿/**
- * Standard Clinical Laboratory Reference Ranges and Panic (Critical) Thresholds
- * Compliant with CLIA / CAP Critical Value reporting requirements.
+/**
+ * Normal ranges and critical limits for the common blood panels. The server grades with the same
+ * numbers unless the hospital has set its own (`supabase/functions/_shared/criticalLabEscalation.ts`).
  */
 
 /**
@@ -32,7 +32,6 @@ export interface LabParameterDefinition {
   readonly normalMax: number;
   readonly criticalLow?: number;
   readonly criticalHigh?: number;
-  readonly description?: string;
   readonly demographicRanges?: readonly DemographicRange[];
 }
 
@@ -40,12 +39,11 @@ export interface LabPanelDefinition {
   readonly panelId: string;
   readonly panelName: string;
   readonly category: string;
-  readonly tubeColor: string;
   readonly parameters: readonly LabParameterDefinition[];
 }
 
 export type ParameterEvaluationStatus =
-  'normal' | 'low' | 'high' | 'critical_low' | 'critical_high' | 'unspecified';
+  'normal' | 'low' | 'high' | 'critical_low' | 'critical_high';
 
 export interface ParameterEvaluationResult {
   readonly parameterId: string;
@@ -55,14 +53,15 @@ export interface ParameterEvaluationResult {
   readonly status: ParameterEvaluationStatus;
   readonly isCritical: boolean;
   readonly referenceRange: string;
-  readonly alertMessage?: string;
 }
 
 export interface PanelEvaluationResult {
   readonly panelName: string;
   readonly results: readonly ParameterEvaluationResult[];
   readonly hasCriticalPanic: boolean;
+  /** "Potassium (K+) 6.8 mmol/L". Empty when nothing is critical. */
   readonly criticalSummary: string;
+  /** One line for each value, as the doctor and the patient read it. */
   readonly formattedReport: string;
 }
 
@@ -71,7 +70,6 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
     panelId: 'cbc',
     panelName: 'Complete Blood Count (CBC)',
     category: 'Hematology',
-    tubeColor: 'Lavender (K2 EDTA)',
     parameters: [
       {
         id: 'hgb',
@@ -121,7 +119,6 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
     panelId: 'bmp',
     panelName: 'Basic Metabolic Panel (BMP)',
     category: 'Biochemistry',
-    tubeColor: 'Gold (SST Gel Separator)',
     parameters: [
       {
         id: 'k',
@@ -132,7 +129,9 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
         criticalLow: 2.8,
         criticalHigh: 6.2,
         // Neonatal potassium runs higher than the adult panic value (CLIN-16).
-        demographicRanges: [{ maxAgeYears: 0.08, normalMin: 3.0, normalMax: 6.0, criticalHigh: 7.0 }],
+        demographicRanges: [
+          { maxAgeYears: 0.08, normalMin: 3.0, normalMax: 6.0, criticalHigh: 7.0 },
+        ],
       },
       {
         id: 'na',
@@ -183,7 +182,6 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
     panelId: 'cardiac',
     panelName: 'Cardiac Biomarkers Panel',
     category: 'Biochemistry',
-    tubeColor: 'Green (Lithium Heparin)',
     parameters: [
       {
         id: 'trop',
@@ -215,7 +213,6 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
     panelId: 'coag',
     panelName: 'Coagulation Profile',
     category: 'Hematology',
-    tubeColor: 'Light Blue (Sodium Citrate 3.2%)',
     parameters: [
       {
         id: 'inr',
@@ -239,7 +236,6 @@ export const STANDARD_LAB_PANELS: Record<string, LabPanelDefinition> = {
     panelId: 'lft',
     panelName: 'Liver Function Panel (LFT)',
     category: 'Biochemistry',
-    tubeColor: 'Gold (SST Gel Separator)',
     parameters: [
       {
         id: 'alt',
@@ -280,23 +276,54 @@ function hasTerm(text: string, term: string): boolean {
 }
 
 const PANEL_TERMS: ReadonlyArray<{ panel: LabPanelDefinition; terms: readonly string[] }> = [
-  { panel: STANDARD_LAB_PANELS.cbc, terms: ['cbc', 'blood count', 'hemoglobin', 'platelet'] },
+  {
+    panel: STANDARD_LAB_PANELS.cbc,
+    terms: ['cbc', 'blood count', 'hemoglobin', 'haemoglobin', 'haemogram', 'hb', 'platelet'],
+  },
   {
     panel: STANDARD_LAB_PANELS.bmp,
-    terms: ['bmp', 'metabolic', 'electrolyte', 'potassium', 'glucose', 'creatinine'],
+    terms: [
+      'bmp',
+      'metabolic',
+      'electrolyte',
+      'electrolytes',
+      'potassium',
+      'sodium',
+      'calcium',
+      'glucose',
+      'blood sugar',
+      'fbs',
+      'ppbs',
+      'rbs',
+      'creatinine',
+      'urea',
+      'kft',
+      'rft',
+      'kidney function',
+      'renal function',
+    ],
   },
-  { panel: STANDARD_LAB_PANELS.cardiac, terms: ['troponin', 'cardiac', 'bnp', 'ck-mb'] },
-  { panel: STANDARD_LAB_PANELS.coag, terms: ['coag', 'pt', 'inr', 'aptt'] },
+  { panel: STANDARD_LAB_PANELS.cardiac, terms: ['troponin', 'cardiac', 'bnp', 'probnp', 'ck-mb'] },
+  {
+    panel: STANDARD_LAB_PANELS.coag,
+    terms: ['coag', 'coagulation', 'pt', 'prothrombin', 'inr', 'aptt'],
+  },
   { panel: STANDARD_LAB_PANELS.lft, terms: ['lft', 'liver', 'alt', 'ast', 'bilirubin'] },
 ];
 
+/** Other samples and other methods share these words. Their values have other limits. */
+const NOT_A_BLOOD_PANEL =
+  /urin|\bcsf\b|cerebrospinal|fluid|stool|clearance|breath|microalbumin|a1c|glycated|glycosylated|electrophoresis|fo?etal|ioni[sz]ed|g6pd|glucose-6|platelet (function|aggregation|antibod)/;
+
 export function matchLabPanel(testName: string): LabPanelDefinition | null {
   const lower = testName.toLowerCase().trim();
-  for (const { panel, terms } of PANEL_TERMS) {
-    if (terms.some((term) => hasTerm(lower, term))) return panel;
-  }
-  return null;
+  if (NOT_A_BLOOD_PANEL.test(lower)) return null;
+  return PANEL_TERMS.find(({ terms }) => terms.some((term) => hasTerm(lower, term)))?.panel ?? null;
 }
+
+/** Patient records hold "male" and "female", the ranges "M" and "F". */
+const sexCode = (sex: string | null | undefined) =>
+  ({ m: 'M', male: 'M', f: 'F', female: 'F' })[sex?.trim().toLowerCase() ?? ''];
 
 /**
  * The parameter with the reference range that applies to this patient (CLIN-16).
@@ -307,8 +334,11 @@ export function resolveParameterForPatient(
   patient?: LabPatientContext
 ): LabParameterDefinition {
   if (!patient || !param.demographicRanges) return param;
-  const sex = typeof patient.sex === 'string' ? patient.sex.trim().toUpperCase() : undefined;
-  const age = typeof patient.ageYears === 'number' && Number.isFinite(patient.ageYears) ? patient.ageYears : undefined;
+  const sex = sexCode(patient.sex);
+  const age =
+    typeof patient.ageYears === 'number' && Number.isFinite(patient.ageYears)
+      ? patient.ageYears
+      : undefined;
   const range = param.demographicRanges.find((r) => {
     if (r.sex && sex !== r.sex) return false;
     if (r.minAgeYears !== undefined && (age === undefined || age < r.minAgeYears)) return false;
@@ -325,96 +355,50 @@ export function resolveParameterForPatient(
   };
 }
 
+function grade(param: LabParameterDefinition, value: number): ParameterEvaluationStatus {
+  if (param.criticalLow !== undefined && value <= param.criticalLow) return 'critical_low';
+  if (param.criticalHigh !== undefined && value >= param.criticalHigh) return 'critical_high';
+  if (value < param.normalMin) return 'low';
+  if (value > param.normalMax) return 'high';
+  return 'normal';
+}
+
 export function evaluateNumericParameter(
   baseParam: LabParameterDefinition,
   value: number,
   patient?: LabPatientContext
 ): ParameterEvaluationResult {
   const param = resolveParameterForPatient(baseParam, patient);
-  let status: ParameterEvaluationStatus = 'normal';
-  let isCritical = false;
-  let alertMessage: string | undefined;
-
-  if (param.criticalLow !== undefined && value <= param.criticalLow) {
-    status = 'critical_low';
-    isCritical = true;
-    alertMessage = `CRITICAL PANIC LOW: ${param.name} is ${value} ${param.unit} (Threshold: <= ${param.criticalLow})`;
-  } else if (param.criticalHigh !== undefined && value >= param.criticalHigh) {
-    status = 'critical_high';
-    isCritical = true;
-    alertMessage = `CRITICAL PANIC HIGH: ${param.name} is ${value} ${param.unit} (Threshold: >= ${param.criticalHigh})`;
-  } else if (value < param.normalMin) {
-    status = 'low';
-    alertMessage = `Abnormal Low: ${param.name} is ${value} ${param.unit} (Ref: ${param.normalMin} - ${param.normalMax})`;
-  } else if (value > param.normalMax) {
-    status = 'high';
-    alertMessage = `Abnormal High: ${param.name} is ${value} ${param.unit} (Ref: ${param.normalMin} - ${param.normalMax})`;
-  }
-
+  const status = grade(param, value);
   return {
     parameterId: param.id,
     name: param.name,
     value,
     unit: param.unit,
     status,
-    isCritical,
-    referenceRange: `${param.normalMin} - ${param.normalMax} ${param.unit}`,
-    alertMessage,
+    isCritical: status === 'critical_low' || status === 'critical_high',
+    referenceRange: `${param.normalMin} to ${param.normalMax} ${param.unit}`,
   };
 }
+
+const reportLine = ({ name, value, unit, status, referenceRange }: ParameterEvaluationResult) =>
+  `${name}: ${value} ${unit}${status === 'normal' ? '' : `, ${status.replace('_', ' ')}`} (normal ${referenceRange})`;
 
 export function evaluateLabPanel(
   panel: LabPanelDefinition,
   rawValues: Record<string, number | string | undefined | null>,
   patient?: LabPatientContext
 ): PanelEvaluationResult {
-  const results: ParameterEvaluationResult[] = [];
-  const criticalItems: string[] = [];
-  const reportLines: string[] = [`=== ${panel.panelName} REPORT ===`];
-
-  for (const param of panel.parameters) {
-    const rawVal = rawValues[param.id];
-    if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
-      const numVal = typeof rawVal === 'number' ? rawVal : parseFloat(rawVal);
-      if (Number.isFinite(numVal)) {
-        const evalRes = evaluateNumericParameter(param, numVal, patient);
-        results.push(evalRes);
-
-        const statusTag = evalRes.isCritical
-          ? `[*** CRITICAL ${evalRes.status.toUpperCase()} ***]`
-          : evalRes.status !== 'normal'
-            ? `[${evalRes.status.toUpperCase()}]`
-            : '[NORMAL]';
-
-        reportLines.push(
-          `${param.name}: ${numVal} ${param.unit} ${statusTag} (Ref: ${evalRes.referenceRange})`
-        );
-
-        if (evalRes.isCritical) {
-          criticalItems.push(`${param.name} (${numVal} ${param.unit})`);
-        }
-      }
-    }
-  }
-
-  const hasCriticalPanic = criticalItems.length > 0;
-  const criticalSummary = hasCriticalPanic
-    ? `CRITICAL PANIC VALUES DETECTED: ${criticalItems.join(', ')}`
-    : 'All evaluated parameters within acceptable clinical limits.';
-
-  reportLines.push('================================');
-  if (hasCriticalPanic) {
-    reportLines.push(criticalSummary);
-    reportLines.push(
-      'MANDATORY PROTOCOL: Immediate verbal read-back to attending physician required.'
-    );
-  }
-
+  const results = panel.parameters.flatMap((param) => {
+    const value = parseFloat(String(rawValues[param.id] ?? ''));
+    return Number.isFinite(value) ? [evaluateNumericParameter(param, value, patient)] : [];
+  });
+  const critical = results.filter(({ isCritical }) => isCritical);
   return {
     panelName: panel.panelName,
     results,
-    hasCriticalPanic,
-    criticalSummary,
-    formattedReport: reportLines.join('\n'),
+    hasCriticalPanic: critical.length > 0,
+    criticalSummary: critical.map(({ name, value, unit }) => `${name} ${value} ${unit}`).join(', '),
+    formattedReport: results.map(reportLine).join('\n'),
   };
 }

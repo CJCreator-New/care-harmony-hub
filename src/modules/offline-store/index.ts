@@ -62,7 +62,6 @@ const browserStorage = (): Storage | null => {
 };
 
 let defaultStore: OfflineSyncStore | null = null;
-let detachNetwork: (() => void) | null = null;
 
 /**
  * The app-wide store (one per tab), shared by every `useOfflineSync` caller.
@@ -77,7 +76,7 @@ export function getOfflineSyncStore(executor: ActionExecutor): OfflineSyncStore 
       initialOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     });
     if (typeof window !== 'undefined') {
-      detachNetwork = defaultStore.attachNetworkListeners(window);
+      defaultStore.attachNetworkListeners(window);
     }
   }
   return defaultStore;

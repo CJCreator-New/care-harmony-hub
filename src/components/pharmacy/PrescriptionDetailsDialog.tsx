@@ -14,7 +14,8 @@ import { plainDirections } from '@/lib/clinical/plainDirections';
 import type { Prescription } from '@/lib/hooks/pharmacy';
 import { itemProgress } from '@/modules/prescription-dispensing';
 
-import { MedicineLabels, labelsOf } from './MedicineLabels';
+import { labelsOf } from './medicineLabel';
+import { MedicineLabels } from './MedicineLabels';
 import { PrescriptionNotes } from './PrescriptionNotes';
 import { PrescriptionStatusBadge } from './PrescriptionStatusBadge';
 

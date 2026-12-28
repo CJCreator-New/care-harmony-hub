@@ -69,7 +69,7 @@ const handler = async (req: Request): Promise<Response> => {
         Deno.env.get('SUPABASE_URL')!,
         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
       );
-      const { error } = await supabase.from('hospitals').select('count').limit(1).single();
+      const { error } = await supabase.from('hospitals').select('id').limit(1);
       return new Response(JSON.stringify({ ready: !error, timestamp: new Date().toISOString() }), {
         status: error ? 503 : 200,
         headers: { 'Content-Type': 'application/json', ...corsHeaders },
@@ -106,7 +106,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Check database connectivity
     let databaseStatus: 'healthy' | 'unhealthy' = 'unhealthy';
     try {
-      const { error } = await supabase.from('hospitals').select('count').limit(1).single();
+      const { error } = await supabase.from('hospitals').select('id').limit(1);
       databaseStatus = error ? 'unhealthy' : 'healthy';
     } catch (error) {
       logEdge('error', 'health-check', { stage: 'database_health_check_failed', error: error });
@@ -115,9 +115,9 @@ const handler = async (req: Request): Promise<Response> => {
     // Check auth service
     let authStatus: 'healthy' | 'unhealthy' = 'unhealthy';
     try {
-      // Try to get a user (this will fail but tells us if auth is responsive)
-      await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
-      authStatus = 'healthy';
+      // A refused or failed call comes back as `error`; it does not throw.
+      const { error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
+      authStatus = error ? 'unhealthy' : 'healthy';
     } catch (error) {
       logEdge('error', 'health-check', { stage: 'auth_health_check_failed', error: error });
     }
@@ -189,7 +189,6 @@ const handler = async (req: Request): Promise<Response> => {
       },
     });
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     logEdge('error', 'health-check', { stage: 'health_check_error', error: error });
 
     const errorResponse: HealthCheckResponse = {
@@ -202,7 +201,7 @@ const handler = async (req: Request): Promise<Response> => {
         storage: 'unhealthy',
       },
       external_apis: {
-        email_service: 'unhealthy',
+        email_service: 'untested',
       },
       metrics: {
         response_time_ms: Math.round(performance.now() - requestStart),

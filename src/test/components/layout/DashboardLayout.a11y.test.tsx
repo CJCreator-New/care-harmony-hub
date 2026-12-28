@@ -29,17 +29,8 @@ vi.mock('@/components/layout/GroupedSidebar', () => ({
 vi.mock('@/components/navigation/Breadcrumb', () => ({ Breadcrumb: () => null }));
 vi.mock('@/components/auth/RoleSwitcher', () => ({ RoleSwitcher: () => null }));
 vi.mock('@/components/layout/LiveUpdatesBanner', () => ({ LiveUpdatesBanner: () => null }));
-vi.mock('@/components/labs/CriticalLabAlertBanner', () => ({ CriticalLabAlertBanner: () => null }));
 vi.mock('@/components/safety/CriticalResultSafeguardBanner', () => ({
   CriticalResultSafeguardBanner: () => null,
-}));
-vi.mock('@/hooks/useCriticalLabAlerts', () => ({
-  useCriticalLabAlerts: () => ({
-    alerts: [],
-    isLoading: false,
-    acknowledgeAlert: vi.fn(),
-    resolveAlert: vi.fn(),
-  }),
 }));
 vi.mock('@/components/search/GlobalSearchDialog', () => ({ GlobalSearchDialog: () => null }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: vi.fn() } }));

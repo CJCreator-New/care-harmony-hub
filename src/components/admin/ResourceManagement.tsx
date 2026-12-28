@@ -84,8 +84,8 @@ export function ResourceManagement() {
     queryKey: ['hospital-resources', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.from('hospital_resources') as any)
+      const { data, error } = await supabase
+        .from('hospital_resources')
         .select('*')
         .eq('hospital_id', hospital.id)
         .eq('is_active', true)
@@ -101,8 +101,7 @@ export function ResourceManagement() {
   const addMutation = useMutation({
     mutationFn: async (resource: typeof newResource) => {
       if (!hospital?.id) throw new Error('No hospital');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('hospital_resources') as any).insert({
+      const { error } = await supabase.from('hospital_resources').insert({
         hospital_id: hospital.id,
         ...resource,
         status: 'available',
@@ -123,7 +122,7 @@ export function ResourceManagement() {
       });
       toast({ title: 'Resource added' });
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast({
         title: 'Could not add the resource',
         description: error.message,
@@ -134,15 +133,25 @@ export function ResourceManagement() {
 
   const updateStatusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: ResourceStatus }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { error } = await (supabase.from('hospital_resources') as any)
+      const { data: saved, error } = await supabase
+        .from('hospital_resources')
         .update({ status })
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
       if (error) throw error;
+      // A refused update returns no error, only no row.
+      if (!saved?.length) throw new Error('Nothing was changed.');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['hospital-resources'] });
       toast({ title: 'Status updated' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not save the status',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -259,7 +268,7 @@ export function ResourceManagement() {
               </Button>
               <Button
                 onClick={() => addMutation.mutate(newResource)}
-                disabled={!newResource.name}
+                disabled={!newResource.name.trim()}
                 loading={addMutation.isPending}
               >
                 Add resource
@@ -338,7 +347,7 @@ export function ResourceManagement() {
       ) : (
         <ul className="surface divide-y">
           {filteredResources.map((resource) => {
-            const Icon = typeIcons[resource.resource_type];
+            const Icon = typeIcons[resource.resource_type] ?? Building;
             const place = [
               resource.floor && `Floor ${resource.floor}`,
               resource.wing && `${resource.wing} wing`,

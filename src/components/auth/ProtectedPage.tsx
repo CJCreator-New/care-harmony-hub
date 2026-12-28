@@ -38,7 +38,7 @@ export function ProtectedPage({
   label = 'Page',
   critical = false,
 }: ProtectedPageProps) {
-  const { isAuthenticated, isLoading, roles, primaryRole } = useAuth();
+  const { isAuthenticated, isLoading, primaryRole } = useAuth();
   const location = useLocation();
 
   // Show loading state while auth is being resolved
@@ -56,7 +56,7 @@ export function ProtectedPage({
   }
 
   // Acting role: test role override, else primary role (same as the route guard).
-  const persistedTestRole = getDevTestRole(roles);
+  const persistedTestRole = getDevTestRole();
   const actingRole = resolveActingRole({ primaryRole, testRole: persistedTestRole });
   const effectiveRoles = actingRole ? [actingRole] : [];
 

@@ -1,7 +1,6 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
 import { useEffect } from 'react';
 import { MEDICATION_COLUMNS } from '@/lib/queryColumns';
 
@@ -53,93 +52,8 @@ export function useMedications() {
       }
     },
     enabled: !!hospital?.id,
-    staleTime: 30_000,
-  });
-}
-
-export function useLowStockMedications() {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['medications-low-stock', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      const { data, error } = await supabase
-        .from('medications')
-        .select('*')
-        .eq('hospital_id', hospital.id)
-        .eq('is_active', true)
-        .order('current_stock');
-
-      if (error) throw error;
-      // Filter for low stock
-      return (data as Medication[]).filter((m) => m.current_stock < m.minimum_stock);
-    },
-    enabled: !!hospital?.id,
-    staleTime: 5 * 60 * 1000, // 5 minutes - reference data
-  });
-}
-
-export function useMedicationStats() {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['medication-stats', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return { total: 0, lowStock: 0, outOfStock: 0, expiringSoon: 0 };
-
-      const { data, error } = await supabase
-        .from('medications')
-        .select('*')
-        .eq('hospital_id', hospital.id)
-        .eq('is_active', true);
-
-      if (error) throw error;
-
-      const medications = data as Medication[];
-      const thirtyDays = new Date();
-      thirtyDays.setDate(thirtyDays.getDate() + 30);
-
-      return {
-        total: medications.length,
-        lowStock: medications.filter(
-          (m) => m.current_stock <= m.minimum_stock && m.current_stock > 0
-        ).length,
-        outOfStock: medications.filter((m) => m.current_stock === 0).length,
-        expiringSoon: medications.filter(
-          (m) => m.expiry_date && new Date(m.expiry_date) <= thirtyDays
-        ).length,
-      };
-    },
-    enabled: !!hospital?.id,
-    staleTime: 5 * 60 * 1000, // 5 minutes - reference data
-  });
-}
-
-export function useUpdateMedication() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ id, ...updates }: Partial<Medication> & { id: string }) => {
-      const { data, error } = await supabase
-        .from('medications')
-        .update(updates)
-        .eq('id', id)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as Medication;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['medications'] });
-      queryClient.invalidateQueries({ queryKey: ['medication-stats'] });
-      toast.success('Medication updated');
-    },
-    onError: (error: Error) => {
-      toast.error(`Failed to update medication: ${error.message}`);
-    },
+    // Colleagues give out the same stock: show what is cached and read it again at once.
+    staleTime: 0,
   });
 }
 
@@ -162,7 +76,6 @@ export function useMedicationsRealtime() {
         },
         () => {
           queryClient.invalidateQueries({ queryKey: ['medications'] });
-          queryClient.invalidateQueries({ queryKey: ['medication-stats'] });
         }
       )
       .subscribe();
@@ -171,37 +84,4 @@ export function useMedicationsRealtime() {
       channel.unsubscribe();
     };
   }, [hospital?.id, queryClient]);
-}
-
-export function useCreateMedication() {
-  const queryClient = useQueryClient();
-  const { hospital } = useAuth();
-
-  return useMutation({
-    mutationFn: async (
-      medication: Omit<Medication, 'id' | 'hospital_id' | 'created_at' | 'updated_at'>
-    ) => {
-      if (!hospital?.id) throw new Error('No hospital context');
-
-      const { data, error } = await supabase
-        .from('medications')
-        .insert({
-          ...medication,
-          hospital_id: hospital.id,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data as Medication;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['medications'] });
-      queryClient.invalidateQueries({ queryKey: ['medication-stats'] });
-      toast.success('Medication added to inventory');
-    },
-    onError: (error: Error) => {
-      toast.error(`Failed to add medication: ${error.message}`);
-    },
-  });
 }

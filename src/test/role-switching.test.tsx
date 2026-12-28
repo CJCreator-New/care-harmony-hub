@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/react';
 import { render } from '@/test/test-utils';
-import { isValidRoleTransition } from '@/utils/roleInterconnectionValidator';
+import { isValidRoleTransition } from '@/components/auth/roleTransition';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
 
 vi.mock('@/contexts/AuthContext', () => ({

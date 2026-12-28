@@ -410,8 +410,10 @@ export default function QueueManagementPage() {
                                 <span className="identifier">{entry.patient?.mrn}</span>
                                 {' · '}
                                 {entry.department || 'General'}
-                                {entry.status === 'in_prep' && ' · In preparation'}
                               </p>
+                              {entry.status === 'in_prep' && (
+                                <p className="text-sm font-medium">With the nurse</p>
+                              )}
                               {reason && <p className="break-words text-sm">{reason}</p>}
                               {needsIsolation(entry) && (
                                 <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-destructive">

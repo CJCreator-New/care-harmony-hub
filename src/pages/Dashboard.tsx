@@ -35,9 +35,9 @@ const PatientDashboard = lazy(() =>
 );
 
 export default function Dashboard() {
-  const { primaryRole, roles } = useAuth();
+  const { primaryRole } = useAuth();
   useRealtimeUpdates();
-  const devTestRole = getDevTestRole(roles);
+  const devTestRole = getDevTestRole();
   const activeRole = devTestRole || primaryRole;
 
   const renderDashboard = () => {

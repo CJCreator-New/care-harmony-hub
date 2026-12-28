@@ -21,7 +21,6 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/documents': 'Documents',
   '/settings': 'Hospital settings',
   '/settings/staff': 'Staff management',
-  '/settings/performance': 'Staff performance',
   '/profile': 'My profile',
   '/patient/appointments': 'My appointments',
   '/patient/prescriptions': 'My prescriptions',

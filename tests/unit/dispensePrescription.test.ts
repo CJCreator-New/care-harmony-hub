@@ -204,7 +204,10 @@ describe('what is saved', () => {
     start({ status: 'partially_dispensed' });
     expect(progress().get('item-1')).toMatchObject({ given: null, remaining: null });
 
-    await dispense([{ ...both(5)[0], givenBefore: 10 }, { ...both(0, 0)[1], givenBefore: 6 }]);
+    await dispense([
+      { ...both(5)[0], givenBefore: 10 },
+      { ...both(0, 0)[1], givenBefore: 6 },
+    ]);
     expect(row('prescriptions', 'rx-1').status).toBe('dispensed');
     expect(progress().get('item-1')).toMatchObject({ given: 15, remaining: 0 });
   });

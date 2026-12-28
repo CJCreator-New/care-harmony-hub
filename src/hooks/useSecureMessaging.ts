@@ -278,7 +278,7 @@ const CARE_TEAM = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technic
 /** Who this person can write to: a patient to the care team, staff to colleagues and patients. */
 export function useMessageContacts() {
   const { user, hospital, roles } = useAuth();
-  const testRole = getDevTestRole(roles);
+  const testRole = getDevTestRole();
   const isPatient = (testRole ? [testRole] : roles).includes('patient');
 
   return useQuery({

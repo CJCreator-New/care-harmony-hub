@@ -99,11 +99,10 @@ const hasName = (medicine: PrescribedMedicine, stock: StockItem) => {
   const wanted = baseName(medicine.medication_name);
   return !!wanted && [stock.name, stock.generic_name].some((name) => baseName(name) === wanted);
 };
-const stockStrength = (stock: Pick<StockItem, 'name' | 'strength'>) => strengthsIn(stock.strength || stock.name);
+const stockStrength = (stock: Pick<StockItem, 'name' | 'strength'>) =>
+  strengthsIn(stock.strength || stock.name);
 /** Two rows with the same key are two batches of one product. */
-export const productKey = (
-  stock: Pick<StockItem, 'name' | 'strength' | 'form'>
-) =>
+export const productKey = (stock: Pick<StockItem, 'name' | 'strength' | 'form'>) =>
   [baseName(stock.name), stockStrength(stock).join('+'), stock.form?.toLowerCase() ?? ''].join('|');
 
 export type MatchDoubt =

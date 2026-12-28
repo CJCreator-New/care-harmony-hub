@@ -12,14 +12,19 @@ vi.mock('@/integrations/supabase/client', () => {
       new TextEncoder().encode('test-only-phi-key'),
       'PBKDF2',
       false,
-      ['deriveKey'],
+      ['deriveKey']
     );
     cachedKey = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: new TextEncoder().encode('care-sync-salt'), iterations: 1000, hash: 'SHA-256' },
+      {
+        name: 'PBKDF2',
+        salt: new TextEncoder().encode('care-sync-salt'),
+        iterations: 1000,
+        hash: 'SHA-256',
+      },
       keyMaterial,
       { name: 'AES-GCM', length: 256 },
       false,
-      ['encrypt', 'decrypt'],
+      ['encrypt', 'decrypt']
     );
     return cachedKey;
   };
@@ -38,18 +43,26 @@ vi.mock('@/integrations/supabase/client', () => {
               (opts.body.values as string[]).map(async (value) => {
                 if (!value) return { encrypted: '', iv: '', keyVersion: 'v1' };
                 const iv = crypto.getRandomValues(new Uint8Array(12));
-                const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(value));
+                const ct = await crypto.subtle.encrypt(
+                  { name: 'AES-GCM', iv },
+                  key,
+                  new TextEncoder().encode(value)
+                );
                 return { encrypted: toB64(new Uint8Array(ct)), iv: toB64(iv), keyVersion: 'v1' };
-              }),
+              })
             );
             return { data: { results }, error: null };
           }
           const results = await Promise.all(
             (opts.body.items as Array<{ encrypted: string; iv: string }>).map(async (item) => {
               if (!item?.encrypted) return '';
-              const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(item.iv) }, key, fromB64(item.encrypted));
+              const pt = await crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: fromB64(item.iv) },
+                key,
+                fromB64(item.encrypted)
+              );
               return new TextDecoder().decode(pt);
-            }),
+            })
           );
           return { data: { results }, error: null };
         },
@@ -58,17 +71,15 @@ vi.mock('@/integrations/supabase/client', () => {
   };
 });
 
-import { FieldEncryptionService, DataMaskingService, SecureTransmissionService } from '@/utils/dataProtection';
+import { FieldEncryptionService, DataMaskingService } from '@/utils/dataProtection';
 
 describe('Data Protection Services', () => {
   let encryptionService: FieldEncryptionService;
   let maskingService: DataMaskingService;
-  let transmissionService: SecureTransmissionService;
 
   beforeAll(() => {
     encryptionService = new FieldEncryptionService();
     maskingService = new DataMaskingService();
-    transmissionService = new SecureTransmissionService();
   });
 
   describe('Field Encryption Service', () => {
@@ -141,101 +152,7 @@ describe('Data Protection Services', () => {
     });
   });
 
-  describe('Secure Transmission Service', () => {
-    it('should prepare and restore data for transmission', async () => {
-      const originalData = {
-        id: 'patient-123',
-        name: 'John Doe',
-        ssn: '123-45-6789',
-        diagnosis: 'Hypertension'
-      };
-
-      const sensitiveFields = ['ssn'];
-      const { data: transmissionData, encryptionMetadata } = await transmissionService.prepareForTransmission(
-        originalData,
-        sensitiveFields
-      );
-
-      expect(transmissionData.ssn).toMatch(/^__ENCRYPTED__/);
-      expect(encryptionMetadata.ssn).toBeDefined();
-
-      const restoredData = await transmissionService.restoreFromTransmission(
-        transmissionData,
-        encryptionMetadata
-      );
-
-      expect(restoredData).toEqual(originalData);
-    });
-
-    it('should handle multiple sensitive fields', async () => {
-      const originalData = {
-        id: 'patient-123',
-        ssn: '123-45-6789',
-        medical_record_number: 'MRN-2024-001',
-        insurance_id: 'INS-ABC-123'
-      };
-
-      const sensitiveFields = ['ssn', 'medical_record_number', 'insurance_id'];
-      const { data: transmissionData, encryptionMetadata } = await transmissionService.prepareForTransmission(
-        originalData,
-        sensitiveFields
-      );
-
-      sensitiveFields.forEach(field => {
-        expect(transmissionData[field]).toMatch(/^__ENCRYPTED__/);
-        expect(encryptionMetadata[field]).toBeDefined();
-      });
-
-      const restoredData = await transmissionService.restoreFromTransmission(
-        transmissionData,
-        encryptionMetadata
-      );
-
-      expect(restoredData).toEqual(originalData);
-    });
-  });
-
   describe('HIPAA Compliance Integration', () => {
-    it('should encrypt all PHI fields', async () => {
-      const patientData = {
-        id: 'patient-123',
-        firstName: 'John',
-        lastName: 'Doe',
-        ssn: '123-45-6789',
-        medical_record_number: 'MRN-2024-001',
-        insurance_id: 'INS-ABC-123456',
-        date_of_birth: '1980-01-15',
-        phone: '+1-555-0123',
-        email: 'john.doe@email.com',
-        address: '123 Main St',
-        diagnosis: 'Hypertension',
-        medications: 'Lisinopril 10mg',
-        allergies: 'Penicillin'
-      };
-
-      const phiFields = [
-        'ssn', 'medical_record_number', 'insurance_id', 'date_of_birth',
-        'phone', 'email', 'address', 'medications', 'allergies'
-      ];
-
-      const { data: encryptedData, encryptionMetadata } = await transmissionService.prepareForTransmission(
-        patientData,
-        phiFields
-      );
-
-      // Check that PHI fields are encrypted
-      phiFields.forEach(field => {
-        expect(encryptedData[field]).toMatch(/^__ENCRYPTED__/);
-        expect(encryptionMetadata[field]).toBeDefined();
-      });
-
-      // Check that non-PHI fields are unchanged
-      expect(encryptedData.id).toBe(patientData.id);
-      expect(encryptedData.firstName).toBe(patientData.firstName);
-      expect(encryptedData.lastName).toBe(patientData.lastName);
-      expect(encryptedData.diagnosis).toBe(patientData.diagnosis);
-    });
-
     it('should mask data for secure logging', () => {
       const patientData = {
         id: 'patient-123',
@@ -243,7 +160,7 @@ describe('Data Protection Services', () => {
         medical_record_number: 'MRN-2024-001',
         phone: '+1-555-0123',
         email: 'john.doe@email.com',
-        diagnosis: 'Hypertension'
+        diagnosis: 'Hypertension',
       };
 
       const masked = maskingService.maskData(patientData);

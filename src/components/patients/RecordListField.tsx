@@ -7,7 +7,7 @@ export function RecordListField({
   id,
   label,
   note,
-  placeholder,
+  hint,
   value,
   onChange,
   error,
@@ -17,13 +17,16 @@ export function RecordListField({
   label: string;
   /** What the record says already. */
   note?: string;
-  placeholder: string;
+  /** How to write it. It stays visible while typing, unlike a placeholder. */
+  hint: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
   children?: ReactNode;
 }) {
-  const describedBy = [note && `${id}-on-record`, error && `${id}-error`].filter(Boolean).join(' ');
+  const describedBy = [note && `${id}-on-record`, `${id}-hint`, error && `${id}-error`]
+    .filter(Boolean)
+    .join(' ');
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
@@ -36,11 +39,13 @@ export function RecordListField({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
         aria-invalid={!!error || undefined}
-        aria-describedby={describedBy || undefined}
+        aria-describedby={describedBy}
         autoComplete="off"
       />
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        {hint}
+      </p>
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
           {error}
