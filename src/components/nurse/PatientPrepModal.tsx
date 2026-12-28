@@ -29,7 +29,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { AllergyLine } from './AllergyLine';
-import { DoctorNotice } from './DoctorNotice';
+import { DoctorNotice, type CriticalNoticeResult } from './DoctorNotice';
 import { focusFirstInvalid } from './focusFirstInvalid';
 import { useKeptWhileClosing } from './useKeptWhileClosing';
 import { VitalsFields } from './VitalsFields';
@@ -118,7 +118,7 @@ function PrepForm({
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ told: number; reasons: string[] } | null>(null);
+  const [notice, setNotice] = useState<CriticalNoticeResult | null>(null);
   const [isDone, setIsDone] = useState(false);
   /** The patient is ready, but the allergies or medicines did not reach the record. */
   const [isRecordOld, setIsRecordOld] = useState(false);
@@ -175,14 +175,15 @@ function PrepForm({
     // The critical notice goes first and does not depend on anything being saved.
     let told = notice?.told ?? 0;
     if (reasons.length > 0 && told === 0) {
-      told = await tellCritical({
+      const sent = await tellCritical({
         patientId: entry.patient_id,
         patientName: name,
         vitalSignsId: readingId,
         reasons,
         doctorId: entry.assigned_to,
       });
-      setNotice({ told, reasons });
+      told = sent.told;
+      setNotice({ ...sent, reasons });
     }
 
     try {

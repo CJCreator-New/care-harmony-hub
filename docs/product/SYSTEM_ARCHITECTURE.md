@@ -332,102 +332,53 @@ const { data } = await supabase
 
 ## 6. Key Clinical Workflows
 
-### Workflow 1: Prescription Workflow
+Who is told, and how, is one table in the code: `HANDOFFS` in `src/hooks/useWorkflowOrchestrator.ts`. A notice is a row in `notifications`, which the person sees under the bell; some notices also make a row in `task_assignments`. **Nobody is told by SMS, email, phone or pager.** The page and button for every step are in [WORKFLOW_OVERVIEW.md](../workflows/WORKFLOW_OVERVIEW.md).
 
-```
-Doctor creates prescription (draft)
-    ↓
-Doctor reviews interactions/allergies (system validates)
-    ↓
-Doctor signs prescription (e-signature + timestamp logged)
-    ↓
-Notification → Pharmacist + Patient
-    ↓
-Pharmacist reviews & verifies stock
-    ↓
-Pharmacist marks dispensed (lot number, expiry logged)
-    ↓
-Notification → Patient "Ready for pickup"
-    ↓
-Patient picks up at pharmacy
-    ↓
-[AUDIT TRAIL: All actions logged to prescription_audit_log]
-```
+### Prescription
 
-**Key Tables**: `prescriptions`, `drugs`, `prescription_audit_log`, `drug_interactions`
+1. The doctor writes the prescription in a visit. `src/modules/order-safety/` checks allergies, interactions and doses, and refuses what is not safe. If a check cannot run, nothing is sent.
+2. All pharmacists of the hospital get a notice.
+3. The pharmacist checks it. A question goes to the doctor who prescribed, as a notice and a task.
+4. The pharmacist dispenses. The stock goes down in the same step. Nobody gets a notice: the patient is at the counter, or the nurse sees the medicine under **Administer medication**.
 
-### Workflow 2: Lab Order Workflow
+**Tables**: `prescriptions`, `prescription_items`, `medications`, `activity_logs`
 
-```
-Doctor orders lab test (specify reason, fasting status)
-    ↓
-Lab Technician receives notification
-    ↓
-Lab Tech collects specimen (logs specimen type, collector)
-    ↓
-Lab equipment processes sample
-    ↓
-System checks for critical values
-    ↓
-If critical: Immediate alert to doctor (phone + in-app)
-If normal: Pending approval status
-    ↓
-Doctor reviews results in patient chart
-    ↓
-Doctor approves results (optional notes)
-    ↓
-Patient notified (portal + SMS/email)
-    ↓
-[AUDIT TRAIL: Status changes, approvals, critical value alerts]
-```
+### Laboratory order
 
-**Key Tables**: `lab_orders`, `lab_results`, `specimens`, `critical_value_alerts`
+1. The doctor orders a test in a visit, or with **New lab order** on **Laboratory**. The lab technicians get a notice. A scan goes to **Radiology** instead, and nobody gets a notice for it.
+2. The lab technician takes the sample (`pending` to `sample_collected`). If the sample cannot be used, the same order goes back to `pending` with the reason. The doctor who ordered it and the nurses get a notice.
+3. The lab technician enters the values. The app compares them with the ranges for the patient's age and sex (`src/modules/critical-lab-escalation/`), and the server function `critical-lab-check` compares them again.
+4. The doctor who ordered the test gets a notice and a task. The patient can read the result in the portal at once. No second person has to approve it.
+5. A critical result also shows in a bar on every page (ADR-0010) until a doctor or nurse has read it back and the laboratory has recorded that. Meanwhile the server sends notices to the ordering doctor, after 5 minutes to the doctor on call, and after 10 minutes to the Emergency Department. These are notices in the app only. The phone calls in [the telephone procedure](../operations/CRITICAL_RESULT_ESCALATION_SOP.md) are what counts.
 
-### Workflow 3: Billing Workflow
+**Tables**: `lab_orders` (order, sample, result and read-back), `lab_critical_alerts`, `lab_alert_escalations`
 
-```
-Encounter completed (admission + all services delivered)
-    ↓
-Billing codes assigned (CPT, ICD-10)
-    ↓
-Tariff applied (base + modifiers)
-    ↓
-Insurance pre-auth checked (prior authorization required?)
-    ↓
-If pre-auth needed: Claim queued pending authorization
-If pre-auth approved: Claim prepared
-    ↓
-Claim submitted to insurance (X12 format)
-    ↓
-Insurance responds: Approved/Denied/Requested Info
-    ↓
-If approved: Payment expected per plan (patient responsible for copay/deductible)
-If denied: Appeal workflow initiated
-    ↓
-Payment received/reconciled
-    ↓
-[AUDIT TRAIL: Code selection, tariff application, claim status, appeal history]
-```
+### Bill
 
-**Key Tables**: `billing_encounters`, `billing_line_items`, `insurance_claims`, `claim_appeals`
+1. The front desk or an administrator makes the invoice. If an administrator made it, the front desk gets a notice.
+2. The payment is recorded by hand, with the receipt. Nobody gets a notice, and no money moves through the app.
+3. For an insured patient, a claim is written down and moved from step to step by hand. The app sends nothing to an insurer.
+
+**Tables**: `invoices`, `invoice_items`, `payments`, `insurance_claims`
 
 ---
 
 ## 7. Security & Compliance
 
-### HIPAA Compliance
+### What protects patient data
 
-| Requirement               | Implementation                                                             |
-| ------------------------- | -------------------------------------------------------------------------- |
-| **Encryption at Rest**    | PostgreSQL encryption + field-level encryption for PHI                     |
-| **Encryption in Transit** | TLS 1.3 + HSTS headers                                                     |
-| **Audit Trails**          | Append-only `activity_logs` table with immutable records                   |
-| **Access Control**        | RLS policies + role-based permissions                                      |
-| **Consent Management**    | Consent records tracked for data disclosure                                |
-| **Data Retention**        | Configurable retention policies per hospital (7-year default for clinical) |
-| **Password Policy**       | Min 12 chars, complexity, rotation enforced                                |
-| **Session Management**    | JWT + automatic timeout (30 min idle)                                      |
-| **2FA/Biometric**         | TOTP + WebAuthn support for critical roles                                 |
+| Requirement         | How                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Stored data**     | Supabase encrypts the disk. The text of a visit note is also encrypted field by field.                 |
+| **Transport**       | HTTPS only, with HSTS                                                                                  |
+| **Record of use**   | `activity_logs`: who opened or changed what. Entries wait and are sent again when the connection fails |
+| **Access**          | Row level security in the database, and the same roles in the app (`src/modules/rbac`)                 |
+| **Consent**         | Recorded with the patient before a video visit and before data goes to the optional AI help            |
+| **Sign-in**         | Password, and a code from an authenticator app for the roles that must use one. Ten backup codes       |
+| **Unattended desk** | Sign-out after 30 minutes without use, with a warning 5 minutes before                                 |
+
+Not built: fingerprint or face sign-in, forced password changes, automatic deletion after a retention
+period.
 
 ### Audit Trail Pattern
 

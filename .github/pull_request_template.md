@@ -65,7 +65,7 @@
 - **Rationale**: [Why this score]
 
 ## 🧪 Testing Evidence
-<!-- Paste output from: npm run test:unit / npm run test:integration / npm run test:security -->
+<!-- Paste output from: npm run test:unit:all / npm run test:visual -->
 
 ## 🚀 Deployment Impact
 - Breaking changes: [ ] Yes [ ] No

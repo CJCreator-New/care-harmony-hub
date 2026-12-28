@@ -1,33 +1,41 @@
 import { CircleCheck, OctagonAlert } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import type { HandoffOutcome } from '@/hooks/useWorkflowOrchestrator';
 
-/**
- * What really happened to a critical notice. `told` is how many people have it: doctors, or the
- * administrators when no other doctor is active. The count does not say which.
- */
-export function DoctorNotice({ told, reasons }: { told: number; reasons: string[] }) {
+/** Who has a critical notice, and why it was sent. */
+export type CriticalNoticeResult = HandoffOutcome & { reasons: string[] };
+
+const people = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** What really happened to a critical notice. It is red until a doctor has it. */
+export function DoctorNotice({ told, onlyAdmins, reasons }: CriticalNoticeResult) {
   const why = reasons.length > 0 && <AlertDescription>{reasons.join(', ')}.</AlertDescription>;
 
-  if (told === 0)
+  if (told === 0 || onlyAdmins)
     return (
       <Alert variant="destructive">
         <OctagonAlert />
         <AlertDescription className="mb-0.5 text-base font-semibold">
-          Not sent. Call the doctor now.
+          {told === 0 ? 'Not sent. Call the doctor now.' : 'No doctor has this. Call a doctor now.'}
         </AlertDescription>
         {why}
+        {told > 0 && (
+          <AlertDescription>
+            {people(told, 'administrator has', 'administrators have')} a notice, because no other
+            doctor is active in the app.
+          </AlertDescription>
+        )}
       </Alert>
     );
   return (
     <Alert variant="warning">
       <CircleCheck />
       <AlertDescription className="mb-0.5 text-base font-semibold">
-        {told === 1 ? 'Notice sent to 1 person.' : `Notice sent to ${told} people.`}
+        Notice sent to {people(told, 'doctor', 'doctors')}.
       </AlertDescription>
       {why}
       <AlertDescription>
-        It goes to a doctor, or to the administrators if no other doctor is active. A notice can be
-        missed: if nobody comes, or the patient is getting worse, call the doctor.
+        A notice can be missed. If nobody comes, or the patient is getting worse, call the doctor.
       </AlertDescription>
     </Alert>
   );

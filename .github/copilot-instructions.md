@@ -17,7 +17,7 @@
 - Prefer memoized selectors or derived data functions instead of recomputing inside render when dealing with analytics dashboards.
 
 ## Testing & Documentation
-- Targeted commands: npm run dev, npm run test:unit, npm run test:security, npm run test:accessibility, npm run test:integration, npm run test:e2e (configured in Playwright’s project file).
+- Targeted commands: npm run dev, npm run test:unit:all, npm run test:security, npm run test:accessibility, npm run test:visual, npm run test:e2e.
 - Add Vitest specs under the dedicated frontend test tree and mock AuthContext/permissions using the shared E2E fixtures.
 - Document new cross-role flows in the consolidated workflow guide and update README sections only if behavior changes materially.
 

@@ -1,36 +1,26 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
-  FileText,
   FlaskConical,
   Loader2,
   Package,
   Pill,
+  ScanLine,
   Search,
   User,
   type LucideIcon,
 } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
 
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { visibleNavigation } from '@/components/layout/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
-import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types/auth';
 
-interface SearchResult {
-  id: string;
-  type: 'patient' | 'appointment' | 'prescription' | 'lab' | 'document' | 'inventory';
-  title: string;
-  subtitle: string;
-  badge?: string;
-  badgeVariant?: string;
-}
+import { useRecordSearch, type FoundRecord } from './useRecordSearch';
 
 interface GlobalSearchDialogProps {
   open: boolean;
@@ -39,16 +29,13 @@ interface GlobalSearchDialogProps {
   role?: UserRole | null;
 }
 
-const RECORDS: Record<
-  SearchResult['type'],
-  { heading: string; icon: LucideIcon; href: (id: string) => string }
-> = {
-  patient: { heading: 'Patients', icon: User, href: (id) => `/patients/${id}` },
-  appointment: { heading: 'Appointments', icon: Calendar, href: (id) => `/appointments?id=${id}` },
-  prescription: { heading: 'Prescriptions', icon: Pill, href: (id) => `/pharmacy?id=${id}` },
-  lab: { heading: 'Lab orders', icon: FlaskConical, href: (id) => `/laboratory?id=${id}` },
-  document: { heading: 'Documents', icon: FileText, href: (id) => `/documents?id=${id}` },
-  inventory: { heading: 'Stock', icon: Package, href: () => '/inventory' },
+const RECORDS: Record<FoundRecord['type'], { heading: string; icon: LucideIcon }> = {
+  patient: { heading: 'Patients', icon: User },
+  appointment: { heading: 'Appointments', icon: Calendar },
+  prescription: { heading: 'Prescriptions', icon: Pill },
+  lab: { heading: 'Lab orders', icon: FlaskConical },
+  scan: { heading: 'Scans', icon: ScanLine },
+  stock: { heading: 'Stock', icon: Package },
 };
 
 interface Entry {
@@ -64,233 +51,16 @@ interface Entry {
 /** Command palette: type a page name to jump to it, or two letters of a patient, drug or test to find a record. */
 export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDialogProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
-  const { hospital, primaryRole } = useAuth();
+  const { primaryRole } = useAuth();
+  const { records: found, isSearching, hasFailed } = useRecordSearch(open ? query : '');
   const navigate = useNavigate();
   const listId = useId();
-
-  const performSearch = useCallback(
-    async (searchQuery: string) => {
-      if (!searchQuery.trim() || !hospital?.id || !primaryRole) {
-        setResults([]);
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-      setFailed(false);
-      const searchResults: SearchResult[] = [];
-
-      try {
-        // Search patients (if has permission)
-        if (hasPermission(primaryRole, 'patients')) {
-          const { data: patients } = await supabase
-            .from('patients')
-            .select('id, first_name, last_name, mrn, phone')
-            .eq('hospital_id', hospital.id)
-            .or(
-              `first_name.ilike.%${searchQuery}%,last_name.ilike.%${searchQuery}%,mrn.ilike.%${searchQuery}%,phone.ilike.%${searchQuery}%`
-            )
-            .limit(10);
-
-          if (patients) {
-            patients.forEach((p) => {
-              searchResults.push({
-                id: p.id,
-                type: 'patient',
-                title: `${p.first_name} ${p.last_name}`,
-                subtitle: `MRN: ${p.mrn}${p.phone ? `, ${p.phone}` : ''}`,
-              });
-            });
-          }
-        }
-
-        // Search appointments (if has permission)
-        if (hasPermission(primaryRole, 'appointments')) {
-          const { data: appointments } = await supabase
-            .from('appointments')
-            .select(
-              `
-            id, 
-            scheduled_date, 
-            scheduled_time, 
-            appointment_type,
-            status,
-            patient:patients(first_name, last_name, mrn)
-          `
-            )
-            .eq('hospital_id', hospital.id)
-            .limit(10);
-
-          if (appointments) {
-            appointments
-              .filter((a) => {
-                const patientName =
-                  `${(a.patient as any)?.first_name} ${(a.patient as any)?.last_name}`.toLowerCase();
-                return (
-                  patientName.includes(searchQuery.toLowerCase()) ||
-                  a.appointment_type.toLowerCase().includes(searchQuery.toLowerCase())
-                );
-              })
-              .forEach((a) => {
-                searchResults.push({
-                  id: a.id,
-                  type: 'appointment',
-                  title: `${(a.patient as any)?.first_name} ${(a.patient as any)?.last_name}`,
-                  subtitle: `${format(parseISO(a.scheduled_date), 'd MMM yyyy')} at ${a.scheduled_time}, ${a.appointment_type}`,
-                  badge: a.status || 'scheduled',
-                });
-              });
-          }
-        }
-
-        // Search prescriptions (if has permission)
-        if (
-          hasPermission(primaryRole, 'pharmacy') ||
-          hasPermission(primaryRole, 'prescriptions:read')
-        ) {
-          const { data: prescriptions } = await supabase
-            .from('prescriptions')
-            .select(
-              `
-            id,
-            status,
-            created_at,
-            patient:patients(first_name, last_name, mrn),
-            items:prescription_items(medication_name)
-          `
-            )
-            .eq('hospital_id', hospital.id)
-            .limit(10);
-
-          if (prescriptions) {
-            prescriptions
-              .filter((rx: any) => {
-                const p = Array.isArray(rx.patient) ? rx.patient[0] : rx.patient;
-                const patientName = `${p?.first_name} ${p?.last_name}`.toLowerCase();
-                const meds =
-                  (rx.items || [])?.map((i: any) => i.medication_name?.toLowerCase()).join(' ') ||
-                  '';
-                return (
-                  patientName.includes(searchQuery.toLowerCase()) ||
-                  meds.includes(searchQuery.toLowerCase())
-                );
-              })
-              .forEach((rx: any) => {
-                const p = Array.isArray(rx.patient) ? rx.patient[0] : rx.patient;
-                const meds =
-                  (rx.items || [])
-                    ?.slice(0, 2)
-                    .map((i: any) => i.medication_name)
-                    .join(', ') || 'No medications';
-                searchResults.push({
-                  id: rx.id,
-                  type: 'prescription',
-                  title: `${p?.first_name} ${p?.last_name}`,
-                  subtitle: meds,
-                  badge: rx.status,
-                });
-              });
-          }
-        }
-
-        // Search lab orders (if has permission)
-        if (hasPermission(primaryRole, 'lab') || hasPermission(primaryRole, 'lab:read')) {
-          const { data: labOrders } = await supabase
-            .from('lab_orders')
-            .select(
-              `
-            id,
-            test_name,
-            status,
-            patient:patients(first_name, last_name, mrn)
-          `
-            )
-            .eq('hospital_id', hospital.id)
-            .limit(10);
-
-          if (labOrders) {
-            labOrders
-              .filter((lab: any) => {
-                const p = Array.isArray(lab.patient) ? lab.patient[0] : lab.patient;
-                const patientName = `${p?.first_name} ${p?.last_name}`.toLowerCase();
-                return (
-                  patientName.includes(searchQuery.toLowerCase()) ||
-                  lab.test_name.toLowerCase().includes(searchQuery.toLowerCase())
-                );
-              })
-              .forEach((lab: any) => {
-                const p = Array.isArray(lab.patient) ? lab.patient[0] : lab.patient;
-                searchResults.push({
-                  id: lab.id,
-                  type: 'lab',
-                  title: `${p?.first_name} ${p?.last_name}`,
-                  subtitle: lab.test_name,
-                  badge: lab.status,
-                });
-              });
-          }
-        }
-
-        // Search inventory medications (if has permission)
-        if (
-          hasPermission(primaryRole, 'inventory:read') ||
-          hasPermission(primaryRole, 'inventory')
-        ) {
-          const { data: meds } = await supabase
-            .from('medications')
-            .select('id, name, generic_name, current_stock, minimum_stock')
-            .eq('is_active', true)
-            .limit(10);
-
-          if (meds) {
-            meds
-              .filter(
-                (m) =>
-                  m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                  (m.generic_name || '').toLowerCase().includes(searchQuery.toLowerCase())
-              )
-              .forEach((m) => {
-                searchResults.push({
-                  id: m.id,
-                  type: 'inventory',
-                  title: m.name,
-                  subtitle: `${m.generic_name || 'No generic name'}, Stock: ${m.current_stock}/${m.minimum_stock}`,
-                  badge: m.current_stock <= m.minimum_stock ? 'low stock' : 'in stock',
-                });
-              });
-          }
-        }
-
-        setResults(searchResults);
-        setActive(0);
-      } catch (error) {
-        console.error('Search error:', error);
-        setFailed(true);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [hospital?.id, primaryRole]
-  );
-
-  useEffect(() => {
-    const debounce = setTimeout(() => {
-      performSearch(query);
-    }, 300);
-
-    return () => clearTimeout(debounce);
-  }, [query, performSearch]);
 
   useEffect(() => {
     if (!open) {
       setQuery('');
-      setResults([]);
       setActive(0);
-      setFailed(false);
     }
   }, [open]);
 
@@ -308,17 +78,14 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
       href: item.href,
     }));
 
-  const records: Entry[] = (Object.keys(RECORDS) as SearchResult['type'][]).flatMap((type) =>
-    results
-      .filter((result) => result.type === type)
-      .map((result) => ({
-        key: `${type}-${result.id}`,
+  const records: Entry[] = (Object.keys(RECORDS) as FoundRecord['type'][]).flatMap((type) =>
+    found
+      .filter((record) => record.type === type)
+      .map(({ id, ...record }) => ({
+        ...record,
+        key: `${type}-${id}`,
         group: RECORDS[type].heading,
-        title: result.title,
-        detail: result.subtitle,
-        badge: result.badge,
         icon: RECORDS[type].icon,
-        href: RECORDS[type].href(result.id),
       }))
   );
 
@@ -353,9 +120,9 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
     }
   };
 
-  const message = failed
+  const message = hasFailed
     ? 'Search did not finish. Check the connection and type again.'
-    : isLoading
+    : isSearching
       ? 'Searching records'
       : words.length > 0 && entries.length === 0
         ? `Nothing found for “${query}”. Try an MRN, phone number or a shorter spelling.`
@@ -369,7 +136,7 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
       >
         <DialogTitle className="sr-only">Search or jump to</DialogTitle>
         <div className="flex items-center gap-3 border-b py-1 pl-4 pr-14 has-[:focus-visible]:border-primary">
-          {isLoading ? (
+          {isSearching ? (
             <Loader2
               className="size-5 shrink-0 animate-spin text-muted-foreground"
               aria-hidden="true"
@@ -435,7 +202,7 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
                   </span>
                   {entry.badge && (
                     <Badge variant="outline" className="shrink-0">
-                      {entry.badge.replace(/_/g, ' ')}
+                      {entry.badge}
                     </Badge>
                   )}
                 </div>

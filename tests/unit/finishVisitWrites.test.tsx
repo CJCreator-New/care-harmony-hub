@@ -85,9 +85,6 @@ vi.mock('@/hooks/useClinicalMetrics', () => ({
     recordCustomEvent: vi.fn(),
   }),
 }));
-vi.mock('@/modules/prescription-dispensing', () => ({
-  createPrescriptionDispensingEngine: () => ({ initiate: vi.fn(async () => ({})) }),
-}));
 vi.mock('@/utils/dataProtection', async (original) => ({
   ...(await original<object>()),
   fieldEncryption: {

@@ -125,16 +125,13 @@ export function AuthAside({ title, items }: AuthAsideProps) {
 const REGISTRATION_STEPS = [
   { id: 'hospital', label: 'Hospital' },
   { id: 'admin', label: 'Admin' },
-  { id: 'staff', label: 'Staff' },
-  { id: 'hours', label: 'Hours' },
 ];
 
-/** Hospital registration runs over three pages: sign-up (steps 1 and 2), staff, opening hours. */
 export function RegistrationStepper({
   current,
   onStepSelect,
 }: {
-  current: 0 | 1 | 2 | 3;
+  current: 0 | 1;
   onStepSelect?: (index: number) => void;
 }) {
   return (

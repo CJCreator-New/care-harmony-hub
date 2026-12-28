@@ -377,11 +377,11 @@ export interface AcknowledgeRequest {
   readonly alert_id?: string;
   readonly lab_order_id?: string;
   readonly notes?: string;
-  readonly read_back?: {
-    readonly clinician_name?: string;
+  readonly read_back: {
+    readonly clinician_name: string;
     readonly clinician_role?: string;
     readonly channel?: string;
-    readonly confirmed?: boolean;
+    readonly confirmed: true;
   };
 }
 
@@ -416,7 +416,12 @@ export function parseCriticalLabRequest(body: unknown): ParseResult<CriticalLabR
     if (alert_id !== undefined && !isUuid(alert_id)) return { ok: false, error: 'alert_id must be a UUID' };
     if (lab_order_id !== undefined && !isUuid(lab_order_id)) return { ok: false, error: 'lab_order_id must be a UUID' };
     if (!alert_id && !lab_order_id) return { ok: false, error: 'alert_id or lab_order_id is required' };
-    const rb = b.read_back && typeof b.read_back === 'object' ? (b.read_back as Record<string, unknown>) : undefined;
+    // Acknowledging stops the calls to the next doctors, so it needs a name and a confirmed read-back.
+    const rb = (b.read_back && typeof b.read_back === 'object' ? b.read_back : {}) as Record<string, unknown>;
+    const clinician_name = str(rb.clinician_name, 200);
+    if (rb.confirmed !== true || !clinician_name) {
+      return { ok: false, error: 'read_back needs clinician_name and confirmed: true' };
+    }
     return {
       ok: true,
       value: {
@@ -424,14 +429,12 @@ export function parseCriticalLabRequest(body: unknown): ParseResult<CriticalLabR
         alert_id: alert_id as string | undefined,
         lab_order_id: lab_order_id as string | undefined,
         notes: str(b.notes, 2000),
-        read_back: rb
-          ? {
-              clinician_name: str(rb.clinician_name, 200),
-              clinician_role: str(rb.clinician_role, 100),
-              channel: str(rb.channel, 100),
-              confirmed: rb.confirmed === true,
-            }
-          : undefined,
+        read_back: {
+          clinician_name,
+          clinician_role: str(rb.clinician_role, 100),
+          channel: str(rb.channel, 100),
+          confirmed: true,
+        },
       },
     };
   }

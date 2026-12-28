@@ -5,7 +5,7 @@ You see patients, write the visit note, and order medicines, tests and referrals
 ## A normal day
 
 1. If you see **Questions from the pharmacist** at the top, press **Answer** first. The patient's medicines are not given out until you do.
-2. Look at **Ready for consultation**. The first patient is the one to see now. Each row shows how long the patient has waited, and the allergies. If you see no allergies, ask.
+2. Look at **Ready for consultation**. The first patient is the one to see now. Each row shows how long the patient has waited, and the allergies. If you see no allergies, ask. To add or correct one, open the patient and press **Edit allergies**.
 3. Press **See next patient**. The visit note opens. It is saved while you write, and the line beside the buttons says **Saved** and the time.
 4. In **Chief complaint**, write why the patient came. If the nurse took vital signs, press **Use these vitals**. Then press **Next**.
 5. In **Physical exam**, write what you examined. Leave the rest empty.
@@ -36,20 +36,20 @@ You see patients, write the visit note, and order medicines, tests and referrals
 
 ## When something is wrong
 
-| You see                                                 | What it means                                                        | What to do                                                                                                                                |
-| ------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **You are offline**                                     | The note and the orders cannot be saved or sent.                     | Keep the page open, because the last words are only on your screen. Write urgent orders on paper and tell the nurse.                      |
-| **Not saved. Trying again.**                            | The last change is not in the record yet.                            | Do not close the page. Wait for **Saved**.                                                                                                |
-| **The visit is not completed. The note is still open.** | One or more orders did not go through. The list says which, and why. | Correct what it names, then press **Complete consultation** again. What was already sent is not sent twice.                               |
-| **Before you can complete the visit**                   | The complaint, the diagnosis or the plan is missing.                 | Fill in what it names. A medicine, a test or a referral counts as a plan.                                                                 |
-| **Safety screening unavailable: order blocked**         | Allergies and current medicines could not be checked.                | Reload the page. Until the check works, no medicine can be sent from here.                                                                |
-| **Your hospital's interaction list is empty**           | Only the built-in rules were checked.                                | Check less common combinations with the pharmacist. Ask your administrator to fill the list and make it readable (`20261228_doctor.sql`). |
-| **Not chosen from the hospital's list.**                | You typed a medicine that the pharmacy may not have.                 | Choose it from the list if it is there. If not, tell the patient that they may have to buy it elsewhere.                                  |
-| **Part of this note could not be read**                 | Some stored text did not open.                                       | Press **Load again** before you write there. New text would replace the stored text.                                                      |
-| **The front desk was not told.**                        | The visit is complete, but nobody has a notice about the bill.       | Send the patient to the front desk.                                                                                                       |
-| **Could not load**, then a name                         | That list could not be read. It does not mean that it is empty.      | Press **Retry**. If it is about results, phone the laboratory.                                                                            |
-| A red bar at the bottom, **Critical result**            | A dangerous result has had no confirmed answer.                      | See the patient, and phone the laboratory to read the result back. **I have reviewed this result** records only that you saw it.          |
-| **The browser is blocking the camera and microphone.**  | The video call cannot start.                                         | Allow both for this site and call again. If it still fails, phone the patient and tell your administrator.                                |
+| You see                                                 | What it means                                                        | What to do                                                                                                                           |
+| ------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **You are offline**                                     | The note and the orders cannot be saved or sent.                     | Keep the page open, because the last words are only on your screen. Write urgent orders on paper and tell the nurse.                 |
+| **Not saved. Trying again.**                            | The last change is not in the record yet.                            | Do not close the page. Wait for **Saved**.                                                                                           |
+| **The visit is not completed. The note is still open.** | One or more orders did not go through. The list says which, and why. | Correct what it names, then press **Complete consultation** again. What was already sent is not sent twice.                          |
+| **Before you can complete the visit**                   | The complaint, the diagnosis or the plan is missing.                 | Fill in what it names. A medicine, a test or a referral counts as a plan.                                                            |
+| **Safety screening unavailable: order blocked**         | Allergies and current medicines could not be checked.                | Reload the page. Until the check works, no medicine can be sent from here.                                                           |
+| **Your hospital's interaction list is empty**           | Only the built-in rules were checked.                                | Check less common combinations in a reference. Ask your administrator to fill the list and make it readable (`20261228_doctor.sql`). |
+| **Not chosen from the hospital's list.**                | You typed a medicine that the pharmacy may not have.                 | Choose it from the list if it is there. If not, tell the patient that they may have to buy it elsewhere.                             |
+| **Part of this note could not be read**                 | Some stored text did not open.                                       | Press **Load again** before you write there. New text would replace the stored text.                                                 |
+| **The front desk was not told.**                        | The visit is complete, but nobody has a notice about the bill.       | Send the patient to the front desk.                                                                                                  |
+| **Could not load**, then a name                         | That list could not be read. It does not mean that it is empty.      | Press **Retry**. If it is about results, phone the laboratory.                                                                       |
+| A red bar at the bottom, **Critical result**            | A dangerous result has had no confirmed answer.                      | See the patient, and phone the laboratory to read the result back. **I have reviewed this result** records only that you saw it.     |
+| **The browser is blocking the camera and microphone.**  | The video call cannot start.                                         | Allow both for this site and call again. If it still fails, phone the patient and tell your administrator.                           |
 
 ## What you cannot do here, and who can
 

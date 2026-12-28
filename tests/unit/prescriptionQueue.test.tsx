@@ -152,7 +152,7 @@ beforeEach(() => {
 describe('a full supply', () => {
   it('takes 5 clicks, from the queue to dispensed, and no typing', async () => {
     show();
-    await press(/^Review & Approve/); // 1
+    await press(/^Review/); // 1
     await press(/^Approve & Release/); // 2, and the next dialog opens by itself
     expect(await screen.findByLabelText(/Quantity to give/)).toHaveValue('15');
     expect(screen.getByLabelText(/Batch on the pack/)).toHaveValue('B7');

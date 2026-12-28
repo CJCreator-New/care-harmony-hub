@@ -136,7 +136,7 @@ export function VisitsReport({ period }: { period: Period }) {
 
       <ChartPanel
         title="What became of booked visits"
-        note="Many missed on one day of the week: send reminders the day before."
+        note="If many people miss one day of the week, ring them the day before."
         resource="booked visits"
         table={bookingTable}
         isError={bookings.isError}

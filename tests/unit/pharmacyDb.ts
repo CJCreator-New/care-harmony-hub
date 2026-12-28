@@ -97,6 +97,18 @@ class Query implements PromiseLike<{ data: any; error: any; count: number | null
     this.filters.push((one) => values.includes(one[column]));
     return this;
   }
+  /** `column.ilike.%text%` and `column.in.(a,b)`, with commas between them. */
+  or(filter: string) {
+    const parts = [...filter.matchAll(/(\w+)\.(?:ilike\.([^,]*)|in\.\(([^)]*)\))/g)];
+    this.filters.push((one) =>
+      parts.some(([, column, pattern, list]) =>
+        list !== undefined
+          ? list.split(',').includes(one[column])
+          : new RegExp(pattern.replaceAll('%', '.*'), 'i').test(one[column] ?? '')
+      )
+    );
+    return this;
+  }
   order(column: string, { ascending = true } = {}) {
     this.sort ??= { column, ascending };
     return this;

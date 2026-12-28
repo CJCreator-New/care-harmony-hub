@@ -20,16 +20,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SkeletonForm } from '@/components/ui/skeleton';
 import { AuthLayout, AuthLink, PasswordInput } from '@/components/auth/AuthLayout';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
+import { newPasswordField } from '@/components/auth/newPasswordField';
 
 const resetSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-      .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-      .regex(/[0-9]/, 'Password must contain at least one number')
-      .regex(/[!@#$%^&*]/, 'Password must contain at least one symbol (!@#$%^&*)'),
+    password: newPasswordField,
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {

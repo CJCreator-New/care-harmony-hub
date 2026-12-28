@@ -90,7 +90,7 @@ export default function SuppliersPage() {
   );
   const actions = (order: PurchaseOrder) => {
     if (!isOpenOrder(order)) return null;
-    const forOrder = <span className="sr-only">: order {order.order_number}</span>;
+    const forOrder = <span className="sr-only"> {order.order_number}</span>;
     return (
       <>
         {order.status === 'pending' && !hasArrivals(order) && (

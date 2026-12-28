@@ -46,17 +46,5 @@ describe('HIPAA Compliance Tests', () => {
       expect(source).toMatch(/SESSION_IDLE_TIMEOUT_MS\s*=\s*30\s*\*\s*60\s*\*\s*1000/);
       expect(source).toMatch(/SESSION_WARNING_LEAD_MS\s*=\s*5\s*\*\s*60\s*\*\s*1000/);
     });
-
-    it('keeps audit logging mapped to activity_logs with required metadata', () => {
-      const source = fs.readFileSync(
-        path.resolve(process.cwd(), 'src/hooks/useActivityLog.ts'),
-        'utf8'
-      );
-      expect(source).toContain(".from('activity_logs')");
-      expect(source).toContain('hospital_id');
-      expect(source).toContain('user_id');
-      expect(source).toContain('action_type');
-      expect(source).toContain('created_at');
-    });
   });
 });

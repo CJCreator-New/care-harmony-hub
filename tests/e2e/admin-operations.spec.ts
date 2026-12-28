@@ -162,7 +162,7 @@ test.describe('Admin Operations', () => {
     await page.getByLabel(/^password/i).fill('weak');
     await page.getByRole('button', { name: /create account/i }).click();
     await expect(page).toHaveURL(/\/hospital\/signup/i);
-    await expect(page.getByText(/at least 8 characters/i)).toBeVisible();
+    await expect(page.getByText(/at least 12 characters/i)).toBeVisible();
   });
 
   test('admin can register a patient with form validation and mocked API persistence', async ({ page }) => {

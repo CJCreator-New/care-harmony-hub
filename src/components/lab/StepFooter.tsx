@@ -26,7 +26,7 @@ export function StepFooter({ missing, error, onCancel, children }: StepFooterPro
             Still to answer: {missing.join(', ')}.
           </p>
         )}
-        <Button variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         {children({ disabled: isOpen, 'aria-describedby': isOpen ? id : undefined })}

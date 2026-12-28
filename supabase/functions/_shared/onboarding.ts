@@ -17,7 +17,7 @@ export interface PatientRegistrationInput {
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 12;
 // bcrypt (Supabase Auth) only uses the first 72 bytes.
 export const PASSWORD_MAX_LENGTH = 72;
 const MAX_FIELD_LENGTH = 100;

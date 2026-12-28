@@ -351,7 +351,7 @@ async function evaluateHospitalList(
         drugName: 'Hospital interaction list',
         title: "Your hospital's interaction list is empty",
         detail: 'Only the built-in rules were checked for this order.',
-        clinicalRecommendation: 'Check less common combinations with the pharmacist.',
+        clinicalRecommendation: 'Check less common combinations in a reference.',
         source: 'ENGINE',
       });
     }
@@ -367,7 +367,7 @@ async function evaluateHospitalList(
       detail:
         `Only the built-in rules were checked. ${err instanceof Error ? err.message : ''}`.trim(),
       clinicalRecommendation:
-        'Check the combination yourself or with the pharmacist, then write down what you checked.',
+        'Check the combination in a reference, then write down what you checked.',
       source: 'ENGINE',
     });
   }

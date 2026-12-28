@@ -367,11 +367,12 @@ export function useCompleteService() {
       });
 
       if (!entry.appointment_id) return { appointmentClosed: true };
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('appointments')
         .update({ status: 'completed' })
-        .eq('id', entry.appointment_id);
-      return { appointmentClosed: !error };
+        .eq('id', entry.appointment_id)
+        .select('id');
+      return { appointmentClosed: !error && data.length > 0 };
     },
     onSuccess: ({ appointmentClosed }) => {
       if (appointmentClosed) toast.success('Service completed');

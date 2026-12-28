@@ -27,17 +27,11 @@ const STEPS: { id: SetupStep; label: string; title: string; description: string 
     title: 'Hospital Details',
     description: 'Only the name is required. You can add the rest later in settings.',
   },
-  {
-    id: 'role',
-    label: 'Role',
-    title: 'Role Assignment Required',
-    description: 'Roles are assigned by hospital administrators.',
-  },
 ];
 
 export default function AccountSetupPage() {
   const navigate = useNavigate();
-  const { user, profile, hospital, roles, isLoading, createHospitalAndProfile, logout } = useAuth();
+  const { user, profile, hospital, isLoading, createHospitalAndProfile, logout } = useAuth();
   const { toast } = useToast();
 
   const [currentStep, setCurrentStep] = useState<SetupStep>('profile');
@@ -68,13 +62,11 @@ export default function AccountSetupPage() {
       setCurrentStep('profile');
     } else if (!hospital) {
       setCurrentStep('hospital');
-    } else if (roles.length === 0) {
-      setCurrentStep('role');
     } else {
-      // Everything is set up, redirect to dashboard
+      // The dashboard also says what to do when the account has no role yet.
       navigate('/dashboard', { replace: true });
     }
-  }, [profile, hospital, roles, isLoading, navigate]);
+  }, [profile, hospital, isLoading, navigate]);
 
   // Pre-fill form data from user metadata or existing profile
   useEffect(() => {
@@ -98,7 +90,7 @@ export default function AccountSetupPage() {
       setHospitalEmail(hospital.email || '');
       setLicenseNumber(hospital.license_number || '');
     }
-  }, [user, profile, hospital, roles]);
+  }, [user, profile, hospital]);
 
   const handleProfileSubmit = async () => {
     if (!user) return;
@@ -182,7 +174,7 @@ export default function AccountSetupPage() {
       if (error) throw error;
 
       toast({ title: 'Hospital registered' });
-      navigate('/hospital/role-setup');
+      navigate('/dashboard');
     } catch (error) {
       console.error('Hospital error:', error);
       setSubmitError('The hospital was not registered. Try again.');
@@ -194,10 +186,6 @@ export default function AccountSetupPage() {
   const handleSignOut = async () => {
     await logout();
     navigate('/hospital/login');
-  };
-
-  const handleGoToRoleSetup = () => {
-    navigate('/hospital/role-setup');
   };
 
   if (isLoading) {
@@ -343,19 +331,6 @@ export default function AccountSetupPage() {
             </Button>
           </div>
         </form>
-      )}
-
-      {currentStep === 'role' && (
-        <div className="space-y-5">
-          <p className="text-sm">
-            Your account is ready, but it has no role yet, so there is nothing to open. If you
-            registered this hospital, continue to role setup. Otherwise ask your administrator to
-            assign your role.
-          </p>
-          <Button size="lg" className="w-full" onClick={handleGoToRoleSetup}>
-            Continue to role setup
-          </Button>
-        </div>
       )}
     </AuthLayout>
   );

@@ -19,8 +19,6 @@
     "security:client-secrets": "node scripts/security/check-client-secrets.mjs",
     "security:bundle-secrets": "node scripts/security/check-client-secrets.mjs --bundle",
     "test:accessibility": "vitest run src/test/components/layout src/test/components/ui/accessibility-primitives.test.tsx",
-    "test:integration": "vitest run --config vitest.integration.config.ts tests/integration",
-    "test:api": "vitest run tests/api",
     "test:load": "k6 run tests/performance/load-test.js",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --headed --slow-mo=300",

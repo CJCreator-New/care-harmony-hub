@@ -153,7 +153,9 @@ export function useSaveReading() {
         },
         priority: reading.isCritical ? 'urgent' : 'normal',
       });
-      return reading.isCritical ? { ...result, doctorTold: (await notice).told > 0 } : result;
+      if (!reading.isCritical) return result;
+      const { told, onlyAdmins } = await notice;
+      return { ...result, doctorTold: told > 0 && !onlyAdmins };
     },
     onSettled: refresh,
   });

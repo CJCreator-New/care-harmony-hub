@@ -45,8 +45,8 @@ async function fillAndSubmit() {
   await user.click(screen.getByRole('button', { name: /Next/i }));
 
   await user.type(screen.getByLabelText(/^Email/), 'ada@example.test');
-  await user.type(screen.getByLabelText(/^Password/), 'StrongP@ss1');
-  await user.type(screen.getByLabelText(/Confirm Password/), 'StrongP@ss1');
+  await user.type(screen.getByLabelText(/^Password/), 'StrongP@ss12');
+  await user.type(screen.getByLabelText(/Confirm Password/), 'StrongP@ss12');
   await user.click(screen.getByRole('button', { name: /Next/i }));
 
   await user.click(screen.getByLabelText(/Terms of Service/));
@@ -73,7 +73,7 @@ describe('Patient self-registration (S0-03)', () => {
       lastName: 'Lovelace',
       dateOfBirth: '1980-01-02',
       email: 'ada@example.test',
-      password: 'StrongP@ss1',
+      password: 'StrongP@ss12',
     });
     expect(JSON.stringify(options.body)).not.toMatch(/hospital_id|hospitalId|security/i);
 

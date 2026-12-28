@@ -9,7 +9,11 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonList } from '@/components/ui/skeleton';
-import { useHospitalRefillRequests, useUpdateRefillRequest } from '@/hooks/useRefillRequests';
+import {
+  useHospitalRefillRequests,
+  useUpdateRefillRequest,
+  type RefillAnswer,
+} from '@/hooks/useRefillRequests';
 
 type RefillView = 'pending' | 'processed';
 
@@ -33,7 +37,7 @@ export function RefillRequests() {
   const shown = requests.filter((r) => (r.status === 'pending') === (view === 'pending'));
 
   // The hook says so when it is not saved, and the row keeps its buttons.
-  const handleRefillAction = (id: string, status: 'approved' | 'denied' | 'fulfilled') =>
+  const handleRefillAction = (id: string, status: RefillAnswer) =>
     updateRefillMutation.mutate({ id, status });
 
   return (
@@ -68,7 +72,7 @@ export function RefillRequests() {
         </div>
       ) : (
         <ul className="surface divide-y text-sm">
-          {shown.map((request: any) => {
+          {shown.map((request) => {
             const patient = `${request.patient?.first_name ?? ''} ${request.patient?.last_name ?? ''}`;
             const status = STATUS[request.status] ?? {
               label: request.status,
@@ -112,6 +116,11 @@ export function RefillRequests() {
                         {forPatient}
                       </Button>
                     </>
+                  )}
+                  {request.status === 'approved' && (
+                    <p className="w-full text-muted-foreground sm:text-right">
+                      Dispense the doctor’s new prescription first.
+                    </p>
                   )}
                   {request.status === 'approved' && (
                     <Button

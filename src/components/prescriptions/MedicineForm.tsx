@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { PrescriptionDraft } from '@/components/consultations/finishVisit';
 import { plainDirections } from '@/lib/clinical/plainDirections';
-import { useMedications } from '@/lib/hooks/pharmacy';
+import { useStock } from '@/hooks/useStock';
 import { cn } from '@/lib/utils';
 import {
   FOOD,
@@ -34,8 +34,15 @@ export function MedicineForm({
   errors = {},
   hasSafetyIssue = false,
 }: MedicineFormProps) {
-  const { data: stock } = useMedications();
-  const picked = stock?.find((medicine) => medicine.id === value.medication_id);
+  const { products } = useStock();
+  // One entry for each medicine, not for each batch, with the units that are still in date.
+  const stock = products?.map(({ batches: [first], usable }) => ({
+    ...first,
+    current_stock: usable,
+  }));
+  const picked = products?.find(({ batches }) =>
+    batches.some((batch) => batch.id === value.medication_id)
+  );
 
   const change = (patch: Partial<PrescriptionDraft>) => {
     const next = { ...value, ...patch };
@@ -57,8 +64,8 @@ export function MedicineForm({
         hasSafetyIssue={hasSafetyIssue}
         hint={
           picked
-            ? picked.current_stock > 0
-              ? `${picked.current_stock} in stock`
+            ? picked.usable > 0
+              ? `${picked.usable} in stock`
               : 'Out of stock. The patient may have to buy it elsewhere.'
             : stock && value.medication_name.trim()
               ? "Not chosen from the hospital's list. The patient may have to buy it elsewhere."
@@ -76,7 +83,7 @@ export function MedicineForm({
           placeholder="Dosage"
           value={value.dosage}
           error={errors.dosage}
-          options={usualDoses(picked?.form)}
+          options={usualDoses(picked?.batches[0].form)}
           onChange={(dosage) => change({ dosage })}
         />
         <Choice

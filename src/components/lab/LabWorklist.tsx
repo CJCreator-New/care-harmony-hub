@@ -9,7 +9,6 @@ import { CollectSampleDialog } from '@/components/lab/CollectSampleDialog';
 import { EnterResultDialog } from '@/components/lab/EnterResultDialog';
 import {
   COLLECTED_STATUSES,
-  IMAGING_CATEGORY,
   labResults,
   needsReadBack,
   orderNoteOf,
@@ -69,12 +68,18 @@ interface LabWorklistProps {
   orders: LabOrderWithPatient[];
   /** Shows only the first rows. "Save and next" still goes through all orders. */
   limit?: number;
+  /** Opens the read-back of the first order at once, if it still needs one. */
+  opensReadBack?: boolean;
 }
 
 /** Lab orders with their next step, and the dialogs for every step. */
-export function LabWorklist({ orders, limit }: LabWorklistProps) {
+export function LabWorklist({ orders, limit, opensReadBack }: LabWorklistProps) {
   const canWork = usePermissions().can('lab:write');
-  const [task, setTask] = useState<{ step: Step; order: LabOrderWithPatient } | null>(null);
+  const [task, setTask] = useState<{ step: Step; order: LabOrderWithPatient } | null>(() =>
+    opensReadBack && canWork && needsReadBack(orders[0])
+      ? { step: 'read-back', order: orders[0] }
+      : null
+  );
   const shown = orders.slice(0, limit);
   const orderFor = (step: Step) => (task?.step === step ? task.order : null);
   const close = () => setTask(null);
@@ -212,9 +217,7 @@ export function LabWorklist({ orders, limit }: LabWorklistProps) {
         onSaved={afterResult}
       />
       <ReadBackDialog order={orderFor('read-back')} onClose={close}>
-        {task && task.order.test_category !== IMAGING_CATEGORY && (
-          <AutomaticMessages orderId={task.order.id} />
-        )}
+        {task && <AutomaticMessages orderId={task.order.id} />}
       </ReadBackDialog>
       <ViewOrderDialog order={orderFor('view')} onClose={close} />
     </>
@@ -228,7 +231,9 @@ function WhoCell({ order: { patient } }: { order: LabOrderWithPatient }) {
       <span className="block break-words font-medium">{fullName(patient)}</span>
       <span className="block font-normal text-muted-foreground">
         <span className="identifier">{patient.mrn}</span>{' '}
-        {ageAndSex(patient.date_of_birth, patient.gender)}
+        <span className="whitespace-nowrap">
+          {ageAndSex(patient.date_of_birth, patient.gender)}
+        </span>
       </span>
     </>
   );

@@ -65,6 +65,9 @@ verify_jwt = true
 [functions.census-reports]
 verify_jwt = true
 
+[functions.clinical-pharmacy]
+verify_jwt = true
+
 [functions.create-hospital-admin]
 verify_jwt = true
 

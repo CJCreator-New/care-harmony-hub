@@ -76,8 +76,7 @@ const AUDIT_ENTRIES = [
 const SETUP_STEPS = [
   { name: 'Hospital', text: 'Address, contact details and licence number' },
   { name: 'Administrator', text: 'Your sign-in, with an authenticator app' },
-  { name: 'Staff', text: 'A name and a role for each person. You can skip this' },
-  { name: 'Hours', text: 'Departments and opening hours. You can skip this' },
+  { name: 'First steps', text: 'Departments, staff and medicines, from your dashboard' },
 ];
 
 function Section({
@@ -389,7 +388,7 @@ export default function LandingPage() {
                 Set up your hospital
               </h2>
               <p className="lead mt-4">
-                Registration has four steps. Keep your phone and the hospital licence number at
+                Registration takes two steps. Keep your phone and the hospital licence number at
                 hand.
               </p>
               <AccountButtons signedIn={signedIn} />

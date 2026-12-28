@@ -15,10 +15,6 @@ export const CONSULTATION_COLUMNS = {
     'id, hospital_id, appointment_id, patient_id, doctor_id, nurse_id, status, current_step, vitals, chief_complaint, history_of_present_illness, physical_examination, symptoms, diagnoses, provisional_diagnosis, final_diagnosis, treatment_plan, prescriptions, lab_orders, referrals, clinical_notes, follow_up_date, follow_up_notes, handoff_notes, pharmacy_notified, lab_notified, billing_notified, started_at, completed_at, auto_save_data, last_auto_save, encryption_metadata, created_at, updated_at',
 };
 
-export const LAB_ORDER_COLUMNS = {
-  list: 'id, test_name, status, priority, ordered_at, patient_id, ordered_by, is_critical, critical_notified_at, completed_at, test_category, specimen_type, results, result_notes, hospital_id',
-};
-
 export const MEDICATION_COLUMNS = {
   list: 'id, hospital_id, name, generic_name, category, form, strength, unit, manufacturer, current_stock, minimum_stock, unit_price, expiry_date, batch_number, is_active, created_at, updated_at',
 };

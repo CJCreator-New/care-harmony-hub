@@ -1,4 +1,3 @@
-import DOMPurify from 'dompurify';
 import { scrubLogString } from '@/utils/logger';
 
 /**
@@ -9,23 +8,6 @@ export function devLog(message: string, ...args: any[]): void {
   if (import.meta.env.DEV) {
     console.log(message, ...args);
   }
-}
-
-/**
- * Sanitize user input for safe display
- * Uses DOMPurify for XSS prevention
- * Note: For database queries, use parameterized queries (Supabase handles this)
- */
-export function sanitizeInput(input: string): string {
-  if (!input) return '';
-
-  // Remove HTML tags and sanitize for XSS prevention
-  return DOMPurify.sanitize(input, {
-    ALLOWED_TAGS: [],
-    ALLOWED_ATTR: [],
-  })
-    .trim()
-    .substring(0, 1000);
 }
 
 /**

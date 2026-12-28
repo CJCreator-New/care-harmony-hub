@@ -66,7 +66,7 @@ export function PeriodPicker({ value, period, onChange }: PeriodPickerProps) {
         </SelectContent>
       </Select>
       {value === 'other' && (
-        <div className="flex w-full gap-3 sm:w-auto">
+        <div className="flex w-full flex-wrap gap-3 sm:w-auto">
           {day('from', 'First day')}
           {day('to', 'Last day')}
         </div>

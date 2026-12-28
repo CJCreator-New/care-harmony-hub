@@ -1,14 +1,6 @@
 import { Check, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-
-/** The rules every password form checks on submit. */
-const PASSWORD_RULES = [
-  { regex: /.{8,}/, label: 'At least 8 characters' },
-  { regex: /[A-Z]/, label: 'One uppercase letter' },
-  { regex: /[a-z]/, label: 'One lowercase letter' },
-  { regex: /[0-9]/, label: 'One number' },
-  { regex: /[!@#$%^&*]/, label: 'One symbol: ! @ # $ % ^ & *' },
-];
+import { PASSWORD_RULES } from '@/utils/passwordPolicy';
 
 interface PasswordStrengthMeterProps {
   password: string;
@@ -20,8 +12,8 @@ interface PasswordStrengthMeterProps {
 export function PasswordStrengthMeter({ password, id, className }: PasswordStrengthMeterProps) {
   return (
     <ul id={id} className={cn('grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2', className)}>
-      {PASSWORD_RULES.map(({ regex, label }) => {
-        const met = regex.test(password);
+      {PASSWORD_RULES.map(({ label, isMet }) => {
+        const met = isMet(password);
         return (
           <li
             key={label}

@@ -21,14 +21,7 @@ import { AlertCircle } from 'lucide-react';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { toast } from 'sonner';
 import { describeAuthError } from '@/lib/auth/authErrors';
-
-const passwordRequirements = [
-  { regex: /.{8,}/, label: 'At least 8 characters' },
-  { regex: /[A-Z]/, label: 'One uppercase letter' },
-  { regex: /[a-z]/, label: 'One lowercase letter' },
-  { regex: /[0-9]/, label: 'One number' },
-  { regex: /[!@#$%^&*]/, label: 'One symbol (!@#$%^&*)' },
-];
+import { passwordProblems } from '@/utils/passwordPolicy';
 
 interface FormErrors {
   [key: string]: string;
@@ -175,10 +168,7 @@ export default function SignupPage() {
       newErrors.adminEmail = 'This email is already associated with an account';
     }
 
-    const allPasswordRequirementsMet = passwordRequirements.every((req) =>
-      req.regex.test(password)
-    );
-    if (!allPasswordRequirementsMet) {
+    if (passwordProblems(password).length > 0) {
       newErrors.password = 'Password does not meet requirements';
     }
 
@@ -249,9 +239,9 @@ export default function SignupPage() {
         return;
       }
 
-      toast.success('Hospital registered', { description: 'Next, add your staff.' });
+      toast.success('Hospital registered');
       clearDevTestRole();
-      navigate('/hospital/role-setup');
+      navigate('/dashboard');
     } catch (error) {
       console.error('Signup error:', error);
       setSubmitError(describeAuthError(error, 'signup'));
@@ -284,7 +274,7 @@ export default function SignupPage() {
       }
       aside={
         <AuthAside
-          title="What happens in the four steps"
+          title="What happens"
           items={[
             {
               term: '1. Hospital',
@@ -296,10 +286,9 @@ export default function SignupPage() {
                 'Your own sign-in. Administrators need an authenticator app, so keep your phone ready.',
             },
             {
-              term: '3. Staff',
-              detail: 'Name each person and their role. You can skip this and do it later.',
+              term: 'Then your dashboard',
+              detail: 'It lists what to set up first: departments, staff and medicines.',
             },
-            { term: '4. Hours', detail: 'Departments and opening hours. Also skippable.' },
           ]}
         />
       }

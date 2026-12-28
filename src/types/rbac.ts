@@ -339,16 +339,6 @@ export function hasAllPermissions(role: UserRole | undefined, permissions: Permi
   return permissions.every((permission) => hasPermission(role, permission));
 }
 
-export function canAccessRole(userRole: UserRole, targetRole: UserRole): boolean {
-  // Admins can access roles below them
-  if (userRole === 'admin') {
-    return ROLE_HIERARCHY[targetRole] < ROLE_HIERARCHY.admin;
-  }
-
-  // Users can only access their own role level or below
-  return ROLE_HIERARCHY[targetRole] <= ROLE_HIERARCHY[userRole];
-}
-
 // Role Validation
 export function isValidRole(role: string): role is UserRole {
   return Object.keys(ROLE_PERMISSIONS).includes(role);

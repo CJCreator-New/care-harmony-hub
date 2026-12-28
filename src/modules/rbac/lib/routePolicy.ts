@@ -61,7 +61,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
     capability: C.APPOINTMENT_READ,
   },
   { path: '/documents', roles: FRONT_DESK_CLINICAL },
-  { path: '/hospital/role-setup', roles: ADMIN_ONLY, capability: C.STAFF_INVITE },
   { path: '/hospital/nurse/medications', roles: ['nurse'] },
 
   // Clinical care

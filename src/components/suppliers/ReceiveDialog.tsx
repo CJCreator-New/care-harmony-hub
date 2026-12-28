@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleAlert, CircleCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, Plus } from 'lucide-react';
 
 import { DataStatus } from '@/components/common/DataStatus';
 import { Field } from '@/components/inventory/Field';
@@ -126,7 +126,7 @@ function ReceiveForm({
     return {
       label,
       quantity: wholeNumber(quantity) === null ? 'Enter a whole number' : undefined,
-      stock: draft.stockKey ? undefined : 'Choose one, or "Not kept in stock"',
+      hasTarget: !!draft.stockKey,
     };
   };
   const came = items.flatMap((item) =>
@@ -137,8 +137,8 @@ function ReceiveForm({
   const isReady =
     came.length > 0 &&
     came.every(
-      ({ label, quantity, stock }) =>
-        !quantity && !stock && Object.keys(label.problems).length === 0
+      ({ label, quantity, hasTarget }) =>
+        !quantity && hasTarget && Object.keys(label.problems).length === 0
     );
 
   const submit = async (event: React.FormEvent) => {
@@ -174,6 +174,7 @@ function ReceiveForm({
             0
           );
           const extra = arrivedNow - remaining(item);
+          const hasNoTarget = isChecked && arrivedNow > 0 && !draft.stockKey;
           return (
             <li key={item.id} className="space-y-3 p-4">
               <div className="text-sm">
@@ -192,9 +193,7 @@ function ReceiveForm({
                       Goes to<span className="sr-only">, {item.item_name}</span>
                     </>
                   }
-                  error={
-                    isChecked && !draft.stockKey ? check(draft, draft.packs[0]).stock : undefined
-                  }
+                  error={hasNoTarget ? 'Choose one, or "Not kept in stock"' : undefined}
                 >
                   <Combobox
                     id={`stock-${item.id}`}
@@ -210,10 +209,8 @@ function ReceiveForm({
                     ]}
                     placeholder="Choose the stock item"
                     searchPlaceholder="Item name"
-                    aria-invalid={isChecked && !draft.stockKey}
-                    aria-describedby={
-                      isChecked && !draft.stockKey ? `stock-${item.id}-error` : undefined
-                    }
+                    aria-invalid={hasNoTarget}
+                    aria-describedby={hasNoTarget ? `stock-${item.id}-error` : undefined}
                   />
                 </Field>
               )}
@@ -254,7 +251,7 @@ function ReceiveForm({
                   </div>
                 );
               })}
-              {isKept && (
+              {isKept && arrivedNow > 0 && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -266,6 +263,7 @@ function ReceiveForm({
                     })
                   }
                 >
+                  <Plus aria-hidden="true" />
                   Came in another batch too
                   <span className="sr-only">, {item.item_name}</span>
                 </Button>

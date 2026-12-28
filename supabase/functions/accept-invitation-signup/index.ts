@@ -8,7 +8,7 @@ import { logEdge } from '../_shared/sanitizeLog.ts';
 
 const requestSchema = z.object({
   token: z.string().min(10),
-  password: z.string().min(8),
+  password: z.string().min(12),
   firstName: z.string().min(2),
   lastName: z.string().min(2),
 });

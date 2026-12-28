@@ -313,11 +313,8 @@ async function computeSha256(message: string): Promise<string> {
 /**
  * Factory creating an OrderSafetyEngine with default production dependencies.
  *
- * No RxNorm port is wired by default: the NLM RxNav interaction API that
- * HttpRxNormAdapter calls was retired in January 2024, so every call would
- * report a degraded service and force an override on every order. A maintained
- * interaction source is roadmap task S2-07. Pass `rxNormPort` explicitly to
- * opt in to an alternative implementation.
+ * No online interaction source is wired: the public one (NLM RxNav) was retired in January 2024.
+ * Pass `rxNormPort` to add a maintained source.
  */
 export function createOrderSafetyEngine(
   dependencies: OrderSafetyEngineDependencies = {}

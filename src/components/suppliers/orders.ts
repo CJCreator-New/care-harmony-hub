@@ -34,8 +34,8 @@ export const hasArrivals = (order: Pick<PurchaseOrder, 'items'>) =>
 export interface OrderHistory {
   /** Units still to come, by product. */
   onOrder: Map<string, number>;
-  /** Who delivered the product last, or will deliver it. */
-  supplierOf: Map<string, string>;
+  /** Who delivered the product last, or will deliver it, and what one cost there. */
+  lastOrder: Map<string, { supplierId: string; unitPrice: number }>;
 }
 
 /** `orders` has the newest first. */
@@ -47,18 +47,19 @@ export function orderHistory(
     products.flatMap((product) => product.batches.map((batch) => [batch.id, product.key]))
   );
   const onOrder = new Map<string, number>();
-  const supplierOf = new Map<string, string>();
+  const lastOrder: OrderHistory['lastOrder'] = new Map();
   for (const order of orders) {
     if (order.status === 'cancelled') continue;
     for (const item of order.items) {
       const key = item.medication_id && keyOf.get(item.medication_id);
       if (!key) continue;
-      if (!supplierOf.has(key)) supplierOf.set(key, order.supplier_id);
+      if (!lastOrder.has(key))
+        lastOrder.set(key, { supplierId: order.supplier_id, unitPrice: item.unit_price });
       const coming = isOpenOrder(order) ? remaining(item) : 0;
       if (coming > 0) onOrder.set(key, (onOrder.get(key) ?? 0) + coming);
     }
   }
-  return { onOrder, supplierOf };
+  return { onOrder, lastOrder };
 }
 
 /** What still has to be ordered: enough for twice the minimum, less what is on its way. */

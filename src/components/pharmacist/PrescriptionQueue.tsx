@@ -152,7 +152,7 @@ export function PrescriptionQueue() {
       <>
         <Button size="sm" onClick={() => openNextStep(one)}>
           {isToCheck
-            ? 'Review & Approve'
+            ? 'Review'
             : one.status === 'partially_dispensed'
               ? 'Dispense remainder'
               : 'Dispense'}

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Plus, Search, TestTube2 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Plus, Scan, Search, TestTube2 } from 'lucide-react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
 import { DataError } from '@/components/common/DataStatus';
 import { CreateLabOrderModal } from '@/components/lab/CreateLabOrderModal';
 import { labCounts } from '@/components/lab/labCounts';
-import { COLLECTED_STATUSES, needsReadBack } from '@/components/lab/labOrder';
+import { COLLECTED_STATUSES, IMAGING_CATEGORY, needsReadBack } from '@/components/lab/labOrder';
 import { LabWorklist } from '@/components/lab/LabWorklist';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -78,7 +78,11 @@ export default function LaboratoryPage() {
           }
         />
         {linkedId ? (
-          <LinkedOrder id={linkedId} onShowAll={() => setParams({})} />
+          <LinkedOrder
+            id={linkedId}
+            opensReadBack={params.get('step') === 'read-back'}
+            onShowAll={() => setParams({})}
+          />
         ) : (
           <Orders
             filter={filterOf(params.get('tab'))}
@@ -187,17 +191,38 @@ function Orders({ filter, onFilterChange }: OrdersProps) {
   );
 }
 
-/** Global search links to one order. */
-function LinkedOrder({ id, onShowAll }: { id: string; onShowAll: () => void }) {
+interface LinkedOrderProps {
+  id: string;
+  opensReadBack: boolean;
+  onShowAll: () => void;
+}
+
+/** Global search and the bar for critical results link to one order. */
+function LinkedOrder({ id, opensReadBack, onShowAll }: LinkedOrderProps) {
   const { data: order, isPending, isError, refetch } = useLabOrder(id);
+  // The same link pressed again opens the read-back again.
+  const visit = useLocation().key;
   return (
     <section aria-label="Lab order" className="space-y-4">
       {isError ? (
         <DataError resource="this lab order" onRetry={() => void refetch()} />
       ) : isPending ? (
         <LoadingOrders />
+      ) : order?.test_category === IMAGING_CATEGORY ? (
+        <div className="surface">
+          <EmptyState
+            icon={Scan}
+            title={`${order.test_name} is a scan`}
+            description="Scans have a page of their own."
+            action={
+              <Button asChild>
+                <Link to="/radiology">Open radiology</Link>
+              </Button>
+            }
+          />
+        </div>
       ) : order ? (
-        <LabWorklist orders={[order]} />
+        <LabWorklist key={visit} orders={[order]} opensReadBack={opensReadBack} />
       ) : (
         <div className="surface">
           <EmptyState

@@ -82,21 +82,41 @@ const json = (route: Route, status: number, body: unknown, headers: Record<strin
     body: JSON.stringify(body),
   });
 
-/** Applies the `eq`, `neq` and `in` filters, on top-level scalar columns only. */
+/** People ids differ between mock sign-in and the fixtures, so ownership filters are not applied. */
+const OWNERSHIP = /(_by|_to|doctor_id|recipient_id|sender_id|user_id|profile_id)$/;
+
+/** Whether one term of an `or` filter, such as `name.ilike.%25para%25`, is true for the row. */
+function isTrue(row: Record<string, unknown>, term: string) {
+  const [, column, operator, value] = /^(\w+)\.(\w+)\.(.*)$/s.exec(term) ?? [];
+  if (!column || !(column in row)) return false;
+  const actual = row[column];
+  if (operator === 'is') return actual === null;
+  if (actual === null || actual === undefined) return false;
+  if (operator === 'eq') return String(actual) === value;
+  if (operator === 'neq') return String(actual) !== value;
+  if (operator === 'ilike')
+    return String(actual).toLowerCase().includes(value.replace(/[%*]/g, '').toLowerCase());
+  return true;
+}
+
+/** Applies the `eq`, `neq`, `in` and `or` filters, on top-level scalar columns only. */
 function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams) {
   let result = rows;
   for (const [column, raw] of params) {
-    if (
-      ['select', 'order', 'limit', 'offset', 'or', 'and', 'on_conflict', 'columns'].includes(column)
-    )
+    if (column === 'or') {
+      const terms = raw.replace(/^\(|\)$/g, '').split(/,(?=\w+\.\w+\.)/);
+      if (!terms.some((term) => OWNERSHIP.test(term.split('.')[0])))
+        result = result.filter((row) => terms.some((term) => isTrue(row, term)));
+      continue;
+    }
+    if (['select', 'order', 'limit', 'offset', 'and', 'on_conflict', 'columns'].includes(column))
       continue;
     if (column === 'hospital_id' || column.includes('.')) continue;
     const eq = /^eq\.(.*)$/.exec(raw);
     const neq = /^neq\.(.*)$/.exec(raw);
     const inList = /^in\.\((.*)\)$/.exec(raw);
     const has = (row: Record<string, unknown>) => column in row;
-    // People ids differ between mock sign-in and the fixtures, so ownership filters are not applied.
-    if (/(_by|_to|doctor_id|recipient_id|user_id|profile_id)$/.test(column)) continue;
+    if (OWNERSHIP.test(column)) continue;
     if (eq) result = result.filter((row) => !has(row) || String(row[column]) === eq[1]);
     if (neq) result = result.filter((row) => !has(row) || String(row[column]) !== neq[1]);
     if (inList) {

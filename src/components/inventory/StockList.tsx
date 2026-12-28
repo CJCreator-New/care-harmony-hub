@@ -81,22 +81,22 @@ function Batches({ product }: { product: StockProduct }) {
   return (
     <ul className="space-y-1">
       {onShelf.slice(0, BATCHES_SHOWN).map((batch) => (
-        <li key={batch.id}>
+        <li key={batch.id} className="flex flex-wrap gap-x-2">
           <span className="identifier">{batch.batch_number || 'No batch number'}</span>
           <span
             className={cn(
-              'text-muted-foreground',
+              'whitespace-nowrap text-muted-foreground',
               isExpired(batch) && 'text-destructive',
               isExpiring(batch) && 'text-warning'
             )}
           >
             {batch.expiry_date
-              ? `, ${isExpired(batch) ? 'out of date since' : 'until'} ${dateText(batch.expiry_date)}`
-              : ', no expiry date'}
+              ? `${isExpired(batch) ? 'out of date since' : 'until'} ${dateText(batch.expiry_date)}`
+              : 'no expiry date'}
           </span>
           {onShelf.length > 1 && (
-            <span className="text-muted-foreground">
-              {`, ${batch.current_stock.toLocaleString('en-IN')}`}
+            <span className="whitespace-nowrap text-muted-foreground">
+              {amount(batch.current_stock, batch.unit)}
             </span>
           )}
         </li>
@@ -120,7 +120,7 @@ export function StockList({ products, onOrder, renderActions }: StockListProps) 
   const rows = products.slice(0, shown);
   return (
     <div className="space-y-4">
-      <div className="surface hidden md:block" data-testid="inventory-list">
+      <div className="surface hidden md:block">
         <Table scrollLabel="Medicine stock">
           <TableHeader>
             <TableRow>

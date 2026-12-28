@@ -1,20 +1,18 @@
 /**
- * Interim critical-result safeguard (roadmap S0-08, day-1 measure).
+ * Critical results in the status dock (roadmap S0-08, ADR-0010).
  *
- * The server-side escalation ladder (critical-lab-check + lab_critical_alerts)
- * does not work end to end (audit EDGE-03 / CLIN-10). Until it does, every
- * clinical dashboard shows a persistent alert for each critical lab result whose
- * closed-loop read-back has not been recorded. Visibility widens with time to
- * mirror the ADR-0005 ladder, so an unanswered result cannot stay invisible:
+ * Every page shows each critical laboratory result or scan whose read-back has not been recorded.
+ * More people see it as time passes, in step with the ladder of ADR-0005, so an unanswered result
+ * cannot stay invisible:
  *
- *   0 min   ordering clinician + laboratory + admins       ("primary")
- *   5 min   + every doctor and nurse in the hospital       ("on_call")
- *  10 min   same audience, ED escalation instructions     ("ed")
+ *   0 min   ordering doctor, laboratory and admins
+ *   5 min   and every doctor and nurse in the hospital
+ *  10 min   the same people, who are now asked for the Emergency Department
+ *  15 min   the same people, who are now asked for the Medical Director
  *
- * The data source is lab_orders (is_critical + results.acknowledgment), which
- * the laboratory screen already writes, so this works without the broken
- * escalation tables. The only thing that clears an alert is the recorded
- * read-back; a clinician's "receipt" hides it for that clinician only.
+ * The source is `lab_orders` alone (`is_critical` and `results.acknowledgment`), so the dock works
+ * even when the server's own notices do not. Only the recorded read-back clears it for everybody;
+ * a doctor's or nurse's receipt hides it for that person.
  */
 
 export type SafeguardStage = 'primary' | 'on_call' | 'ed';
@@ -45,6 +43,7 @@ export interface SafeguardAlert<T extends CriticalLabOrderLike = CriticalLabOrde
 
 export const ON_CALL_AFTER_MIN = 5;
 export const ED_AFTER_MIN = 10;
+const DIRECTOR_AFTER_MIN = 15;
 
 const LAB_AND_ADMIN = ['lab_technician', 'admin'];
 const WIDE_AUDIENCE = ['doctor', 'nurse'];
@@ -59,10 +58,25 @@ export function readBackRecorded(results: unknown): boolean {
   );
 }
 
-/** When the clock started: the critical flag time, else completion, else last update. */
+/** A critical finding on a scan is known before the report is final. */
+function foundAt(results: unknown): unknown {
+  const imaging = (results as { imaging?: { criticalFoundAt?: unknown } } | null)?.imaging;
+  return imaging?.criticalFoundAt;
+}
+
+/**
+ * When the result was known. The time of the notice comes after that: a notice that arrives late
+ * must not set the clock back.
+ */
 export function criticalSince(order: CriticalLabOrderLike): number | null {
-  for (const v of [order.critical_notified_at, order.completed_at, order.updated_at]) {
-    if (v) {
+  const known = [
+    foundAt(order.results),
+    order.completed_at,
+    order.critical_notified_at,
+    order.updated_at,
+  ];
+  for (const v of known) {
+    if (typeof v === 'string') {
       const t = new Date(v).getTime();
       if (Number.isFinite(t)) return t;
     }
@@ -113,23 +127,89 @@ export function selectSafeguardAlerts<T extends CriticalLabOrderLike>(
   return out.sort((a, b) => b.minutesOpen - a.minutesOpen);
 }
 
-export function stageInstruction(stage: SafeguardStage, isLabOrAdmin: boolean): string {
-  if (isLabOrAdmin) {
-    switch (stage) {
-      case 'primary':
-        return 'Phone the ordering clinician now and record the read-back.';
-      case 'on_call':
-        return 'Ordering clinician not confirmed after 5 minutes: phone the on-call doctor (SOP step 2).';
-      case 'ed':
-        return 'No read-back after 10 minutes: phone the Emergency Department lead (SOP step 3).';
-    }
+export type SafeguardRole = 'lab_technician' | 'doctor' | 'nurse' | 'admin';
+
+interface Now {
+  role: SafeguardRole;
+  minutesOpen: number;
+  /** This doctor ordered the test. */
+  isOrderingClinician?: boolean;
+  /** Who found the critical result and waits for the read-back. */
+  from?: 'the laboratory' | 'radiology';
+}
+
+/** What this person does now, by the steps of docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md. */
+export function safeguardInstruction({
+  role,
+  minutesOpen,
+  isOrderingClinician = false,
+  from = 'the laboratory',
+}: Now): string {
+  const isDirectorsTurn = minutesOpen >= DIRECTOR_AFTER_MIN;
+  const stage = stageFor(minutesOpen);
+  if (role === 'lab_technician') {
+    if (isDirectorsTurn) return 'Phone the Medical Director or the administrator on duty.';
+    if (stage === 'ed') return 'Phone the Emergency Department lead.';
+    return stage === 'on_call' ? 'Phone the on-call doctor.' : 'Phone the ordering doctor.';
   }
-  switch (stage) {
-    case 'primary':
-      return 'Critical result for your patient. Review it and expect a call from the laboratory.';
-    case 'on_call':
-      return 'Not yet confirmed by the ordering clinician. If you are on call, review the patient and phone the laboratory.';
-    case 'ed':
-      return 'Unconfirmed for over 10 minutes. On-call / ED: review the patient now and phone the laboratory.';
+  if (isOrderingClinician) return `See your patient, then phone ${from} and read the result back.`;
+  if (role === 'admin') {
+    return isDirectorsTurn
+      ? `If you are on duty, phone ${from} now.`
+      : `Check that ${from} is phoning a doctor.`;
   }
+  if (role === 'nurse') {
+    return stage === 'on_call'
+      ? 'See the patient and phone the on-call doctor.'
+      : 'See the patient and phone the Emergency Department doctor.';
+  }
+  return stage === 'on_call'
+    ? `If you are on call, see the patient and phone ${from}.`
+    : `On call or in the Emergency Department: see the patient now and phone ${from}.`;
+}
+
+/** The step of the telephone procedure that is due, for everybody. */
+export function safeguardStep(minutesOpen: number): string {
+  if (minutesOpen >= DIRECTOR_AFTER_MIN)
+    return 'Step 4 of 4, after 15 minutes: the Medical Director or the administrator on duty. Write an incident report.';
+  const [step, minutes, who, next] = {
+    primary: [1, 0, 'the ordering doctor', 'the on-call doctor at 5 minutes'],
+    on_call: [2, 5, 'the on-call doctor', 'the Emergency Department at 10 minutes'],
+    ed: [
+      3,
+      10,
+      'the Emergency Department lead or charge nurse',
+      'the Medical Director or the administrator on duty at 15 minutes',
+    ],
+  }[stageFor(minutesOpen)];
+  return `Step ${step} of 4, ${minutes ? `after ${minutes} minutes` : 'at once'}: ${who}. Next: ${next}.`;
+}
+
+/** The same words for the public pages, which show what the doctors see. */
+export const stageInstruction = (stage: SafeguardStage, isLabOrAdmin: boolean): string =>
+  safeguardInstruction({
+    role: isLabOrAdmin ? 'lab_technician' : 'doctor',
+    isOrderingClinician: stage === 'primary',
+    minutesOpen: { primary: 0, on_call: ON_CALL_AFTER_MIN, ed: ED_AFTER_MIN }[stage],
+  });
+
+/**
+ * "Serum potassium 6.8 mmol/L": the test and what was found, in one line. The full text of the
+ * laboratory is one press away.
+ */
+export function criticalHeadline(
+  order: Pick<CriticalLabOrderLike, 'results'> & {
+    readonly test_name: string;
+    readonly result_notes?: string | null;
+  }
+): string {
+  const { criticalSummary } = (order.results ?? {}) as { criticalSummary?: unknown };
+  const summary = typeof criticalSummary === 'string' ? criticalSummary.trim() : '';
+  const notes = (order.result_notes ?? '').trim().replace(/^impression:\s*/i, '');
+  // The notes go on after what was found, so only their first sentence counts.
+  const [found] = summary ? summary.split('\n') : notes.split(/\n|\.(?=\s|$)/);
+  if (!found) return order.test_name;
+  const [analyte] = found.split(' ');
+  const isNamed = order.test_name.toLowerCase().includes(analyte.toLowerCase());
+  return isNamed ? found : `${order.test_name}, ${found}`;
 }

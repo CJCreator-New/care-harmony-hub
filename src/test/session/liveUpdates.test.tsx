@@ -4,11 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RealtimeClient } from '@supabase/realtime-js';
 import { LiveUpdatesBanner } from '@/components/layout/LiveUpdatesBanner';
 
-const net = vi.hoisted(() => ({ connected: true, channels: 1 }));
+const net = vi.hoisted(() => ({ connected: true, channels: 1, connect: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     getChannels: () => Array.from({ length: net.channels }),
-    realtime: { isConnected: () => net.connected },
+    realtime: { isConnected: () => net.connected, connect: net.connect },
   },
 }));
 
@@ -31,6 +31,17 @@ describe('live updates banner', () => {
   // The banner before this one watched `realtime.socket`, which the client does not have.
   it('asks the real client something it can answer', () => {
     expect(typeof RealtimeClient.prototype.isConnected).toBe('function');
+    expect(typeof RealtimeClient.prototype.connect).toBe('function');
+  });
+
+  // The client hangs up between two pages, and does not call again by itself.
+  it('opens the connection again within a second', async () => {
+    net.connect.mockClear();
+    await seconds(5);
+    expect(net.connect).not.toHaveBeenCalled();
+    net.connected = false;
+    await seconds(1);
+    expect(net.connect).toHaveBeenCalled();
   });
 
   it('stays hidden while connected, and for a drop that repairs itself', async () => {

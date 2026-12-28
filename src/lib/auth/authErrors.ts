@@ -18,7 +18,7 @@ const CODE_MESSAGES: Record<string, string> = {
   email_address_not_authorized: 'This email address is not allowed to use this system.',
   email_exists: 'An account with this email already exists. Try signing in instead.',
   user_already_exists: 'An account with this email already exists. Try signing in instead.',
-  weak_password: 'That password is too weak. Use at least 8 characters that are hard to guess.',
+  weak_password: 'That password is too weak. Use at least 12 characters that are hard to guess.',
   same_password: 'Choose a password you have not used before.',
   signup_disabled: 'New sign-ups are turned off. Ask your hospital administrator for an invitation.',
   session_expired: 'Your session has ended. Sign in again to continue.',

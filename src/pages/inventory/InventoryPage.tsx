@@ -11,6 +11,7 @@ import {
   STOCK_FILTERS,
   countStock,
   isStockFilter,
+  medicineName,
   sortByNeed,
   type StockFilter,
   type StockProduct,
@@ -108,7 +109,9 @@ export default function InventoryPage() {
                   Add item
                 </Button>
                 <Button onClick={() => setIsOrdering(true)} disabled={toOrder === 0}>
-                  {toOrder > 0 ? `Order these (${toOrder})` : 'Nothing to order'}
+                  {history && toOrder === 0
+                    ? 'Nothing to order'
+                    : `Order low stock${toOrder > 0 ? ` (${toOrder})` : ''}`}
                 </Button>
               </>
             )
@@ -173,15 +176,13 @@ export default function InventoryPage() {
                       variant="ghost"
                       className="size-8 touch:size-11"
                       onClick={() => setItem(product)}
-                      aria-label={`Edit ${product.batches[0].name} ${product.batches[0].strength ?? ''}`}
+                      aria-label={`Edit ${medicineName(product.batches[0])}`}
                     >
                       <Pencil aria-hidden="true" />
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => setChanging(product)}>
                       Change stock
-                      <span className="sr-only">
-                        {` of ${product.batches[0].name} ${product.batches[0].strength ?? ''}`}
-                      </span>
+                      <span className="sr-only"> of {medicineName(product.batches[0])}</span>
                     </Button>
                   </>
                 )

@@ -181,8 +181,8 @@ export interface ReadBackDetails {
 }
 
 /**
- * Stops the calls to the on-call doctor and the emergency department. The server still accepts
- * this without a read-back, so the type asks for one: nothing else may stop them.
+ * Stops the calls to the on-call doctor and the emergency department. The server refuses this
+ * without a name and a confirmed read-back.
  */
 export async function acknowledgeCriticalLabAlert(
   invoke: Invoke,

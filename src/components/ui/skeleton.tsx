@@ -13,20 +13,6 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
   );
 }
 
-function SkeletonStats({ count = 4 }: { count?: number }) {
-  const statKeys = Array.from({ length: count }, (_, i) => `stat-${i}`);
-  return (
-    <div className="surface grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))]">
-      {statKeys.map((key) => (
-        <div key={key} className="space-y-2 px-4 py-3">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="h-7 w-14" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function SkeletonTable({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
   const headerKeys = Array.from({ length: columns }, (_, i) => `header-${i}`);
   const rowKeys = Array.from({ length: rows }, (_, i) => `row-${i}`);
@@ -88,22 +74,4 @@ function SkeletonForm({ fields = 4 }: { fields?: number }) {
   );
 }
 
-function SkeletonChart() {
-  const barKeys = Array.from({ length: 12 }, (_, i) => `bar-${i}`);
-  return (
-    <div className="surface p-5">
-      <Skeleton className="h-6 w-1/4 mb-6" />
-      <div className="flex items-end gap-2 h-48">
-        {barKeys.map((key, index) => (
-          <Skeleton
-            key={key}
-            className="flex-1"
-            style={{ height: `${40 + ((index * 23) % 50)}%` }}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export { Skeleton, SkeletonStats, SkeletonTable, SkeletonList, SkeletonForm, SkeletonChart };
+export { Skeleton, SkeletonTable, SkeletonList, SkeletonForm };

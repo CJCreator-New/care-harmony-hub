@@ -1,66 +1,42 @@
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
-import { useCallback } from "react";
-import { sanitizeForLog } from "@/utils/sanitize";
-
-export type AuditSeverity = 'info' | 'warning' | 'error' | 'critical';
+import { useCallback } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import type { Json } from '@/integrations/supabase/types';
+import { recordActivity } from '@/utils/auditLogQueue';
 
 interface AuditParams {
   actionType: string;
   entityType?: string;
   entityId?: string;
-  details?: Record<string, any>;
-  severity?: AuditSeverity;
-  oldValues?: any;
-  newValues?: any;
+  details?: Record<string, unknown>;
+  severity?: 'info' | 'warning' | 'error' | 'critical';
+  oldValues?: unknown;
+  newValues?: unknown;
 }
 
-/**
- * Hook for performing HIPAA-compliant audit logging.
- * Usage: 
- *   const { logActivity } = useAudit();
- *   logActivity({ actionType: 'VIEW_PATIENT', entityType: 'patients', entityId: patientId });
- */
+/** Writes who changed what, with the values before and after. An entry is kept and sent again when offline. */
 export function useAudit() {
   const { session, profile } = useAuth();
+  const userId = session?.user?.id;
+  const hospitalId = profile?.hospital_id;
 
-  const logActivity = useCallback(async (params: AuditParams) => {
-    if (!session?.user?.id || !profile?.hospital_id) return;
-
-    try {
-      const { error } = await supabase.from('activity_logs').insert({
-        hospital_id: profile.hospital_id,
-        user_id: session.user.id,
+  const logActivity = useCallback(
+    async (params: AuditParams) => {
+      if (!userId || !hospitalId) return;
+      await recordActivity({
+        hospital_id: hospitalId,
+        user_id: userId,
         action_type: params.actionType,
         entity_type: params.entityType,
         entity_id: params.entityId,
-        old_values: params.oldValues,
-        new_values: params.newValues,
-        details: {
-          ...params.details,
-          pathname: window.location.pathname,
-        },
-        severity: params.severity || 'info',
-        ip_address: '0.0.0.0', // Handled by edge function in production
+        old_values: params.oldValues as Json,
+        new_values: params.newValues as Json,
+        details: { ...params.details, pathname: window.location.pathname } as Json,
+        severity: params.severity ?? 'info',
         user_agent: navigator.userAgent,
       });
-
-      if (error) {
-        // Audit failure must never be silent — log sanitized message and persist to error tracking
-        console.error('Audit Logging Failed:', sanitizeForLog(String(error)));
-        void supabase.from('activity_logs').insert({
-          hospital_id: profile.hospital_id,
-          user_id: session.user.id,
-          action_type: 'audit_log_write_failure',
-          entity_type: 'system',
-          details: { original_action: params.actionType, error_message: 'audit_log_write_failed' },
-          severity: 'critical' as AuditSeverity,
-        }).then(() => {});
-      }
-    } catch (err) {
-      console.error('Failed to log activity:', sanitizeForLog(String(err)));
-    }
-  }, [session?.user?.id, profile?.hospital_id]);
+    },
+    [userId, hospitalId]
+  );
 
   return { logActivity };
 }

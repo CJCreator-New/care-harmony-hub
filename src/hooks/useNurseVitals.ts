@@ -3,7 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { TablesInsert } from '@/integrations/supabase/types';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
-import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
+import {
+  useWorkflowOrchestrator,
+  WORKFLOW_EVENT_TYPES,
+  type HandoffOutcome,
+} from '@/hooks/useWorkflowOrchestrator';
 
 export type VitalsOutcome =
   /** The server has them. */
@@ -65,15 +69,21 @@ export interface CriticalNotice {
   doctorId?: string | null;
 }
 
-/** Tells the doctor about critical vitals. Returns how many people have the notice: 0 means call. */
+/** Tells the doctor about critical vitals. `told` 0 or `onlyAdmins` means: no doctor has it, so call. */
 export function useTellDoctorCritical() {
   const { isOnline } = useOfflineSync();
   const { triggerWorkflow } = useWorkflowOrchestrator();
 
   return useCallback(
-    async ({ patientId, patientName, vitalSignsId, reasons, doctorId }: CriticalNotice) => {
-      if (!isOnline) return 0;
-      const { told } = await triggerWorkflow({
+    async ({
+      patientId,
+      patientName,
+      vitalSignsId,
+      reasons,
+      doctorId,
+    }: CriticalNotice): Promise<HandoffOutcome> => {
+      if (!isOnline) return { told: 0 };
+      return triggerWorkflow({
         type: WORKFLOW_EVENT_TYPES.VITALS_CRITICAL_ALERT,
         sourceRole: 'nurse',
         patientId,
@@ -85,7 +95,6 @@ export function useTellDoctorCritical() {
         },
         priority: 'urgent',
       });
-      return told;
     },
     [isOnline, triggerWorkflow]
   );

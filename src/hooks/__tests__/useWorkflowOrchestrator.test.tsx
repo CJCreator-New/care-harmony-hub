@@ -303,7 +303,7 @@ describe('hand-off notices', () => {
 
     db.inserts = [];
     db.tables.user_roles = [role('nurse1', 'nurse'), role('admin1', 'admin')];
-    expect(await trigger({ ...event, patientId: 'pat-2' })).toEqual({ told: 1 });
+    expect(await trigger({ ...event, patientId: 'pat-2' })).toEqual({ told: 1, onlyAdmins: true });
     expect(notices().map((n) => n.recipient_id)).toEqual(['user-admin1']);
   });
 
@@ -352,7 +352,7 @@ describe('hand-off notices', () => {
       as('doc1', 'doctor');
       assignTo('doc1');
       db.tables.user_roles = [role('doc1', 'doctor'), role('admin1', 'admin')];
-      expect(await trigger(critical)).toEqual({ told: 1 });
+      expect(await trigger(critical)).toEqual({ told: 1, onlyAdmins: true });
       expect(told()).toEqual(['user-admin1']);
     });
 

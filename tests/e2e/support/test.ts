@@ -1,0 +1,162 @@
+/**
+ * `test` with a hospital in it. One hospital per test: its people open their own browsers on the same
+ * database, so what one of them saves is what the next one sees.
+ */
+import { writeFile } from 'node:fs/promises';
+import {
+  expect,
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
+import { Database } from './database';
+import { PEOPLE, seedHospital, START, type Person, type Role } from './people';
+import { Server } from './server';
+
+export { expect };
+export * from './people';
+export { AUTHENTICATOR_CODE, PASSWORD } from './server';
+
+const DESKTOP = { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
+/** These people walk around with a phone. In the `phone` project the others still sit at a desk. */
+const ON_A_PHONE: Role[] = ['doctor', 'nurse', 'patient'];
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': '*',
+  'access-control-allow-methods': '*',
+  'access-control-expose-headers': 'content-range',
+};
+
+export class Hospital {
+  private readonly startedAt = Date.now();
+  private skipped = 0;
+  private readonly contexts: BrowserContext[] = [];
+  private readonly faults: string[] = [];
+  private isClosing = false;
+
+  readonly db = new Database(() => this.now());
+  readonly server = new Server(this.db);
+
+  constructor(
+    private readonly browser: Browser,
+    private readonly isPhoneProject: boolean
+  ) {
+    seedHospital(this.db);
+  }
+
+  now(): Date {
+    return new Date(START.getTime() + (Date.now() - this.startedAt) + this.skipped);
+  }
+
+  /** A browser of someone who is not signed in. */
+  async visit(address: string, role: Role | null = null): Promise<Page> {
+    const phone = this.isPhoneProject && (role === null || ON_A_PHONE.includes(role));
+    const context = await this.browser.newContext(phone ? {} : DESKTOP);
+    this.contexts.push(context);
+    await context.clock.install({ time: this.now() });
+    await this.connect(context);
+    const page = await context.newPage();
+    // An error that nobody catches is a white screen or a dead button for the user.
+    const who = role ?? 'visitor';
+    page.on('pageerror', (error) => this.faults.push(`${who}: ${error.message}`));
+    page.on('console', (line) => {
+      // A fetch only fails when its page is left. What the server refuses is recorded over there.
+      if (line.type() === 'error' && !/Failed to (load resource|fetch)/.test(line.text()))
+        this.faults.push(`${who}: ${line.text()}`);
+    });
+    await page.goto(address);
+    return page;
+  }
+
+  /** A browser in which this person has signed in, second factor included. */
+  async openAs(who: Role | Person, address = '/dashboard'): Promise<Page> {
+    const person = typeof who === 'string' ? PEOPLE[who] : who;
+    const page = await this.visit('/robots.txt', person.role);
+    const level = ['admin', 'doctor'].includes(person.role) ? 'aal2' : 'aal1';
+    await page.evaluate(
+      (session) => window.sessionStorage.setItem('sb-stub-auth-token', session),
+      JSON.stringify(this.server.session(person.userId, level))
+    );
+    await page.goto(address);
+    return page;
+  }
+
+  /** Time passes for everybody: the clocks, the timers in every browser, and the database. */
+  async pass(minutes: number) {
+    this.skipped += minutes * 60_000;
+    await Promise.all(this.contexts.map((context) => context.clock.runFor(minutes * 60_000)));
+  }
+
+  private async connect(context: BrowserContext) {
+    await context.route(/^https:\/\/stub\.supabase\.co\//, async (route) => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      const headers = request.headers();
+      const text = request.postData();
+      const reply = await this.server
+        .answer(
+          request.method(),
+          new URL(request.url()),
+          (name) => headers[name] ?? '',
+          text ? JSON.parse(text) : undefined
+        )
+        .catch((error: Error) => {
+          this.faults.push(error.message);
+          return { status: 500, body: { message: error.message }, headers: undefined };
+        });
+      const isEmpty = reply.body === undefined || request.method() === 'HEAD';
+      await route
+        .fulfill({
+          status: reply.status,
+          contentType: 'application/json',
+          headers: { ...CORS, ...reply.headers },
+          body: isEmpty ? '' : JSON.stringify(reply.body),
+        })
+        .catch(() => undefined); // the page went away before the answer came
+    });
+    await context.routeWebSocket(/stub\.supabase\.co\/realtime/, (socket) => {
+      const live = this.server.live((message) => {
+        if (!this.isClosing) socket.send(message);
+      });
+      socket.onMessage((message) => live.receive(String(message)));
+      socket.onClose(() => live.stop());
+    });
+    // Nothing else may leave the machine.
+    await context.route(
+      (url) => !['stub.supabase.co', '127.0.0.1', 'localhost'].includes(url.hostname),
+      (route) => {
+        this.faults.push(`Request to ${new URL(route.request().url()).host}`);
+        return route.abort();
+      }
+    );
+  }
+
+  /** What the live database would refuse, and errors nobody caught. Empty when all went well. */
+  problems(): string[] {
+    return [...new Set([...this.db.refused, ...this.faults])];
+  }
+
+  async close(info: TestInfo) {
+    this.isClosing = true;
+    if (info.status !== info.expectedStatus)
+      for (const [index, page] of this.contexts.flatMap((context) => context.pages()).entries()) {
+        const path = info.outputPath(`screen-${index + 1}`);
+        await page.screenshot({ path: `${path}.png` });
+        await writeFile(`${path}.yml`, await page.locator('body').ariaSnapshot());
+        await info.attach(`screen-${index + 1}`, { path: `${path}.png` });
+      }
+    await Promise.all(this.contexts.map((context) => context.close()));
+  }
+}
+
+export const test = base.extend<{ hospital: Hospital }>({
+  hospital: async ({ browser }, use, info) => {
+    const hospital = new Hospital(browser, info.project.name === 'phone');
+    await use(hospital);
+    await hospital.close(info);
+    expect(hospital.problems(), 'refused by the database, or an error nobody caught').toEqual([]);
+  },
+});

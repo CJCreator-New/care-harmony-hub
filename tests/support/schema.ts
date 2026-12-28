@@ -15,7 +15,9 @@ export interface TableShape {
   /** Columns an insert must have. */
   required: Set<string>;
   /** Foreign keys: what an embedded select such as `doctor:profiles!fkey(name)` can follow. */
-  links: { name: string; columns: string[]; to: string }[];
+  links: { name: string; columns: string[]; to: string; referenced: string[] }[];
+  /** Columns of an enum type, with the values the database takes. */
+  enums: Map<string, readonly string[]>;
 }
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -44,6 +46,15 @@ function readTypes() {
     .filter(ts.isTypeAliasDeclaration)
     .find((statement) => statement.name.text === 'Database')?.type;
   const schema = member(database, 'public');
+  const enums = member(schema, 'Enums');
+  const enumOf = (column: ts.TypeElement): readonly string[] | undefined => {
+    if (!ts.isPropertySignature(column)) return undefined;
+    const [, name] = /\['Enums'\]\['(\w+)'\]/.exec(column.type?.getText(source) ?? '') ?? [];
+    const values = name ? member(enums, name) : undefined;
+    return values && ts.isUnionTypeNode(values)
+      ? values.types.flatMap((type) => texts(type))
+      : undefined;
+  };
 
   const tables = new Map<string, TableShape>();
   for (const group of ['Tables', 'Views']) {
@@ -63,7 +74,14 @@ function readTypes() {
           name: texts(member(link as ts.TypeNode, 'foreignKeyName'))[0] ?? '',
           columns: texts(member(link as ts.TypeNode, 'columns')),
           to: texts(member(link as ts.TypeNode, 'referencedRelation'))[0] ?? '',
+          referenced: texts(member(link as ts.TypeNode, 'referencedColumns')),
         })),
+        enums: new Map(
+          row.members.flatMap((column) => {
+            const values = enumOf(column);
+            return values ? [[nameOf(column), values] as const] : [];
+          })
+        ),
         columns: new Set(row.members.map(nameOf)),
         required: new Set(
           insert && ts.isTypeLiteralNode(insert)

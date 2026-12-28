@@ -25,7 +25,7 @@ export type PatientPrescription = Tables<'prescriptions'> & {
   prescriber: Person | null;
   items: Tables<'prescription_items'>[];
 };
-export type PatientLabOrder = Tables<'lab_orders'> & { ordered_by_profile: Person | null };
+export type PatientLabOrder = Tables<'lab_orders'>;
 
 async function fetchOwnRecord(): Promise<Tables<'patients'>> {
   const {
@@ -150,9 +150,7 @@ export const usePatientLabResults = () => {
       readable(
         await supabase
           .from('lab_orders')
-          .select(
-            '*, ordered_by_profile:profiles!lab_orders_ordered_by_fkey(id, first_name, last_name)'
-          )
+          .select('*')
           .eq('patient_id', patientId)
           .order('ordered_at', { ascending: false })
       ) ?? []

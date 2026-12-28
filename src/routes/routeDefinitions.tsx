@@ -1,4 +1,8 @@
 import { RouteFallback } from '@/components/common/RouteFallback';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { isShowingBackupCodes } from '@/components/auth/backupCodes';
+import { UserRound } from 'lucide-react';
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,8 +19,6 @@ const SignupPage = lazy(() => import('../pages/hospital/SignupPage'));
 const ForgotPasswordPage = lazy(() => import('../pages/hospital/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('../pages/hospital/ResetPasswordPage'));
 const JoinPage = lazy(() => import('../pages/hospital/JoinPage'));
-const ProfileSetupPage = lazy(() => import('../pages/hospital/ProfileSetupPage'));
-const AdminRoleSetupPage = lazy(() => import('../pages/hospital/AdminRoleSetupPage'));
 const AccountSetupPage = lazy(() => import('../pages/hospital/AccountSetupPage'));
 const QuickAccessPage = lazy(() => import('../pages/hospital/QuickAccessPage'));
 const RoleSelectionPage = lazy(() => import('../pages/hospital/RoleSelectionPage'));
@@ -127,30 +129,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (effectiveRoleCount === 0) {
     return (
       <DashboardLayout>
-        <div className="flex flex-col items-center justify-center min-h-[70vh] text-center px-4">
-          <div className="bg-destructive/10 text-destructive p-3 rounded-full mb-4">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-              <path d="M12 9v4" />
-              <path d="M12 17h.01" />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold mb-2">No Active Roles</h2>
-          <p className="text-muted-foreground mb-4 max-w-md">
-            You don't have any roles assigned yet, or your role is unknown.
-            <br />
-            Please use the Test Mode indicator to switch roles, or contact your administrator.
-          </p>
+        <div className="surface">
+          <EmptyState
+            icon={UserRound}
+            size="lg"
+            title="You have no role yet"
+            description="A role decides which pages you can open. Ask your administrator to give you one on the Staff management page, then check again."
+            action={<Button onClick={() => window.location.reload()}>Check again</Button>}
+          />
         </div>
       </DashboardLayout>
     );
@@ -170,7 +156,8 @@ function TwoFactorSetupRoute({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) return <Navigate to="/hospital/login" replace />;
   if (!isProfileReady || decision === 'loading') return <RouteFallback />;
   if (decision === 'challenge') return <Navigate to={MFA_CHALLENGE_PATH} replace />;
-  if (decision === 'allow') return <Navigate to="/dashboard" replace />;
+  // Confirming the authenticator allows the app at once, but the backup codes are shown only now.
+  if (decision === 'allow' && !isShowingBackupCodes()) return <Navigate to="/dashboard" replace />;
 
   return <>{children}</>;
 }
@@ -374,20 +361,8 @@ export const publicRoutes: RouteDefinition[] = [
       </PublicRoute>
     ),
   },
-  {
-    path: '/hospital/profile-setup',
-    element: (
-      <ProtectedRoute>
-        <ProfileSetupPage />
-      </ProtectedRoute>
-    ),
-  },
-  {
-    // Creates staff invitations with any role, so admin only (SECF-09, S0-03).
-    // The database enforces the same rule (staff_invitations_admin_manage).
-    path: '/hospital/role-setup',
-    element: withRoleAccess(<AdminRoleSetupPage />),
-  },
+  { path: '/hospital/profile-setup', element: <Navigate to="/dashboard" replace /> },
+  { path: '/hospital/role-setup', element: <Navigate to="/dashboard" replace /> },
   { path: '/hospital/account-setup', element: <AccountSetupPage /> },
   {
     path: '/dashboard',

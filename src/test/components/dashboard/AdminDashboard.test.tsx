@@ -222,4 +222,25 @@ describe('AdminDashboard', () => {
       }
     }
   );
+
+  it('lists the first steps for a new hospital, and leaves them out when all are done', async () => {
+    setShared();
+    db.rows = { profiles: [{}], departments: [{}], medications: [] };
+    const { unmount } = render(<AdminDashboard />);
+    const steps = await screen.findByRole('region', { name: 'First steps' });
+    expect(within(steps).getByText('Add departments')).toHaveTextContent('Add departments, done');
+    expect(within(steps).getByRole('link', { name: 'Invite staff' })).toHaveAttribute(
+      'href',
+      '/settings/staff'
+    );
+    expect(within(steps).getByRole('link', { name: 'Open inventory' })).toBeInTheDocument();
+    unmount();
+
+    db.rows = { profiles: [{}, {}], departments: [{}], medications: [{ current_stock: 9 }] };
+    render(<AdminDashboard />);
+    await waitFor(() =>
+      expect(db.asked.filter(({ table }) => table === 'profiles')).toHaveLength(2)
+    );
+    expect(screen.queryByRole('region', { name: 'First steps' })).not.toBeInTheDocument();
+  });
 });

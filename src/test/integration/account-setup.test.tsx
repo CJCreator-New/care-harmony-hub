@@ -93,7 +93,7 @@ describe('Account Setup Flow', () => {
     expect(screen.getByText('Hospital Details')).toBeInTheDocument();
   });
 
-  it('renders the role assignment step when no roles are present', () => {
+  it('leaves for the dashboard when only the role is missing, which says what to do', () => {
     mockedUseAuth.mockReturnValue({
       user: baseUser,
       profile: { ...baseProfile, hospital_id: baseHospital.id },
@@ -106,16 +106,16 @@ describe('Account Setup Flow', () => {
 
     render(<AccountSetupPage />);
 
-    expect(screen.getByText('Role Assignment Required')).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith('/dashboard', { replace: true });
   });
 
-  it('signs out from the role step and navigates to login', async () => {
+  it('signs out and navigates to login', async () => {
     const user = userEvent.setup();
 
     mockedUseAuth.mockReturnValue({
       user: baseUser,
-      profile: { ...baseProfile, hospital_id: baseHospital.id },
-      hospital: baseHospital,
+      profile: baseProfile,
+      hospital: null,
       roles: [],
       isLoading: false,
       createHospitalAndProfile: mockCreateHospitalAndProfile,
@@ -130,7 +130,7 @@ describe('Account Setup Flow', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/hospital/login');
   });
 
-  it('submits hospital details and navigates to role setup', async () => {
+  it('submits hospital details and opens the dashboard', async () => {
     const user = userEvent.setup();
 
     mockedUseAuth.mockReturnValue({
@@ -151,6 +151,6 @@ describe('Account Setup Flow', () => {
     expect(mockCreateHospitalAndProfile).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Sunrise Hospital' })
     );
-    expect(mockNavigate).toHaveBeenCalledWith('/hospital/role-setup');
+    expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
   });
 });

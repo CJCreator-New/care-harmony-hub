@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AllergyLine } from './AllergyLine';
-import { DoctorNotice } from './DoctorNotice';
+import { DoctorNotice, type CriticalNoticeResult } from './DoctorNotice';
 import { focusFirstInvalid } from './focusFirstInvalid';
 import { useKeptWhileClosing } from './useKeptWhileClosing';
 import { VitalsFields } from './VitalsFields';
@@ -110,7 +110,7 @@ function RecordVitalsForm({
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ told: number; reasons: string[] } | null>(null);
+  const [notice, setNotice] = useState<CriticalNoticeResult | null>(null);
   const [isDone, setIsDone] = useState(false);
   /** The same reading keeps its id, so that saving again after a failure cannot double it. */
   const [readingId, setReadingId] = useState(() => crypto.randomUUID());
@@ -176,7 +176,7 @@ function RecordVitalsForm({
       note,
     });
     // Side by side: a slow or failed save must not hold up the notice.
-    const [outcome, told] = await Promise.all([
+    const [outcome, sent] = await Promise.all([
       saveVitals(row, name).catch(() => null),
       reasons.length > 0 && !notice?.told
         ? tellDoctor({
@@ -186,10 +186,10 @@ function RecordVitalsForm({
             reasons,
             doctorId: queueEntry?.assigned_to,
           })
-        : (notice?.told ?? 0),
+        : (notice ?? { told: 0 }),
     ]);
     setIsSaving(false);
-    if (reasons.length > 0) setNotice({ told, reasons });
+    if (reasons.length > 0) setNotice({ ...sent, reasons });
 
     if (!outcome) {
       setProblem('Not saved. Your readings are still here: try again.');

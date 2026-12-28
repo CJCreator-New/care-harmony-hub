@@ -49,8 +49,8 @@ async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('First Name *'), 'Ava');
   await user.type(screen.getByLabelText('Last Name *'), 'Stone');
   await user.type(screen.getByLabelText('Admin Email *'), 'admin@caresync.com');
-  await user.type(screen.getByLabelText('Password *'), 'StrongP@ss1');
-  await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss1');
+  await user.type(screen.getByLabelText('Password *'), 'StrongP@ss12');
+  await user.type(screen.getByLabelText('Confirm Password *'), 'StrongP@ss12');
   await user.click(screen.getByRole('button', { name: 'Create Account' }));
 }
 
@@ -79,7 +79,7 @@ describe('Hospital signup onboarding (FUNC-03)', () => {
       );
     });
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/hospital/role-setup');
+      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
     });
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -103,6 +103,6 @@ describe('Hospital signup onboarding (FUNC-03)', () => {
       );
     });
     expect(mockNavigate).toHaveBeenCalledWith('/hospital/account-setup');
-    expect(mockNavigate).not.toHaveBeenCalledWith('/hospital/role-setup');
+    expect(mockNavigate).not.toHaveBeenCalledWith('/dashboard');
   });
 });

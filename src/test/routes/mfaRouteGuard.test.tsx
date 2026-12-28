@@ -78,8 +78,6 @@ const GUARDED_PUBLIC_PATHS = [
   '/dashboard',
   '/profile',
   '/notifications',
-  '/hospital/profile-setup',
-  '/hospital/role-setup',
 ];
 
 const guardedRoutes = [

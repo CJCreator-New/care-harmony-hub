@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-const CHECK_EVERY_MS = 5_000;
+const CHECK_EVERY_MS = 1_000;
 /** A drop shorter than this repairs itself (the client reconnects) and is not worth a warning. */
 const PAUSED_AFTER_MS = 10_000;
 
@@ -10,8 +10,8 @@ const PAUSED_AFTER_MS = 10_000;
 const isListening = () => supabase.getChannels().length > 0;
 
 /**
- * Since when live updates have been missing, or null while they arrive. The client reconnects by
- * itself. What changed in between is not sent again, so the lists on screen are read once more.
+ * Since when live updates have been missing, or null while they arrive. What changed in between is
+ * not sent again, so the lists on screen are read once more.
  */
 export function useLiveUpdates(): { pausedSince: Date | null } {
   const queryClient = useQueryClient();
@@ -31,6 +31,9 @@ export function useLiveUpdates(): { pausedSince: Date | null } {
         }
         return;
       }
+      // The client reconnects after a lost connection, but not after it hung up itself. It does that
+      // between two pages, when the old one has left its channels and the new one has none yet.
+      supabase.realtime.connect();
       missingSince ??= Date.now();
       if (!paused && Date.now() - missingSince >= PAUSED_AFTER_MS) {
         paused = true;

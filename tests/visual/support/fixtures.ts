@@ -213,7 +213,7 @@ export const patient_queue: Row[] = queueSeed.map(
 const labSeed = [
   [3, 'Serum potassium', 'completed', 'stat', true, 'Biochemistry', 'serum'],
   [0, 'HbA1c', 'in_progress', 'normal', false, 'Biochemistry', 'whole blood'],
-  [2, 'Complete blood count', 'collected', 'urgent', false, 'Haematology', 'whole blood'],
+  [2, 'Complete blood count', 'sample_collected', 'urgent', false, 'Haematology', 'whole blood'],
   [7, 'Thyroid panel (T3, T4, TSH)', 'pending', 'normal', false, 'Immunoassay', 'serum'],
   [5, 'Arterial blood gas', 'pending', 'urgent', false, 'Biochemistry', 'arterial blood'],
 ] as const;

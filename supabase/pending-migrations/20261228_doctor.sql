@@ -2,7 +2,8 @@
 -- PENDING MIGRATION (not in supabase/migrations/, so nothing applies it by itself).
 --
 -- 20261228_doctor.sql
--- Lets staff read the hospital's drug interaction list, and lets a doctor answer a pharmacist.
+-- Lets staff read the hospital's drug interaction list, and brings the prescription state
+-- machine in line with the doctor's and the pharmacist's screens.
 --
 -- What it does
 --   1. drug_interactions: the live policy (drizzle 0017) compares profiles.id with auth.uid().
@@ -11,12 +12,20 @@
 --      empty. New policy: active staff of the hospital may read it. Clients could not write to
 --      it before and cannot now. The service role is not affected.
 --   2. prescriptions.status: only on a database that has the state machine of
---      20261105000007_state_machines.sql (not live). It refuses three moves the doctor's screen
---      makes, so they are added, for doctors only:
---        pending_clarification -> pending     the doctor answered the pharmacist
---        pending_clarification -> cancelled   the doctor withdrew the prescription
---        pending               -> cancelled   the medicines could not be saved with it
---      The other moves and their roles are the same as in that file.
+--      20261105000007_state_machines.sql (not live). That file knows fewer moves than the
+--      screens make, so these are added (ADR-0004):
+--        doctor
+--          pending_clarification -> pending       answered the pharmacist
+--          pending, pending_clarification -> cancelled
+--        pharmacist
+--          verified, partially_dispensed -> pending_clarification
+--                                                 asks after the check, too
+--          pending, pending_clarification, verified -> cancelled
+--                                                 closes a prescription without medicines
+--          dispensed -> verified, dispensed -> partially_dispensed,
+--          partially_dispensed -> verified        the stock refused, so the record is corrected
+--      Dispensing had no role rule. Now it needs the pharmacist, as on the screen.
+--      pending_clarification -> verified is no longer allowed: the doctor answers first.
 --
 -- Run it again after 20261105000007 if that file is applied later: it puts the old rules back.
 --
@@ -50,25 +59,29 @@ BEGIN
   BEGIN
     CASE v_key
       WHEN 'pending>verified',
-           'pending_clarification>verified',
-           'pending>pending_clarification' THEN
-        v_roles := ARRAY['pharmacist']::text[];
-      WHEN 'pending_clarification>pending',
-           'pending_clarification>cancelled',
-           'pending>cancelled' THEN
-        v_roles := ARRAY['doctor']::text[];
-      WHEN 'verified>dispensed',
+           'pending>pending_clarification',
+           'verified>pending_clarification',
+           'partially_dispensed>pending_clarification',
            'verified>partially_dispensed',
-           'partially_dispensed>dispensed' THEN
-        v_roles := NULL;   -- no role rule in the DB yet (see 20261105000007.README.md)
+           'verified>dispensed',
+           'partially_dispensed>dispensed',
+           'dispensed>partially_dispensed',
+           'dispensed>verified',
+           'partially_dispensed>verified',
+           'verified>cancelled' THEN
+        v_roles := ARRAY['pharmacist']::text[];
+      WHEN 'pending_clarification>pending' THEN
+        v_roles := ARRAY['doctor']::text[];
+      WHEN 'pending>cancelled',
+           'pending_clarification>cancelled' THEN
+        v_roles := ARRAY['doctor', 'pharmacist']::text[];
       ELSE
         RAISE EXCEPTION 'SM_ILLEGAL_TRANSITION: prescription % cannot move from status % to %',
           OLD.id, OLD.status, NEW.status
           USING ERRCODE = 'check_violation';
     END CASE;
 
-    IF v_roles IS NOT NULL
-       AND public.sm_caller_is_end_user()
+    IF public.sm_caller_is_end_user()
        AND NOT public.sm_caller_has_role(NEW.hospital_id, v_roles) THEN
       RAISE EXCEPTION 'SM_ROLE_FORBIDDEN: the caller may not move prescription % from % to %',
         OLD.id, OLD.status, NEW.status

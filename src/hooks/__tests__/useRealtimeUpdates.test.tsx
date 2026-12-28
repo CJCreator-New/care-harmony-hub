@@ -49,7 +49,6 @@ describe('useRealtimeUpdates', () => {
     expect(supabase.channel).toHaveBeenCalledWith('public:patient_queue');
     expect(supabase.channel).toHaveBeenCalledWith('public:lab_orders');
     expect(supabase.channel).toHaveBeenCalledWith('public:prescriptions');
-    expect(supabase.channel).toHaveBeenCalledWith('public:critical_value_alerts');
 
     // Verify subscriptions for core tables
     expect(mockChannel.on).toHaveBeenCalledWith(

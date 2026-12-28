@@ -83,14 +83,14 @@ function OrderForm({
   onClose: () => void;
 }) {
   const lineFor = (product: StockProduct, quantity: number, fallback = ''): DraftLine => {
-    const known = history.supplierOf.get(product.key);
+    const last = history.lastOrder.get(product.key);
     return {
       key: product.key,
       product,
       name: medicineName(product.batches[0]),
       quantity: quantity ? String(quantity) : '',
-      price: product.batches[0].unit_price?.toString() ?? '',
-      supplierId: suppliers.some(({ id }) => id === known) ? known! : fallback,
+      price: (last?.unitPrice || product.batches[0].unit_price)?.toString() ?? '',
+      supplierId: suppliers.find(({ id }) => id === last?.supplierId)?.id ?? fallback,
     };
   };
   const onlySupplier = suppliers.length === 1 ? suppliers[0].id : '';

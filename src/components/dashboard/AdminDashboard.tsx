@@ -1,5 +1,7 @@
-import { AdminRepairTool } from '@/components/admin/AdminRepairTool';
+import { useState } from 'react';
+
 import { DepartmentManagement } from '@/components/admin/DepartmentManagement';
+import { FirstSteps } from '@/components/admin/FirstSteps';
 import { NeedsAttention } from '@/components/admin/NeedsAttention';
 import { ResourceManagement } from '@/components/admin/ResourceManagement';
 import { TodayInFigures } from '@/components/admin/TodayInFigures';
@@ -11,8 +13,8 @@ import { DashboardPageTransition, DashboardSection } from './DashboardPageTransi
 
 /** An admin's day: what needs someone now, then the figures, then what is set up rarely. */
 export function AdminDashboard() {
-  const { hospital, roles } = useAuth();
-  const needsRepair = !hospital || !roles.includes('admin');
+  const { hospital } = useAuth();
+  const [tab, setTab] = useState('today');
   useQueueRealtime();
 
   return (
@@ -21,20 +23,15 @@ export function AdminDashboard() {
         <PageHeader title="Dashboard" description={hospital?.name} />
       </DashboardSection>
 
-      {needsRepair && (
-        <DashboardSection>
-          <AdminRepairTool />
-        </DashboardSection>
-      )}
-
       <DashboardSection>
-        <Tabs defaultValue="today">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="today">Today</TabsTrigger>
             <TabsTrigger value="departments">Departments</TabsTrigger>
             <TabsTrigger value="resources">Resources</TabsTrigger>
           </TabsList>
           <TabsContent value="today" className="space-y-8">
+            <FirstSteps onOpenDepartments={() => setTab('departments')} />
             <NeedsAttention />
             <TodayInFigures />
           </TabsContent>

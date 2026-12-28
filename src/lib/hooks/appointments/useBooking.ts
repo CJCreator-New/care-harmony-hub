@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { isVideoVisit } from '@/components/telemedicine/videoVisit';
 import { useActivityLog } from '@/hooks/useActivityLog';
 import { supabase } from '@/integrations/supabase/client';
 import type { TablesInsert } from '@/integrations/supabase/types';
@@ -271,7 +272,11 @@ export function useBookAppointment() {
               hospitalId: hospital.id,
               senderId: user?.id,
               title: requestId ? 'Your appointment is booked' : 'Your appointment has moved',
-              message: `${dayAndTime(day, time)}${doctorName}. Bring a photo ID and your insurance card if you have one.`,
+              message: `${dayAndTime(day, time)}${doctorName}. ${
+                isVideoVisit(booking.type)
+                  ? 'This is a video visit. A few minutes before, open My appointments and keep it open: the doctor calls you there.'
+                  : 'Bring a photo ID and your insurance card if you have one.'
+              }`,
             })
           : undefined;
 

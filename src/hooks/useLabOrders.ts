@@ -20,7 +20,6 @@ import {
 } from '@/components/lab/labOrder';
 import { fullName } from '@/components/patients/patientFormat';
 import { useAuth } from '@/contexts/AuthContext';
-import { useToast } from '@/hooks/use-toast';
 import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
 import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
 import { supabase } from '@/integrations/supabase/client';
@@ -99,7 +98,7 @@ export interface LabWorklist {
 
 /**
  * Everything the laboratory has to do, and the newest finished orders. Critical results that
- * nobody has read back are always in it, imaging included, because the read-back is recorded here.
+ * nobody has read back are always in it. Scans are on the radiology page.
  */
 export function useLabWorklist(search = '') {
   const { hospital } = useAuth();
@@ -114,18 +113,17 @@ export function useLabWorklist(search = '') {
         const query = supabase
           .from('lab_orders')
           .select(WITH_PATIENT)
-          .eq('hospital_id', hospital!.id);
+          .eq('hospital_id', hospital!.id)
+          .or(NOT_IMAGING);
         return filter ? query.or(filter) : query;
       };
       const [open, finished, critical] = await Promise.all([
         orders()
-          .or(NOT_IMAGING)
           .in('status', OPEN_STATUSES)
           .order('priority', { ascending: false })
           .order('created_at', { ascending: true })
           .limit(OPEN_LIMIT),
         orders()
-          .or(NOT_IMAGING)
           .in('status', ['completed', 'cancelled'])
           .order('updated_at', { ascending: false })
           .limit(FINISHED_LIMIT),
@@ -470,7 +468,7 @@ export function useSaveLabResult() {
         return { order: { ...order, ...saved }, isCritical, doctorTold: false, check };
 
       const serverTold = check?.kind === 'alert_created' && check.primaryNotified;
-      const { told } = await notice;
+      const { told, onlyAdmins } = await notice;
       if (!result.isCritical || serverTold) {
         try {
           saved = await changeLabOrder(order.id, ['completed'], () => ({
@@ -487,7 +485,7 @@ export function useSaveLabResult() {
       return {
         order: { ...order, ...saved },
         isCritical,
-        doctorTold: told > 0 || serverTold,
+        doctorTold: (told > 0 && !onlyAdmins) || serverTold,
         check,
       };
     },
@@ -528,7 +526,6 @@ export function useRecordReadBack() {
 
 export function useCreateLabOrder() {
   const refresh = useRefreshOrders();
-  const { toast } = useToast();
   const { hospital, user, primaryRole } = useAuth();
   const { triggerWorkflow } = useWorkflowOrchestrator();
   const { recordOperation } = useClinicalMetrics();
@@ -579,21 +576,12 @@ export function useCreateLabOrder() {
           sourceRole: 'doctor',
           patientId: data.patient_id,
           data: { labOrderId: data.id },
-          priority: 'normal',
+          priority: ['urgent', 'emergency'].includes(data.priority) ? 'urgent' : 'normal',
         });
       }
       count('success', data.id);
     },
-    onError: (error: Error & { code?: string }) => {
-      toast({
-        title: 'Lab order not saved',
-        description:
-          error.code === '42501'
-            ? 'Only a doctor can order a test.'
-            : 'Nothing was sent. Try again.',
-        variant: 'destructive',
-      });
-      count('failure', null, error.code ?? error.message);
-    },
+    onError: (error: Error & { code?: string }) =>
+      count('failure', null, error.code ?? error.message),
   });
 }

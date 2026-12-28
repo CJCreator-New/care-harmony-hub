@@ -62,6 +62,8 @@ export interface WorkflowEvent {
 export interface HandoffOutcome {
   /** How many people have a notice now. 0 means nobody was told. */
   told: number;
+  /** No doctor could get this critical notice, so the administrators have it instead. */
+  onlyAdmins?: true;
 }
 
 const TIME_LIMIT_MS = 8_000;
@@ -378,7 +380,11 @@ async function whoCanAct(
   return !team || team.some((one) => one.user_id === named.user_id) ? named : null;
 }
 
-async function send(event: WorkflowEvent, handoff: Handoff, sender: Sender): Promise<number> {
+async function send(
+  event: WorkflowEvent,
+  handoff: Handoff,
+  sender: Sender
+): Promise<HandoffOutcome> {
   const { data, patientId } = event;
   const orderId = labOrderId(data);
   const needsOrder = handoff.recordId === labOrderId && isId(orderId);
@@ -419,6 +425,7 @@ async function send(event: WorkflowEvent, handoff: Handoff, sender: Sender): Pro
   const person = handoff.critical ? await whoCanAct(named, handoff.role, sender) : named;
 
   let people: Person[];
+  let onlyAdmins = false;
   if (person) {
     people = [person];
   } else if (sender.role === handoff.role && !handoff.critical) {
@@ -428,10 +435,11 @@ async function send(event: WorkflowEvent, handoff: Handoff, sender: Sender): Pro
     people = await activeStaff(sender.hospitalId, handoff.role);
     if (handoff.critical && people.every((one) => one.user_id === sender.userId)) {
       people = await activeStaff(sender.hospitalId, 'admin');
+      onlyAdmins = true;
     }
   }
   people = people.filter((one) => one.user_id !== sender.userId);
-  if (people.length === 0) return 0;
+  if (people.length === 0) return { told: 0 };
 
   const priority = event.priority === 'urgent' ? 'urgent' : handoff.priority;
   const title = handoff.title(facts);
@@ -473,7 +481,7 @@ async function send(event: WorkflowEvent, handoff: Handoff, sender: Sender): Pro
       console.error('Hand-off task was not saved:', sanitizeLogMessage(taskError.message));
     }
   }
-  return notices.length;
+  return { told: notices.length, ...(onlyAdmins && { onlyAdmins }) };
 }
 
 const recent = new Map<string, { at: number; outcome: Promise<HandoffOutcome> }>();
@@ -503,9 +511,9 @@ function handOff(event: WorkflowEvent, sender: Sender): Promise<HandoffOutcome> 
   if (earlier) return earlier.outcome;
 
   const outcome = send(event, handoff, sender).then(
-    (told) => {
-      if (told === 0) recent.delete(key);
-      return { told };
+    (result) => {
+      if (result.told === 0) recent.delete(key);
+      return result;
     },
     (error: unknown) => {
       recent.delete(key);

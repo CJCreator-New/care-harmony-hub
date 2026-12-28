@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { AuditTimeline } from '@/components/audit/AuditTimeline';
 import { AppointmentCalendar } from '@/components/appointments/AppointmentCalendar';
 import {
   ScheduleAppointmentModal,
@@ -82,7 +81,7 @@ const nameOf = (appointment: Appointment) =>
 /** Which dialog is open, and for whom. */
 type Task =
   | { name: 'book'; patient?: BookingPatient }
-  | { name: 'move' | 'checkIn' | 'cancel' | 'noShow' | 'history'; appointment: Appointment };
+  | { name: 'move' | 'checkIn' | 'cancel' | 'noShow'; appointment: Appointment };
 
 export default function AppointmentsPage() {
   const location = useLocation();
@@ -195,9 +194,6 @@ export default function AppointmentsPage() {
                   Did not come
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={() => setTask({ name: 'history', appointment })}>
-                View history
-              </DropdownMenuItem>
               {appointment.status === 'scheduled' && (
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
@@ -469,28 +465,6 @@ export default function AppointmentsPage() {
                   }
                 >
                   Did not come
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={task?.name === 'history'} onOpenChange={close}>
-        <DialogContent className="sm:max-w-3xl">
-          {task?.name === 'history' && (
-            <>
-              <DialogHeader>
-                <DialogTitle>Appointment history</DialogTitle>
-                <DialogDescription>
-                  {nameOf(task.appointment)}, {formatDay(task.appointment.scheduled_date)} at{' '}
-                  {formatClock(task.appointment.scheduled_time)}
-                </DialogDescription>
-              </DialogHeader>
-              <AuditTimeline recordId={task.appointment.id} recordType="appointment" />
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setTask(null)}>
-                  Close
                 </Button>
               </DialogFooter>
             </>

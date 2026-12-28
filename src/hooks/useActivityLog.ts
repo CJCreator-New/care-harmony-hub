@@ -1,8 +1,7 @@
 import { useCallback } from 'react';
 
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { sanitizeForLog } from '@/utils/sanitize';
+import { recordActivity } from '@/utils/auditLogQueue';
 
 export type ActionType =
   | 'login'
@@ -61,30 +60,22 @@ interface LogActivityParams {
   details?: Record<string, any>;
 }
 
+/** Writes who did what. An entry is kept and sent again when offline. */
 export function useActivityLog() {
   const { user, hospital } = useAuth();
 
   const logActivity = useCallback(
     async ({ actionType, entityType, entityId, details = {} }: LogActivityParams) => {
       if (!user) return;
-
-      try {
-        const { error } = await supabase.from('activity_logs').insert({
-          user_id: user.id,
-          hospital_id: hospital?.id || null,
-          action_type: actionType,
-          entity_type: entityType || null,
-          entity_id: entityId || null,
-          details,
-          user_agent: navigator.userAgent,
-        });
-
-        if (error) {
-          console.error('Error logging activity:', sanitizeForLog(String(error)));
-        }
-      } catch (err) {
-        console.error('Failed to log activity:', sanitizeForLog(String(err)));
-      }
+      await recordActivity({
+        user_id: user.id,
+        hospital_id: hospital?.id ?? null,
+        action_type: actionType,
+        entity_type: entityType ?? null,
+        entity_id: entityId ?? null,
+        details,
+        user_agent: navigator.userAgent,
+      });
     },
     [user, hospital]
   );

@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
@@ -80,6 +82,9 @@ export function FiguresTable({ table, className }: { table: ReportTable; classNa
   );
 }
 
+/** More columns than this do not fit on a phone. */
+const PHONE_COLUMNS = 3;
+
 /** A heading with a table under it. */
 export function TablePanel({
   table,
@@ -95,10 +100,29 @@ export function TablePanel({
   return (
     <section className="surface min-w-0 overflow-hidden">
       <PanelHeading title={table.title} note={table.note} />
-      {table.rows.length > 0 ? (
+      {table.rows.length === 0 ? (
+        <p className="p-4 text-sm text-muted-foreground">{empty}</p>
+      ) : table.columns.length <= PHONE_COLUMNS ? (
         <FiguresTable table={table} />
       ) : (
-        <p className="p-4 text-sm text-muted-foreground">{empty}</p>
+        <>
+          <div className="hidden md:block">
+            <FiguresTable table={table} />
+          </div>
+          <TableCardList className="gap-0 divide-y">
+            {shownRows(table).map(([name, ...cells], rowIndex) => (
+              <TableCard
+                key={rowIndex}
+                className="rounded-none border-0"
+                title={name}
+                fields={cells.map((value, index) => ({
+                  label: table.columns[index + 1].label,
+                  value,
+                }))}
+              />
+            ))}
+          </TableCardList>
+        </>
       )}
       {children}
     </section>

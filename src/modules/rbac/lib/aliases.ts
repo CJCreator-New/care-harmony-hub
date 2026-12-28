@@ -68,7 +68,6 @@ export const LEGACY_PERMISSION_ALIASES: Readonly<Record<string, PermissionCatego
   'reports:generate': C.REPORTS_GENERATE,
 
   'staff-management': C.STAFF_MANAGE,
-  'staff-performance': C.STAFF_READ,
   'staff:read': C.STAFF_READ,
   'staff:write': C.STAFF_WRITE,
   'staff:manage': C.STAFF_MANAGE,

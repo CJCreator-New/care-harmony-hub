@@ -43,7 +43,6 @@ export {
 // Production Adapters
 export {
   SupabaseLocalDdiAdapter,
-  HttpRxNormAdapter,
   SupabaseActivityLogAuditAdapter,
   loadPatientClinicalRecord,
   type LoadedPatientRecord,

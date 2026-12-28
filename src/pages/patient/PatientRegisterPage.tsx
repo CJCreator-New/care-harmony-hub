@@ -8,6 +8,7 @@ import {
   AuthLink,
   PasswordInput,
 } from '@/components/auth/AuthLayout';
+import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,6 +18,7 @@ import { Stepper } from '@/components/ui/stepper';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { formatDate } from '@/lib/format';
+import { passwordProblems } from '@/utils/passwordPolicy';
 
 /**
  * Patient portal self-registration (roadmap S0-03: DB-01, SECF-10, FUNC-01).
@@ -115,7 +117,8 @@ export default function PatientRegisterPage() {
       case 2:
         if (!EMAIL_RE.test(formData.email.trim())) found.email = 'Enter a valid email address';
         if (!formData.password) found.password = 'Enter a password';
-        else if (formData.password.length < 8) found.password = 'Use at least 8 characters';
+        else if (passwordProblems(formData.password).length > 0)
+          found.password = 'Password does not meet requirements';
         if (!formData.confirmPassword) found.confirmPassword = 'Enter the password again';
         else if (formData.password !== formData.confirmPassword)
           found.confirmPassword = 'The two passwords do not match';
@@ -311,7 +314,7 @@ export default function PatientRegisterPage() {
           <AuthField
             id="password"
             label="Password *"
-            hint="At least 8 characters with uppercase, lowercase, number, and symbol"
+            hint={<PasswordStrengthMeter password={formData.password} />}
             error={errors.password}
           >
             <PasswordInput

@@ -8,7 +8,8 @@
 //       caller's hospital. Grades every analyte on the server (fail closed), creates ONE
 //       open alert per lab order (idempotent), queues the ladder primary(0) / on_call(5) /
 //       er(10 min) and dispatches the primary level immediately.
-//   { action: "acknowledge", alert_id? | lab_order_id?, notes?, read_back? }
+//   { action: "acknowledge", alert_id? | lab_order_id?, notes?,
+//     read_back: { clinician_name, confirmed: true, clinician_role?, channel? } }
 //       User JWT; roles admin | doctor | nurse | lab_technician (lab staff record the
 //       clinician's verbal read-back). Idempotent. Cancels pending escalation rows.
 //   { action: "process_escalations", limit? }
@@ -304,8 +305,8 @@ async function acknowledge(
       acknowledged_at: now,
       acknowledged_by: ctx.profileId,
       acknowledgment_notes: req.notes ?? null,
-      acknowledgment_channel: req.read_back?.channel ?? "in_app",
-      acknowledgment_details: req.read_back ? { read_back: req.read_back } : {},
+      acknowledgment_channel: req.read_back.channel ?? "in_app",
+      acknowledgment_details: { read_back: req.read_back },
     };
     if (alert.primary_doctor_id === ctx.profileId) update.primary_acknowledged_at = now;
     else if (alert.on_call_id === ctx.profileId) update.on_call_acknowledged_at = now;

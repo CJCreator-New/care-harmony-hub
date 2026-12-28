@@ -12,7 +12,7 @@ describe('passwordProblems', () => {
     ['correct-horse-9', 'uppercase'],
     ['CORRECT-HORSE-9', 'lowercase'],
     ['Correct-horse-x', 'number'],
-    ['Correcthorse99', 'special character'],
+    ['Correcthorse99', 'symbol'],
   ])('names what is missing in %s', (password, problem) => {
     const problems = passwordProblems(password);
     expect(problems).toHaveLength(1);

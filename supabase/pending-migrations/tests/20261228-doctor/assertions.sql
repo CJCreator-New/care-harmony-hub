@@ -32,15 +32,30 @@ END $$;
 
 SELECT to_regprocedure('public.sm_check_prescription_status()') IS NOT NULL AS has_machine \gset
 \if :has_machine
+-- Every move there is, for each role. What is not listed is refused.
+CREATE FUNCTION pg_temp.moves_allowed() RETURNS text LANGUAGE sql AS $$
+  WITH statuses(name) AS (VALUES ('pending'), ('pending_clarification'), ('verified'),
+                                 ('partially_dispensed'), ('dispensed'), ('cancelled'))
+  SELECT string_agg(f.name || '>' || t.name, ' ' ORDER BY f.name, t.name)
+    FROM statuses f, statuses t
+   WHERE f.name <> t.name AND pg_temp.move(f.name, t.name) = t.name $$;
 DO $$ BEGIN
+  PERFORM pg_temp.is(pg_temp.moves_allowed(),
+    'pending>cancelled pending_clarification>cancelled pending_clarification>pending', 'doctor');
   PERFORM pg_temp.is(pg_temp.move('pending', 'verified'), 'SM_ROLE_FORBIDDEN', 'doctor does not verify');
-  PERFORM pg_temp.is(pg_temp.move('dispensed', 'pending'), 'SM_ILLEGAL_TRANSITION', 'nothing returns from dispensed');
-  PERFORM pg_temp.is(pg_temp.move('verified', 'cancelled'), 'SM_ILLEGAL_TRANSITION', 'a verified one is not cancelled here');
+  PERFORM pg_temp.is(pg_temp.move('verified', 'dispensed'), 'SM_ROLE_FORBIDDEN', 'doctor does not dispense');
 END $$;
 SELECT pg_temp.sign_in('22') \g /dev/null
 DO $$ BEGIN
-  PERFORM pg_temp.is(pg_temp.move('pending', 'verified'), 'verified', 'pharmacist verifies');
-  PERFORM pg_temp.is(pg_temp.move('pending_clarification', 'pending'), 'SM_ROLE_FORBIDDEN', 'pharmacist does not answer the question');
+  PERFORM pg_temp.is(pg_temp.moves_allowed(),
+    'dispensed>partially_dispensed dispensed>verified partially_dispensed>dispensed '
+    || 'partially_dispensed>pending_clarification partially_dispensed>verified pending>cancelled '
+    || 'pending>pending_clarification pending>verified pending_clarification>cancelled '
+    || 'verified>cancelled verified>dispensed verified>partially_dispensed verified>pending_clarification',
+    'pharmacist');
+  PERFORM pg_temp.is(pg_temp.move('pending', 'dispensed'), 'SM_ILLEGAL_TRANSITION', 'nothing is dispensed unchecked');
 END $$;
+SELECT pg_temp.sign_in('23') \g /dev/null
+DO $$ BEGIN PERFORM pg_temp.is(pg_temp.moves_allowed(), NULL, 'a patient moves nothing'); END $$;
 \endif
 \echo ok

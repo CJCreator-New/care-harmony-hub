@@ -1,107 +1,199 @@
+import { useId, useState } from 'react';
+import { ChevronDown, OctagonAlert, PhoneCall, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { OctagonAlert, PhoneCall, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { stageInstruction, type SafeguardStage } from '@/lib/clinical/criticalResultSafeguard';
-import { useCriticalResultSafeguard } from '@/hooks/useCriticalResultSafeguard';
 
-const STAGE_LABEL: Record<SafeguardStage, string> = {
-  primary: 'Notify ordering clinician',
-  on_call: 'Escalate to on-call (5 min)',
-  ed: 'Escalate to ED (10 min)',
-};
+import { inMinutes } from '@/components/lab/labOrder';
+import { fullName } from '@/components/patients/patientFormat';
+import { Button } from '@/components/ui/button';
+import {
+  isImaging,
+  useCriticalResultSafeguard,
+  type SafeguardOrder,
+} from '@/hooks/useCriticalResultSafeguard';
+import {
+  criticalHeadline,
+  criticalSince,
+  safeguardInstruction,
+  safeguardStep,
+  type SafeguardAlert,
+  type SafeguardRole,
+} from '@/lib/clinical/criticalResultSafeguard';
+import { cn } from '@/lib/utils';
 
 /**
- * Interim S0-08 safeguard, rendered in the status dock on every dashboard page for clinical
- * roles. It cannot be dismissed: it clears only when the laboratory records the
- * read-back, or (for a clinician) when they log receipt, which is audited.
- * See docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md.
+ * Critical results nobody has read back, in the status dock of every page (ADR-0010). It cannot be
+ * dismissed: a result leaves when the read-back is recorded, or for one doctor or nurse when they
+ * say that they have reviewed it, which is logged. See
+ * docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md.
  */
 export function CriticalResultSafeguardBanner() {
-  const { enabled, alerts, isLabOrAdmin, loadError, recordReceipt, isRecording } =
-    useCriticalResultSafeguard();
+  const { role, alerts, isDown, recordReceipt, recordingId } = useCriticalResultSafeguard();
+  const [isListOpen, setIsListOpen] = useState(false);
 
-  if (!enabled || (alerts.length === 0 && !loadError)) return null;
+  if (!role || (alerts.length === 0 && !isDown)) return null;
+  const others = alerts.length - 1;
+
+  const review = async (alert: SafeguardAlert<SafeguardOrder>) => {
+    try {
+      await recordReceipt(alert);
+      toast.success('Your review is recorded. The read-back is still open.');
+    } catch {
+      toast.error('Your review was not recorded. Try again, or phone the laboratory.');
+    }
+  };
 
   return (
-    <section role="alert" aria-live="assertive" aria-label="Unacknowledged critical lab results">
-      {loadError && (
+    // Not atomic: when the minutes change, only the minutes are read out.
+    <section role="alert" aria-atomic="false" aria-label="Critical results without a read-back">
+      {isDown && (
         <div className="flex items-start gap-3 border-t-2 border-critical bg-destructive-subtle px-4 py-3 text-sm lg:px-6">
           <ShieldAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
           <p className="max-w-measure">
-            <strong>Critical-result safeguard unavailable.</strong> Critical lab results cannot be
-            shown here ({loadError}). Follow the telephone escalation procedure and contact the
-            laboratory directly.
+            <strong>Critical-result safeguard unavailable.</strong> Critical results cannot be shown
+            here. Phone the laboratory and radiology to ask for them.
           </p>
         </div>
       )}
-
-      {alerts.map((a) => {
-        const p = a.order.patient;
-        const name = p ? `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() : '';
-        // Escalated results turn solid. The words carry the stage too, so colour is not the only signal.
-        const escalated = a.stage !== 'primary';
-        return (
-          <div
-            key={a.order.id}
-            className={cn(
-              'flex flex-col gap-x-6 gap-y-3 border-t-2 border-critical px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between lg:px-6',
-              escalated
-                ? 'bg-critical text-critical-foreground'
-                : 'bg-destructive-subtle text-foreground'
-            )}
-          >
-            <div className="flex min-w-0 items-start gap-3">
-              <OctagonAlert
-                className={cn('mt-0.5 size-5 shrink-0', !escalated && 'text-destructive')}
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-baseline gap-x-2 font-semibold">
-                  <span>Critical result: {a.order.test_name}</span>
-                  {name && <span>{name}</span>}
-                  {p?.mrn && <span className="identifier font-normal">{p.mrn}</span>}
-                </p>
-                {a.order.result_notes && <p>{a.order.result_notes}</p>}
-                <p>
-                  <strong className="font-semibold">{STAGE_LABEL[a.stage]}.</strong> Open{' '}
-                  {a.minutesOpen} min, no read-back recorded.{' '}
-                  {stageInstruction(a.stage, isLabOrAdmin)}
-                </p>
-              </div>
-            </div>
-            {isLabOrAdmin ? (
-              <Button asChild variant={escalated ? 'outline' : 'destructive'} className="shrink-0">
-                <Link to="/laboratory">
-                  <PhoneCall aria-hidden="true" />
-                  Record read-back
-                </Link>
-              </Button>
-            ) : (
-              <Button
-                variant={escalated ? 'outline' : 'destructive'}
-                className="shrink-0"
-                loading={isRecording}
-                onClick={async () => {
-                  try {
-                    await recordReceipt(a);
-                    toast.success(
-                      'Receipt recorded. The laboratory still needs to record the read-back.'
-                    );
-                  } catch (err) {
-                    toast.error(
-                      `Receipt not recorded: ${err instanceof Error ? err.message : String(err)}. Phone the laboratory.`
-                    );
-                  }
-                }}
-              >
-                I have reviewed this result
-              </Button>
-            )}
-          </div>
-        );
-      })}
+      {alerts.map((alert, index) => (
+        <CriticalResult
+          key={alert.order.id}
+          alert={alert}
+          role={role}
+          className={index > 0 && !isListOpen ? 'max-sm:hidden' : undefined}
+          isRecording={recordingId === alert.order.id}
+          onReviewed={() => void review(alert)}
+        />
+      ))}
+      {others > 0 && (
+        <button
+          type="button"
+          aria-expanded={isListOpen}
+          onClick={() => setIsListOpen((isOpen) => !isOpen)}
+          className="flex w-full items-center justify-center gap-2 border-t bg-card px-4 py-2 text-sm font-medium sm:hidden"
+        >
+          {isListOpen
+            ? 'Show only the oldest'
+            : `Show ${others} more critical ${others === 1 ? 'result' : 'results'}`}
+          <Chevron isOpen={isListOpen} />
+        </button>
+      )}
     </section>
+  );
+}
+
+const Chevron = ({ isOpen }: { isOpen: boolean }) => (
+  <ChevronDown
+    className={cn('size-4 transition-transform duration-press', !isOpen && 'rotate-180')}
+    aria-hidden="true"
+  />
+);
+
+interface CriticalResultProps {
+  alert: SafeguardAlert<SafeguardOrder>;
+  role: SafeguardRole;
+  className?: string;
+  isRecording: boolean;
+  onReviewed: () => void;
+}
+
+/** Three short lines on a phone, two on a wide screen. "More" shows the rest in the same place. */
+function CriticalResult({
+  alert: { order, stage, minutesOpen, isOrderingClinician },
+  role,
+  className,
+  isRecording,
+  onReviewed,
+}: CriticalResultProps) {
+  const id = useId();
+  const [isOpen, setIsOpen] = useState(false);
+  const isScan = isImaging(order);
+  const { patient } = order;
+  const name = patient ? fullName(patient) : 'Name not recorded';
+  // Escalated results turn solid. The words carry the stage too, so colour is not the only signal.
+  const isEscalated = stage !== 'primary';
+  const openFor = criticalSince(order) === null ? null : inMinutes(minutesOpen);
+  const instruction = safeguardInstruction({
+    role,
+    minutesOpen,
+    isOrderingClinician,
+    from: isScan ? 'radiology' : 'the laboratory',
+  });
+  const placed = 'shrink-0 sm:col-start-3 sm:row-span-2 sm:row-start-1';
+  const solid = isEscalated ? 'outline' : 'destructive';
+
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t-2 border-critical px-4 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-y-0 sm:py-3 lg:px-6',
+        isEscalated ? 'bg-critical text-critical-foreground' : 'bg-destructive-subtle',
+        className
+      )}
+    >
+      <div className="contents sm:flex sm:min-w-0 sm:items-baseline sm:gap-x-3">
+        <p className="line-clamp-2 min-w-0 break-words font-semibold sm:line-clamp-1">
+          <OctagonAlert
+            className={cn(
+              'mr-2 inline size-4 align-[-0.15em] max-sm:hidden',
+              !isEscalated && 'text-destructive'
+            )}
+            aria-hidden="true"
+          />
+          Critical: {criticalHeadline(order)}
+        </p>
+        <p className="col-span-2 min-w-0 break-words sm:shrink-0">
+          {name} {patient?.mrn && <span className="identifier ml-1">{patient.mrn}</span>}
+        </p>
+      </div>
+
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? id : undefined}
+        onClick={() => setIsOpen(!isOpen)}
+        className={cn(
+          '-my-1.5 -mr-2 px-2 max-sm:col-start-2 max-sm:row-start-1 sm:row-span-2 sm:m-0',
+          isEscalated &&
+            'text-critical-foreground hover:bg-critical-foreground/15 hover:text-critical-foreground'
+        )}
+      >
+        {isOpen ? 'Less' : 'More'} <span className="sr-only">about {order.test_name}</span>
+        <Chevron isOpen={isOpen} />
+      </Button>
+
+      <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:contents">
+        <p className="tabular-nums sm:col-start-1 sm:row-start-2">
+          <span className="sm:hidden">{openFor ?? 'Time not known'}, not confirmed</span>
+          <span className="max-sm:hidden">
+            {openFor ? `Open ${openFor}` : 'Time not known'}, no read-back. {instruction}
+          </span>
+        </p>
+        {role === 'lab_technician' || role === 'admin' ? (
+          <Button asChild variant={solid} className={cn(placed, 'touch:min-h-11')}>
+            <Link to={isScan ? '/radiology' : `/laboratory?id=${order.id}&step=read-back`}>
+              {role === 'lab_technician' && <PhoneCall aria-hidden="true" />}
+              {role === 'lab_technician'
+                ? 'Record read-back'
+                : `Open ${isScan ? 'radiology' : 'the laboratory'}`}
+            </Link>
+          </Button>
+        ) : (
+          <Button variant={solid} className={placed} loading={isRecording} onClick={onReviewed}>
+            I have reviewed this result
+          </Button>
+        )}
+      </div>
+
+      {isOpen && (
+        <div id={id} className="col-span-full max-w-measure space-y-1 pb-1 sm:pt-2">
+          <p className="font-medium sm:hidden">{instruction}</p>
+          <p>{safeguardStep(minutesOpen)}</p>
+          {order.result_notes && (
+            <p className="whitespace-pre-line break-words">{order.result_notes}</p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

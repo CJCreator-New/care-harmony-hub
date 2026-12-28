@@ -3,7 +3,7 @@
 -- Migration  : 20261105000007_state_machines.sql
 -- Task       : S1-02 (DB-10, CLIN-11, CLIN-17, CLIN-20)
 -- What it does: BEFORE UPDATE triggers that enforce the prescription approval, prescription status and discharge workflow state machines; partially_dispensed and completed_ama added to the status checks.
--- GATE: Behaviour change. Prescription approval is pharmacist-only for end users, and pending to dispensed is refused. The client flows that still do this (PrescriptionDispensingEngine, usePrescriptions dispense, admin approve in the client state machine) fail after this part. Do not run this part until those code paths are fixed (20261105000007.README.md, code paths that violate the machine).
+-- GATE: Behaviour change. Prescription approval is pharmacist-only for end users, and pending to dispensed is refused. Run 20261228_doctor.sql straight after this part: without it the doctor cannot answer a question from the pharmacy, and the pharmacist cannot ask one after the check.
 -- Source lines: 1-409
 -- This part is the whole migration.
 -- Transaction: the whole migration is one BEGIN/COMMIT, so a failure rolls it back

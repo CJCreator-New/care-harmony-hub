@@ -320,13 +320,13 @@ describe('suppliers', () => {
 });
 
 describe('what is on its way', () => {
-  it('knows the last supplier and what is still to come', () => {
+  it('knows the last supplier with the price, and what is still to come', () => {
     const products = stockProducts([
       medication('met', 'Metformin'),
       medication('met-2', 'Metformin', { batch_number: 'B2' }),
       medication('ins', 'Insulin'),
     ]);
-    const { onOrder, supplierOf } = orderHistory(
+    const { onOrder, lastOrder } = orderHistory(
       [
         order({ id: 'o3', status: 'cancelled', supplier_id: 's9' }),
         order({
@@ -339,7 +339,7 @@ describe('what is on its way', () => {
       products
     );
     expect([...onOrder]).toEqual([[products[0].key, 70]]);
-    expect([...supplierOf]).toEqual([[products[0].key, 's2']]);
+    expect([...lastOrder]).toEqual([[products[0].key, { supplierId: 's2', unitPrice: 2 }]]);
   });
 
   it('finds the stock item of a line, and does not guess between two', () => {

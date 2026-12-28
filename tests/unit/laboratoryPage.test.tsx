@@ -37,6 +37,13 @@ vi.mock('@/components/layout/DashboardLayout', () => ({
   DashboardLayout: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
 
+// jsdom has no layout, and a radio button in a form asks for its size.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 const DOCTOR = {
   id: 'doctor-profile',
   user_id: 'doctor-user',
@@ -103,12 +110,18 @@ beforeEach(() => {
   invoke.mockReset().mockResolvedValue({ data: { success: true, critical: false }, error: null });
   db.respond(({ table, operation, payload, filters }) => {
     if (table === 'profiles') return { data: [DOCTOR] };
+    if (table === 'patients') return { data: [PATIENT] };
     if (table !== 'lab_orders') return undefined;
     const wanted = (column: string) =>
       filters.find(
         ([method, name]) => (method === 'eq' || method === 'in') && name === column
       )?.[2];
     const id = wanted('id');
+    if (operation === 'insert') {
+      return refuses
+        ? { error: { code: '42501', message: 'row-level security' } }
+        : { data: { id: 'new-order', ...[payload].flat()[0] } };
+    }
     if (operation === 'update') {
       if (refuses) return { data: null };
       stored = stored.map((row) =>
@@ -409,6 +422,78 @@ describe('who sees what', () => {
     expect(screen.queryByRole('cell', { name: /^Potassium/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show all orders' }));
     expect(await row('Potassium')).toBeInTheDocument();
+  });
+
+  it('opens the read-back at once from the bar for critical results', async () => {
+    window.history.replaceState(null, '', '/laboratory?id=order-1&step=read-back');
+    stored = [
+      order('order-1', { status: 'completed', is_critical: true, completed_at: minutesAgo(8) }),
+    ];
+    render(<LaboratoryPage />);
+    expect(await screen.findByRole('dialog', { name: 'Record the read-back' })).toBeInTheDocument();
+  });
+
+  it('sends a link to a scan on to radiology', async () => {
+    window.history.replaceState(null, '', '/laboratory?id=order-1');
+    stored = [order('order-1', { test_name: 'CT head', test_category: 'Radiology' })];
+    render(<LaboratoryPage />);
+    expect(await screen.findByRole('link', { name: 'Open radiology' })).toHaveAttribute(
+      'href',
+      '/radiology'
+    );
+    expect(screen.queryByRole('button', { name: /Collect sample/ })).not.toBeInTheDocument();
+  });
+
+  describe('a doctor who orders a test', () => {
+    const openForm = async () => {
+      role.current = 'doctor';
+      render(<LaboratoryPage />);
+      await userEvent.click(await screen.findByRole('button', { name: 'New lab order' }));
+      const form = within(await dialog());
+      await userEvent.type(form.getByRole('searchbox'), 'Ravi');
+      await userEvent.click(await form.findByRole('button', { name: /Ravi Kumar/ }));
+      return form;
+    };
+
+    it('sends the patient, the test and the note, on real columns', async () => {
+      const form = await openForm();
+      const send = form.getByRole('button', { name: 'Send order' });
+      expect(send).toBeDisabled();
+      await userEvent.type(form.getByRole('textbox', { name: 'Test *' }), 'Serum potassium');
+      await userEvent.click(form.getByRole('radio', { name: 'Urgent' }));
+      await userEvent.type(form.getByRole('textbox', { name: /Note/ }), 'On spironolactone');
+      await userEvent.click(send);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      const [written] = [db.find('lab_orders', 'insert')[0].payload].flat();
+      expect(schemaProblems('lab_orders', written!, 'insert')).toEqual([]);
+      expect(written).toMatchObject({
+        patient_id: PATIENT.id,
+        test_name: 'Serum potassium',
+        priority: 'urgent',
+        status: 'pending',
+        result_notes: 'On spironolactone',
+      });
+      expect(triggerWorkflow).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'lab.order_created', priority: 'urgent' })
+      );
+    });
+
+    it('keeps the form and says so when the order was not saved', async () => {
+      refuses = true;
+      const form = await openForm();
+      await userEvent.type(form.getByRole('textbox', { name: 'Test *' }), 'Serum potassium');
+      await userEvent.click(form.getByRole('button', { name: 'Send order' }));
+      expect(await form.findByText(/^Not saved\./)).toBeInTheDocument();
+      expect(form.getByRole('textbox', { name: 'Test *' })).toHaveValue('Serum potassium');
+      expect(triggerWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('sends a scan to the page that asks about contrast', async () => {
+      const form = await openForm();
+      await userEvent.type(form.getByRole('textbox', { name: 'Test *' }), 'CT head');
+      expect(form.getByRole('link', { name: 'Radiology' })).toHaveAttribute('href', '/radiology');
+      expect(form.getByRole('button', { name: 'Send order' })).toBeDisabled();
+    });
   });
 
   it('says that the list did not load instead of showing none', async () => {

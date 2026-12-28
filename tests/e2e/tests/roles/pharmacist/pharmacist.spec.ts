@@ -25,7 +25,7 @@ test.describe('Pharmacist Role @pharmacist @role', () => {
   // ── Dashboard smoke ───────────────────────────────────────────────────────
 
   test.describe('Dashboard Access @smoke', () => {
-    test('should land on pharmacist dashboard after login', async ({ page }) => {
+    test('should land on pharmacist dashboard after login', async () => {
       const loaded = await dashboard.isDashboardLoaded();
       expect(loaded).toBeTruthy();
     });

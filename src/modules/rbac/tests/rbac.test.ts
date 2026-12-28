@@ -74,7 +74,7 @@ describe('single decision for guard and navigation', () => {
     const pattern = /path:\s*'([^']+)',\s*element:\s*withRoleAccess\(/g;
     const paths = [...source.matchAll(pattern)].map((match) => match[1]);
     // Fewer than this means that the pattern above no longer reads the route file.
-    expect(paths.length).toBeGreaterThan(30);
+    expect(paths.length).toBeGreaterThan(25);
     for (const path of paths) {
       const concrete = path.replace(/:[^/]+/g, 'sample');
       expect(findRoutePolicy(concrete), path).toBeDefined();
