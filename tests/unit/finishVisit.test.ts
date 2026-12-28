@@ -5,6 +5,7 @@ import {
   isSentLabOrder,
   isSentPrescription,
   type FinishSteps,
+  type SentPrescription,
   type VisitOrders,
 } from '@/components/consultations/finishVisit';
 
@@ -33,12 +34,14 @@ const orders = (): VisitOrders => ({
 
 /** Steps that keep what they were given, like the database does. */
 function world(
-  fail: Partial<Record<'lab' | 'prescription' | 'close' | 'keep' | 'find', string>> = {}
+  fail: Partial<
+    Record<'lab' | 'prescription' | 'close' | 'keep' | 'find' | 'withdraw', string>
+  > = {}
 ) {
   const log: string[] = [];
   const db = {
     labOrders: [{ id: 'lab-0', test_name: 'CBC' }] as { id: string; test_name: string }[],
-    prescriptions: [] as { id: string; medicines: string[] }[],
+    prescriptions: [] as SentPrescription[],
   };
   const stopIf = (name: keyof typeof fail) => {
     if (fail[name]) throw new Error(fail[name]);
@@ -55,9 +58,14 @@ function world(
     sendPrescription: vi.fn(async (items) => {
       stopIf('prescription');
       const id = `rx-${db.prescriptions.length + 1}`;
-      db.prescriptions.push({ id, medicines: items.map((item) => item.medication_name) });
+      db.prescriptions.push({ id, medicines: items.map((item) => ({ ...item })) });
       log.push('prescription');
       return id;
+    }),
+    withdrawPrescription: vi.fn(async (id) => {
+      stopIf('withdraw');
+      db.prescriptions = db.prescriptions.filter((one) => one.id !== id);
+      log.push(`withdraw ${id}`);
     }),
     keepOrders: vi.fn(async () => (stopIf('keep'), void log.push('keep'))),
     close: vi.fn(async () => (stopIf('close'), void log.push('close'))),
@@ -122,6 +130,43 @@ describe('finishVisit', () => {
     expect(second.orders.prescriptions.every(isSentPrescription)).toBe(true);
   });
 
+  describe('when the dose changed after a try whose marks were lost', () => {
+    const afterLostTry = async () => {
+      const visit = world({ close: 'connection lost', keep: 'connection lost' });
+      await finishVisit(orders(), visit.steps);
+      visit.fail.close = undefined;
+      visit.log.length = 0;
+      const changed = orders();
+      changed.prescriptions[0].dosage = '2 capsules';
+      return { ...visit, changed };
+    };
+
+    it('takes the old prescription back before it sends the new one', async () => {
+      const { steps, db, log, changed } = await afterLostTry();
+      const result = await finishVisit(changed, steps);
+      expect(result.done).toBe(true);
+      expect(log).toEqual(['withdraw rx-1', 'prescription', 'close']);
+      expect(db.prescriptions).toHaveLength(1);
+      expect(db.prescriptions[0].medicines.map((item) => item.dosage)).toEqual([
+        '2 capsules',
+        '1 tablet',
+      ]);
+    });
+
+    it('leaves the note open and sends nothing when the pharmacy has started on it', async () => {
+      const { steps, fail, log, changed } = await afterLostTry();
+      fail.withdraw = 'The pharmacy has started on it.';
+      const result = await finishVisit(changed, steps);
+      expect(result).toMatchObject({
+        done: false,
+        notSaved: [
+          { why: expect.stringContaining('sent earlier as: Amoxicillin 500 mg, 1 capsule') },
+        ],
+      });
+      expect(log).toEqual([]);
+    });
+  });
+
   it('sends nothing when it cannot see what was sent before', async () => {
     const { steps, log } = world({ find: 'connection lost' });
     const result = await finishVisit(orders(), steps);
@@ -158,7 +203,12 @@ describe('claimSentOrders', () => {
   it('leaves a medicine alone that no saved prescription names', () => {
     const { prescriptions } = claimSentOrders(orders(), {
       labOrders: [],
-      prescriptions: [{ id: 'rx-9', medicines: ['amoxicillin 500 MG'] }],
+      prescriptions: [
+        {
+          id: 'rx-9',
+          medicines: [{ ...orders().prescriptions[0], medication_name: 'amoxicillin 500 MG' }],
+        },
+      ],
     });
 
     expect(prescriptions.map((item) => item.prescriptionId)).toEqual(['rx-9', undefined]);

@@ -138,6 +138,24 @@ export interface BookingResult {
   requestStillOpen?: boolean;
 }
 
+/** Two desks answered one request. The first answer stands, and this booking is taken back. */
+async function answeredByAnother(bookedNow: string | null, when: string): Promise<never> {
+  if (bookedNow) {
+    const { data, error } = await supabase
+      .from('appointments')
+      .update({ status: 'cancelled', cancellation_reason: 'The request was already answered' })
+      .eq('id', bookedNow)
+      .select('id')
+      .maybeSingle();
+    if (error || !data)
+      throw new Error(
+        `Someone answered this request a moment ago, and your booking on ${when} is still there. Cancel it in Appointments.`
+      );
+    await releaseSlot(bookedNow);
+  }
+  throw new Error('Someone answered this request a moment ago. Your booking was not kept.');
+}
+
 /** Books, moves, or answers a portal request with an appointment. Throws when nothing was booked. */
 export function useBookAppointment() {
   const queryClient = useQueryClient();
@@ -265,9 +283,27 @@ export function useBookAppointment() {
             reviewed_at: new Date().toISOString(),
           })
           .eq('id', requestId)
+          // Only one desk can answer it: the second one changes nothing here.
+          .in('status', OPEN_REQUEST)
           .select('id')
           .maybeSingle();
         requestStillOpen = !closed;
+        if (!closed) {
+          const { data: request } = await supabase
+            .from('appointment_requests')
+            .select('status, created_appointment_id')
+            .eq('id', requestId)
+            .maybeSingle();
+          if (request && !OPEN_REQUEST.includes(request.status)) {
+            // The answer to our own update may have been lost on the way back.
+            if (request.created_appointment_id !== appointmentId)
+              return answeredByAnother(
+                alreadyBooked || booking.appointmentId ? null : appointmentId!,
+                dayAndTime(day, time)
+              );
+            requestStillOpen = false;
+          }
+        }
         if (error) console.error('Request not closed:', sanitizeForLog(error.message));
       }
 

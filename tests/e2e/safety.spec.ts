@@ -211,3 +211,25 @@ test('safety: a high-alert medicine waits for a second nurse', async ({ hospital
     expect.objectContaining({ status: 'given', witness_id: SECOND_NURSE.profileId }),
   ]);
 });
+
+test('safety: a dose that is corrected after a broken connection replaces the first one', async ({
+  hospital,
+}) => {
+  const { db } = hospital;
+  const page = await openTreatment(hospital, thomas);
+  // It reached the pharmacy, but the note does not know: the connection broke in between.
+  const first = seedPrescription(hospital, thomas, MEDICINES.paracetamol);
+  Object.assign(db.find('prescriptions', { id: first.id })[0], {
+    status: 'pending',
+    consultation_id: page.url().split('/').pop(),
+  });
+
+  await prescribe(page, MEDICINES.paracetamol);
+  await complete(page);
+  await expect(page.getByText(/Sent to the pharmacy: Paracetamol/)).toBeVisible();
+
+  const [old, corrected, ...more] = db.find('prescriptions', { patient_id: thomas.id });
+  expect(old).toMatchObject({ id: first.id, status: 'cancelled' });
+  expect(corrected).toMatchObject({ status: 'pending' });
+  expect(more).toEqual([]);
+});

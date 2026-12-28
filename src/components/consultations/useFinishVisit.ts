@@ -23,6 +23,7 @@ import {
   type LabOrderDraft,
   type PrescriptionDraft,
   type SentOrders,
+  type VisitOrders,
 } from './finishVisit';
 import type { VisitNote } from './useVisitDraft';
 
@@ -46,16 +47,18 @@ interface FinishVisitOptions {
 }
 
 /** The orders of this visit that the hospital already has. */
-async function findSent(consultationId: string): Promise<SentOrders> {
+async function findSent(consultationId: string) {
   const [labs, prescriptions] = await Promise.all([
     supabase
       .from('lab_orders')
-      .select('id, test_name')
+      .select('id, test_name, priority')
       .eq('consultation_id', consultationId)
       .neq('status', 'cancelled'),
     supabase
       .from('prescriptions')
-      .select('id, prescription_items(medication_name)')
+      .select(
+        'id, prescription_items(medication_id, medication_name, dosage, frequency, duration, quantity, instructions)'
+      )
       .eq('consultation_id', consultationId)
       .neq('status', 'cancelled'),
   ]);
@@ -66,10 +69,49 @@ async function findSent(consultationId: string): Promise<SentOrders> {
     prescriptions: (prescriptions.data ?? [])
       .map(({ id, prescription_items }) => ({
         id,
-        medicines: prescription_items.map((item) => item.medication_name),
+        medicines: prescription_items ?? [],
       }))
       .filter(({ medicines }) => medicines.length > 0),
-  };
+  } satisfies SentOrders;
+}
+
+/** Takes back a prescription that nobody at the pharmacy has started on. */
+async function withdrawPrescription(id: string) {
+  const { data, error } = await supabase
+    .from('prescriptions')
+    .update({ status: 'cancelled' })
+    .eq('id', id)
+    .eq('status', 'pending')
+    .select('id');
+  if (error) throw error;
+  if (!data?.length)
+    throw new Error(
+      'The pharmacy has started on an earlier version. Phone them, or put the details back as they were.'
+    );
+}
+
+/** What the hospital has from this visit and the note does not say. Somebody has to phone. */
+async function notInNote(consultationId: string, orders: VisitOrders) {
+  const sent = await findSent(consultationId).catch(() => null);
+  if (!sent) return ['Could not check the orders once more. Look at them in the patient record.'];
+  const known = new Set(orders.prescriptions.map((item) => item.prescriptionId));
+  return [
+    ...sent.prescriptions
+      .filter(({ id }) => !known.has(id))
+      .map(
+        ({ medicines }) =>
+          `The pharmacy also has ${medicines.map((item) => item.medication_name).join(', ')} from this visit, which is not in your note. Phone the pharmacy.`
+      ),
+    ...orders.lab_orders.flatMap((order) => {
+      const saved = sent.labOrders.find(({ id }) => id === order.labOrderId);
+      const wanted = LAB_PRIORITY[order.priority] ?? 'normal';
+      return saved?.priority && saved.priority !== wanted
+        ? [
+            `The laboratory has ${order.test} as ${saved.priority}, not ${wanted}. Phone the laboratory.`,
+          ]
+        : [];
+    }),
+  ];
 }
 
 /** Sends the orders, closes the note, then lets everybody else know. See `finishVisit`. */
@@ -276,6 +318,7 @@ export function useFinishVisit({ consultation, visit, orderSafety }: FinishVisit
           findSent: () => findSent(consultation.id),
           sendLabOrder: (order) => sendLabOrder(consultation, order),
           sendPrescription: (items) => sendPrescription(consultation, items, receipt),
+          withdrawPrescription,
           keepOrders: (orders) => {
             visit.update('prescriptions', orders.prescriptions);
             visit.update('lab_orders', orders.lab_orders);
@@ -300,7 +343,12 @@ export function useFinishVisit({ consultation, visit, orderSafety }: FinishVisit
       );
       setOutcome({
         ...result,
-        followUps: result.done ? await afterClosing(consultation, result.orders) : [],
+        followUps: result.done
+          ? [
+              ...(await notInNote(consultation.id, result.orders)),
+              ...(await afterClosing(consultation, result.orders)),
+            ]
+          : [],
       });
     } finally {
       running.current = false;

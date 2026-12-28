@@ -1,4 +1,4 @@
-import { choose, expect, PATIENTS, PEOPLE, test } from './support/test';
+import { choose, expect, HOSPITAL_ID, PATIENTS, PEOPLE, test } from './support/test';
 
 /** Journey: a patient asks for a visit at home, the front desk gives a time, the patient sees it. */
 test('portal: request a visit, get a time @phone', async ({ hospital }) => {
@@ -50,4 +50,34 @@ test('portal: request a visit, get a time @phone', async ({ hospital }) => {
     await home.reload();
     await expect(home.getByText('Thu 19 Mar 2026, 11:15')).toBeVisible();
   });
+});
+
+test('portal: two desks answer one request, and the patient gets one appointment', async ({
+  hospital,
+}) => {
+  const { db } = hospital;
+  const request = db.seed('appointment_requests', {
+    hospital_id: HOSPITAL_ID,
+    patient_id: PATIENTS.kavitha.id,
+    appointment_type: 'follow_up',
+    preferred_date: '2026-03-19',
+    status: 'pending',
+  });
+  const desk = await hospital.openAs('receptionist');
+  // The other desk is faster, after this one has checked that the request is open.
+  await desk.route(/rest\/v1\/appointments/, async (route) => {
+    if (route.request().method() === 'POST')
+      Object.assign(db.find('appointment_requests', { id: request.id })[0], { status: 'approved' });
+    await route.fallback();
+  });
+  await desk
+    .getByRole('button', { name: `Confirm the request from ${PATIENTS.kavitha.name}` })
+    .click();
+  const dialog = desk.getByRole('dialog');
+  await choose(dialog, /^Doctor/, /Ananya Iyer/);
+  await dialog.getByLabel(/^Time/).fill('11:15');
+  await dialog.getByRole('button', { name: 'Book appointment' }).click();
+
+  await expect(desk.getByText(/Your booking was not kept/).first()).toBeVisible();
+  expect(db.rows('appointments').map((one) => one.status)).toEqual(['cancelled']);
 });

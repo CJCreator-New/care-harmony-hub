@@ -321,6 +321,34 @@ describe('confirming a portal request', () => {
     await expect(book({ requestId: 'r1' })).resolves.toMatchObject({ requestStillOpen: true });
   });
 
+  describe('when another desk answers it at the same moment', () => {
+    const answeredWith = (created_appointment_id: string | null) => {
+      const answers = world();
+      let reads = 0;
+      db.respond((call) => {
+        if (call.table !== 'appointment_requests') return answers(call);
+        if (call.operation === 'update') return { data: null };
+        return reads++ ? { data: { status: 'approved', created_appointment_id } } : answers(call);
+      });
+    };
+
+    it('takes its own booking back and tells the patient nothing', async () => {
+      answeredWith('theirs');
+      await expect(book({ requestId: 'r1' })).rejects.toThrow('Your booking was not kept');
+      const { payload, filters } = only('appointments', 'update');
+      expect(payload).toMatchObject({ status: 'cancelled' });
+      expect(schemaProblems('appointments', payload!, 'update')).toEqual([]);
+      expect(filters).toContainEqual(['eq', 'id', 'new']);
+      expect(db.find('notifications', 'insert')).toHaveLength(0);
+    });
+
+    it('keeps the booking when the answer was its own', async () => {
+      answeredWith('new');
+      await expect(book({ requestId: 'r1' })).resolves.toMatchObject({ requestStillOpen: false });
+      expect(db.find('appointments', 'update')).toHaveLength(0);
+    });
+  });
+
   it('does not book twice when Confirm is pressed again after that', async () => {
     db.respond(
       world({
