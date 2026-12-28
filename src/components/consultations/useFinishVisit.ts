@@ -102,6 +102,12 @@ async function notInNote(consultationId: string, orders: VisitOrders) {
         ({ medicines }) =>
           `The pharmacy also has ${medicines.map((item) => item.medication_name).join(', ')} from this visit, which is not in your note. Phone the pharmacy.`
       ),
+    ...sent.labOrders
+      .filter(({ id }) => !orders.lab_orders.some((order) => order.labOrderId === id))
+      .map(
+        ({ test_name }) =>
+          `The laboratory also has ${test_name} from this visit, which is not in your note. Phone the laboratory.`
+      ),
     ...orders.lab_orders.flatMap((order) => {
       const saved = sent.labOrders.find(({ id }) => id === order.labOrderId);
       const wanted = LAB_PRIORITY[order.priority] ?? 'normal';

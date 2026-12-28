@@ -174,6 +174,22 @@ describe('finishing a visit', () => {
     });
   });
 
+  it('names a test and a medicine that were sent but are not in the note any more', async () => {
+    db.rows.lab_orders.push({ id: 'lab-9', test_name: 'Lipid profile' });
+    db.rows.prescriptions = [
+      { id: 'rx-9', prescription_items: [{ medication_name: 'Ibuprofen 400 mg' }] },
+    ];
+    const { result } = open();
+    await act(() => result.current.finish());
+    expect(result.current.outcome).toMatchObject({
+      done: true,
+      followUps: [
+        expect.stringContaining('The pharmacy also has Ibuprofen 400 mg'),
+        expect.stringContaining('The laboratory also has Lipid profile'),
+      ],
+    });
+  });
+
   it('orders a test once when it was already sent from the note', async () => {
     const { result } = open();
     await act(() => result.current.finish());
