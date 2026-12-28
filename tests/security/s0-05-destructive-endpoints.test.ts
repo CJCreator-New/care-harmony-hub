@@ -51,7 +51,9 @@ describe('EDGE-02: backup-manager is retired', () => {
   });
 
   it('has no service-role client, table access, storage access or delete', () => {
-    expect(fn).not.toMatch(/SERVICE_ROLE_KEY|createClient|\.from\(|\.storage|\.delete\(|\.insert\(/);
+    expect(fn).not.toMatch(
+      /SERVICE_ROLE_KEY|createClient|\.from\(|\.storage|\.delete\(|\.insert\(/
+    );
   });
 
   it('has no client caller or admin UI', () => {
@@ -76,13 +78,17 @@ describe('DB-04: audit purge and test-fixture RPCs are gone', () => {
     ];
     const offenders = files.filter((f) => {
       const sql = read(f).replace(/--[^\n]*/g, ' ');
-      return names.some((n) => new RegExp(`CREATE\\s+(OR\\s+REPLACE\\s+)?FUNCTION\\s+(public\\.)?${n}\\b`, 'i').test(sql));
+      return names.some((n) =>
+        new RegExp(`CREATE\\s+(OR\\s+REPLACE\\s+)?FUNCTION\\s+(public\\.)?${n}\\b`, 'i').test(sql)
+      );
     });
     expect(offenders).toEqual([]);
   });
 
   it('the pending migration revokes and drops every overload, then verifies', () => {
-    const sql = read('supabase/pending-migrations/20261105000005_neutralize_destructive_endpoints.sql');
+    const sql = read(
+      'supabase/pending-migrations/20261105000005_neutralize_destructive_endpoints.sql'
+    );
     for (const n of names) expect(sql).toContain(`'${n}'`);
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION %s FROM PUBLIC/);
     expect(sql).toMatch(/DROP FUNCTION %s/);
@@ -160,14 +166,40 @@ describe('EDGE-01: fhir-integration is confined to the caller hospital', () => {
 describe('DB-11: migrations do not mutate or delete PHI without review', () => {
   // Tables holding patient, clinical, financial, identity or audit data.
   const PHI_TABLES = new Set([
-    'patients', 'patient_queue', 'patient_consents', 'consents', 'appointments',
-    'consultations', 'prescriptions', 'prescription_items', 'medications',
-    'lab_orders', 'lab_results', 'lab_samples', 'medical_records', 'vital_signs',
-    'clinical_notes', 'documents', 'patient_documents', 'invoices', 'invoice_items',
-    'payments', 'insurance_claims', 'messages', 'profiles', 'user_roles',
-    'audit_log', 'audit_logs', 'activity_logs', 'prescription_audit',
-    'invoice_adjustment_audit', 'lab_result_audit', 'triage_assessments',
-    'discharge_workflows', 'care_plans', 'shift_handovers',
+    'patients',
+    'patient_queue',
+    'patient_consents',
+    'consents',
+    'appointments',
+    'consultations',
+    'prescriptions',
+    'prescription_items',
+    'medications',
+    'lab_orders',
+    'lab_results',
+    'lab_samples',
+    'medical_records',
+    'vital_signs',
+    'clinical_notes',
+    'documents',
+    'patient_documents',
+    'invoices',
+    'invoice_items',
+    'payments',
+    'insurance_claims',
+    'messages',
+    'profiles',
+    'user_roles',
+    'audit_log',
+    'audit_logs',
+    'activity_logs',
+    'prescription_audit',
+    'invoice_adjustment_audit',
+    'lab_result_audit',
+    'triage_assessments',
+    'discharge_workflows',
+    'care_plans',
+    'shift_handovers',
   ]);
 
   // Reviewed in S0-05: non-destructive backfills of derived or new columns.
@@ -180,11 +212,18 @@ describe('DB-11: migrations do not mutate or delete PHI without review', () => {
     '20260622000001_enforce_2fa_for_clinical_roles.sql': ['UPDATE profiles'],
     '20260622000002_prescription_items_hospital_id.sql': ['UPDATE prescription_items'],
     '20260622000004_audit_logs_hospital_id_not_null.sql': ['UPDATE audit_logs'],
+    // Fills the four sign-off columns the same file adds, from the step each discharge had already
+    // reached. No existing column changes, and drafts and cancelled discharges are left out.
+    '20261113000001_adr_0012_0015_flow_optimization.sql': ['UPDATE discharge_workflows'],
   };
 
-  const DML = /(?:^|;|\))\s*(UPDATE\s+(?:ONLY\s+)?|DELETE\s+FROM\s+(?:ONLY\s+)?|TRUNCATE\s+(?:TABLE\s+)?)(?:"?public"?\.)?"?([a-z_]+)"?/gi;
+  const DML =
+    /(?:^|;|\))\s*(UPDATE\s+(?:ONLY\s+)?|DELETE\s+FROM\s+(?:ONLY\s+)?|TRUNCATE\s+(?:TABLE\s+)?)(?:"?public"?\.)?"?([a-z_]+)"?/gi;
 
-  const files = [...migrationFiles('supabase/migrations'), ...migrationFiles('supabase/pending-migrations')];
+  const files = [
+    ...migrationFiles('supabase/migrations'),
+    ...migrationFiles('supabase/pending-migrations'),
+  ];
 
   it('finds the migrations to scan', () => {
     expect(files.length).toBeGreaterThan(10);
@@ -216,7 +255,7 @@ describe('DB-11: migrations do not mutate or delete PHI without review', () => {
       expect(sql).not.toMatch(/\b(UPDATE|DELETE|TRUNCATE|INSERT)\b/i);
     }
     expect(topLevelSql(read('supabase/migrations/20260204000001_core_schema.sql'))).not.toMatch(
-      /DELETE\s+FROM\s+public\.consultations/i,
+      /DELETE\s+FROM\s+public\.consultations/i
     );
   });
 

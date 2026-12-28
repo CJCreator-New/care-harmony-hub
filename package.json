@@ -39,6 +39,7 @@
     "test:e2e:full": "playwright test --config=playwright.e2e-full.config.ts",
     "test:e2e:seed": "node scripts/seed-e2e-data.mjs",
     "validate:migrations": "node scripts/validate-migrations.mjs",
+    "docs:data-model": "node scripts/docs/data-model.mjs && prettier --write docs/product/DATA_MODEL.md",
     "db:replay": "node scripts/db/replay-migrations.mjs",
     "db:capture-live": "bash scripts/db/capture-live-schema.sh",
     "prepare": "husky"

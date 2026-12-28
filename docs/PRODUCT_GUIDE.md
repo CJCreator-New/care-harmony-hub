@@ -266,7 +266,7 @@ TanStack Query for caching, retries and optimistic updates. Components never cal
   and clinical tables additionally restrict by role and record ownership.
 - Generated types: `src/integrations/supabase/types.ts` (excluded from lint).
 
-Schema references: `docs/DATABASE.md` and `docs/product/DATA_MODEL.md`
+Schema reference: `docs/product/DATA_MODEL.md`, generated from the live types
 (partially overlapping — see gap G8).
 
 ---

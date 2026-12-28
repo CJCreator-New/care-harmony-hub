@@ -11,13 +11,13 @@ duplicate guides have been removed. Only the documents listed below are kept.
 
 ## Architecture decisions
 
-- [adr/](./adr) — accepted architecture decision records (ADR-0001 to ADR-0015)
+- [adr/](./adr) — accepted architecture decision records (ADR-0001 to ADR-0016)
 
 ## Product and engineering reference
 
 - [RBAC_PERMISSIONS.md](./RBAC_PERMISSIONS.md) — roles, permissions and access control
 - [product/SYSTEM_ARCHITECTURE.md](./product/SYSTEM_ARCHITECTURE.md) — system design and Supabase-native deployment model
-- [product/DATA_MODEL.md](./product/DATA_MODEL.md) — consolidated data model, core schema and relationships
+- [product/DATA_MODEL.md](./product/DATA_MODEL.md) — every table, column and relationship, generated from the live types
 - [product/FRONTEND_DEVELOPMENT.md](./product/FRONTEND_DEVELOPMENT.md) — frontend architecture and patterns
 - [product/DESIGN_SYSTEM.md](./product/DESIGN_SYSTEM.md) — design tokens, components, states, wording and accessibility rules
 - [product/DEVELOPMENT_STANDARDS.md](./product/DEVELOPMENT_STANDARDS.md) — coding standards

@@ -28,8 +28,6 @@ concurrency:
 env:
   # dependency-cruiser 18 (Architecture boundaries) and lint-staged 17 need Node 22 or later.
   NODE_VERSION: '22'
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   type-check:
@@ -94,6 +92,8 @@ jobs:
     timeout-minutes: 20
     # TEST-02 / TEST-10: `npm run test:unit:all` is the whole default vitest suite (every
     # non-E2E file), not the old `src/test` subset. Playwright specs are excluded by vitest.config.ts.
+    # It includes tests/contract: the app may only ask for tables, columns and functions that the
+    # live database has.
     services:
       postgres:
         image: postgres:15-alpine
@@ -274,41 +274,63 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  docker-build:
-    name: Docker build and push
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    needs: [build, bundle-canary]
-    permissions:
-      contents: read
-      packages: write
+  # Every screen, for every role, in a real browser against a stubbed backend: loading, empty,
+  # failed and loaded states, layout shift, keyboard focus, reflow at 320px and 200% zoom, dialogs,
+  # and axe in light and dark. No pixels are compared here, so a new Chromium build cannot fail it.
+  interface-checks:
+    name: Interface checks (${{ matrix.shard }} of 3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/setup-node@v4
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v5
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: States, layout shift, focus, reflow, overlays and accessibility
+        run: >-
+          npm run test:visual -- accessibility focus layout-shift overlays reflow states
+          --shard=${{ matrix.shard }}/3
+      - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha
-      - uses: docker/build-push-action@v5
+          name: interface-report-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 14
+
+  # Pixel comparison. Text is drawn a little differently by each Chromium build, so this runs on
+  # request until its baselines have been made on this runner (docs/operations/CI_REQUIRED_CHECKS.md).
+  visual-baselines:
+    name: Visual baselines (on request)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache,mode=max
-          file: ./Dockerfile
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:visual -- screens
+      - name: Make new baselines when the old ones differ
+        if: failure()
+        run: npm run test:visual:update -- screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-baselines
+          path: |
+            tests/visual/__screenshots__/
+            playwright-report/
+          retention-days: 14
 
   # Single status check for branch protection. Fails unless every gate above succeeded.
   # A skipped or cancelled gate is also a failure.
@@ -329,6 +351,7 @@ jobs:
       - build
       - bundle-canary
       - e2e-smoke
+      - interface-checks
     steps:
       - name: Every required gate must succeed
         env:

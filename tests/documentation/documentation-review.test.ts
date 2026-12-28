@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -9,9 +10,9 @@ describe('Documentation Review Testing', () => {
     it('should have all required documentation files', () => {
       const requiredFiles = [
         'INDEX.md',
-        'DATABASE.md',
+        'product/DATA_MODEL.md',
         'RBAC_PERMISSIONS.md',
-        'SECURITY_ROTATION_GUIDE.md'
+        'SECURITY_ROTATION_GUIDE.md',
       ];
 
       for (const file of requiredFiles) {
@@ -28,7 +29,7 @@ describe('Documentation Review Testing', () => {
         'pharmacist.md',
         'receptionist.md',
         'lab_technician.md',
-        'admin.md'
+        'admin.md',
       ];
 
       for (const workflow of requiredWorkflows) {
@@ -54,7 +55,7 @@ describe('Documentation Review Testing', () => {
 
   describe('Documentation Content Quality', () => {
     it('should have proper markdown formatting', () => {
-      const files = fs.readdirSync(docsPath).filter(file => file.endsWith('.md'));
+      const files = fs.readdirSync(docsPath).filter((file) => file.endsWith('.md'));
 
       for (const file of files) {
         const content = fs.readFileSync(path.join(docsPath, file), 'utf-8');
@@ -66,28 +67,20 @@ describe('Documentation Review Testing', () => {
     });
   });
 
-  describe('API Documentation', () => {
-    it('should document database schema', () => {
-      const databaseDoc = fs.readFileSync(path.join(docsPath, 'DATABASE.md'), 'utf-8');
-
-      // Should document key tables
-      const keyTables = ['patients', 'staff', 'appointments', 'consultations'];
-      for (const table of keyTables) {
-        expect(databaseDoc.includes(table)).toBe(true);
-      }
-    });
-
-    it('should document data relationships', () => {
-      const databaseDoc = fs.readFileSync(path.join(docsPath, 'DATABASE.md'), 'utf-8');
-
-      expect(databaseDoc.includes('foreign key')).toBe(true);
-      expect(databaseDoc.includes('relationship')).toBe(true);
+  describe('Data model', () => {
+    it('is the one generated from the live database types', () => {
+      const run = () =>
+        execFileSync('node', ['scripts/docs/data-model.mjs', '--check'], { encoding: 'utf-8' });
+      expect(run()).toMatch(/matches the types/);
     });
   });
 
   describe('Security Documentation', () => {
     it('should document secret rotation', () => {
-      const rotationDoc = fs.readFileSync(path.join(docsPath, 'SECURITY_ROTATION_GUIDE.md'), 'utf-8');
+      const rotationDoc = fs.readFileSync(
+        path.join(docsPath, 'SECURITY_ROTATION_GUIDE.md'),
+        'utf-8'
+      );
 
       expect(rotationDoc.toLowerCase().includes('rotation')).toBe(true);
     });

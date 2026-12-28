@@ -1,751 +1,1617 @@
-# CareHarmony HIMS - Data Model & Database Schema
-
-**Document Version**: 1.2.1  
-**Last Updated**: April 8, 2026  
-**Schema Generated From**: `supabase/migrations/` (50+ migrations)
-
----
-
-## Database Overview
-
-### Technology Stack
-
-- **Database Engine**: PostgreSQL 15.1+
-- **Hosting**: Supabase (managed PostgreSQL)
-- **Authentication**: Supabase Auth (JWT)
-- **Row-Level Security**: PostgreSQL RLS (50+ policies)
-- **Encryption**: Field-level for PHI + transparent encryption at rest
-- **Type Generation**: Supabase auto-generates TypeScript types
-
-### Multi-Tenancy Model
-
-```
-┌─────────────────────────────────────────────────────┐
-│ HOSPITALS (Tenants)                                │
-├─────────────────────────────────────────────────────┤
-│ id | name | address | phone | settings | created_at│
-└─────────────────────────────────────────────────────┘
-         ↓ owns ↓
-┌─────────────────────────────────────────────────────┐
-│ USERS (Hospital Staff)                              │
-├─────────────────────────────────────────────────────┤
-│ id | hospital_id | email | role | first_name | ... │
-└─────────────────────────────────────────────────────┘
-         ↓ assigned to ↓
-┌─────────────────────────────────────────────────────┐
-│ PATIENTS (Hospital Registrants)                     │
-├─────────────────────────────────────────────────────┤
-│ id | hospital_id | first_name | last_name | dob ... │
-└─────────────────────────────────────────────────────┘
-```
-
-**Rule**: Every table has `hospital_id` FK to `hospitals(id)` for multi-tenancy isolation.
-
----
-
-## Core Entities
-
-### 1. Hospitals
-
-```sql
-CREATE TABLE hospitals (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name VARCHAR(255) NOT NULL UNIQUE,
-  country VARCHAR(2),
-  state_province VARCHAR(128),
-  city VARCHAR(128),
-  address TEXT,
-  phone VARCHAR(20),
-  email VARCHAR(255),
-
-  -- Settings
-  settings JSONB DEFAULT '{}',  -- {timezone, language, currency, ...}
-  branding JSONB DEFAULT '{}',  -- {logo_url, primary_color, ...}
-
-  -- Billing Configuration
-  default_currency VARCHAR(3) DEFAULT 'USD',
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT hospital_name_not_empty CHECK (length(name) > 0)
-);
-```
-
-### 2. Users (Hospital Staff)
-
-```sql
-CREATE TABLE users (
-  id UUID PRIMARY KEY REFERENCES auth.users(id),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-
-  -- Profile
-  email VARCHAR(255) NOT NULL,
-  first_name VARCHAR(128) NOT NULL,
-  last_name VARCHAR(128) NOT NULL,
-  phone VARCHAR(20),
-  photo_url TEXT,
-
-  -- Role & Permissions
-  role VARCHAR(64) NOT NULL CHECK (role IN ('admin', 'doctor', 'nurse', 'pharmacist', 'lab_technician', 'receptionist')),
-  specialization VARCHAR(256),  -- For doctors: "Cardiology", "Pediatrics", etc.
-
-  -- Credentials
-  license_number VARCHAR(64),
-  license_expiry DATE,
-
-  -- Status
-  is_active BOOLEAN DEFAULT true,
-
-  -- Security
-  last_login_at TIMESTAMP,
-  password_changed_at TIMESTAMP,
-
-  -- 2FA & Biometric
-  mfa_enabled BOOLEAN DEFAULT false,
-  biometric_registered BOOLEAN DEFAULT false,
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  created_by UUID,
-  updated_at TIMESTAMP DEFAULT NOW(),
-  deleted_at TIMESTAMP,  -- Soft delete
-
-  CONSTRAINT valid_license CHECK (license_expiry > CURRENT_DATE OR license_expiry IS NULL),
-  CONSTRAINT doctor_has_license CHECK ((role = 'doctor' AND license_number IS NOT NULL) OR role != 'doctor')
-);
-
-CREATE UNIQUE INDEX idx_users_email_hospital ON users(email, hospital_id);
-CREATE INDEX idx_users_role_active ON users(role, is_active, hospital_id);
-```
-
-### 3. Patients
-
-```sql
-CREATE TABLE patients (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-
-  -- Demographics (encrypted PHI)
-  first_name VARCHAR(128) NOT NULL,
-  last_name VARCHAR(128) NOT NULL,
-  date_of_birth DATE NOT NULL,
-  gender CHAR(1) CHECK (gender IN ('M', 'F', 'O')),
-
-  -- Contact
-  email VARCHAR(255),
-  phone VARCHAR(20),
-
-  -- Address (encrypted)
-  address TEXT,
-  city VARCHAR(128),
-  state_province VARCHAR(128),
-  postal_code VARCHAR(20),
-
-  -- Emergency Contact
-  emergency_contact_name VARCHAR(256),
-  emergency_contact_phone VARCHAR(20),
-  emergency_contact_relation VARCHAR(128),
-
-  -- Medical History
-  blood_group VARCHAR(5),  -- O, A, B, AB + Rh
-  drug_allergies JSONB DEFAULT '[]',  -- [{drug: "Penicillin", reaction: "anaphylaxis", onset_date: ...}]
-  medical_conditions JSONB DEFAULT '[]',  -- [{condition: "Diabetes Type 2", diagnosed_date: ...}]
-  current_medications JSONB DEFAULT '[]',  -- Maintained via medication_profile
-
-  -- Insurance
-  primary_insurance_plan VARCHAR(255),
-  primary_member_id VARCHAR(128),
-  secondary_insurance_plan VARCHAR(255),
-  secondary_member_id VARCHAR(128),
-
-  -- Billing
-  credit_balance NUMERIC(12, 2) DEFAULT 0,  -- Prepaid or overpayment
-
-  -- Status
-  status VARCHAR(32) DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive', 'Deceased', 'Transferred')),
-
-  -- Encryption
-  encryption_metadata JSONB DEFAULT '{}',  -- {key_version: 1, algorithm: 'AES-256-GCM'}
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  created_by UUID REFERENCES users(id),
-  updated_at TIMESTAMP DEFAULT NOW(),
-  updated_by UUID REFERENCES users(id),
-  deleted_at TIMESTAMP,  -- Soft delete for HIPAA retention
-
-  CONSTRAINT valid_age CHECK (date_of_birth < CURRENT_DATE - INTERVAL '0 years'),
-  CONSTRAINT non_empty_name CHECK (length(trim(first_name)) > 0 AND length(trim(last_name)) > 0)
-);
-
-CREATE INDEX idx_patients_hospital_id ON patients(hospital_id);
-CREATE INDEX idx_patients_email ON patients(email);
-CREATE INDEX idx_patients_status ON patients(status, hospital_id);
-```
-
----
-
-## Clinical Entities
-
-### 4. Appointments
-
-```sql
-CREATE TABLE appointments (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-
-  -- Appointment Details
-  patient_id UUID NOT NULL REFERENCES patients(id),
-  provider_id UUID NOT NULL REFERENCES users(id),  -- Doctor/provider
-
-  appointment_time TIMESTAMP NOT NULL,
-  duration_minutes INTEGER DEFAULT 30 CHECK (duration_minutes > 0),
-
-  -- Reason for Visit
-  chief_complaint VARCHAR(512),
-  visit_type VARCHAR(32) CHECK (visit_type IN ('Consultation', 'Follow-up', 'Procedure', 'Telehealth')),
-
-  -- Status Workflow
-  status VARCHAR(32) DEFAULT 'Scheduled' CHECK (status IN ('Scheduled', 'Checked In', 'In Progress', 'Completed', 'Cancelled', 'No Show')),
-
-  -- Checkup
-  checked_in_at TIMESTAMP,
-  checked_in_by UUID REFERENCES users(id),  -- Receptionist
-
-  completion
-  completed_at TIMESTAMP,
-
-  -- Cancellation (if applicable)
-  cancelled_at TIMESTAMP,
-  cancelled_by UUID REFERENCES users(id),
-  cancellation_reason VARCHAR(512),
-
-  -- Notes
-  notes TEXT,
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  created_by UUID REFERENCES users(id),
-  updated_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT checked_in_requires_completed CHECK (
-    (checked_in_at IS NOT NULL) OR (status != 'Checked In')
-  )
-);
-
-CREATE INDEX idx_appointments_provider_date ON appointments(provider_id, appointment_time);
-CREATE INDEX idx_appointments_patient_date ON appointments(patient_id, appointment_time DESC);
-CREATE INDEX idx_appointments_status ON appointments(status, hospital_id);
-```
-
-### 5. Consultations
-
-```sql
-CREATE TABLE consultations (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  appointment_id UUID REFERENCES appointments(id),  -- May be from appointment or direct visit
-
-  -- Parties
-  patient_id UUID NOT NULL REFERENCES patients(id),
-  doctor_id UUID NOT NULL REFERENCES users(id),
-
-  -- Clinical Content
-  chief_complaint VARCHAR(512),
-
-  -- History of Present Illness
-  hpi TEXT,
-
-  -- Assessment
-  assessment TEXT,  -- Doctor's clinical assessment
-
-  -- Plan
-  plan TEXT,  -- Treatment plan, recommendations, follow-up
-
-  -- Diagnoses (ICD-10)
-  primary_diagnosis VARCHAR(10),  -- Diagnosis code
-  secondary_diagnoses JSONB DEFAULT '[]',  -- Multiple as text array
-
-  -- Status
-  status VARCHAR(32) DEFAULT 'Draft' CHECK (status IN ('Draft', 'Completed', 'Finalized')),
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  created_by UUID REFERENCES users(id),
-  updated_at TIMESTAMP DEFAULT NOW(),
-  finalized_at TIMESTAMP,
-
-  CONSTRAINT valid_diagnosis CHECK (primary_diagnosis IS NULL OR primary_diagnosis ~ '^[A-Z][0-9]{2}(\.[0-9]{1,2})?$')
-);
-
-CREATE INDEX idx_consultations_patient_doctor ON consultations(patient_id, doctor_id);
-CREATE INDEX idx_consultations_status ON consultations(status, hospital_id);
-```
-
-### 6. Vital Signs
-
-```sql
-CREATE TABLE vital_signs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  patient_id UUID NOT NULL REFERENCES patients(id),
-  recorded_by UUID NOT NULL REFERENCES users(id),  -- Nurse or provider
-
-  -- Measurements
-  systolic_bp INTEGER CHECK (systolic_bp BETWEEN 0 AND 300),
-  diastolic_bp INTEGER CHECK (diastolic_bp BETWEEN 0 AND 200),
-  heart_rate INTEGER CHECK (heart_rate BETWEEN 0 AND 300),
-  temperature_celsius NUMERIC(4, 1) CHECK (temperature_celsius BETWEEN 0 AND 50),
-  respiratory_rate INTEGER CHECK (respiratory_rate BETWEEN 0 AND 100),
-  oxygen_saturation INTEGER CHECK (oxygen_saturation BETWEEN 0 AND 100),  -- Percent
-  weight_kg NUMERIC(6, 2),
-  height_cm NUMERIC(5, 1),
-
-  -- Derived
-  bmi_calculated NUMERIC(5, 1) GENERATED ALWAYS AS (
-    CASE
-      WHEN height_cm > 0 THEN ROUND((weight_kg / POWER(height_cm / 100.0, 2))::numeric, 1)
-      ELSE NULL
-    END
-  ),
-
-  -- Clinical Assessment
-  pain_level INTEGER CHECK (pain_level BETWEEN 0 AND 10),
-  consciousness_level VARCHAR(32),  -- Alert, Awake, Confused, Unresponsive
-
-  -- Alerts (cached for perf)
-  has_critical_value BOOLEAN DEFAULT false,  -- Red flag vital
-  critical_values JSONB DEFAULT '[]',  -- [{field: 'systolic_bp', value: 200, normal_range: '90-140'}]
-
-  -- Timestamp
-  recorded_at TIMESTAMP NOT NULL,
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT recorded_at_not_future CHECK (recorded_at <= NOW())
-);
-
-CREATE INDEX idx_vital_signs_patient_date ON vital_signs(patient_id, recorded_at DESC);
-CREATE INDEX idx_vital_signs_critical ON vital_signs(has_critical_value, recorded_at DESC);
-```
-
-### 7. Prescriptions
-
-```sql
-CREATE TABLE prescriptions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  patient_id UUID NOT NULL REFERENCES patients(id),
-  doctor_id UUID NOT NULL REFERENCES users(id),  -- Prescribing doctor
-
-  -- Drug Details
-  drug_code VARCHAR(10),  -- SNOMED or RxNorm code
-  drug_name VARCHAR(255) NOT NULL,
-  dose_value NUMERIC(10, 3) NOT NULL CHECK (dose_value > 0),
-  dose_unit VARCHAR(32),  -- "mg", "ml", "units"
-  route VARCHAR(32) DEFAULT 'Oral',  -- "Oral", "IV", "IM", "Topical"
-  frequency VARCHAR(128),  -- "Twice daily", "Every 8 hours"
-  duration_days INTEGER,  -- NULL = indefinite (chronic)
-  refills_authorized INTEGER DEFAULT 0,  -- 0-12
-  special_instructions TEXT,
-
-  -- Drug Safety Checks (cached)
-  has_interactions BOOLEAN DEFAULT false,
-  has_allergy_conflict BOOLEAN DEFAULT false,
-  interaction_notes JSONB DEFAULT '{}',
-
-  -- Workflow Status
-  status VARCHAR(32) DEFAULT 'Draft' CHECK (status IN ('Draft', 'Signed', 'Dispensed', 'Picked Up', 'Recalled', 'Expired')),
-
-  -- Signing
-  signed_at TIMESTAMP,
-  signed_by UUID REFERENCES users(id),
-  signature_hash VARCHAR(512),  -- Cryptographic hash for legal verification
-
-  -- Dispensing
-  dispensed_at TIMESTAMP,
-  dispensed_by UUID REFERENCES users(id),  -- Pharmacist
-  lot_number VARCHAR(128),
-  batch_expiry_date DATE,
-
-  -- Recall
-  recalled_at TIMESTAMP,
-  recalled_reason VARCHAR(512),
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT signature_on_signed CHECK (
-    (status = 'Signed' AND signed_by IS NOT NULL AND signature_hash IS NOT NULL)
-    OR (status != 'Signed')
-  ),
-  CONSTRAINT dispense_after_sign CHECK (
-    (status IN ('Dispensed', 'Picked Up') AND signed_by IS NOT NULL)
-    OR (status NOT IN ('Dispensed', 'Picked Up'))
-  )
-);
-
-CREATE INDEX idx_prescriptions_patient_status ON prescriptions(patient_id, status);
-CREATE INDEX idx_prescriptions_doctor_signed ON prescriptions(doctor_id, status);
-CREATE INDEX idx_prescriptions_pharmacy_queue ON prescriptions(status, hospital_id) WHERE status = 'Signed';
-```
-
-### 8. Laboratory Orders & Results
-
-```sql
-CREATE TABLE lab_orders (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  patient_id UUID NOT NULL REFERENCES patients(id),
-  doctor_id UUID NOT NULL REFERENCES users(id),  -- Ordering physician
-
-  -- Test Details
-  test_code VARCHAR(10),  -- LOINC code
-  test_name VARCHAR(255) NOT NULL,
-  test_category VARCHAR(64),  -- "Hematology", "Chemistry", "Microbiology"
-
-  -- Clinical Context
-  clinical_indication TEXT,  -- Why test ordered
-  fasting_required BOOLEAN DEFAULT false,
-  special_instructions TEXT,
-  priority VARCHAR(32) DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent', 'STAT')),
-
-  -- Specimen
-  specimen_type VARCHAR(64),  -- "Serum", "Whole Blood", "Urine"
-  specimen_collected_at TIMESTAMP,
-  specimen_collected_by UUID REFERENCES users(id),
-
-  -- Status Workflow
-  status VARCHAR(32) DEFAULT 'Ordered' CHECK (status IN ('Ordered', 'Collected', 'In Progress', 'Completed', 'Reviewed', 'Cancelled')),
-
-  -- Cancellation
-  cancelled_at TIMESTAMP,
-  cancelled_reason VARCHAR(512),
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT specimen_collected_implies_status CHECK (
-    (specimen_collected_at IS NOT NULL AND status IN ('Collected', 'In Progress', 'Completed', 'Reviewed'))
-    OR (specimen_collected_at IS NULL AND status IN ('Ordered', 'Cancelled'))
-  )
-);
-
-CREATE TABLE lab_results (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  lab_order_id UUID NOT NULL REFERENCES lab_orders(id),
-  patient_id UUID NOT NULL REFERENCES patients(id),
-
-  -- Result Value
-  result_value NUMERIC(20, 6),
-  result_unit VARCHAR(32),
-
-  -- Reference Range
-  normal_range_min NUMERIC(20, 6),
-  normal_range_max NUMERIC(20, 6),
-
-  -- Interpretation
-  result_status VARCHAR(32) CHECK (result_status IN ('Normal', 'Abnormal', 'Critical', 'Hemolyzed', 'Insufficient')),
-
-  -- Entry
-  entered_by UUID REFERENCES users(id),  -- Lab technician
-  entered_at TIMESTAMP NOT NULL,
-
-  -- Approval
-  approved_at TIMESTAMP,
-  approved_by UUID REFERENCES users(id),  -- Doctor
-  approval_notes TEXT,
-
-  -- Patient Notification
-  patient_notified_at TIMESTAMP,
-  notification_method VARCHAR(32),  -- "SMS", "Email", "Portal"
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-
-  CONSTRAINT approval_requires_approver CHECK (
-    (approved_at IS NOT NULL AND approved_by IS NOT NULL) OR approved_at IS NULL
-  )
-);
-
-CREATE INDEX idx_lab_results_patient_approved ON lab_results(patient_id, approved_at DESC);
-CREATE INDEX idx_lab_results_critical ON lab_results(result_status, entered_at DESC) WHERE result_status = 'Critical';
-```
-
----
-
-## Billing Entities
-
-### 9. Billing Encounters
-
-```sql
-CREATE TABLE billing_encounters (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-  patient_id UUID NOT NULL REFERENCES patients(id),
-
-  -- Encounter Timeline
-  encounter_start TIMESTAMP NOT NULL,
-  encounter_end TIMESTAMP,
-  visit_type VARCHAR(32),  -- "OPD", "IPD", "Emergency"
-
-  -- Billing Details
-  total_charges NUMERIC(12, 2) DEFAULT 0 CHECK (total_charges >= 0),
-
-  -- Deductible & Cost Sharing
-  deductible_applied NUMERIC(12, 2) DEFAULT 0,
-  patient_copay NUMERIC(12, 2) DEFAULT 0,
-  patient_coinsurance NUMERIC(12, 2) DEFAULT 0,
-  patient_total_owed NUMERIC(12, 2) DEFAULT 0,
-
-  -- Insurance
-  primary_insurance_plan VARCHAR(255),
-  primary_member_id VARCHAR(128),
-  primary_auth_number VARCHAR(64),
-
-  -- Claim Status
-  claim_submitted_at TIMESTAMP,
-  claim_status VARCHAR(32) CHECK (claim_status IN ('Draft', 'Submitted', 'Approved', 'Denied', 'Appealed', 'Paid')),
-
-  insurance_payment_amount NUMERIC(12, 2) DEFAULT 0,
-  insurance_paid_at TIMESTAMP,
-
-  -- Denial/Appeal
-  denial_reason VARCHAR(512),
-  appeal_status VARCHAR(32),
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW(),
-  created_by UUID REFERENCES users(id),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-
-CREATE INDEX idx_billing_encounters_patient ON billing_encounters(patient_id, encounter_start DESC);
-CREATE INDEX idx_billing_encounters_claim_status ON billing_encounters(claim_status, hospital_id);
-```
-
-### 10. Billing Line Items
-
-```sql
-CREATE TABLE billing_line_items (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  billing_encounter_id UUID NOT NULL REFERENCES billing_encounters(id),
-
-  -- Service Code
-  cpt_code VARCHAR(10) NOT NULL,  -- Procedure code
-  cpt_description VARCHAR(255),
-  icd10_code VARCHAR(10),  -- Diagnosis code
-
-  -- Charges
-  base_price NUMERIC(12, 2) NOT NULL,
-  quantity INTEGER DEFAULT 1 CHECK (quantity > 0),
-  multiplier NUMERIC(4, 2) DEFAULT 1,  -- For modifiers
-  line_total NUMERIC(12, 2) GENERATED ALWAYS AS (
-    (base_price * quantity * multiplier)::numeric
-  ) STORED,
-
-  -- Insurance Pre-Auth
-  prior_auth_required BOOLEAN DEFAULT false,
-  prior_auth_approved BOOLEAN,
-  prior_auth_number VARCHAR(64),
-
-  -- Billing Status
-  paid_amount NUMERIC(12, 2) DEFAULT 0,
-  is_paid BOOLEAN DEFAULT false,
-
-  -- Audit
-  created_at TIMESTAMP DEFAULT NOW()
-);
-
-CREATE INDEX idx_billing_line_items_encounter ON billing_line_items(billing_encounter_id);
-```
-
----
-
-## Audit & Compliance Entities
-
-### 11. Activity Logs (Immutable)
-
-```sql
-CREATE TABLE activity_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID NOT NULL REFERENCES hospitals(id),
-
-  -- Actor
-  user_id UUID REFERENCES users(id),
-  user_role VARCHAR(64),
-
-  -- Action
-  action VARCHAR(128) NOT NULL,  -- "patient:create", "prescription:sign", "result:approve"
-  entity_type VARCHAR(64),  -- "patient", "prescription", "lab_result"
-  entity_id UUID,
-
-  -- Change Details
-  old_values JSONB,  -- Before state
-  new_values JSONB,  -- After state
-  metadata JSONB DEFAULT '{}',  -- Additional context
-
-  -- Security Context
-  ip_address INET,
-  user_agent TEXT,
-
-  -- Timestamp (immutable)
-  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-
-  -- Immutable constraint (no updates, no deletes)
-  CONSTRAINT immutable_log CHECK (true)
-);
-
-CREATE INDEX idx_activity_logs_hospital ON activity_logs(hospital_id, created_at DESC);
-CREATE INDEX idx_activity_logs_user ON activity_logs(user_id, created_at DESC);
-CREATE INDEX idx_activity_logs_entity ON activity_logs(entity_type, entity_id);
-CREATE INDEX idx_activity_logs_action ON activity_logs(action, created_at DESC);
-```
-
----
-
-## Relationships Diagram
-
-```
-hospitals (1)
-  ├─→ users (many)
-  ├─→ patients (many)
-  ├─→ appointments (many)
-  ├─→ consultations (many)
-  ├─→ vital_signs (many)
-  ├─→ prescriptions (many)
-  ├─→ lab_orders (many)
-  ├─→ lab_results (many)
-  ├─→ billing_encounters (many)
-  └─→ activity_logs (many)
-
-patients (1)
-  ├─→ appointments (many)
-  ├─→ consultations (many)
-  ├─→ vital_signs (many)
-  ├─→ prescriptions (many)
-  ├─→ lab_orders (many)
-  ├─→ lab_results (many)
-  └─→ billing_encounters (many)
-
-users (1)
-  ├─→ appointments
-  ├─→ consultations
-  ├─→ vital_signs
-  ├─→ prescriptions
-  └─→ lab_orders
-```
-
----
-
-## Encryption & PHI Protection
-
-### Fields Requiring Encryption
-
-| Table           | Fields                                        | Encryption Level       |
-| --------------- | --------------------------------------------- | ---------------------- |
-| `patients`      | first_name, last_name, email, phone, address  | AES-256-GCM            |
-| `vital_signs`   | (measurements stored in plain, not PII)       | Not encrypted          |
-| `prescriptions` | drug_name (if contains patient-specific info) | Field-level            |
-| `lab_results`   | result_value (depends on test type)           | May require encryption |
-| `users`         | email (non-PHI but sensitive)                 | Not encrypted          |
-
-**Pattern**: Encryption metadata stored in table:
-
-```sql
-encryption_metadata JSONB DEFAULT '{}'
--- {
---   "key_version": 1,
---   "algorithm": "AES-256-GCM",
---   "encrypted_fields": ["first_name", "last_name"],
---   "last_rotated": "2026-01-15"
--- }
-```
-
----
-
-## Query Patterns
-
-### Safe Multi-Tenant Query (✅ CORRECT)
-
-```typescript
-const { data } = await supabase
-  .from('patients')
-  .select('*')
-  .eq('hospital_id', currentHospital.id) // ← REQUIRED
-  .order('last_name')
-  .limit(50);
-```
-
-### Unsafe Query (❌ WRONG)
-
-```typescript
-const { data } = await supabase.from('patients').select('*').limit(50); // ← NO HOSPITAL FILTER! RLS ONLY = FRAGILE
-```
-
----
-
-## Performance Considerations
-
-### Indexes Strategy
-
-```
-Primary:
-  - All tables: hospital_id (for filtering)
-  - Temporal: created_at, recorded_at (for date range queries)
-
-Secondary:
-  - appointments: (provider_id, appointment_time)
-  - vital_signs: (patient_id, recorded_at DESC)
-  - lab_results: (result_status, entered_at DESC)
-  - billing_encounters: (claim_status, hospital_id)
-
-Selective:
-  - activity_logs: (entity_type, entity_id)
-  - lab_results: (result_status) WHERE result_status = 'Critical'
-```
-
-### Query Optimization Tips
-
-1. **Always filter by hospital_id first** (cardinality reduction)
-2. **Use LIMIT + OFFSET for pagination** (not all-at-once)
-3. **Partition audit_logs by month** (for retention policies)
-4. **Materialize slow queries** as views or refresh-on-demand
-
----
-
-## Migration Strategy
-
-### Adding New Fields
-
-```sql
--- Step 1: Add column (nullable)
-ALTER TABLE patients ADD COLUMN mrn VARCHAR(64);
-
--- Step 2: Backfill existing records
-UPDATE patients SET mrn = CONCAT(hospital_id, '-', id)
-WHERE mrn IS NULL;
-
--- Step 3: Add constraint
-ALTER TABLE patients
-  ADD CONSTRAINT unique_mrn_per_hospital UNIQUE (hospital_id, mrn),
-  ALTER COLUMN mrn SET NOT NULL;
-
--- Step 4: Deploy frontend (no code change needed)
-```
-
----
-
-## Documentation References
-
-- **Related**: See [SYSTEM_ARCHITECTURE.md](./SYSTEM_ARCHITECTURE.md) for data access patterns
-- **Related**: See [RBAC_PERMISSIONS.md](../RBAC_PERMISSIONS.md) for RLS policies
-
----
-
-**Next**: Query the Supabase schema using your client and verify data integrity.
+# Data model
+
+Written by `npm run docs:data-model` from `src/integrations/supabase/types.ts`. Do not edit it by hand.
+
+The live database has 80 tables and 56 functions. The types are its best record: the SQL in
+`supabase/migrations` cannot rebuild it (`supabase/baseline/REPLAY_FINDINGS_2026-11-05.md`).
+
+## Rules
+
+- **One hospital, one tenant.** Row-level security limits each row to the hospital that owns it. Every query also
+  filters by `hospital_id` where the table has it.
+- **Staff** are rows in `profiles`, with their roles in `user_roles`. A patient who signs in is linked by `patients.user_id`.
+- **Code may only ask for what is listed here.** `tests/contract/live-schema.test.ts` fails when it asks for more.
+- **Changes** go in `supabase/pending-migrations/` as SQL that can run twice. An operator applies it, then the types are
+  generated again and this file with them.
+
+## Tables
+
+Each foreign key is a relationship to the table named in the last column.
+
+### activity_logs
+
+| Column        | Type   | Needed to insert | Foreign key      |
+| ------------- | ------ | ---------------- | ---------------- |
+| `action_type` | string | yes              |                  |
+| `created_at`  | string |                  |                  |
+| `details`     | Json   |                  |                  |
+| `entity_id`   | string |                  |                  |
+| `entity_type` | string |                  |                  |
+| `hospital_id` | string |                  | hospitals.id     |
+| `id`          | string |                  |                  |
+| `ip_address`  | string |                  |                  |
+| `new_values`  | Json   |                  |                  |
+| `old_values`  | Json   |                  |                  |
+| `severity`    | string |                  |                  |
+| `user_agent`  | string |                  |                  |
+| `user_id`     | string | yes              | profiles.user_id |
+
+### appointment_no_shows
+
+| Column                         | Type   | Needed to insert | Foreign key     |
+| ------------------------------ | ------ | ---------------- | --------------- |
+| `appointment_id`               | string | yes              | appointments.id |
+| `flagged_at`                   | string |                  |                 |
+| `flagged_by`                   | string | yes              | profiles.id     |
+| `follow_up_notes`              | string |                  |                 |
+| `follow_up_status`             | string |                  |                 |
+| `hospital_id`                  | string | yes              | hospitals.id    |
+| `id`                           | string |                  |                 |
+| `patient_notification_channel` | string |                  |                 |
+| `patient_notified_at`          | string |                  |                 |
+| `reason_code`                  | string | yes              |                 |
+| `updated_at`                   | string |                  |                 |
+
+### appointment_recurrence_patterns
+
+| Column            | Type   | Needed to insert | Foreign key     |
+| ----------------- | ------ | ---------------- | --------------- |
+| `appointment_id`  | string | yes              | appointments.id |
+| `created_at`      | string |                  |                 |
+| `created_by`      | string | yes              | profiles.id     |
+| `end_date`        | string |                  |                 |
+| `exceptions`      | Json   |                  |                 |
+| `hospital_id`     | string | yes              | hospitals.id    |
+| `id`              | string |                  |                 |
+| `max_occurrences` | number |                  |                 |
+| `pattern_type`    | string | yes              |                 |
+| `recurrence_rule` | Json   |                  |                 |
+| `start_date`      | string | yes              |                 |
+| `updated_at`      | string |                  |                 |
+| `updated_by`      | string |                  | profiles.id     |
+
+### appointment_requests
+
+| Column                   | Type   | Needed to insert | Foreign key     |
+| ------------------------ | ------ | ---------------- | --------------- |
+| `alternate_date`         | string |                  |                 |
+| `alternate_time`         | string |                  |                 |
+| `appointment_type`       | string | yes              |                 |
+| `created_appointment_id` | string |                  | appointments.id |
+| `created_at`             | string |                  |                 |
+| `doctor_id`              | string |                  | profiles.id     |
+| `hospital_id`            | string | yes              | hospitals.id    |
+| `id`                     | string |                  |                 |
+| `notes`                  | string |                  |                 |
+| `patient_id`             | string | yes              | patients.id     |
+| `preferred_date`         | string | yes              |                 |
+| `preferred_time`         | string |                  |                 |
+| `reason_for_visit`       | string |                  |                 |
+| `reviewed_at`            | string |                  |                 |
+| `reviewed_by`            | string |                  | profiles.id     |
+| `matched_patient_id`     | string |                  |                 |
+| `verification_tier`      | string |                  |                 |
+| `status`                 | string |                  |                 |
+| `updated_at`             | string |                  |                 |
+
+### appointments
+
+| Column                   | Type               | Needed to insert | Foreign key  |
+| ------------------------ | ------------------ | ---------------- | ------------ |
+| `appointment_date`       | string             |                  |              |
+| `appointment_type`       | string             | yes              |              |
+| `attended_at`            | string             |                  |              |
+| `attended_by`            | string             |                  | profiles.id  |
+| `cancellation_reason`    | string             |                  |              |
+| `check_in_time`          | string             |                  |              |
+| `created_at`             | string             |                  |              |
+| `created_by`             | string             |                  | profiles.id  |
+| `doctor_id`              | string             |                  | profiles.id  |
+| `duration_minutes`       | number             |                  |              |
+| `end_time`               | string             |                  |              |
+| `follow_up_contact_sent` | boolean            |                  |              |
+| `follow_up_required`     | boolean            |                  |              |
+| `hospital_id`            | string             | yes              | hospitals.id |
+| `id`                     | string             |                  |              |
+| `no_show_flagged_at`     | string             |                  |              |
+| `notes`                  | string             |                  |              |
+| `patient_id`             | string             | yes              | patients.id  |
+| `priority`               | priority_level     |                  |              |
+| `queue_number`           | number             |                  |              |
+| `reason_for_visit`       | string             |                  |              |
+| `reminder_sent`          | boolean            |                  |              |
+| `reminder_sent_at`       | string             |                  |              |
+| `room_number`            | string             |                  |              |
+| `scheduled_date`         | string             | yes              |              |
+| `scheduled_time`         | string             | yes              |              |
+| `start_time`             | string             |                  |              |
+| `status`                 | appointment_status |                  |              |
+| `updated_at`             | string             |                  |              |
+| `waitlist_position`      | number             |                  |              |
+
+### audit_logs
+
+| Column          | Type   | Needed to insert | Foreign key  |
+| --------------- | ------ | ---------------- | ------------ |
+| `action`        | string |                  |              |
+| `action_type`   | string |                  |              |
+| `actor_id`      | string |                  |              |
+| `changes`       | Json   |                  |              |
+| `created_at`    | string |                  |              |
+| `details`       | Json   |                  |              |
+| `hospital_id`   | string | yes              | hospitals.id |
+| `id`            | string |                  |              |
+| `ip_address`    | string |                  |              |
+| `performed_by`  | string |                  |              |
+| `record_id`     | string |                  |              |
+| `resource`      | string |                  |              |
+| `resource_id`   | string |                  |              |
+| `resource_type` | string |                  |              |
+| `severity`      | string |                  |              |
+| `table_name`    | string |                  |              |
+| `timestamp`     | string |                  |              |
+| `user_id`       | string |                  |              |
+
+### break_glass_overrides
+
+| Column                 | Type    | Needed to insert | Foreign key      |
+| ---------------------- | ------- | ---------------- | ---------------- |
+| `approved_by_role`     | string  | yes              |                  |
+| `created_at`           | string  |                  |                  |
+| `emergency_level`      | string  | yes              |                  |
+| `escalated_to_admin`   | boolean |                  |                  |
+| `escalation_timestamp` | string  |                  |                  |
+| `expires_at`           | string  | yes              |                  |
+| `hospital_id`          | string  | yes              | hospitals.id     |
+| `id`                   | string  |                  |                  |
+| `override_type`        | string  | yes              |                  |
+| `patient_id`           | string  | yes              | patients.id      |
+| `reason_hash`          | string  | yes              |                  |
+| `reason_sanitized`     | string  | yes              |                  |
+| `status`               | string  |                  |                  |
+| `triggered_by_user_id` | string  | yes              | profiles.user_id |
+| `updated_at`           | string  |                  |                  |
+
+### consultations
+
+| Column                       | Type                | Needed to insert | Foreign key     |
+| ---------------------------- | ------------------- | ---------------- | --------------- |
+| `appointment_id`             | string              |                  | appointments.id |
+| `auto_save_data`             | Json                |                  |                 |
+| `billing_notified`           | boolean             |                  |                 |
+| `chief_complaint`            | string              |                  |                 |
+| `clinical_notes`             | string              |                  |                 |
+| `completed_at`               | string              |                  |                 |
+| `created_at`                 | string              |                  |                 |
+| `current_step`               | number              |                  |                 |
+| `diagnoses`                  | Json                |                  |                 |
+| `doctor_id`                  | string              | yes              | profiles.id     |
+| `encryption_metadata`        | Json                |                  |                 |
+| `final_diagnosis`            | string[]            |                  |                 |
+| `follow_up_date`             | string              |                  |                 |
+| `follow_up_notes`            | string              |                  |                 |
+| `handoff_notes`              | string              |                  |                 |
+| `history_of_present_illness` | string              |                  |                 |
+| `hospital_id`                | string              | yes              | hospitals.id    |
+| `id`                         | string              |                  |                 |
+| `lab_notified`               | boolean             |                  |                 |
+| `lab_orders`                 | Json                |                  |                 |
+| `last_auto_save`             | string              |                  |                 |
+| `nurse_id`                   | string              |                  | profiles.id     |
+| `patient_id`                 | string              | yes              | patients.id     |
+| `pharmacy_notified`          | boolean             |                  |                 |
+| `physical_examination`       | Json                |                  |                 |
+| `prescriptions`              | Json                |                  |                 |
+| `provisional_diagnosis`      | string[]            |                  |                 |
+| `referrals`                  | Json                |                  |                 |
+| `started_at`                 | string              |                  |                 |
+| `status`                     | consultation_status |                  |                 |
+| `symptoms`                   | string[]            |                  |                 |
+| `treatment_plan`             | string              |                  |                 |
+| `updated_at`                 | string              |                  |                 |
+| `vitals`                     | Json                |                  |                 |
+
+### critical_value_notifications
+
+| Column               | Type    | Needed to insert | Foreign key      |
+| -------------------- | ------- | ---------------- | ---------------- |
+| `acknowledged_at`    | string  |                  |                  |
+| `acknowledged_by`    | string  |                  | profiles.id      |
+| `created_at`         | string  |                  |                  |
+| `critical_value`     | string  | yes              |                  |
+| `escalated_at`       | string  |                  |                  |
+| `escalation_level`   | number  |                  |                  |
+| `hospital_id`        | string  |                  | hospitals.id     |
+| `id`                 | string  |                  |                  |
+| `lab_result_id`      | string  |                  | lab_results.id   |
+| `loinc_code`         | string  |                  | loinc_codes.code |
+| `notification_level` | number  |                  |                  |
+| `notified_at`        | string  |                  |                  |
+| `patient_id`         | string  |                  | patients.id      |
+| `read_back_verified` | boolean |                  |                  |
+| `resolution_notes`   | string  |                  |                  |
+
+### departments
+
+| Column               | Type    | Needed to insert | Foreign key  |
+| -------------------- | ------- | ---------------- | ------------ |
+| `code`               | string  |                  |              |
+| `created_at`         | string  |                  |              |
+| `description`        | string  |                  |              |
+| `head_of_department` | string  |                  | profiles.id  |
+| `hospital_id`        | string  | yes              | hospitals.id |
+| `id`                 | string  |                  |              |
+| `is_active`          | boolean |                  |              |
+| `name`               | string  | yes              |              |
+| `updated_at`         | string  |                  |              |
+
+### discharge_workflow_tasks
+
+| Column                  | Type   | Needed to insert | Foreign key            |
+| ----------------------- | ------ | ---------------- | ---------------------- |
+| `assigned_to`           | string |                  | profiles.id            |
+| `completed_at`          | string |                  |                        |
+| `completed_by`          | string |                  | profiles.id            |
+| `created_at`            | string |                  |                        |
+| `discharge_workflow_id` | string | yes              | discharge_workflows.id |
+| `evidence_data`         | Json   |                  |                        |
+| `hospital_id`           | string | yes              | hospitals.id           |
+| `id`                    | string |                  |                        |
+| `notes`                 | string |                  |                        |
+| `status`                | string |                  |                        |
+| `step_number`           | number | yes              |                        |
+| `task_category`         | string | yes              |                        |
+| `task_name`             | string | yes              |                        |
+| `updated_at`            | string |                  |                        |
+
+### discharge_workflows
+
+| Column                         | Type   | Needed to insert | Foreign key  |
+| ------------------------------ | ------ | ---------------- | ------------ |
+| `admission_id`                 | string | yes              |              |
+| `billing_clearance_at`         | string |                  |              |
+| `billing_clearance_by`         | string |                  | profiles.id  |
+| `cancellation_reason`          | string |                  |              |
+| `checkout_details`             | Json   |                  |              |
+| `clinical_notes`               | Json   |                  |              |
+| `created_at`                   | string |                  |              |
+| `current_step`                 | number |                  |              |
+| `doctor_clearance_at`          | string |                  |              |
+| `doctor_clearance_by`          | string |                  | profiles.id  |
+| `financial_details`            | Json   |                  |              |
+| `hospital_id`                  | string | yes              | hospitals.id |
+| `id`                           | string |                  |              |
+| `initiated_by`                 | string | yes              | profiles.id  |
+| `last_action_at`               | string |                  |              |
+| `last_action_by`               | string |                  | profiles.id  |
+| `medication_reconciliation`    | Json   |                  |              |
+| `metadata`                     | Json   |                  |              |
+| `nurse_confirmed_at`           | string |                  |              |
+| `nurse_confirmed_by`           | string |                  | profiles.id  |
+| `patient_id`                   | string | yes              | patients.id  |
+| `pharmacist_reconciliation_at` | string |                  |              |
+| `pharmacist_reconciliation_by` | string |                  | profiles.id  |
+| `receptionist_checkout_at`     | string |                  |              |
+| `receptionist_checkout_by`     | string |                  | profiles.id  |
+| `rejection_reason`             | string |                  |              |
+| `status`                       | string |                  |              |
+| `updated_at`                   | string |                  |              |
+
+### doctor_availability
+
+| Column                  | Type    | Needed to insert | Foreign key  |
+| ----------------------- | ------- | ---------------- | ------------ |
+| `created_at`            | string  |                  |              |
+| `day_of_week`           | number  | yes              |              |
+| `doctor_id`             | string  | yes              | profiles.id  |
+| `end_time`              | string  | yes              |              |
+| `hospital_id`           | string  | yes              | hospitals.id |
+| `id`                    | string  |                  |              |
+| `is_active`             | boolean |                  |              |
+| `is_telemedicine`       | boolean |                  |              |
+| `slot_duration_minutes` | number  |                  |              |
+| `start_time`            | string  | yes              |              |
+| `updated_at`            | string  |                  |              |
+
+### documents
+
+| Column            | Type     | Needed to insert | Foreign key      |
+| ----------------- | -------- | ---------------- | ---------------- |
+| `consultation_id` | string   |                  | consultations.id |
+| `created_at`      | string   |                  |                  |
+| `description`     | string   |                  |                  |
+| `document_type`   | string   | yes              |                  |
+| `file_name`       | string   | yes              |                  |
+| `file_path`       | string   | yes              |                  |
+| `file_size`       | number   |                  |                  |
+| `hospital_id`     | string   | yes              | hospitals.id     |
+| `id`              | string   |                  |                  |
+| `is_confidential` | boolean  |                  |                  |
+| `mime_type`       | string   |                  |                  |
+| `patient_id`      | string   |                  | patients.id      |
+| `tags`            | string[] |                  |                  |
+| `title`           | string   | yes              |                  |
+| `updated_at`      | string   |                  |                  |
+| `uploaded_by`     | string   | yes              | profiles.id      |
+
+### drug_interaction_cache
+
+| Column               | Type   | Needed to insert | Foreign key  |
+| -------------------- | ------ | ---------------- | ------------ |
+| `checked_at`         | string |                  |              |
+| `checked_by`         | string |                  | profiles.id  |
+| `created_at`         | string |                  |              |
+| `details`            | Json   |                  |              |
+| `expires_at`         | string |                  |              |
+| `hospital_id`        | string | yes              | hospitals.id |
+| `id`                 | string |                  |              |
+| `interactions_found` | number |                  |              |
+| `new_drug_name`      | string | yes              |              |
+| `new_drug_rxcui`     | string | yes              |              |
+| `patient_id`         | string | yes              | patients.id  |
+| `severity_max`       | string |                  |              |
+
+### drug_interactions
+
+| Column                         | Type     | Needed to insert | Foreign key  |
+| ------------------------------ | -------- | ---------------- | ------------ |
+| `age_ranges`                   | Json     |                  |              |
+| `clinical_recommendation`      | string   |                  |              |
+| `contraindicated_in_lactation` | boolean  |                  |              |
+| `contraindicated_in_pregnancy` | boolean  |                  |              |
+| `created_at`                   | string   |                  |              |
+| `description`                  | string   | yes              |              |
+| `drug1_name`                   | string   | yes              |              |
+| `drug1_rxcui`                  | string   | yes              |              |
+| `drug2_name`                   | string   | yes              |              |
+| `drug2_rxcui`                  | string   | yes              |              |
+| `evidence_level`               | string   |                  |              |
+| `excludes_formulations`        | string[] |                  |              |
+| `excludes_routes`              | string[] |                  |              |
+| `external_id`                  | string   |                  |              |
+| `hospital_id`                  | string   | yes              | hospitals.id |
+| `id`                           | string   |                  |              |
+| `mechanism`                    | string   |                  |              |
+| `pregnancy_note`               | string   |                  |              |
+| `severity`                     | string   |                  |              |
+| `source`                       | string   |                  |              |
+| `updated_at`                   | string   |                  |              |
+
+### feature_flags
+
+| Column        | Type    | Needed to insert | Foreign key  |
+| ------------- | ------- | ---------------- | ------------ |
+| `created_at`  | string  |                  |              |
+| `enabled`     | boolean |                  |              |
+| `flag_name`   | string  | yes              |              |
+| `hospital_id` | string  | yes              | hospitals.id |
+| `id`          | string  |                  |              |
+| `metadata`    | Json    |                  |              |
+| `updated_at`  | string  |                  |              |
+
+### hospital_resources
+
+| Column               | Type    | Needed to insert | Foreign key    |
+| -------------------- | ------- | ---------------- | -------------- |
+| `capacity`           | number  |                  |                |
+| `code`               | string  |                  |                |
+| `created_at`         | string  |                  |                |
+| `current_patient_id` | string  |                  | patients.id    |
+| `department_id`      | string  |                  | departments.id |
+| `floor`              | string  |                  |                |
+| `hospital_id`        | string  | yes              | hospitals.id   |
+| `id`                 | string  |                  |                |
+| `is_active`          | boolean |                  |                |
+| `name`               | string  | yes              |                |
+| `notes`              | string  |                  |                |
+| `resource_type`      | string  | yes              |                |
+| `status`             | string  |                  |                |
+| `updated_at`         | string  |                  |                |
+| `wing`               | string  |                  |                |
+
+### hospitals
+
+| Column           | Type   | Needed to insert | Foreign key |
+| ---------------- | ------ | ---------------- | ----------- |
+| `address`        | string |                  |             |
+| `city`           | string |                  |             |
+| `created_at`     | string |                  |             |
+| `email`          | string |                  |             |
+| `id`             | string |                  |             |
+| `license_number` | string |                  |             |
+| `logo_url`       | string |                  |             |
+| `name`           | string | yes              |             |
+| `phone`          | string |                  |             |
+| `settings`       | Json   |                  |             |
+| `state`          | string |                  |             |
+| `updated_at`     | string |                  |             |
+| `zip`            | string |                  |             |
+
+### icd10_codes
+
+| Column              | Type    | Needed to insert | Foreign key |
+| ------------------- | ------- | ---------------- | ----------- |
+| `category`          | string  |                  |             |
+| `chapter`           | string  |                  |             |
+| `code`              | string  | yes              |             |
+| `created_at`        | string  |                  |             |
+| `id`                | string  |                  |             |
+| `is_billable`       | boolean |                  |             |
+| `long_description`  | string  |                  |             |
+| `short_description` | string  | yes              |             |
+
+### insurance_claims
+
+| Column                   | Type     | Needed to insert | Foreign key  |
+| ------------------------ | -------- | ---------------- | ------------ |
+| `approved_amount`        | number   |                  |              |
+| `claim_amount`           | number   |                  |              |
+| `claim_number`           | string   | yes              |              |
+| `created_at`             | string   |                  |              |
+| `denial_reason`          | string   |                  |              |
+| `diagnosis_codes`        | string[] |                  |              |
+| `group_number`           | string   |                  |              |
+| `hospital_id`            | string   | yes              | hospitals.id |
+| `id`                     | string   |                  |              |
+| `insurance_provider`     | string   | yes              |              |
+| `invoice_id`             | string   |                  | invoices.id  |
+| `notes`                  | string   |                  |              |
+| `paid_amount`            | number   |                  |              |
+| `paid_at`                | string   |                  |              |
+| `patient_id`             | string   | yes              | patients.id  |
+| `patient_responsibility` | number   |                  |              |
+| `policy_number`          | string   |                  |              |
+| `procedure_codes`        | string[] |                  |              |
+| `reviewed_at`            | string   |                  |              |
+| `status`                 | string   |                  |              |
+| `submitted_at`           | string   |                  |              |
+| `updated_at`             | string   |                  |              |
+
+### invoice_items
+
+| Column        | Type   | Needed to insert | Foreign key |
+| ------------- | ------ | ---------------- | ----------- |
+| `created_at`  | string |                  |             |
+| `description` | string | yes              |             |
+| `id`          | string |                  |             |
+| `invoice_id`  | string | yes              | invoices.id |
+| `item_type`   | string |                  |             |
+| `quantity`    | number |                  |             |
+| `total`       | number | yes              |             |
+| `unit_price`  | number | yes              |             |
+
+### invoices
+
+| Column            | Type   | Needed to insert | Foreign key      |
+| ----------------- | ------ | ---------------- | ---------------- |
+| `appointment_id`  | string |                  | appointments.id  |
+| `consultation_id` | string |                  | consultations.id |
+| `created_at`      | string |                  |                  |
+| `created_by`      | string |                  | profiles.id      |
+| `discount`        | number |                  |                  |
+| `due_date`        | string |                  |                  |
+| `hospital_id`     | string | yes              | hospitals.id     |
+| `id`              | string |                  |                  |
+| `invoice_number`  | string | yes              |                  |
+| `notes`           | string |                  |                  |
+| `paid_amount`     | number |                  |                  |
+| `patient_id`      | string | yes              | patients.id      |
+| `status`          | string |                  |                  |
+| `subtotal`        | number |                  |                  |
+| `tax`             | number |                  |                  |
+| `total`           | number |                  |                  |
+| `updated_at`      | string |                  |                  |
+
+### lab_alert_escalations
+
+| Column             | Type   | Needed to insert | Foreign key            |
+| ------------------ | ------ | ---------------- | ---------------------- |
+| `alert_id`         | string | yes              | lab_critical_alerts.id |
+| `attempt_count`    | number |                  |                        |
+| `created_at`       | string |                  |                        |
+| `delivery_log`     | Json   |                  |                        |
+| `dispatched_at`    | string |                  |                        |
+| `error_message`    | string |                  |                        |
+| `escalation_level` | string | yes              |                        |
+| `hospital_id`      | string | yes              | hospitals.id           |
+| `id`               | string |                  |                        |
+| `last_attempt_at`  | string |                  |                        |
+| `scheduled_for`    | string | yes              |                        |
+| `status`           | string |                  |                        |
+| `target_user_id`   | string |                  | profiles.id            |
+| `updated_at`       | string |                  |                        |
+
+### lab_critical_acknowledgements
+
+| Column                 | Type   | Needed to insert | Foreign key   |
+| ---------------------- | ------ | ---------------- | ------------- |
+| `ack_deadline`         | string |                  |               |
+| `acknowledged_at`      | string |                  |               |
+| `acknowledged_by`      | string |                  | profiles.id   |
+| `acknowledgement_note` | string |                  |               |
+| `alert_sent_at`        | string |                  |               |
+| `created_at`           | string |                  |               |
+| `critical_values`      | Json   |                  |               |
+| `escalated_at`         | string |                  |               |
+| `escalated_to`         | string |                  | profiles.id   |
+| `escalation_level`     | number |                  |               |
+| `escalation_reason`    | string |                  |               |
+| `hospital_id`          | string | yes              | hospitals.id  |
+| `id`                   | string |                  |               |
+| `lab_order_id`         | string | yes              | lab_orders.id |
+| `notified_physician`   | string | yes              | profiles.id   |
+| `patient_id`           | string | yes              | patients.id   |
+| `status`               | string |                  |               |
+| `updated_at`           | string |                  |               |
+
+### lab_critical_alert_events
+
+| Column             | Type   | Needed to insert | Foreign key |
+| ------------------ | ------ | ---------------- | ----------- |
+| `actor_profile_id` | string |                  |             |
+| `actor_user_id`    | string |                  |             |
+| `alert_id`         | string | yes              |             |
+| `created_at`       | string |                  |             |
+| `details`          | Json   |                  |             |
+| `escalation_id`    | string |                  |             |
+| `escalation_level` | string |                  |             |
+| `event_type`       | string | yes              |             |
+| `from_status`      | string |                  |             |
+| `hospital_id`      | string | yes              |             |
+| `id`               | number |                  |             |
+| `to_status`        | string |                  |             |
+
+### lab_critical_alerts
+
+| Column                    | Type    | Needed to insert | Foreign key            |
+| ------------------------- | ------- | ---------------- | ---------------------- |
+| `acknowledged_at`         | string  |                  |                        |
+| `acknowledged_by`         | string  |                  | profiles.id            |
+| `acknowledgment_channel`  | string  |                  |                        |
+| `acknowledgment_details`  | Json    |                  |                        |
+| `acknowledgment_notes`    | string  |                  |                        |
+| `created_at`              | string  |                  |                        |
+| `created_by`              | string  |                  | profiles.id            |
+| `critical_range_id`       | string  |                  | lab_critical_ranges.id |
+| `er_acknowledged_at`      | string  |                  |                        |
+| `er_action_notes`         | string  |                  |                        |
+| `er_action_taken`         | boolean |                  |                        |
+| `er_notified_at`          | string  |                  |                        |
+| `hospital_id`             | string  | yes              | hospitals.id           |
+| `id`                      | string  |                  |                        |
+| `is_resolved`             | boolean |                  |                        |
+| `lab_order_id`            | string  |                  | lab_orders.id          |
+| `lab_result_id`           | string  |                  | lab_results.id         |
+| `metadata`                | Json    |                  |                        |
+| `on_call_acknowledged_at` | string  |                  |                        |
+| `on_call_action_notes`    | string  |                  |                        |
+| `on_call_action_taken`    | boolean |                  |                        |
+| `on_call_id`              | string  |                  | profiles.id            |
+| `on_call_notified_at`     | string  |                  |                        |
+| `patient_id`              | string  | yes              | patients.id            |
+| `primary_acknowledged_at` | string  |                  |                        |
+| `primary_action_notes`    | string  |                  |                        |
+| `primary_action_taken`    | boolean |                  |                        |
+| `primary_doctor_id`       | string  |                  | profiles.id            |
+| `primary_notified_at`     | string  |                  |                        |
+| `resolution_notes`        | string  |                  |                        |
+| `resolved_at`             | string  |                  |                        |
+| `resolved_by`             | string  |                  | profiles.id            |
+| `result_text`             | string  |                  |                        |
+| `result_value`            | number  |                  |                        |
+| `severity`                | string  |                  |                        |
+| `test_code`               | string  | yes              |                        |
+| `test_name`               | string  | yes              |                        |
+| `unit`                    | string  |                  |                        |
+| `updated_at`              | string  |                  |                        |
+
+### lab_critical_escalation_log
+
+| Column             | Type   | Needed to insert | Foreign key                      |
+| ------------------ | ------ | ---------------- | -------------------------------- |
+| `ack_id`           | string | yes              | lab_critical_acknowledgements.id |
+| `created_at`       | string |                  |                                  |
+| `escalation_level` | number | yes              |                                  |
+| `hospital_id`      | string | yes              | hospitals.id                     |
+| `id`               | string |                  |                                  |
+| `notification_id`  | string |                  |                                  |
+| `notified_to`      | string | yes              | profiles.id                      |
+| `reason`           | string |                  |                                  |
+
+### lab_critical_ranges
+
+| Column            | Type    | Needed to insert | Foreign key  |
+| ----------------- | ------- | ---------------- | ------------ |
+| `age_group`       | string  |                  |              |
+| `created_at`      | string  |                  |              |
+| `created_by`      | string  | yes              | profiles.id  |
+| `critical_high`   | number  |                  |              |
+| `critical_low`    | number  |                  |              |
+| `gender`          | string  |                  |              |
+| `hospital_id`     | string  | yes              | hospitals.id |
+| `id`              | string  |                  |              |
+| `is_active`       | boolean |                  |              |
+| `notes`           | string  |                  |              |
+| `test_code`       | string  | yes              |              |
+| `test_name`       | string  | yes              |              |
+| `unit_of_measure` | string  |                  |              |
+| `updated_at`      | string  |                  |              |
+| `warning_high`    | number  |                  |              |
+| `warning_low`     | number  |                  |              |
+
+### lab_interpretation_rules
+
+| Column                | Type    | Needed to insert | Foreign key      |
+| --------------------- | ------- | ---------------- | ---------------- |
+| `auto_flag`           | boolean |                  |                  |
+| `condition_criteria`  | Json    | yes              |                  |
+| `condition_type`      | string  | yes              |                  |
+| `created_at`          | string  |                  |                  |
+| `id`                  | string  |                  |                  |
+| `interpretation_text` | string  | yes              |                  |
+| `loinc_code`          | string  |                  | loinc_codes.code |
+| `severity_level`      | string  |                  |                  |
+
+### lab_orders
+
+| Column                  | Type           | Needed to insert | Foreign key      |
+| ----------------------- | -------------- | ---------------- | ---------------- |
+| `collected_at`          | string         |                  |                  |
+| `collected_by`          | string         |                  |                  |
+| `collection_notes`      | string         |                  |                  |
+| `completed_at`          | string         |                  |                  |
+| `consultation_id`       | string         |                  | consultations.id |
+| `created_at`            | string         |                  |                  |
+| `critical_notified`     | boolean        |                  |                  |
+| `critical_notified_at`  | string         |                  |                  |
+| `hospital_id`           | string         | yes              | hospitals.id     |
+| `id`                    | string         |                  |                  |
+| `is_critical`           | boolean        |                  |                  |
+| `loinc_code`            | string         |                  | loinc_codes.code |
+| `normal_range`          | string         |                  |                  |
+| `ordered_at`            | string         |                  |                  |
+| `ordered_by`            | string         | yes              |                  |
+| `patient_id`            | string         | yes              | patients.id      |
+| `priority`              | priority_level |                  |                  |
+| `processed_by`          | string         |                  |                  |
+| `result_notes`          | string         |                  |                  |
+| `results`               | Json           |                  |                  |
+| `sample_type`           | string         |                  |                  |
+| `specimen_collected_at` | string         |                  |                  |
+| `specimen_type`         | string         |                  |                  |
+| `status`                | string         |                  |                  |
+| `test_category`         | string         |                  |                  |
+| `test_code`             | string         |                  |                  |
+| `test_name`             | string         | yes              |                  |
+| `updated_at`            | string         |                  |                  |
+
+### lab_qc_results
+
+| Column             | Type    | Needed to insert | Foreign key      |
+| ------------------ | ------- | ---------------- | ---------------- |
+| `actual_value`     | number  |                  |                  |
+| `created_at`       | string  |                  |                  |
+| `expected_value`   | number  |                  |                  |
+| `hospital_id`      | string  |                  | hospitals.id     |
+| `id`               | string  |                  |                  |
+| `instrument_id`    | string  |                  |                  |
+| `loinc_code`       | string  |                  | loinc_codes.code |
+| `lot_number`       | string  |                  |                  |
+| `qc_level`         | string  | yes              |                  |
+| `run_date`         | string  | yes              |                  |
+| `technician_id`    | string  |                  | profiles.id      |
+| `variance_percent` | number  |                  |                  |
+| `within_limits`    | boolean |                  |                  |
+
+### lab_result_notifications
+
+| Column                      | Type    | Needed to insert | Foreign key    |
+| --------------------------- | ------- | ---------------- | -------------- |
+| `acknowledged_at`           | string  |                  |                |
+| `acknowledged_by`           | string  |                  | profiles.id    |
+| `acted_upon_at`             | string  |                  |                |
+| `action_notes`              | string  |                  |                |
+| `consent_logged`            | boolean |                  |                |
+| `consent_logged_at`         | string  |                  |                |
+| `created_at`                | string  |                  |                |
+| `hospital_id`               | string  | yes              | hospitals.id   |
+| `id`                        | string  |                  |                |
+| `is_critical`               | boolean |                  |                |
+| `lab_result_id`             | string  | yes              | lab_results.id |
+| `metadata`                  | Json    |                  |                |
+| `notification_method`       | string  |                  |                |
+| `notified_at`               | string  |                  |                |
+| `ordering_doctor_id`        | string  | yes              | profiles.id    |
+| `patient_id`                | string  | yes              | patients.id    |
+| `requires_immediate_action` | boolean |                  |                |
+| `status`                    | string  |                  |                |
+| `updated_at`                | string  |                  |                |
+
+### lab_results
+
+| Column            | Type    | Needed to insert | Foreign key      |
+| ----------------- | ------- | ---------------- | ---------------- |
+| `abnormal_flag`   | string  |                  |                  |
+| `created_at`      | string  |                  |                  |
+| `critical_flag`   | boolean |                  |                  |
+| `hospital_id`     | string  |                  | hospitals.id     |
+| `id`              | string  |                  |                  |
+| `interpretation`  | string  |                  |                  |
+| `lab_order_id`    | string  |                  | lab_orders.id    |
+| `lab_result`      | string  |                  |                  |
+| `loinc_code`      | string  |                  | loinc_codes.code |
+| `performed_at`    | string  |                  |                  |
+| `reference_range` | string  |                  |                  |
+| `result_numeric`  | number  |                  |                  |
+| `result_status`   | string  |                  |                  |
+| `result_unit`     | string  |                  |                  |
+| `result_value`    | string  | yes              |                  |
+| `verified_at`     | string  |                  |                  |
+| `verified_by`     | string  |                  | profiles.id      |
+
+### lab_trends
+
+| Column               | Type   | Needed to insert | Foreign key      |
+| -------------------- | ------ | ---------------- | ---------------- |
+| `calculated_at`      | string |                  |                  |
+| `created_at`         | string |                  |                  |
+| `hospital_id`        | string |                  | hospitals.id     |
+| `id`                 | string |                  |                  |
+| `loinc_code`         | string |                  | loinc_codes.code |
+| `patient_id`         | string |                  | patients.id      |
+| `trend_data`         | Json   |                  |                  |
+| `trend_direction`    | string |                  |                  |
+| `trend_period`       | string | yes              |                  |
+| `trend_significance` | string |                  |                  |
+
+### loinc_codes
+
+| Column            | Type   | Needed to insert | Foreign key |
+| ----------------- | ------ | ---------------- | ----------- |
+| `class`           | string |                  |             |
+| `code`            | string | yes              |             |
+| `component`       | string | yes              |             |
+| `created_at`      | string |                  |             |
+| `critical_values` | Json   |                  |             |
+| `method_type`     | string |                  |             |
+| `property`        | string |                  |             |
+| `reference_range` | Json   |                  |             |
+| `scale_type`      | string |                  |             |
+| `specimen_type`   | string |                  |             |
+| `system_type`     | string |                  |             |
+| `time_aspect`     | string |                  |             |
+| `units`           | string |                  |             |
+
+### medical_records
+
+| Column            | Type    | Needed to insert | Foreign key      |
+| ----------------- | ------- | ---------------- | ---------------- |
+| `consultation_id` | string  |                  | consultations.id |
+| `created_at`      | string  |                  |                  |
+| `data`            | Json    |                  |                  |
+| `description`     | string  |                  |                  |
+| `hospital_id`     | string  | yes              | hospitals.id     |
+| `id`              | string  |                  |                  |
+| `is_confidential` | boolean |                  |                  |
+| `onset_date`      | string  |                  |                  |
+| `patient_id`      | string  | yes              | patients.id      |
+| `record_type`     | string  | yes              |                  |
+| `recorded_by`     | string  |                  | profiles.id      |
+| `resolution_date` | string  |                  |                  |
+| `severity`        | string  |                  |                  |
+| `source`          | string  |                  |                  |
+| `status`          | string  |                  |                  |
+| `title`           | string  | yes              |                  |
+| `updated_at`      | string  |                  |                  |
+| `verified_at`     | string  |                  |                  |
+| `verified_by`     | string  |                  | profiles.id      |
+
+### medication_administrations
+
+| Column                 | Type   | Needed to insert | Foreign key           |
+| ---------------------- | ------ | ---------------- | --------------------- |
+| `administered_at`      | string |                  |                       |
+| `administered_by`      | string | yes              | profiles.id           |
+| `created_at`           | string |                  |                       |
+| `dosage`               | string | yes              |                       |
+| `hospital_id`          | string | yes              | hospitals.id          |
+| `id`                   | string |                  |                       |
+| `medication_name`      | string | yes              |                       |
+| `notes`                | string |                  |                       |
+| `patient_id`           | string | yes              | patients.id           |
+| `prescription_id`      | string |                  | prescriptions.id      |
+| `prescription_item_id` | string |                  | prescription_items.id |
+| `route`                | string |                  |                       |
+| `scheduled_time`       | string |                  |                       |
+| `status`               | string |                  |                       |
+| `witness_id`           | string |                  | profiles.id           |
+
+### medication_reconciliation_audit
+
+| Column                   | Type   | Needed to insert | Foreign key                            |
+| ------------------------ | ------ | ---------------- | -------------------------------------- |
+| `action`                 | string | yes              |                                        |
+| `actor_id`               | string | yes              | profiles.id                            |
+| `actor_role`             | string | yes              |                                        |
+| `created_at`             | string |                  |                                        |
+| `discrepancies_resolved` | number |                  |                                        |
+| `from_status`            | string |                  |                                        |
+| `hospital_id`            | string | yes              | hospitals.id                           |
+| `id`                     | string |                  |                                        |
+| `notes`                  | string |                  |                                        |
+| `to_status`              | string |                  |                                        |
+| `workflow_id`            | string | yes              | medication_reconciliation_workflows.id |
+
+### medication_reconciliation_workflows
+
+| Column                   | Type   | Needed to insert | Foreign key  |
+| ------------------------ | ------ | ---------------- | ------------ |
+| `active_orders`          | Json   |                  |              |
+| `admission_type`         | string |                  |              |
+| `created_at`             | string |                  |              |
+| `current_step`           | number |                  |              |
+| `discrepancies`          | Json   |                  |              |
+| `doctor_reviewed_at`     | string |                  |              |
+| `doctor_reviewed_by`     | string |                  | profiles.id  |
+| `home_medications`       | Json   |                  |              |
+| `hospital_id`            | string | yes              | hospitals.id |
+| `id`                     | string |                  |              |
+| `initiated_by`           | string | yes              | profiles.id  |
+| `interactions_found`     | Json   |                  |              |
+| `metadata`               | Json   |                  |              |
+| `notes`                  | string |                  |              |
+| `nurse_reconciled_at`    | string |                  |              |
+| `nurse_reconciled_by`    | string |                  | profiles.id  |
+| `patient_id`             | string | yes              | patients.id  |
+| `pharmacist_reviewed_at` | string |                  |              |
+| `pharmacist_reviewed_by` | string |                  | profiles.id  |
+| `reconciled_list`        | Json   |                  |              |
+| `status`                 | string |                  |              |
+| `updated_at`             | string |                  |              |
+
+### medications
+
+| Column          | Type    | Needed to insert | Foreign key  |
+| --------------- | ------- | ---------------- | ------------ |
+| `batch_number`  | string  |                  |              |
+| `category`      | string  |                  |              |
+| `created_at`    | string  |                  |              |
+| `current_stock` | number  |                  |              |
+| `expiry_date`   | string  |                  |              |
+| `form`          | string  |                  |              |
+| `generic_name`  | string  |                  |              |
+| `hospital_id`   | string  | yes              | hospitals.id |
+| `id`            | string  |                  |              |
+| `is_active`     | boolean |                  |              |
+| `manufacturer`  | string  |                  |              |
+| `minimum_stock` | number  |                  |              |
+| `name`          | string  | yes              |              |
+| `strength`      | string  |                  |              |
+| `unit`          | string  |                  |              |
+| `unit_price`    | number  |                  |              |
+| `updated_at`    | string  |                  |              |
+
+### messages
+
+| Column              | Type    | Needed to insert | Foreign key  |
+| ------------------- | ------- | ---------------- | ------------ |
+| `content`           | string  | yes              |              |
+| `created_at`        | string  |                  |              |
+| `hospital_id`       | string  | yes              | hospitals.id |
+| `id`                | string  |                  |              |
+| `is_read`           | boolean |                  |              |
+| `parent_message_id` | string  |                  | messages.id  |
+| `patient_id`        | string  |                  | patients.id  |
+| `read_at`           | string  |                  |              |
+| `recipient_id`      | string  | yes              |              |
+| `sender_id`         | string  | yes              |              |
+| `subject`           | string  |                  |              |
+| `updated_at`        | string  |                  |              |
+
+### mfa_backup_code_attempts
+
+| Column         | Type    | Needed to insert | Foreign key |
+| -------------- | ------- | ---------------- | ----------- |
+| `attempted_at` | string  |                  |             |
+| `id`           | number  |                  |             |
+| `succeeded`    | boolean | yes              |             |
+| `user_id`      | string  | yes              |             |
+
+### mfa_backup_codes
+
+| Column         | Type   | Needed to insert | Foreign key |
+| -------------- | ------ | ---------------- | ----------- |
+| `batch_id`     | string | yes              |             |
+| `code_hash`    | string | yes              |             |
+| `created_at`   | string |                  |             |
+| `hash_version` | string |                  |             |
+| `id`           | string |                  |             |
+| `pepper_id`    | string | yes              |             |
+| `salt`         | string | yes              |             |
+| `used_at`      | string |                  |             |
+| `user_id`      | string | yes              |             |
+
+### notifications
+
+| Column         | Type    | Needed to insert | Foreign key      |
+| -------------- | ------- | ---------------- | ---------------- |
+| `action_url`   | string  |                  |                  |
+| `category`     | string  |                  |                  |
+| `created_at`   | string  |                  |                  |
+| `expires_at`   | string  |                  |                  |
+| `hospital_id`  | string  | yes              | hospitals.id     |
+| `id`           | string  |                  |                  |
+| `is_read`      | boolean |                  |                  |
+| `message`      | string  | yes              |                  |
+| `metadata`     | Json    |                  |                  |
+| `priority`     | string  |                  |                  |
+| `read_at`      | string  |                  |                  |
+| `recipient_id` | string  | yes              | profiles.user_id |
+| `sender_id`    | string  |                  | profiles.user_id |
+| `title`        | string  | yes              |                  |
+| `type`         | string  | yes              |                  |
+
+### on_call_schedule
+
+| Column        | Type    | Needed to insert | Foreign key  |
+| ------------- | ------- | ---------------- | ------------ |
+| `created_at`  | string  |                  |              |
+| `created_by`  | string  |                  | profiles.id  |
+| `ends_at`     | string  | yes              |              |
+| `hospital_id` | string  | yes              | hospitals.id |
+| `id`          | string  |                  |              |
+| `is_active`   | boolean |                  |              |
+| `notes`       | string  |                  |              |
+| `profile_id`  | string  | yes              | profiles.id  |
+| `specialty`   | string  |                  |              |
+| `starts_at`   | string  | yes              |              |
+| `tier`        | string  | yes              |              |
+| `updated_at`  | string  |                  |              |
+
+### patient_claim_attempts
+
+| Column         | Type    | Needed to insert | Foreign key |
+| -------------- | ------- | ---------------- | ----------- |
+| `attempted_at` | string  |                  |             |
+| `client_key`   | string  | yes              |             |
+| `hospital_id`  | string  |                  |             |
+| `id`           | number  |                  |             |
+| `record_key`   | string  | yes              |             |
+| `succeeded`    | boolean | yes              |             |
+
+### patient_consents
+
+| Column                    | Type    | Needed to insert | Foreign key  |
+| ------------------------- | ------- | ---------------- | ------------ |
+| `consent_date`            | string  |                  |              |
+| `created_at`              | string  |                  |              |
+| `data_processing_consent` | boolean |                  |              |
+| `data_sharing_consent`    | boolean |                  |              |
+| `hospital_id`             | string  | yes              | hospitals.id |
+| `id`                      | string  |                  |              |
+| `patient_id`              | string  | yes              | patients.id  |
+| `telemedicine_consent`    | boolean |                  |              |
+| `treatment_consent`       | boolean |                  |              |
+| `updated_at`              | string  |                  |              |
+
+### patient_prep_checklists
+
+| Column                     | Type    | Needed to insert | Foreign key      |
+| -------------------------- | ------- | ---------------- | ---------------- |
+| `allergies_verified`       | boolean |                  |                  |
+| `appointment_id`           | string  |                  | appointments.id  |
+| `chief_complaint_recorded` | boolean |                  |                  |
+| `completed_at`             | string  |                  |                  |
+| `consent_obtained`         | boolean |                  |                  |
+| `created_at`               | string  |                  |                  |
+| `hospital_id`              | string  | yes              | hospitals.id     |
+| `id`                       | string  |                  |                  |
+| `medications_reviewed`     | boolean |                  |                  |
+| `notes`                    | string  |                  |                  |
+| `nurse_id`                 | string  |                  | profiles.id      |
+| `patient_id`               | string  | yes              | patients.id      |
+| `queue_entry_id`           | string  |                  | patient_queue.id |
+| `ready_for_doctor`         | boolean |                  |                  |
+| `updated_at`               | string  |                  |                  |
+| `vitals_completed`         | boolean |                  |                  |
+
+### patient_queue
+
+| Column               | Type           | Needed to insert | Foreign key     |
+| -------------------- | -------------- | ---------------- | --------------- |
+| `appointment_id`     | string         |                  | appointments.id |
+| `assigned_to`        | string         |                  | profiles.id     |
+| `called_time`        | string         |                  |                 |
+| `check_in_time`      | string         |                  |                 |
+| `created_at`         | string         |                  |                 |
+| `department`         | string         |                  |                 |
+| `hospital_id`        | string         | yes              | hospitals.id    |
+| `id`                 | string         |                  |                 |
+| `notes`              | string         |                  |                 |
+| `patient_id`         | string         | yes              | patients.id     |
+| `priority`           | priority_level |                  |                 |
+| `queue_number`       | number         | yes              |                 |
+| `service_end_time`   | string         |                  |                 |
+| `service_start_time` | string         |                  |                 |
+| `status`             | string         |                  |                 |
+
+### patients
+
+| Column                           | Type        | Needed to insert | Foreign key  |
+| -------------------------------- | ----------- | ---------------- | ------------ |
+| `address`                        | string      |                  |              |
+| `allergies`                      | string[]    |                  |              |
+| `blood_type`                     | string      |                  |              |
+| `chronic_conditions`             | string[]    |                  |              |
+| `city`                           | string      |                  |              |
+| `created_at`                     | string      |                  |              |
+| `current_medications`            | Json        |                  |              |
+| `date_of_birth`                  | string      | yes              |              |
+| `email`                          | string      |                  |              |
+| `emergency_contact_name`         | string      |                  |              |
+| `emergency_contact_phone`        | string      |                  |              |
+| `emergency_contact_relationship` | string      |                  |              |
+| `first_name`                     | string      | yes              |              |
+| `gender`                         | gender_type | yes              |              |
+| `hospital_id`                    | string      | yes              | hospitals.id |
+| `id`                             | string      |                  |              |
+| `insurance_group_number`         | string      |                  |              |
+| `insurance_policy_number`        | string      |                  |              |
+| `insurance_provider`             | string      |                  |              |
+| `is_active`                      | boolean     |                  |              |
+| `last_name`                      | string      | yes              |              |
+| `mrn`                            | string      | yes              |              |
+| `notes`                          | string      |                  |              |
+| `phone`                          | string      |                  |              |
+| `state`                          | string      |                  |              |
+| `updated_at`                     | string      |                  |              |
+| `user_id`                        | string      |                  |              |
+| `zip`                            | string      |                  |              |
+
+### payment_plans
+
+| Column                  | Type   | Needed to insert | Foreign key  |
+| ----------------------- | ------ | ---------------- | ------------ |
+| `created_at`            | string |                  |              |
+| `created_by`            | string |                  | profiles.id  |
+| `down_payment`          | number |                  |              |
+| `hospital_id`           | string | yes              | hospitals.id |
+| `id`                    | string |                  |              |
+| `installment_amount`    | number | yes              |              |
+| `installment_frequency` | string |                  |              |
+| `invoice_id`            | string |                  | invoices.id  |
+| `next_due_date`         | string |                  |              |
+| `notes`                 | string |                  |              |
+| `paid_installments`     | number |                  |              |
+| `patient_id`            | string | yes              | patients.id  |
+| `remaining_balance`     | number | yes              |              |
+| `status`                | string |                  |              |
+| `total_amount`          | number | yes              |              |
+| `total_installments`    | number | yes              |              |
+| `updated_at`            | string |                  |              |
+
+### payments
+
+| Column             | Type   | Needed to insert | Foreign key  |
+| ------------------ | ------ | ---------------- | ------------ |
+| `amount`           | number | yes              |              |
+| `created_at`       | string |                  |              |
+| `hospital_id`      | string | yes              | hospitals.id |
+| `id`               | string |                  |              |
+| `invoice_id`       | string | yes              | invoices.id  |
+| `notes`            | string |                  |              |
+| `payment_date`     | string |                  |              |
+| `payment_method`   | string |                  |              |
+| `received_by`      | string |                  | profiles.id  |
+| `reference_number` | string |                  |              |
+
+### prescription_approval_workflows
+
+| Column                | Type     | Needed to insert | Foreign key      |
+| --------------------- | -------- | ---------------- | ---------------- |
+| `approved_at`         | string   |                  |                  |
+| `approved_by`         | string   |                  | profiles.id      |
+| `clarification_notes` | string   |                  |                  |
+| `created_at`          | string   |                  |                  |
+| `current_step`        | number   |                  |                  |
+| `dur_check_passed`    | boolean  |                  |                  |
+| `dur_warnings`        | string[] |                  |                  |
+| `hospital_id`         | string   | yes              | hospitals.id     |
+| `id`                  | string   |                  |                  |
+| `initiated_by`        | string   | yes              | profiles.id      |
+| `metadata`            | Json     |                  |                  |
+| `patient_id`          | string   | yes              | patients.id      |
+| `prescription_id`     | string   | yes              | prescriptions.id |
+| `rejected_at`         | string   |                  |                  |
+| `rejection_reason`    | string   |                  |                  |
+| `status`              | string   |                  |                  |
+| `updated_at`          | string   |                  |                  |
+
+### prescription_dur_reviews
+
+| Column                      | Type     | Needed to insert | Foreign key      |
+| --------------------------- | -------- | ---------------- | ---------------- |
+| `age_appropriate`           | boolean  |                  |                  |
+| `age_checked`               | boolean  |                  |                  |
+| `age_note`                  | string   |                  |                  |
+| `allergy_checked`           | boolean  |                  |                  |
+| `allergy_conflicts`         | string[] |                  |                  |
+| `created_at`                | string   |                  |                  |
+| `ddi_checked`               | boolean  |                  |                  |
+| `ddi_details`               | Json     |                  |                  |
+| `ddi_severity`              | string   |                  |                  |
+| `doctor_approval_at`        | string   |                  |                  |
+| `doctor_approval_note`      | string   |                  |                  |
+| `doctor_approval_status`    | string   |                  |                  |
+| `doctor_approved_by`        | string   |                  | profiles.id      |
+| `hepatic_checked`           | boolean  |                  |                  |
+| `hepatic_dosage_ok`         | boolean  |                  |                  |
+| `hepatic_note`              | string   |                  |                  |
+| `hospital_id`               | string   | yes              | hospitals.id     |
+| `id`                        | string   |                  |                  |
+| `patient_child_pugh_score`  | string   |                  |                  |
+| `patient_egfr`              | number   |                  |                  |
+| `patient_id`                | string   | yes              | patients.id      |
+| `pharmacist_notes`          | string   |                  |                  |
+| `pharmacist_recommendation` | string   |                  |                  |
+| `pregnancy_checked`         | boolean  |                  |                  |
+| `pregnancy_note`            | string   |                  |                  |
+| `pregnancy_safe`            | boolean  |                  |                  |
+| `prescription_id`           | string   | yes              | prescriptions.id |
+| `renal_checked`             | boolean  |                  |                  |
+| `renal_dosage_ok`           | boolean  |                  |                  |
+| `renal_note`                | string   |                  |                  |
+| `requires_doctor_approval`  | boolean  |                  |                  |
+| `reviewed_at`               | string   |                  |                  |
+| `reviewed_by`               | string   | yes              | profiles.id      |
+| `status`                    | string   |                  |                  |
+| `updated_at`                | string   |                  |                  |
+
+### prescription_items
+
+| Column            | Type    | Needed to insert | Foreign key      |
+| ----------------- | ------- | ---------------- | ---------------- |
+| `created_at`      | string  |                  |                  |
+| `dosage`          | string  | yes              |                  |
+| `duration`        | string  | yes              |                  |
+| `frequency`       | string  | yes              |                  |
+| `hospital_id`     | string  | yes              | hospitals.id     |
+| `id`              | string  |                  |                  |
+| `instructions`    | string  |                  |                  |
+| `is_dispensed`    | boolean |                  |                  |
+| `medication_id`   | string  |                  | medications.id   |
+| `medication_name` | string  | yes              |                  |
+| `prescription_id` | string  | yes              | prescriptions.id |
+| `quantity`        | number  |                  |                  |
+
+### prescription_refill_requests
+
+| Column            | Type   | Needed to insert | Foreign key      |
+| ----------------- | ------ | ---------------- | ---------------- |
+| `created_at`      | string |                  |                  |
+| `hospital_id`     | string | yes              | hospitals.id     |
+| `id`              | string |                  |                  |
+| `notes`           | string |                  |                  |
+| `patient_id`      | string | yes              | patients.id      |
+| `prescription_id` | string | yes              | prescriptions.id |
+| `reason`          | string |                  |                  |
+| `requested_at`    | string |                  |                  |
+| `reviewed_at`     | string |                  |                  |
+| `reviewed_by`     | string |                  | profiles.id      |
+| `status`          | string |                  |                  |
+| `updated_at`      | string |                  |                  |
+
+### prescriptions
+
+| Column                  | Type    | Needed to insert | Foreign key      |
+| ----------------------- | ------- | ---------------- | ---------------- |
+| `allergy_alerts`        | Json    |                  |                  |
+| `consultation_id`       | string  |                  | consultations.id |
+| `created_at`            | string  |                  |                  |
+| `dispensed_at`          | string  |                  |                  |
+| `dispensed_by`          | string  |                  | profiles.id      |
+| `drug_interactions`     | Json    |                  |                  |
+| `encryption_metadata`   | Json    |                  |                  |
+| `hospital_id`           | string  | yes              | hospitals.id     |
+| `id`                    | string  |                  |                  |
+| `notes`                 | string  |                  |                  |
+| `patient_id`            | string  | yes              | patients.id      |
+| `prescribed_by`         | string  | yes              | profiles.id      |
+| `priority`              | string  |                  |                  |
+| `status`                | string  |                  |                  |
+| `updated_at`            | string  |                  |                  |
+| `verification_required` | boolean |                  |                  |
+| `verified_at`           | string  |                  |                  |
+| `verified_by`           | string  |                  | profiles.id      |
+| `version`               | number  |                  |                  |
+
+### profile_security_answers
+
+| Column        | Type   | Needed to insert | Foreign key |
+| ------------- | ------ | ---------------- | ----------- |
+| `answer_hash` | string | yes              |             |
+| `hash_scheme` | string |                  |             |
+| `migrated_at` | string |                  |             |
+| `question`    | string |                  |             |
+| `user_id`     | string | yes              |             |
+
+### profiles
+
+| Column                  | Type    | Needed to insert | Foreign key  |
+| ----------------------- | ------- | ---------------- | ------------ |
+| `avatar_url`            | string  |                  |              |
+| `created_at`            | string  |                  |              |
+| `email`                 | string  | yes              |              |
+| `failed_login_attempts` | number  |                  |              |
+| `first_name`            | string  | yes              |              |
+| `hospital_id`           | string  |                  | hospitals.id |
+| `id`                    | string  |                  |              |
+| `is_active`             | boolean |                  |              |
+| `is_staff`              | boolean |                  |              |
+| `last_login`            | string  |                  |              |
+| `last_name`             | string  | yes              |              |
+| `locked_until`          | string  |                  |              |
+| `password_changed_at`   | string  |                  |              |
+| `phone`                 | string  |                  |              |
+| `two_factor_enabled`    | boolean |                  |              |
+| `two_factor_required`   | boolean |                  |              |
+| `updated_at`            | string  |                  |              |
+| `user_id`               | string  | yes              |              |
+
+### profiles_legacy_2fa_archive
+
+| Column              | Type     | Needed to insert | Foreign key |
+| ------------------- | -------- | ---------------- | ----------- |
+| `archived_at`       | string   |                  |             |
+| `backup_codes`      | string[] |                  |             |
+| `two_factor_secret` | string   |                  |             |
+| `user_id`           | string   | yes              |             |
+
+### purchase_order_items
+
+| Column              | Type   | Needed to insert | Foreign key        |
+| ------------------- | ------ | ---------------- | ------------------ |
+| `created_at`        | string |                  |                    |
+| `id`                | string |                  |                    |
+| `item_name`         | string | yes              |                    |
+| `medication_id`     | string |                  | medications.id     |
+| `purchase_order_id` | string | yes              | purchase_orders.id |
+| `quantity`          | number |                  |                    |
+| `received_quantity` | number |                  |                    |
+| `total`             | number |                  |                    |
+| `unit_price`        | number |                  |                    |
+
+### purchase_orders
+
+| Column                   | Type   | Needed to insert | Foreign key  |
+| ------------------------ | ------ | ---------------- | ------------ |
+| `created_at`             | string |                  |              |
+| `expected_delivery_date` | string |                  |              |
+| `hospital_id`            | string | yes              | hospitals.id |
+| `id`                     | string |                  |              |
+| `notes`                  | string |                  |              |
+| `order_number`           | string | yes              |              |
+| `ordered_at`             | string |                  |              |
+| `ordered_by`             | string |                  | profiles.id  |
+| `received_at`            | string |                  |              |
+| `received_by`            | string |                  | profiles.id  |
+| `status`                 | string |                  |              |
+| `supplier_id`            | string | yes              | suppliers.id |
+| `total_amount`           | number |                  |              |
+| `updated_at`             | string |                  |              |
+
+### reorder_rules
+
+| Column                  | Type    | Needed to insert | Foreign key    |
+| ----------------------- | ------- | ---------------- | -------------- |
+| `auto_reorder`          | boolean |                  |                |
+| `created_at`            | string  |                  |                |
+| `hospital_id`           | string  | yes              | hospitals.id   |
+| `id`                    | string  |                  |                |
+| `is_active`             | boolean |                  |                |
+| `last_auto_order_date`  | string  |                  |                |
+| `medication_id`         | string  | yes              | medications.id |
+| `preferred_supplier_id` | string  |                  | suppliers.id   |
+| `reorder_point`         | number  |                  |                |
+| `reorder_quantity`      | number  |                  |                |
+| `updated_at`            | string  |                  |                |
+
+### shift_handovers
+
+| Column              | Type   | Needed to insert | Foreign key  |
+| ------------------- | ------ | ---------------- | ------------ |
+| `acknowledged_at`   | string |                  |              |
+| `created_at`        | string |                  |              |
+| `critical_patients` | Json   |                  |              |
+| `handover_time`     | string |                  |              |
+| `hospital_id`       | string | yes              | hospitals.id |
+| `id`                | string |                  |              |
+| `incoming_nurse_id` | string |                  | profiles.id  |
+| `notes`             | string |                  |              |
+| `outgoing_nurse_id` | string | yes              | profiles.id  |
+| `pending_tasks`     | Json   |                  |              |
+| `shift_date`        | string |                  |              |
+| `shift_type`        | string |                  |              |
+| `status`            | string |                  |              |
+| `updated_at`        | string |                  |              |
+
+### shift_schedules
+
+| Column          | Type   | Needed to insert | Foreign key    |
+| --------------- | ------ | ---------------- | -------------- |
+| `created_at`    | string |                  |                |
+| `created_by`    | string |                  | profiles.id    |
+| `department_id` | string |                  | departments.id |
+| `end_time`      | string | yes              |                |
+| `hospital_id`   | string | yes              | hospitals.id   |
+| `id`            | string |                  |                |
+| `notes`         | string |                  |                |
+| `shift_date`    | string | yes              |                |
+| `shift_type`    | string |                  |                |
+| `staff_id`      | string | yes              | profiles.id    |
+| `start_time`    | string | yes              |                |
+| `status`        | string |                  |                |
+| `updated_at`    | string |                  |                |
+
+### staff_invitations
+
+| Column        | Type              | Needed to insert | Foreign key  |
+| ------------- | ----------------- | ---------------- | ------------ |
+| `accepted_at` | string            |                  |              |
+| `created_at`  | string            |                  |              |
+| `email`       | string            | yes              |              |
+| `expires_at`  | string            |                  |              |
+| `hospital_id` | string            | yes              | hospitals.id |
+| `id`          | string            |                  |              |
+| `invited_by`  | string            | yes              | profiles.id  |
+| `role`        | app_role          | yes              |              |
+| `status`      | invitation_status |                  |              |
+| `token`       | string            |                  |              |
+
+### stock_alerts
+
+| Column               | Type    | Needed to insert | Foreign key        |
+| -------------------- | ------- | ---------------- | ------------------ |
+| `acknowledged_at`    | string  |                  |                    |
+| `acknowledged_by`    | string  |                  | profiles.id        |
+| `alert_type`         | string  | yes              |                    |
+| `auto_order_created` | boolean |                  |                    |
+| `created_at`         | string  |                  |                    |
+| `current_quantity`   | number  | yes              |                    |
+| `hospital_id`        | string  | yes              | hospitals.id       |
+| `id`                 | string  |                  |                    |
+| `medication_id`      | string  | yes              | medications.id     |
+| `purchase_order_id`  | string  |                  | purchase_orders.id |
+| `resolved_at`        | string  |                  |                    |
+| `status`             | string  |                  |                    |
+| `threshold_quantity` | number  | yes              |                    |
+
+### suppliers
+
+| Column           | Type    | Needed to insert | Foreign key  |
+| ---------------- | ------- | ---------------- | ------------ |
+| `address`        | string  |                  |              |
+| `city`           | string  |                  |              |
+| `contact_person` | string  |                  |              |
+| `created_at`     | string  |                  |              |
+| `email`          | string  |                  |              |
+| `hospital_id`    | string  | yes              | hospitals.id |
+| `id`             | string  |                  |              |
+| `is_active`      | boolean |                  |              |
+| `name`           | string  | yes              |              |
+| `notes`          | string  |                  |              |
+| `payment_terms`  | string  |                  |              |
+| `phone`          | string  |                  |              |
+| `state`          | string  |                  |              |
+| `updated_at`     | string  |                  |              |
+| `zip`            | string  |                  |              |
+
+### system_config
+
+| Column         | Type    | Needed to insert | Foreign key  |
+| -------------- | ------- | ---------------- | ------------ |
+| `category`     | string  |                  |              |
+| `config_key`   | string  | yes              |              |
+| `config_value` | Json    |                  |              |
+| `created_at`   | string  |                  |              |
+| `description`  | string  |                  |              |
+| `hospital_id`  | string  | yes              | hospitals.id |
+| `id`           | string  |                  |              |
+| `is_sensitive` | boolean |                  |              |
+| `updated_at`   | string  |                  |              |
+
+### system_metrics
+
+| Column             | Type   | Needed to insert | Foreign key  |
+| ------------------ | ------ | ---------------- | ------------ |
+| `ai_calls_count`   | number |                  |              |
+| `ai_cost_estimate` | number |                  |              |
+| `ai_feature`       | string |                  |              |
+| `ai_model`         | string |                  |              |
+| `ai_tokens_used`   | number |                  |              |
+| `created_at`       | string |                  |              |
+| `hospital_id`      | string | yes              | hospitals.id |
+| `id`               | string |                  |              |
+| `measured_at`      | string |                  |              |
+| `memory_usage_mb`  | number |                  |              |
+| `notes`            | string |                  |              |
+| `response_time_ms` | number |                  |              |
+
+### task_assignments
+
+| Column         | Type   | Needed to insert | Foreign key  |
+| -------------- | ------ | ---------------- | ------------ |
+| `assigned_by`  | string |                  | profiles.id  |
+| `assigned_to`  | string |                  | profiles.id  |
+| `completed_at` | string |                  |              |
+| `created_at`   | string |                  |              |
+| `description`  | string |                  |              |
+| `due_date`     | string |                  |              |
+| `hospital_id`  | string | yes              | hospitals.id |
+| `id`           | string |                  |              |
+| `notes`        | string |                  |              |
+| `patient_id`   | string |                  | patients.id  |
+| `priority`     | string |                  |              |
+| `status`       | string |                  |              |
+| `task_type`    | string |                  |              |
+| `title`        | string | yes              |              |
+| `updated_at`   | string |                  |              |
+
+### telehealth_messages
+
+| Column                  | Type    | Needed to insert | Foreign key            |
+| ----------------------- | ------- | ---------------- | ---------------------- |
+| `attachment_name`       | string  |                  |                        |
+| `attachment_size_bytes` | number  |                  |                        |
+| `attachment_url`        | string  |                  |                        |
+| `created_at`            | string  |                  |                        |
+| `deleted_at`            | string  |                  |                        |
+| `encryption_algorithm`  | string  |                  |                        |
+| `hospital_id`           | string  | yes              | hospitals.id           |
+| `id`                    | string  |                  |                        |
+| `is_deleted`            | boolean |                  |                        |
+| `is_encrypted`          | boolean |                  |                        |
+| `message_content`       | string  | yes              |                        |
+| `message_type`          | string  |                  |                        |
+| `read_at`               | string  |                  |                        |
+| `sender_id`             | string  | yes              | profiles.id            |
+| `sender_role`           | string  | yes              |                        |
+| `telehealth_session_id` | string  | yes              | telehealth_sessions.id |
+| `updated_at`            | string  |                  |                        |
+
+### telehealth_screen_shares
+
+| Column                  | Type    | Needed to insert | Foreign key            |
+| ----------------------- | ------- | ---------------- | ---------------------- |
+| `created_at`            | string  |                  |                        |
+| `duration_seconds`      | number  |                  |                        |
+| `ended_at`              | string  |                  |                        |
+| `id`                    | string  |                  |                        |
+| `initiated_by`          | string  | yes              | profiles.id            |
+| `is_encrypted`          | boolean |                  |                        |
+| `recording_url`         | string  |                  |                        |
+| `started_at`            | string  |                  |                        |
+| `telehealth_session_id` | string  | yes              | telehealth_sessions.id |
+
+### telehealth_sessions
+
+| Column                       | Type    | Needed to insert | Foreign key     |
+| ---------------------------- | ------- | ---------------- | --------------- |
+| `actual_end_at`              | string  |                  |                 |
+| `actual_start_at`            | string  |                  |                 |
+| `allow_recording`            | boolean |                  |                 |
+| `allow_screen_share`         | boolean |                  |                 |
+| `appointment_id`             | string  | yes              | appointments.id |
+| `created_at`                 | string  |                  |                 |
+| `duration_minutes`           | number  |                  |                 |
+| `encrypted_end_to_end`       | boolean |                  |                 |
+| `has_recording`              | boolean |                  |                 |
+| `hospital_id`                | string  | yes              | hospitals.id    |
+| `host_id`                    | string  | yes              | profiles.id     |
+| `id`                         | string  |                  |                 |
+| `max_participants`           | number  |                  |                 |
+| `prescription_ids`           | Json    |                  |                 |
+| `provider`                   | string  | yes              |                 |
+| `provider_session_id`        | string  | yes              |                 |
+| `recording_duration_minutes` | number  |                  |                 |
+| `recording_encrypted`        | boolean |                  |                 |
+| `recording_url`              | string  |                  |                 |
+| `scheduled_start_at`         | string  | yes              |                 |
+| `status`                     | string  |                  |                 |
+| `updated_at`                 | string  |                  |                 |
+
+### telemedicine_sessions
+
+| Column            | Type   | Needed to insert | Foreign key     |
+| ----------------- | ------ | ---------------- | --------------- |
+| `actual_end`      | string |                  |                 |
+| `actual_start`    | string |                  |                 |
+| `appointment_id`  | string |                  | appointments.id |
+| `created_at`      | string |                  |                 |
+| `doctor_id`       | string | yes              | profiles.id     |
+| `hospital_id`     | string | yes              | hospitals.id    |
+| `id`              | string |                  |                 |
+| `meeting_url`     | string |                  |                 |
+| `notes`           | string |                  |                 |
+| `patient_id`      | string | yes              | patients.id     |
+| `recording_url`   | string |                  |                 |
+| `room_id`         | string |                  |                 |
+| `scheduled_end`   | string | yes              |                 |
+| `scheduled_start` | string | yes              |                 |
+| `status`          | string |                  |                 |
+| `updated_at`      | string |                  |                 |
+
+### time_slots
+
+| Column            | Type    | Needed to insert | Foreign key     |
+| ----------------- | ------- | ---------------- | --------------- |
+| `appointment_id`  | string  |                  | appointments.id |
+| `created_at`      | string  |                  |                 |
+| `doctor_id`       | string  | yes              | profiles.id     |
+| `end_time`        | string  | yes              |                 |
+| `hospital_id`     | string  | yes              | hospitals.id    |
+| `id`              | string  |                  |                 |
+| `is_booked`       | boolean |                  |                 |
+| `is_telemedicine` | boolean |                  |                 |
+| `slot_date`       | string  | yes              |                 |
+| `start_time`      | string  | yes              |                 |
+
+### two_factor_secrets
+
+| Column              | Type     | Needed to insert | Foreign key |
+| ------------------- | -------- | ---------------- | ----------- |
+| `backup_codes`      | string[] |                  |             |
+| `backup_codes_salt` | string   |                  |             |
+| `created_at`        | string   |                  |             |
+| `id`                | string   |                  |             |
+| `secret`            | string   | yes              |             |
+| `updated_at`        | string   |                  |             |
+| `user_id`           | string   | yes              |             |
+| `verified_at`       | string   |                  |             |
+
+### user_roles
+
+| Column        | Type     | Needed to insert | Foreign key  |
+| ------------- | -------- | ---------------- | ------------ |
+| `created_at`  | string   |                  |              |
+| `hospital_id` | string   |                  | hospitals.id |
+| `id`          | string   |                  |              |
+| `role`        | app_role | yes              |              |
+| `user_id`     | string   | yes              |              |
+
+### vital_signs
+
+| Column                     | Type   | Needed to insert | Foreign key      |
+| -------------------------- | ------ | ---------------- | ---------------- |
+| `blood_pressure_diastolic` | number |                  |                  |
+| `blood_pressure_systolic`  | number |                  |                  |
+| `bmi`                      | number |                  |                  |
+| `client_recorded_at`       | string |                  |                  |
+| `consultation_id`          | string |                  | consultations.id |
+| `heart_rate`               | number |                  |                  |
+| `height`                   | number |                  |                  |
+| `hospital_id`              | string |                  | hospitals.id     |
+| `id`                       | string |                  |                  |
+| `notes`                    | string |                  |                  |
+| `oxygen_saturation`        | number |                  |                  |
+| `pain_level`               | number |                  |                  |
+| `patient_id`               | string | yes              | patients.id      |
+| `pulse`                    | number |                  |                  |
+| `recorded_at`              | string |                  |                  |
+| `recorded_by`              | string |                  | profiles.id      |
+| `respiratory_rate`         | number |                  |                  |
+| `temperature`              | number |                  |                  |
+| `weight`                   | number |                  |                  |
+
+## Fixed values
+
+- `app_role`: admin, doctor, nurse, receptionist, pharmacist, lab_technician, patient
+- `appointment_status`: scheduled, checked_in, in_progress, completed, cancelled, no_show, pending_confirmation
+- `consultation_status`: pending, patient_overview, clinical_assessment, treatment_planning, final_review, handoff, completed
+- `gender_type`: male, female, other, prefer_not_to_say
+- `invitation_status`: pending, accepted, expired, cancelled
+- `priority_level`: low, normal, high, urgent, emergency
+
+## Functions
+
+`accept_staff_invitation`, `assign_patient_role`, `approve_discharge_step`, `claim_queue_patient`, `route_queue_patient`, `consume_mfa_backup_code`, `create_hospital_with_admin`, `current_profile_id`, `expire_break_glass_overrides`, `generate_claim_number`, `generate_invoice_number`, `generate_mrn`, `generate_po_number`, `get_invitation_by_token`, `get_next_queue_number`, `get_user_hospital_id`, `has_any_role`, `has_role`, `increment_failed_login`, `invoice_hospital_id`, `invoice_patient_id`, `invoke_critical_lab_escalation_worker`, `is_account_locked`, `is_active_principal`, `is_active_staff_of`, `is_patient_self`, `lab_rls_can_access`, `lab_rls_is_active_admin`, `lab_rls_profile_active`, `lab_rls_result_access`, `lab_rls_staff_hospital_ids`, `log_security_event`, `mfa_satisfied`, `my_mfa_backup_codes_remaining`, `my_patient_hospital_ids`, `my_patient_ids`, `my_staff_hospital_ids`, `patient_claim_candidates`, `patient_dob_as_date`, `patient_hospital_id`, `prescription_hospital_id`, `prescription_patient_id`, `profile_is_active`, `purchase_order_hospital_id`, `recompute_two_factor_required`, `register_patient`, `replace_mfa_backup_codes`, `reset_failed_login`, `role_requires_2fa`, `show_limit`, `show_trgm`, `transition_discharge_workflow`, `user_belongs_to_hospital`, `user_is_member_of`, `user_is_staff_of`, `verify_patient_claim`

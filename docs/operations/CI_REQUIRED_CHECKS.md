@@ -12,22 +12,23 @@ Branch protection is not configured by the repository. An operator must enable i
 
 Each name is the job `name:` in the workflow file. GitHub shows it in the PR checks list, and the branch-protection picker lists it under the same name.
 
-| Required check name                             | Workflow file     | Blocks on                                                                                                                                    |
-| ----------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CI required gates`                             | `ci-pipeline.yml` | Any listed gate below not `success`. Requiring this alone is sufficient.                                                                     |
-| `Type check`                                    | `ci-pipeline.yml` | `tsc` on `tsconfig.app.json` and `tsconfig.node.json`, plus a guard that every tracked non-test file under `src/` is in the set `tsc` checks |
-| `Lint`                                          | `ci-pipeline.yml` | `npm run lint`                                                                                                                               |
-| `Architecture boundaries`                       | `ci-pipeline.yml` | `npm run lint:boundaries`                                                                                                                    |
-| `Migration reversibility`                       | `ci-pipeline.yml` | `npm run validate:migrations` on every PR                                                                                                    |
-| `Unit tests (vitest)`                           | `ci-pipeline.yml` | `npm run test:unit:all` (`vitest run`, the whole default suite, not only `src/test`)                                                         |
-| `Client secret source scan`                     | `ci-pipeline.yml` | `npm run security:client-secrets`                                                                                                            |
-| `Dependency audit (runtime, high and critical)` | `ci-pipeline.yml` | `npm audit --omit=dev --audit-level=high`                                                                                                    |
-| `Security tests (vitest)`                       | `ci-pipeline.yml` | `npm run test:security`                                                                                                                      |
-| `Accessibility tests (vitest)`                  | `ci-pipeline.yml` | `npm run test:accessibility` (the layout and accessibility-primitive tests under `src/test/components`, which render real components)        |
-| `Build`                                         | `ci-pipeline.yml` | `npm run build`                                                                                                                              |
-| `Bundle canary scan`                            | `ci-pipeline.yml` | Canary build, then `security:bundle-secrets` on the output                                                                                   |
-| `E2E smoke (Playwright, chromium)`              | `ci-pipeline.yml` | Spec collection (`playwright test --list`, fails if the total is 0), then `@smoke` tests                                                     |
-| `gitleaks (new commits)`                        | `secret-scan.yml` | Any secret in the commits a PR or push adds                                                                                                  |
+| Required check name                                 | Workflow file     | Blocks on                                                                                                                                                                                                 |
+| --------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI required gates`                                 | `ci-pipeline.yml` | Any listed gate below not `success`. Requiring this alone is sufficient.                                                                                                                                  |
+| `Type check`                                        | `ci-pipeline.yml` | `tsc` on `tsconfig.app.json` and `tsconfig.node.json`, plus a guard that every tracked non-test file under `src/` is in the set `tsc` checks                                                              |
+| `Lint`                                              | `ci-pipeline.yml` | `npm run lint`                                                                                                                                                                                            |
+| `Architecture boundaries`                           | `ci-pipeline.yml` | `npm run lint:boundaries`                                                                                                                                                                                 |
+| `Migration reversibility`                           | `ci-pipeline.yml` | `npm run validate:migrations` on every PR                                                                                                                                                                 |
+| `Unit tests (vitest)`                               | `ci-pipeline.yml` | `npm run test:unit:all` (`vitest run`, the whole default suite). It includes `tests/contract`: the app may only ask for tables, columns and functions that the live database has                          |
+| `Client secret source scan`                         | `ci-pipeline.yml` | `npm run security:client-secrets`                                                                                                                                                                         |
+| `Dependency audit (runtime, high and critical)`     | `ci-pipeline.yml` | `npm audit --omit=dev --audit-level=high`                                                                                                                                                                 |
+| `Security tests (vitest)`                           | `ci-pipeline.yml` | `npm run test:security`                                                                                                                                                                                   |
+| `Accessibility tests (vitest)`                      | `ci-pipeline.yml` | `npm run test:accessibility` (the layout and accessibility-primitive tests under `src/test/components`, which render real components)                                                                     |
+| `Interface checks (1 of 3)`, `(2 of 3)`, `(3 of 3)` | `ci-pipeline.yml` | Every screen for every role in Chromium against a stubbed backend: loading, empty, failed and loaded states, layout shift, keyboard focus, reflow at 320 px and 200% zoom, dialogs, axe in light and dark |
+| `Build`                                             | `ci-pipeline.yml` | `npm run build`                                                                                                                                                                                           |
+| `Bundle canary scan`                                | `ci-pipeline.yml` | Canary build, then `security:bundle-secrets` on the output                                                                                                                                                |
+| `E2E smoke (Playwright, chromium)`                  | `ci-pipeline.yml` | Spec collection (`playwright test --list`, fails if the total is 0), then `@smoke` tests                                                                                                                  |
+| `gitleaks (new commits)`                            | `secret-scan.yml` | Any secret in the commits a PR or push adds                                                                                                                                                               |
 
 Requiring the individual checks as well as `CI required gates` is harmless and makes the failing gate visible in the PR. A gate that is skipped counts as a failure in `CI required gates`, so that job is the one to rely on.
 
@@ -37,16 +38,25 @@ Requiring the individual checks as well as `CI required gates` is harmless and m
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Replay migrations from empty (CLI order)` (`db-migration-replay.yml`) | Runs only when `supabase/migrations/**` or `supabase/pending-migrations/**` changes. A required check that does not run leaves the PR pending. It also fails on the historical migration history (DB-03, confirmed by replay). Require it after the S0-01 baseline replaces the history (`supabase/baseline/README.md`, step 5). |
 | `gitleaks (tree + full history)` (`secret-scan.yml`)                   | Runs only on the weekly schedule and on manual dispatch, so it can never be a PR check. It is expected to fail until the history purge in `docs/operations/SECRET_ROTATION_AND_HISTORY_PURGE.md` is done.                                                                                                                        |
-| `Docker build and push` (`ci-pipeline.yml`)                            | A publish step, runs only on push to `main` or `develop`. It is not a gate.                                                                                                                                                                                                                                                      |
+| `Visual baselines (on request)` (`ci-pipeline.yml`)                    | Runs on manual dispatch only. The stored images were made with another Chromium build. To adopt it: run it once, commit the `visual-baselines` artifact, remove its `if:` and add it to `CI required gates`.                                                                                                                     |
 | `Deploy Production` (`deploy-production.yml`)                          | Runs on release only. Not changed by S1-07. OPS-04 covers it.                                                                                                                                                                                                                                                                    |
 
-There is no RLS gate. The previous RLS job was removed because `scripts/validate-rls.ts` cannot fail for an RLS reason (OPS-02): `tsx` is not a dependency, per-table errors become P1, and the script exits 0 against an unreachable database. Do not mark an RLS check as required until OPS-02 is fixed.
+There is no RLS gate on pull requests. `npm run validate:rls` needs a service-role key for a real project, and `scripts/validate-rls.ts` cannot fail for an RLS reason yet (OPS-02). It runs in `deploy-production.yml` only.
 
-The GPL licence check was also removed. Its `npm ls | grep GPL` could never fail (OPS-03). A real licence gate needs a tool that is not installed.
+## 2a. Workflows
+
+| Workflow                  | Runs                                                      | Purpose                                                                 |
+| ------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `ci-pipeline.yml`         | Pull requests, pushes to `main` and `develop`, on request | The one gate                                                            |
+| `secret-scan.yml`         | Pull requests, pushes to `main`, weekly                   | New commits must hold no secret; the weekly run scans the whole history |
+| `db-migration-replay.yml` | When SQL changes                                          | Replays the migrations on an empty database                             |
+| `deploy-production.yml`   | On a published release, on request                        | Deploy                                                                  |
+
+Eight other workflows were removed on 2026-12-28. Five failed on every recorded run (missing scripts, an invalid file, or services that are no longer in the repository) and three ran the same commands as `ci-pipeline.yml`. The Docker image was removed with them: it could not be built, and nothing deployed it.
 
 ## 3. State of the gates
 
-Last checked 2026-11-10 on Node 22, after the codebase cleanup on branch `claude/codebase-audit-cleanup-tzigos`.
+Last checked on GitHub 2026-11-14 and locally 2026-12-28, on Node 22.
 
 The pipeline runs on Node 22. `dependency-cruiser` 18 and `lint-staged` 17 do not run on Node 20, so `Architecture boundaries` failed on every run while the pipeline pinned Node 20.
 
@@ -64,6 +74,6 @@ The pipeline runs on Node 22. `dependency-cruiser` 18 and `lint-staged` 17 do no
 
 All actions use a full major version tag (`@v4`, `@v5`, `@v3`), not `@main` or `@master`. The gitleaks container image is pinned to `v8.21.2`. SHA pinning of actions is not done; it is an operator decision.
 
-Every workflow except `deploy-production.yml` sets `permissions: contents: read` at the top level. Only `docker-build` raises a scope (`packages: write`). `ci-pipeline.yml` cancels superseded runs for pull requests only, so a push to `main` or `develop` is always evaluated.
+Every workflow except `deploy-production.yml` sets `permissions: contents: read` at the top level. `ci-pipeline.yml` cancels superseded runs for pull requests only, so a push to `main` or `develop` is always evaluated.
 
 `deploy-production.yml` is not part of S1-07. It has no top-level `permissions` block, and it still runs `npm run test:unit`, which keeps the old `src/test` subset. Its deploy gating (`if:` on env values) needs review under OPS-04.
