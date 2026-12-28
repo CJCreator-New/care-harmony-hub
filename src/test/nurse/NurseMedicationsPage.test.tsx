@@ -319,6 +319,17 @@ describe('giving a dose', () => {
     expect(second.id).toBe(first.id);
   });
 
+  it('says so when the database refuses it because a colleague was a moment faster', async () => {
+    await open();
+    press(/^Give: Amoxicillin/);
+    scan('MRN-asha');
+    fourRights();
+    world.errors['medication_administrations.insert'] = { code: '23P01', message: 'refused' };
+    press('Record as given');
+    expect(await screen.findByText(/A colleague recorded this dose a moment ago/)).toBeVisible();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it('a high-alert dose needs the glucose and a second nurse, and saves who it was', async () => {
     world.prescriptions = [
       rx(

@@ -17,6 +17,8 @@ import { freeTimes, overlaps } from './freeTimes';
 import { localDay, type PriorityLevel } from './useAppointments';
 
 /** Appointments that hold a doctor's time. */
+/** The database refused it: somebody saved an overlapping appointment after the check here. */
+const JUST_BOOKED = '23P01';
 const HOLDS_TIME = ['scheduled', 'checked_in', 'in_progress'] as const;
 
 /** Portal requests nobody at the desk has answered yet. */
@@ -231,6 +233,8 @@ export function useBookAppointment() {
           if (booking.slotId) {
             await supabase.from('time_slots').update({ is_booked: false }).eq('id', booking.slotId);
           }
+          if (error.code === JUST_BOOKED)
+            throw new Error(`Someone just booked ${time}. Choose another time.`);
           throw error;
         }
         appointmentId = saved.id;

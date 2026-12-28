@@ -183,6 +183,16 @@ describe('booking an appointment', () => {
     expect(db.find('appointments', 'insert')).toHaveLength(0);
   });
 
+  it('names the reason when the database finds a booking that the check here did not', async () => {
+    const free = world();
+    db.respond((call) =>
+      call.table === 'appointments' && call.operation === 'insert'
+        ? { error: { code: '23P01', message: 'refused' } }
+        : free(call)
+    );
+    await expect(book()).rejects.toThrow('Someone just booked 10:00. Choose another time.');
+  });
+
   it('gives the slot back when the appointment is not saved', async () => {
     db.respond(world({ fail: (c) => c.table === 'appointments' && c.operation === 'insert' }));
     await expect(book({ slotId: 's1' })).rejects.toMatchObject({ message: 'offline' });

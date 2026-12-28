@@ -17,6 +17,8 @@ const CHECKED_STATUSES = ['verified', 'approved', 'partially_dispensed', 'dispen
 /** Longer than the longest interval the guard knows (a month). */
 const LOOK_BACK_DAYS = 32;
 const DUPLICATE = '23505';
+/** The database refused it: a colleague saved the same dose in the same minute. */
+const JUST_RECORDED = '23P01';
 
 export type DosePatient = Pick<
   Tables<'patients'>,
@@ -234,6 +236,10 @@ export function useRecordDose() {
         notes: notes?.trim() || null,
       };
       const { error } = await supabase.from('medication_administrations').insert(row);
+      if (error?.code === JUST_RECORDED)
+        throw new DoseNotRecordedError(
+          'A colleague recorded this dose a moment ago. Look at History before you give anything.'
+        );
       if (error && error.code !== DUPLICATE) throw error;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['medication-administrations'] }),

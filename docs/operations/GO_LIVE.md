@@ -21,6 +21,7 @@ Run `supabase/pending-migrations/consolidated/99-verify.sql` in the SQL editor. 
 | `20261228_doctor.sql`, straight after it                        | The hospital's own interaction list; the steps the doctor's and pharmacist's screens make   |
 | `20261228_discharge.sql`, after part 09 and never before it     | Every discharge                                                                             |
 | `20261228_critical_read_back.sql`                               | Only a recorded read-back closes a critical result                                          |
+| `20261228_no_double_records.sql`                                | The same dose recorded twice, or one time booked twice, by two people at the same moment    |
 | `consolidated/part-10`, `part-11` (`20261105000008`, `…000009`) | The audit log cannot be changed; patients cannot be deleted for good                        |
 
 Read the header and the `README.md` next to each file first. Several change what people may do.

@@ -91,7 +91,12 @@ export function ChartPanel({
     if (isOneDay || table.rows.length === 1 || !components) return <FiguresTable table={table} />;
     return (
       <>
-        <div role="img" aria-label={`Chart: ${title}. The same figures are in the table below.`}>
+        {/* Recharts parks a hidden tooltip past the right edge, which made the page scroll sideways. */}
+        <div
+          role="img"
+          className="overflow-x-clip"
+          aria-label={`Chart: ${title}. The same figures are in the table below.`}
+        >
           <components.ResponsiveContainer width="100%" height={CHART_HEIGHT}>
             {children(components)}
           </components.ResponsiveContainer>

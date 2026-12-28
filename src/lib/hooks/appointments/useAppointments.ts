@@ -209,6 +209,9 @@ export function useUpdateAppointment() {
           )
           .single();
 
+        // An old visit cannot take its time back when somebody else has it now.
+        if (error?.code === '23P01')
+          throw new Error('That time is booked for another visit now. Choose another time.');
         if (error) throw error;
         const saved = data as unknown as Appointment;
         if (updates.status !== 'cancelled') return { ...saved, notice: undefined };
