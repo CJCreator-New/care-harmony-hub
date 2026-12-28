@@ -3,13 +3,14 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 
-/** How much of the first set-up is there. Null while it is not known. */
+/** How much of the first set-up is there. */
 function useFirstSteps() {
   const { hospital } = useAuth();
-  const { data } = useQuery({
+  const { data, isPending, failureCount } = useQuery({
     queryKey: ['first-steps', hospital?.id],
     enabled: !!hospital?.id,
     staleTime: 60_000,
@@ -37,7 +38,8 @@ function useFirstSteps() {
       };
     },
   });
-  return data ?? null;
+  // A failed count is tried again later. The rest of the page does not wait for that.
+  return { done: data, isLoading: isPending && failureCount === 0 };
 }
 
 /**
@@ -45,7 +47,14 @@ function useFirstSteps() {
  * counts cannot be read, it does not show: it only helps, and every page in it is in the menu.
  */
 export function FirstSteps({ onOpenDepartments }: { onOpenDepartments: () => void }) {
-  const done = useFirstSteps();
+  const { done, isLoading } = useFirstSteps();
+  if (isLoading)
+    return (
+      <div role="status" aria-label="Loading the dashboard" className="space-y-3">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-52 rounded-xl" />
+      </div>
+    );
   if (!done || (done.staff && done.departments && done.medicines)) return null;
 
   const steps = [

@@ -23,6 +23,7 @@
     --sidebar-width-collapsed: 4rem;
     --tabbar-height: 0rem;
     --dock-height: 0rem;
+    --footbar-height: 0rem;
 
     /* Elevation. Borders separate resting surfaces; shadows mean "floating above". */
     --shadow-color: 200 30% 12%;
@@ -96,7 +97,14 @@
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     scroll-padding-block: calc(var(--header-offset) + 1rem)
-      calc(var(--dock-height) + var(--tabbar-height) + 1rem);
+      calc(var(--dock-height) + var(--tabbar-height) + var(--footbar-height) + 1rem);
+  }
+  /* A form with a bar that sticks to the bottom of the window. The browser brings only the first
+     line of a text box into view, so this is the bar and the rest of a short text box. */
+  @media (min-height: 44rem) {
+    html:has([data-footbar]) {
+      --footbar-height: 7.5rem;
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -280,7 +288,7 @@
   }
   .shell-dock {
     @apply fixed bottom-[var(--tabbar-height)] right-0 z-dock max-h-[45dvh] overflow-y-auto overscroll-contain;
-    left: var(--shell-inset, 0rem);
+    left: 0;
     transition: left 240ms var(--ease-out);
   }
   /* Out of the layout until something arrives, so its arrival is not a shift of a zero-height strip. */
@@ -291,8 +299,16 @@
     box-shadow: 0 -8px 24px -8px hsl(var(--shadow-color) / 0.18);
   }
   .shell-content {
-    padding-left: var(--shell-inset, 0rem);
     transition: padding-left 240ms var(--ease-out);
+  }
+  /* The sidebar takes room only where it is not a drawer. In rem, so large text counts too. */
+  @media (min-width: 64rem) {
+    .shell-dock {
+      left: var(--shell-inset, 0rem);
+    }
+    .shell-content {
+      padding-left: var(--shell-inset, 0rem);
+    }
   }
   .shell-main {
     padding-bottom: calc(var(--dock-height) + var(--tabbar-height) + 2rem);
@@ -335,7 +351,9 @@
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 0s, not almost 0: any duration shows every changed box in its old size for one frame. */
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }

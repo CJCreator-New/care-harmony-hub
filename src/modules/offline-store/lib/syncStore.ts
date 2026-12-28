@@ -75,12 +75,15 @@ export interface OfflineSyncStore {
   sync(): Promise<void>;
   clearPendingActions(): Promise<void>;
   setOnline(online: boolean): void;
-  attachNetworkListeners(target: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void;
+  attachNetworkListeners(
+    target: Pick<Window, 'addEventListener' | 'removeEventListener'>
+  ): () => void;
   /** Resolves once all persistence work queued so far has completed. */
   flush(): Promise<void>;
 }
 
-const byteLength = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+const byteLength = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
 
 export function createOfflineSyncStore(options: OfflineSyncStoreOptions): OfflineSyncStore {
   const { adapter, executor } = options;
@@ -93,7 +96,11 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
   let isOnline = options.initialOnline ?? true;
   let syncStatus: SyncStatus = 'synced';
   let pending: PendingAction[] = [];
-  let entries: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+  let entries: Record<OfflineCacheKind, CacheEntry[]> = {
+    patientData: [],
+    vitals: [],
+    medications: [],
+  };
   let snapshot: OfflineSnapshot = buildSnapshot();
 
   const listeners = new Set<() => void>();
@@ -179,7 +186,11 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
     }
 
     const loadedActions: PendingAction[] = [];
-    const loadedEntries: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+    const loadedEntries: Record<OfflineCacheKind, CacheEntry[]> = {
+      patientData: [],
+      vitals: [],
+      medications: [],
+    };
     let key: CryptoKey;
     const stored = await adapter.readKey();
     if (stored && stored.ownerHash === ownerHash) {
@@ -188,7 +199,8 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         try {
           const payload = await decryptRecord<Payload>(key, record);
           if (payload.kind === 'action') loadedActions.push({ ...payload.action, id: record.id });
-          else loadedEntries[payload.kind].push({ id: record.id, at: payload.at, data: payload.data });
+          else
+            loadedEntries[payload.kind].push({ id: record.id, at: payload.at, data: payload.data });
         } catch {
           await adapter.remove(record.id); // undecryptable or tampered
         }
@@ -208,15 +220,29 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
     const memoryEntries = entries;
     const legacy = readLegacyOfflineData(legacyStorage);
     const legacyActions = (legacy?.pendingActions ?? []).map((a) => ({ ...a, id: randomId() }));
-    for (const a of [...memoryActions, ...legacyActions]) toWrite.push([a.id, { kind: 'action', action: a }]);
+    for (const a of [...memoryActions, ...legacyActions])
+      toWrite.push([a.id, { kind: 'action', action: a }]);
 
-    const merged: Record<OfflineCacheKind, CacheEntry[]> = { patientData: [], vitals: [], medications: [] };
+    const merged: Record<OfflineCacheKind, CacheEntry[]> = {
+      patientData: [],
+      vitals: [],
+      medications: [],
+    };
     for (const kind of CACHE_KINDS) {
-      const fromLegacy = (legacy?.items[kind] ?? []).map((data, i) => ({ id: randomId(), at: i, data }));
-      for (const e of [...fromLegacy, ...memoryEntries[kind]]) toWrite.push([e.id, { kind, at: e.at, data: e.data }]);
-      merged[kind] = [...loadedEntries[kind], ...fromLegacy, ...memoryEntries[kind]].sort((a, b) => a.at - b.at);
+      const fromLegacy = (legacy?.items[kind] ?? []).map((data, i) => ({
+        id: randomId(),
+        at: i,
+        data,
+      }));
+      for (const e of [...fromLegacy, ...memoryEntries[kind]])
+        toWrite.push([e.id, { kind, at: e.at, data: e.data }]);
+      merged[kind] = [...loadedEntries[kind], ...fromLegacy, ...memoryEntries[kind]].sort(
+        (a, b) => a.at - b.at
+      );
     }
-    pending = [...loadedActions, ...legacyActions, ...memoryActions].sort((a, b) => a.timestamp - b.timestamp);
+    pending = [...loadedActions, ...legacyActions, ...memoryActions].sort(
+      (a, b) => a.timestamp - b.timestamp
+    );
     entries = merged;
     if (pending.length > 0 && syncStatus === 'synced') syncStatus = 'pending';
 

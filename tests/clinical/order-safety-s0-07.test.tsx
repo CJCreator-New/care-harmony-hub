@@ -78,7 +78,9 @@ describe('S0-07 mapping from application records', () => {
   });
 
   it('falls back to the dose in the drug name', () => {
-    const [i] = toOrderItems([{ medication_name: 'Amoxicillin 500mg', dosage: '1 tab', frequency: 'TID' }]);
+    const [i] = toOrderItems([
+      { medication_name: 'Amoxicillin 500mg', dosage: '1 tab', frequency: 'TID' },
+    ]);
     expect(i.doseMg).toBe(500);
     expect(i.dosesPerDay).toBe(3);
     expect(i.route).toBe('PO');
@@ -133,7 +135,9 @@ describe('S0-07 mapping from application records', () => {
   });
 
   it('reads home medications stored as strings or objects', () => {
-    expect(medicationsFromRecord(['Warfarin 5mg', { name: 'Metformin', dosage: '500 mg' }])).toEqual([
+    expect(
+      medicationsFromRecord(['Warfarin 5mg', { name: 'Metformin', dosage: '500 mg' }])
+    ).toEqual([
       { drugName: 'Warfarin 5mg', dosageMg: 5 },
       { drugName: 'Metformin', dosageMg: 500 },
     ]);
@@ -162,7 +166,9 @@ describe('S0-07 engine: CLIN-01 acceptance', () => {
       });
       expect(a.verdict).toBe('REQUIRES_OVERRIDE');
       expect(a.canProceed).toBe(false);
-      expect(a.findings.some((f) => f.kind === 'ALLERGY_CROSS_REACTIVITY' && f.requiresPhysicianOverride)).toBe(true);
+      expect(
+        a.findings.some((f) => f.kind === 'ALLERGY_CROSS_REACTIVITY' && f.requiresPhysicianOverride)
+      ).toBe(true);
     }
   );
 
@@ -173,7 +179,11 @@ describe('S0-07 engine: CLIN-01 acceptance', () => {
       items: [item('Ibuprofen', '400 mg', 'TID')],
     });
     expect(a.canProceed).toBe(false);
-    expect(a.findings.some((f) => f.kind === 'DRUG_DRUG_INTERACTION' && /warfarin/i.test(f.interactingSubject || ''))).toBe(true);
+    expect(
+      a.findings.some(
+        (f) => f.kind === 'DRUG_DRUG_INTERACTION' && /warfarin/i.test(f.interactingSubject || '')
+      )
+    ).toBe(true);
   });
 
   it('fails closed when patient data is incomplete, and clears only with a documented override', async () => {
@@ -184,16 +194,20 @@ describe('S0-07 engine: CLIN-01 acceptance', () => {
     expect(a.verdict).toBe('INCOMPLETE_CDS');
     expect(a.findings.map((f) => f.code)).toContain(CONTEXT_INCOMPLETE_CODE);
 
-    await expect(e.clear({ actor, patient, items, action: 'DOCTOR_PRESCRIBE' })).rejects.toBeInstanceOf(
-      CDSUnavailableFailClosedError
-    );
+    await expect(
+      e.clear({ actor, patient, items, action: 'DOCTOR_PRESCRIBE' })
+    ).rejects.toBeInstanceOf(CDSUnavailableFailClosedError);
     const receipt = await e.clear({
       actor,
       patient,
       items,
       action: 'DOCTOR_PRESCRIBE',
       overrides: [
-        { findingCode: CONTEXT_INCOMPLETE_CODE, overrideReason: 'Allergies and meds verified verbally with patient', authorizedDoctorId: 'doctor-1' },
+        {
+          findingCode: CONTEXT_INCOMPLETE_CODE,
+          overrideReason: 'Allergies and meds verified verbally with patient',
+          authorizedDoctorId: 'doctor-1',
+        },
       ],
     });
     expect(receipt.status).toBe('CLEARED');
@@ -201,15 +215,27 @@ describe('S0-07 engine: CLIN-01 acceptance', () => {
   });
 
   it('reports unknown allergy status without blocking', async () => {
-    const a = await engine().evaluate({ actor, patient: adult({ allergyStatusUnknown: true }), items: [item('Paracetamol')] });
+    const a = await engine().evaluate({
+      actor,
+      patient: adult({ allergyStatusUnknown: true }),
+      items: [item('Paracetamol')],
+    });
     expect(a.canProceed).toBe(true);
-    expect(a.findings.find((f) => f.code === ALLERGY_STATUS_UNKNOWN_CODE)?.requiresPhysicianOverride).toBe(false);
+    expect(
+      a.findings.find((f) => f.code === ALLERGY_STATUS_UNKNOWN_CODE)?.requiresPhysicianOverride
+    ).toBe(false);
   });
 
   it('never clears a pediatric weight-based order without weight or a readable dose', async () => {
     const child = adult({ ageYears: 4, ageMonths: 50 });
-    const noWeight = await engine().evaluate({ actor, patient: child, items: [item('Amoxicillin', '250 mg', 'TID')] });
-    expect(noWeight.findings.some((f) => f.code.startsWith('PEDIATRIC_WEIGHT_UNAVAILABLE_'))).toBe(true);
+    const noWeight = await engine().evaluate({
+      actor,
+      patient: child,
+      items: [item('Amoxicillin', '250 mg', 'TID')],
+    });
+    expect(noWeight.findings.some((f) => f.code.startsWith('PEDIATRIC_WEIGHT_UNAVAILABLE_'))).toBe(
+      true
+    );
     expect(noWeight.canProceed).toBe(false);
 
     const badDose = await engine().evaluate({
@@ -217,20 +243,38 @@ describe('S0-07 engine: CLIN-01 acceptance', () => {
       patient: { ...child, weightKg: 16 },
       items: [item('Amoxicillin', '5 ml', 'TID')],
     });
-    expect(badDose.findings.some((f) => f.code.startsWith('PEDIATRIC_DOSE_UNVERIFIED_'))).toBe(true);
+    expect(badDose.findings.some((f) => f.code.startsWith('PEDIATRIC_DOSE_UNVERIFIED_'))).toBe(
+      true
+    );
   });
 
   it('does not guess a route: unspecified insulin is not flagged, PO insulin is', async () => {
-    const unspecified = await engine().evaluate({ actor, patient: adult(), items: [item('Insulin glargine', '10 units', 'once daily')] });
+    const unspecified = await engine().evaluate({
+      actor,
+      patient: adult(),
+      items: [item('Insulin glargine', '10 units', 'once daily')],
+    });
     expect(unspecified.findings.some((f) => f.kind === 'ROUTE_INCOMPATIBILITY')).toBe(false);
-    const oral = await engine().evaluate({ actor, patient: adult(), items: [item('Insulin glargine', '10 units PO', 'once daily')] });
+    const oral = await engine().evaluate({
+      actor,
+      patient: adult(),
+      items: [item('Insulin glargine', '10 units PO', 'once daily')],
+    });
     expect(oral.findings.some((f) => f.kind === 'ROUTE_INCOMPATIBILITY')).toBe(true);
   });
 
   it('gives the same clinical issue the same key on prescriber and pharmacist screens', async () => {
     const patient = adult({ allergies: ['PCN'] });
-    const prescriber = await engine().evaluate({ actor, patient, items: toOrderItems([{ medication_name: 'Amoxicillin', dosage: '500 mg' }], 'rx') });
-    const pharmacist = await engine().evaluate({ actor, patient, items: toOrderItems([{ id: 'db-item-9', medication_name: 'Amoxicillin', dosage: '500 mg' }]) });
+    const prescriber = await engine().evaluate({
+      actor,
+      patient,
+      items: toOrderItems([{ medication_name: 'Amoxicillin', dosage: '500 mg' }], 'rx'),
+    });
+    const pharmacist = await engine().evaluate({
+      actor,
+      patient,
+      items: toOrderItems([{ id: 'db-item-9', medication_name: 'Amoxicillin', dosage: '500 mg' }]),
+    });
     const k1 = prescriber.findings.map(findingKey);
     const k2 = pharmacist.findings.map(findingKey);
     expect(k1.length).toBeGreaterThan(0);
@@ -249,9 +293,14 @@ describe('S0-07 useOrderSafety', () => {
     eng = engine();
   });
 
-  it('enforces tenant isolation using the profile hospital (not the patient\'s)', async () => {
+  it("enforces tenant isolation using the profile hospital (not the patient's)", async () => {
     const { result } = renderHook(() =>
-      useOrderSafety({ patient: adult({ hospitalId: 'hospital-b' }), items: [item('Paracetamol')], debounceMs: 5, engine: eng })
+      useOrderSafety({
+        patient: adult({ hospitalId: 'hospital-b' }),
+        items: [item('Paracetamol')],
+        debounceMs: 5,
+        engine: eng,
+      })
     );
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(result.current.canProceed).toBe(false);
@@ -260,11 +309,20 @@ describe('S0-07 useOrderSafety', () => {
 
   it('accepts a doctor override at clearance (role from roles, not user.role)', async () => {
     const { result } = renderHook(() =>
-      useOrderSafety({ patient: adult({ allergies: ['PCN'] }), items: [item('Amoxicillin')], debounceMs: 5, engine: eng, actingRole: 'doctor' })
+      useOrderSafety({
+        patient: adult({ allergies: ['PCN'] }),
+        items: [item('Amoxicillin')],
+        debounceMs: 5,
+        engine: eng,
+        actingRole: 'doctor',
+      })
     );
     await waitFor(() => expect(result.current.unhandledOverrides.length).toBe(1));
     act(() => {
-      result.current.recordOverride(result.current.unhandledOverrides[0].code, 'Tolerated amoxicillin in 2024 without reaction');
+      result.current.recordOverride(
+        result.current.unhandledOverrides[0].code,
+        'Tolerated amoxicillin in 2024 without reaction'
+      );
     });
     await waitFor(() => expect(result.current.canProceed).toBe(true));
     const receipt = await result.current.clearAndSign('DOCTOR_PRESCRIBE');
@@ -274,9 +332,12 @@ describe('S0-07 useOrderSafety', () => {
 
   it('re-evaluates when patient allergies arrive after the first check', async () => {
     const items = [item('Amoxicillin')];
-    const { result, rerender } = renderHook(({ patient }) => useOrderSafety({ patient, items, debounceMs: 5, engine: eng }), {
-      initialProps: { patient: adult() },
-    });
+    const { result, rerender } = renderHook(
+      ({ patient }) => useOrderSafety({ patient, items, debounceMs: 5, engine: eng }),
+      {
+        initialProps: { patient: adult() },
+      }
+    );
     await waitFor(() => expect(result.current.canProceed).toBe(true));
     rerender({ patient: adult({ allergies: ['Penicillin allergy'] }) });
     await waitFor(() => expect(result.current.unhandledOverrides.length).toBe(1));
@@ -290,9 +351,12 @@ describe('S0-07 useOrderSafety', () => {
       evaluate: (req) => (fail ? Promise.reject(new Error('engine down')) : real.evaluate(req)),
       clear: (cmd) => real.clear(cmd),
     };
-    const { result, rerender } = renderHook(({ items }) => useOrderSafety({ patient: adult(), items, debounceMs: 5, engine: flaky }), {
-      initialProps: { items: [item('Paracetamol')] },
-    });
+    const { result, rerender } = renderHook(
+      ({ items }) => useOrderSafety({ patient: adult(), items, debounceMs: 5, engine: flaky }),
+      {
+        initialProps: { items: [item('Paracetamol')] },
+      }
+    );
     await waitFor(() => expect(result.current.canProceed).toBe(true));
     fail = true;
     rerender({ items: [item('Paracetamol'), item('Omeprazole', '20 mg', 'once daily')] });
@@ -303,7 +367,15 @@ describe('S0-07 useOrderSafety', () => {
 
   it('blocks while patient data is loading or unavailable', async () => {
     const { result, rerender } = renderHook(
-      ({ loading }) => useOrderSafety({ patient: null, items: [item('Paracetamol')], debounceMs: 5, engine: eng, isContextLoading: loading, contextError: loading ? null : 'Patient safety data could not be loaded.' }),
+      ({ loading }) =>
+        useOrderSafety({
+          patient: null,
+          items: [item('Paracetamol')],
+          debounceMs: 5,
+          engine: eng,
+          isContextLoading: loading,
+          contextError: loading ? null : 'Patient safety data could not be loaded.',
+        }),
       { initialProps: { loading: true } }
     );
     expect(result.current.status).toBe('checking');

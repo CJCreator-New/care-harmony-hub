@@ -54,7 +54,14 @@ function simulateRealtimeSubscription() {
 
   ws.connect(REALTIME_URL, { tags: { name: 'realtime' } }, (socket) => {
     socket.on('open', () => {
-      socket.send(JSON.stringify({ event: 'phx_join', topic: 'realtime:public:appointments', payload: {}, ref: '1' }));
+      socket.send(
+        JSON.stringify({
+          event: 'phx_join',
+          topic: 'realtime:public:appointments',
+          payload: {},
+          ref: '1',
+        })
+      );
     });
 
     socket.on('message', () => {

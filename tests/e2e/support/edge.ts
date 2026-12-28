@@ -14,8 +14,14 @@ const require = createRequire(import.meta.url);
 
 /** Addresses the functions import from, and what they get here. */
 const IMPORTS: [RegExp, string][] = [
-  [/^https:\/\/deno\.land\/std@[^/]+\/http\/server\.ts$/, 'export const serve = surroundings.serve;'],
-  [/^https:\/\/esm\.sh\/@supabase\/supabase-js@/, 'export const createClient = surroundings.createClient;'],
+  [
+    /^https:\/\/deno\.land\/std@[^/]+\/http\/server\.ts$/,
+    'export const serve = surroundings.serve;',
+  ],
+  [
+    /^https:\/\/esm\.sh\/@supabase\/supabase-js@/,
+    'export const createClient = surroundings.createClient;',
+  ],
   [/^https:\/\/deno\.land\/x\/zod@/, "export * from 'zod/v3';"],
 ];
 
@@ -49,7 +55,11 @@ type Handler = (request: Request) => Promise<Response> | Response;
 /** The handler of one function, or null when there is no such function to deploy. */
 export async function loadFunction(
   name: string,
-  { now, fetch, complain }: { now: () => Date; fetch: typeof globalThis.fetch; complain: (line: string) => void }
+  {
+    now,
+    fetch,
+    complain,
+  }: { now: () => Date; fetch: typeof globalThis.fetch; complain: (line: string) => void }
 ): Promise<Handler | null> {
   if (!/^[\w-]+$/.test(name) || !existsSync(path.join(FUNCTIONS, name, 'index.ts'))) return null;
   if (!compiled.has(name)) compiled.set(name, compile(name));
@@ -80,7 +90,15 @@ export async function loadFunction(
   const deno = { env: { get: (key: string) => settings[key] }, memoryUsage: process.memoryUsage };
   const quiet = () => undefined;
   const console = { log: quiet, info: quiet, debug: quiet, warn: quiet, error: complain };
-  const given = { surroundings, Deno: deno, Date: HospitalDate, fetch, console, require, exports: {} };
+  const given = {
+    surroundings,
+    Deno: deno,
+    Date: HospitalDate,
+    fetch,
+    console,
+    require,
+    exports: {},
+  };
   compileFunction(code, Object.keys(given), { filename: `${name}.cjs` })(...Object.values(given));
   return handler;
 }

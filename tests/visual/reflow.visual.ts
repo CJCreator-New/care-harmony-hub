@@ -66,6 +66,16 @@ for (const [name, role, path] of PAGES) {
         .soft(excess, `${label}: sideways scroll from ${offenders.join(', ')}`)
         .toBeLessThanOrEqual(1);
       expect.soft(await clippedText(page), `${label}: cut-off text`).toEqual([]);
+      const banner = page.getByRole('alert', { name: 'Critical results without a read-back' });
+      if (await banner.isVisible()) {
+        const value = await banner
+          .getByText(/^Critical: /)
+          .first()
+          .boundingBox({ timeout: 2000 });
+        expect
+          .soft(value?.width, `${label}: the critical value is squeezed out`)
+          .toBeGreaterThan(90);
+      }
       await undo?.();
     }
   });

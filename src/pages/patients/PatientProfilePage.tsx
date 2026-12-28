@@ -109,7 +109,8 @@ export default function PatientProfilePage() {
               />
             </>
           ) : (
-            <div role="status" aria-label="Loading patient" className="space-y-6">
+            // The key keeps React from turning this box into the allergy line, which then jumps.
+            <div key="loading" role="status" aria-label="Loading patient" className="space-y-6">
               <Skeleton className="h-8 w-64 max-w-full" />
               <Skeleton className="h-14" />
               <Skeleton className="h-28" />

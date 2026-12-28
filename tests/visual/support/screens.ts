@@ -34,7 +34,8 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['medications', 'nurse', '/hospital/nurse/medications'],
   ['discharge', 'nurse', '/workflow/discharge'],
   ['scheduling', 'receptionist', '/scheduling'],
-  ['documents', 'receptionist', '/documents'],
+  ['documents', 'nurse', '/documents'],
+  ['documents-add', 'receptionist', '/documents'],
   ['laboratory', 'lab_technician', '/laboratory'],
   ['pharmacy', 'pharmacist', '/pharmacy'],
   ['inventory', 'pharmacist', '/inventory'],
@@ -54,4 +55,6 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
 /** Pages that read nothing from the server, so they have no loading or failed state. */
 export const NO_READS = new Set([
   'profile', // comes from the sign-in
+  'settings', // the same: the hospital is loaded with the account
+  'documents-add', // the front desk may add documents, not read them
 ]);

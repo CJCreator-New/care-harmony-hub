@@ -13,7 +13,7 @@ import { PaymentDialog } from '@/components/billing/PaymentDialog';
 import { ReceiptDialog } from '@/components/billing/ReceiptDialog';
 import { DataError } from '@/components/common/DataStatus';
 import { formatDay } from '@/components/patients/patientFormat';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';

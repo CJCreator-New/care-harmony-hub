@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
+import { SearchField } from '@/components/ui/search-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import {
@@ -24,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Loader2, Search, SearchX, Stethoscope } from 'lucide-react';
+import { Loader2, SearchX, Stethoscope } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   useConsultations,
@@ -162,20 +162,13 @@ export default function ConsultationsPage() {
 
         <section aria-label="Consultation list" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative flex-1">
-              <Search
-                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Search by patient name or MRN"
-                placeholder="Search by patient name or MRN"
-                className="pl-9"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
+            <SearchField
+              label="Search by patient name or MRN"
+              placeholder="Search by patient name or MRN"
+              className="min-w-0 flex-1 basis-60"
+              value={searchTerm}
+              onChange={setSearchTerm}
+            />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-full sm:w-52" aria-label="Status">
                 <SelectValue placeholder="Filter by status" />

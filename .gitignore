@@ -111,9 +111,6 @@ temp/
 test-results/
 playwright-report/
 playwright/.cache/
-tests/e2e/.recordings/
-tests/e2e/.auth/
-.auth/
 *.webm
 *-report.html
 
@@ -150,8 +147,7 @@ build-errors.log
 vite-debug.log
 
 # Extended test reports and captured output
-playwright-report-full/
-playwright-report-roles/
+
 test-output.txt
 test-run-output.txt
 test-unit.log
@@ -166,7 +162,6 @@ test-run.txt
 test-results.json
 type-errors.txt
 *.tsbuildinfo
-tests/e2e/.recordings/
 playwright-report/
 test-results/
 *-test.png

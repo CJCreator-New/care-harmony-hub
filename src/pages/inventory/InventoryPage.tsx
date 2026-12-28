@@ -19,9 +19,9 @@ import {
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { OrderDialog } from '@/components/suppliers/OrderDialog';
 import { orderHistory, stillToOrder } from '@/components/suppliers/orders';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonTable } from '@/components/ui/skeleton';
@@ -120,6 +120,13 @@ export default function InventoryPage() {
 
         <section aria-label="Medicine stock" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
+            <SearchField
+              label="Search the stock"
+              placeholder="Name, category or batch number"
+              className="min-w-0 flex-1 basis-60"
+              value={searchTerm}
+              onChange={setSearchTerm}
+            />
             <SegmentedControl
               label="Stock to show"
               value={filter}
@@ -131,20 +138,6 @@ export default function InventoryPage() {
                 { value: 'expired', label: 'Out of date', count: counts?.expired },
               ]}
             />
-            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Search the stock"
-                placeholder="Name, category or batch number"
-                className="pl-9"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-              />
-            </div>
             {filter === 'order' && rows.length > 0 && (
               <Button variant="ghost" onClick={() => void tellTeam()} loading={isTelling}>
                 Give the team a notice

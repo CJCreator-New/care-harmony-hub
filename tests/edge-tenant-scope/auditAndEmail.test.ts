@@ -40,7 +40,7 @@ describe('buildAuditRecord (EDGE-09)', () => {
         resource_id: 'p1',
         details: { count: 3 },
       },
-      ctx,
+      ctx
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -64,7 +64,7 @@ describe('buildAuditRecord (EDGE-09)', () => {
         'timestamp',
         'user_agent',
         'user_id',
-      ].sort(),
+      ].sort()
     );
   });
 
@@ -72,11 +72,16 @@ describe('buildAuditRecord (EDGE-09)', () => {
     expect(buildAuditRecord(null, ctx).ok).toBe(false);
     expect(buildAuditRecord([], ctx).ok).toBe(false);
     expect(buildAuditRecord({ action: 'view' }, ctx).ok).toBe(false);
-    expect(buildAuditRecord({ action: 'x'.repeat(101), resource_type: 'patients' }, ctx).ok).toBe(false);
+    expect(buildAuditRecord({ action: 'x'.repeat(101), resource_type: 'patients' }, ctx).ok).toBe(
+      false
+    );
   });
 
   it('drops non-object details', () => {
-    const r = buildAuditRecord({ action: 'view', resource_type: 'patients', details: 'free text' }, ctx);
+    const r = buildAuditRecord(
+      { action: 'view', resource_type: 'patients', details: 'free text' },
+      ctx
+    );
     expect(r.ok && r.value.details).toEqual({});
   });
 
@@ -98,23 +103,30 @@ describe('buildAuditRecord (EDGE-09)', () => {
 
 describe('emailSafety (EDGE-16)', () => {
   it('escapes HTML special characters', () => {
-    expect(escapeHtml('<a href="x">\'&\'</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+    expect(escapeHtml('<a href="x">\'&\'</a>')).toBe(
+      '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;'
+    );
     expect(escapeHtml(undefined)).toBe('');
     expect(escapeHtml(5)).toBe('5');
   });
 
   it('builds a From header with a sanitised name and a fixed address', () => {
     expect(buildFromHeader('St. Mary <it@evil.example>\r\nBcc: x@y.z')).toBe(
-      'St. Mary it@evil.example Bcc: x@y.z <onboarding@resend.dev>',
+      'St. Mary it@evil.example Bcc: x@y.z <onboarding@resend.dev>'
     );
-    expect(buildFromHeader('', 'noreply@hospital.example')).toBe('CareHarmony <noreply@hospital.example>');
+    expect(buildFromHeader('', 'noreply@hospital.example')).toBe(
+      'CareHarmony <noreply@hospital.example>'
+    );
     expect(sanitizeDisplayName(42)).toBe('CareHarmony');
     expect(sanitizeDisplayName('a'.repeat(200)).length).toBe(80);
   });
 
   it('normalises, de-duplicates and caps recipients', () => {
     expect(normalizeRecipients(' A@Example.com ')).toEqual({ ok: true, value: ['a@example.com'] });
-    expect(normalizeRecipients(['a@example.com', 'A@example.com'])).toEqual({ ok: true, value: ['a@example.com'] });
+    expect(normalizeRecipients(['a@example.com', 'A@example.com'])).toEqual({
+      ok: true,
+      value: ['a@example.com'],
+    });
     expect(normalizeRecipients('not an email').ok).toBe(false);
     expect(normalizeRecipients([]).ok).toBe(false);
     expect(normalizeRecipients(['a@x.io', 'b@x.io', 'c@x.io'], 2).ok).toBe(false);
@@ -122,7 +134,9 @@ describe('emailSafety (EDGE-16)', () => {
   });
 
   it('flags recipients outside the tenant allowlist', () => {
-    expect(recipientsOutsideAllowlist(['a@x.io', 'evil@ext.io'], ['A@x.io', null])).toEqual(['evil@ext.io']);
+    expect(recipientsOutsideAllowlist(['a@x.io', 'evil@ext.io'], ['A@x.io', null])).toEqual([
+      'evil@ext.io',
+    ]);
     expect(recipientsOutsideAllowlist(['a@x.io'], ['a@x.io'])).toEqual([]);
   });
 });

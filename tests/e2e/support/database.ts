@@ -230,9 +230,7 @@ function test(value: unknown, expression: string): boolean | null {
 
 function contains(value: unknown, wanted: unknown): boolean {
   if (Array.isArray(wanted))
-    return (
-      Array.isArray(value) && wanted.every((one) => value.some((have) => contains(have, one)))
-    );
+    return Array.isArray(value) && wanted.every((one) => value.some((have) => contains(have, one)));
   if (wanted && typeof wanted === 'object')
     return (
       !!value &&
@@ -318,7 +316,9 @@ export class Database {
   }
 
   find(table: string, where: Row): Row[] {
-    const unknown = Object.keys(where).filter((key) => !liveSchema.tables.get(table)?.columns.has(key));
+    const unknown = Object.keys(where).filter(
+      (key) => !liveSchema.tables.get(table)?.columns.has(key)
+    );
     if (unknown.length) throw new Error(`${table} has no column ${unknown.join(', ')}`);
     return this.rows(table).filter((row) =>
       Object.entries(where).every(([column, value]) => (row[column] ?? null) === value)
@@ -440,13 +440,15 @@ export class Database {
       ...requestProblems(method, url, body),
       ...(writes && liveSchema.tables.has(table) ? this.problemsWith(table, body, method) : []),
     ].filter((problem) => !problem.startsWith(OPTIONAL_AFTER_20261228));
-    if (problems.length)
-      return this.refuse(400, 'PGRST204', [...new Set(problems)].join('; '));
+    if (problems.length) return this.refuse(400, 'PGRST204', [...new Set(problems)].join('; '));
     const missing = writes && [body].flat().flatMap((row) => Object.keys(row ?? {}));
     const absent = missing && missing.find((column) => isPending(table, column));
     // Not live yet, and the code knows it. It has to cope, so the refusal is no failure by itself.
     if (absent)
-      return { status: 400, body: { code: 'PGRST204', message: `No column ${absent} in ${table}` } };
+      return {
+        status: 400,
+        body: { code: 'PGRST204', message: `No column ${absent} in ${table}` },
+      };
     if (caller !== 'service' && !TABLES_WITH_RULES.has(table))
       return this.refuse(403, '42501', `${table}: the suite has no access rule for this table`);
 
@@ -480,7 +482,7 @@ export class Database {
       };
     };
     const show = (rows: Row[]) =>
-      rows.flatMap((row) => this.project(row, nodes, params, caller) ?? []);
+      rows.map((row) => this.project(row, nodes, params, caller)).filter((row) => row !== null);
 
     if (method === 'GET' || method === 'HEAD') {
       const rows = sorted(
@@ -503,7 +505,12 @@ export class Database {
         if (twin && prefer.includes('resolution=ignore-duplicates')) continue;
         if (twin && prefer.includes('resolution=merge-duplicates')) {
           if (!this.rules.allows('UPDATE', table, twin, caller, 'using'))
-            return this.refuse(403, '42501', breaksRule, `${table}: ${who} may not update this row`);
+            return this.refuse(
+              403,
+              '42501',
+              breaksRule,
+              `${table}: ${who} may not update this row`
+            );
           this.change(table, twin, values);
           saved.push(twin);
           continue;

@@ -19,7 +19,12 @@
 // supabase/pending-migrations/20261105000001_critical_lab_escalation_queue.sql)
 // ---------------------------------------------------------------------------
 
-export const ALERT_SEVERITIES = ['critical_high', 'critical_low', 'warning', 'review_required'] as const;
+export const ALERT_SEVERITIES = [
+  'critical_high',
+  'critical_low',
+  'warning',
+  'review_required',
+] as const;
 export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 
 export const ESCALATION_LEVELS = ['primary', 'on_call', 'er'] as const;
@@ -52,7 +57,8 @@ export const PROCESSING_LEASE_MINUTES = 2;
 // Grading
 // ---------------------------------------------------------------------------
 
-export type AnalyteGrade = 'critical_low' | 'critical_high' | 'warning' | 'normal' | 'review_required';
+export type AnalyteGrade =
+  'critical_low' | 'critical_high' | 'warning' | 'normal' | 'review_required';
 
 export interface CriticalRange {
   readonly critical_low?: number | null;
@@ -150,7 +156,10 @@ export function gradeAnalyte(input: AnalyteInput, range: CriticalRange | null): 
   if (isNum(range.critical_high) && value >= range.critical_high) {
     return { ...base, grade: 'critical_high' };
   }
-  if ((isNum(range.warning_low) && value < range.warning_low) || (isNum(range.warning_high) && value > range.warning_high)) {
+  if (
+    (isNum(range.warning_low) && value < range.warning_low) ||
+    (isNum(range.warning_high) && value > range.warning_high)
+  ) {
     return { ...base, grade: 'warning' };
   }
   return { ...base, grade: 'normal' };
@@ -172,7 +181,10 @@ export interface ResultDecision {
  * - else any review item  -> 'review_required'
  * - else manual flag set  -> 'review_required' (the technologist asserted a panic value)
  */
-export function decideResult(analytes: readonly GradedAnalyte[], manualCritical: boolean): ResultDecision {
+export function decideResult(
+  analytes: readonly GradedAnalyte[],
+  manualCritical: boolean
+): ResultDecision {
   const critical = analytes.find((a) => a.grade === 'critical_low' || a.grade === 'critical_high');
   const review = analytes.find((a) => a.grade === 'review_required');
   const reasons: string[] = [];
@@ -191,7 +203,13 @@ export function decideResult(analytes: readonly GradedAnalyte[], manualCritical:
     };
   }
   if (review) {
-    return { requiresAlert: true, severity: 'review_required', headline: review, analytes, reasons };
+    return {
+      requiresAlert: true,
+      severity: 'review_required',
+      headline: review,
+      analytes,
+      reasons,
+    };
   }
   if (manualCritical) {
     return { requiresAlert: true, severity: 'review_required', headline: null, analytes, reasons };
@@ -221,24 +239,176 @@ export interface DefaultThreshold {
  * a unit test enforces this so the UI and the server cannot drift.
  */
 export const DEFAULT_THRESHOLDS: Readonly<Record<string, DefaultThreshold>> = {
-  hgb: { code: 'hgb', name: 'Hemoglobin (Hb)', unit: 'g/dL', loinc: ['718-7'], normalMin: 12.0, normalMax: 17.5, criticalLow: 7.0, criticalHigh: 20.0 },
-  wbc: { code: 'wbc', name: 'White Blood Cells (WBC)', unit: 'x10^3/µL', loinc: ['6690-2'], normalMin: 4.0, normalMax: 11.0, criticalLow: 2.0, criticalHigh: 30.0 },
-  plt: { code: 'plt', name: 'Platelet Count', unit: 'x10^3/µL', loinc: ['777-3'], normalMin: 150, normalMax: 450, criticalLow: 20, criticalHigh: 1000 },
-  hct: { code: 'hct', name: 'Hematocrit (Hct)', unit: '%', loinc: ['4544-3'], normalMin: 36.0, normalMax: 50.0, criticalLow: 20.0, criticalHigh: 60.0 },
-  k: { code: 'k', name: 'Potassium (K+)', unit: 'mmol/L', loinc: ['2823-3'], normalMin: 3.5, normalMax: 5.1, criticalLow: 2.8, criticalHigh: 6.2 },
-  na: { code: 'na', name: 'Sodium (Na+)', unit: 'mmol/L', loinc: ['2951-2'], normalMin: 135, normalMax: 145, criticalLow: 120, criticalHigh: 160 },
-  glu: { code: 'glu', name: 'Glucose (Fasting/Random)', unit: 'mg/dL', loinc: ['2345-7'], normalMin: 70, normalMax: 105, criticalLow: 45, criticalHigh: 450 },
-  cr: { code: 'cr', name: 'Serum Creatinine', unit: 'mg/dL', loinc: ['2160-0'], normalMin: 0.6, normalMax: 1.2, criticalHigh: 5.0 },
-  bun: { code: 'bun', name: 'Blood Urea Nitrogen (BUN)', unit: 'mg/dL', loinc: ['3094-0'], normalMin: 7, normalMax: 20, criticalHigh: 80 },
-  ca: { code: 'ca', name: 'Total Calcium', unit: 'mg/dL', loinc: ['17861-6'], normalMin: 8.5, normalMax: 10.5, criticalLow: 6.5, criticalHigh: 13.0 },
-  trop: { code: 'trop', name: 'Troponin I (High-Sensitivity)', unit: 'ng/mL', loinc: ['10839-9'], normalMin: 0.0, normalMax: 0.04, criticalHigh: 0.4 },
-  ckmb: { code: 'ckmb', name: 'Creatine Kinase-MB', unit: 'ng/mL', loinc: ['13969-1'], normalMin: 0.0, normalMax: 5.0, criticalHigh: 25.0 },
-  bnp: { code: 'bnp', name: 'NT-proBNP', unit: 'pg/mL', loinc: ['33762-6'], normalMin: 0, normalMax: 125, criticalHigh: 900 },
-  inr: { code: 'inr', name: 'Prothrombin Time / INR', unit: 'INR', loinc: ['6301-6'], normalMin: 0.8, normalMax: 1.2, criticalHigh: 5.0 },
-  aptt: { code: 'aptt', name: 'Activated Partial Thromboplastin (aPTT)', unit: 'seconds', loinc: ['3173-2'], normalMin: 25, normalMax: 35, criticalHigh: 100 },
-  alt: { code: 'alt', name: 'ALT (Alanine Aminotransferase)', unit: 'U/L', loinc: ['1742-6'], normalMin: 7, normalMax: 56, criticalHigh: 1000 },
-  ast: { code: 'ast', name: 'AST (Aspartate Aminotransferase)', unit: 'U/L', loinc: ['1920-8'], normalMin: 10, normalMax: 40, criticalHigh: 1000 },
-  bili: { code: 'bili', name: 'Total Bilirubin', unit: 'mg/dL', loinc: ['1975-2'], normalMin: 0.2, normalMax: 1.2, criticalHigh: 15.0 },
+  hgb: {
+    code: 'hgb',
+    name: 'Hemoglobin (Hb)',
+    unit: 'g/dL',
+    loinc: ['718-7'],
+    normalMin: 12.0,
+    normalMax: 17.5,
+    criticalLow: 7.0,
+    criticalHigh: 20.0,
+  },
+  wbc: {
+    code: 'wbc',
+    name: 'White Blood Cells (WBC)',
+    unit: 'x10^3/µL',
+    loinc: ['6690-2'],
+    normalMin: 4.0,
+    normalMax: 11.0,
+    criticalLow: 2.0,
+    criticalHigh: 30.0,
+  },
+  plt: {
+    code: 'plt',
+    name: 'Platelet Count',
+    unit: 'x10^3/µL',
+    loinc: ['777-3'],
+    normalMin: 150,
+    normalMax: 450,
+    criticalLow: 20,
+    criticalHigh: 1000,
+  },
+  hct: {
+    code: 'hct',
+    name: 'Hematocrit (Hct)',
+    unit: '%',
+    loinc: ['4544-3'],
+    normalMin: 36.0,
+    normalMax: 50.0,
+    criticalLow: 20.0,
+    criticalHigh: 60.0,
+  },
+  k: {
+    code: 'k',
+    name: 'Potassium (K+)',
+    unit: 'mmol/L',
+    loinc: ['2823-3'],
+    normalMin: 3.5,
+    normalMax: 5.1,
+    criticalLow: 2.8,
+    criticalHigh: 6.2,
+  },
+  na: {
+    code: 'na',
+    name: 'Sodium (Na+)',
+    unit: 'mmol/L',
+    loinc: ['2951-2'],
+    normalMin: 135,
+    normalMax: 145,
+    criticalLow: 120,
+    criticalHigh: 160,
+  },
+  glu: {
+    code: 'glu',
+    name: 'Glucose (Fasting/Random)',
+    unit: 'mg/dL',
+    loinc: ['2345-7'],
+    normalMin: 70,
+    normalMax: 105,
+    criticalLow: 45,
+    criticalHigh: 450,
+  },
+  cr: {
+    code: 'cr',
+    name: 'Serum Creatinine',
+    unit: 'mg/dL',
+    loinc: ['2160-0'],
+    normalMin: 0.6,
+    normalMax: 1.2,
+    criticalHigh: 5.0,
+  },
+  bun: {
+    code: 'bun',
+    name: 'Blood Urea Nitrogen (BUN)',
+    unit: 'mg/dL',
+    loinc: ['3094-0'],
+    normalMin: 7,
+    normalMax: 20,
+    criticalHigh: 80,
+  },
+  ca: {
+    code: 'ca',
+    name: 'Total Calcium',
+    unit: 'mg/dL',
+    loinc: ['17861-6'],
+    normalMin: 8.5,
+    normalMax: 10.5,
+    criticalLow: 6.5,
+    criticalHigh: 13.0,
+  },
+  trop: {
+    code: 'trop',
+    name: 'Troponin I (High-Sensitivity)',
+    unit: 'ng/mL',
+    loinc: ['10839-9'],
+    normalMin: 0.0,
+    normalMax: 0.04,
+    criticalHigh: 0.4,
+  },
+  ckmb: {
+    code: 'ckmb',
+    name: 'Creatine Kinase-MB',
+    unit: 'ng/mL',
+    loinc: ['13969-1'],
+    normalMin: 0.0,
+    normalMax: 5.0,
+    criticalHigh: 25.0,
+  },
+  bnp: {
+    code: 'bnp',
+    name: 'NT-proBNP',
+    unit: 'pg/mL',
+    loinc: ['33762-6'],
+    normalMin: 0,
+    normalMax: 125,
+    criticalHigh: 900,
+  },
+  inr: {
+    code: 'inr',
+    name: 'Prothrombin Time / INR',
+    unit: 'INR',
+    loinc: ['6301-6'],
+    normalMin: 0.8,
+    normalMax: 1.2,
+    criticalHigh: 5.0,
+  },
+  aptt: {
+    code: 'aptt',
+    name: 'Activated Partial Thromboplastin (aPTT)',
+    unit: 'seconds',
+    loinc: ['3173-2'],
+    normalMin: 25,
+    normalMax: 35,
+    criticalHigh: 100,
+  },
+  alt: {
+    code: 'alt',
+    name: 'ALT (Alanine Aminotransferase)',
+    unit: 'U/L',
+    loinc: ['1742-6'],
+    normalMin: 7,
+    normalMax: 56,
+    criticalHigh: 1000,
+  },
+  ast: {
+    code: 'ast',
+    name: 'AST (Aspartate Aminotransferase)',
+    unit: 'U/L',
+    loinc: ['1920-8'],
+    normalMin: 10,
+    normalMax: 40,
+    criticalHigh: 1000,
+  },
+  bili: {
+    code: 'bili',
+    name: 'Total Bilirubin',
+    unit: 'mg/dL',
+    loinc: ['1975-2'],
+    normalMin: 0.2,
+    normalMax: 1.2,
+    criticalHigh: 15.0,
+  },
 };
 
 /** Codes to look up in lab_critical_ranges for an analyte: its own code plus known LOINC codes. */
@@ -318,7 +488,10 @@ function toNum(x: number | string | null): number | null {
  * adult limits (they are clinically unsafe for them); they get the default or
  * 'review_required' instead. Returns null when nothing applies.
  */
-export function selectHospitalRange(rows: readonly HospitalRangeRow[], ageGroup: AgeGroup): CriticalRange | null {
+export function selectHospitalRange(
+  rows: readonly HospitalRangeRow[],
+  ageGroup: AgeGroup
+): CriticalRange | null {
   for (const group of AGE_FALLBACK[ageGroup]) {
     const names = AGE_GROUP_SYNONYMS[group];
     const row = rows.find((r) => r.age_group !== null && names.includes(r.age_group.toLowerCase()));
@@ -347,7 +520,7 @@ function rowToRange(r: HospitalRangeRow): CriticalRange {
 export function resolveRange(
   code: string,
   hospitalRows: readonly HospitalRangeRow[],
-  ageGroup: AgeGroup,
+  ageGroup: AgeGroup
 ): CriticalRange | null {
   const codes = new Set(lookupCodesFor(code).map((c) => c.toLowerCase()));
   const matching = hospitalRows.filter((r) => codes.has(r.test_code.toLowerCase()));
@@ -390,7 +563,8 @@ export interface ProcessEscalationsRequest {
   readonly limit: number;
 }
 
-export type CriticalLabRequest = CreateAlertRequest | AcknowledgeRequest | ProcessEscalationsRequest;
+export type CriticalLabRequest =
+  CreateAlertRequest | AcknowledgeRequest | ProcessEscalationsRequest;
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -406,18 +580,27 @@ export function parseCriticalLabRequest(body: unknown): ParseResult<CriticalLabR
   const action = b.action ?? 'create_alert';
 
   if (action === 'process_escalations') {
-    const limit = typeof b.limit === 'number' && Number.isInteger(b.limit) ? Math.min(Math.max(b.limit, 1), 200) : 50;
+    const limit =
+      typeof b.limit === 'number' && Number.isInteger(b.limit)
+        ? Math.min(Math.max(b.limit, 1), 200)
+        : 50;
     return { ok: true, value: { action, limit } };
   }
 
   if (action === 'acknowledge') {
     const alert_id = b.alert_id ?? b.alertId;
     const lab_order_id = b.lab_order_id;
-    if (alert_id !== undefined && !isUuid(alert_id)) return { ok: false, error: 'alert_id must be a UUID' };
-    if (lab_order_id !== undefined && !isUuid(lab_order_id)) return { ok: false, error: 'lab_order_id must be a UUID' };
-    if (!alert_id && !lab_order_id) return { ok: false, error: 'alert_id or lab_order_id is required' };
+    if (alert_id !== undefined && !isUuid(alert_id))
+      return { ok: false, error: 'alert_id must be a UUID' };
+    if (lab_order_id !== undefined && !isUuid(lab_order_id))
+      return { ok: false, error: 'lab_order_id must be a UUID' };
+    if (!alert_id && !lab_order_id)
+      return { ok: false, error: 'alert_id or lab_order_id is required' };
     // Acknowledging stops the calls to the next doctors, so it needs a name and a confirmed read-back.
-    const rb = (b.read_back && typeof b.read_back === 'object' ? b.read_back : {}) as Record<string, unknown>;
+    const rb = (b.read_back && typeof b.read_back === 'object' ? b.read_back : {}) as Record<
+      string,
+      unknown
+    >;
     const clinician_name = str(rb.clinician_name, 200);
     if (rb.confirmed !== true || !clinician_name) {
       return { ok: false, error: 'read_back needs clinician_name and confirmed: true' };
@@ -448,11 +631,13 @@ export function parseCriticalLabRequest(body: unknown): ParseResult<CriticalLabR
     return { ok: false, error: 'analytes must be an array' };
   }
   const rawAnalytes = (b.analytes as unknown[] | undefined) ?? [];
-  if (rawAnalytes.length > MAX_ANALYTES) return { ok: false, error: `At most ${MAX_ANALYTES} analytes per request` };
+  if (rawAnalytes.length > MAX_ANALYTES)
+    return { ok: false, error: `At most ${MAX_ANALYTES} analytes per request` };
 
   const analytes: AnalyteInput[] = [];
   for (const [i, a] of rawAnalytes.entries()) {
-    if (!a || typeof a !== 'object') return { ok: false, error: `analytes[${i}] must be an object` };
+    if (!a || typeof a !== 'object')
+      return { ok: false, error: `analytes[${i}] must be an object` };
     const r = a as Record<string, unknown>;
     const code = str(r.code, 64);
     if (!code) return { ok: false, error: `analytes[${i}].code is required` };
@@ -470,9 +655,21 @@ export function parseCriticalLabRequest(body: unknown): ParseResult<CriticalLabR
 
   const manual_critical = b.manual_critical === true;
   if (analytes.length === 0 && !manual_critical) {
-    return { ok: false, error: 'Provide at least one analyte, or set manual_critical for a non-numeric result' };
+    return {
+      ok: false,
+      error: 'Provide at least one analyte, or set manual_critical for a non-numeric result',
+    };
   }
-  return { ok: true, value: { action, lab_order_id: b.lab_order_id as string, analytes, manual_critical, notes: str(b.notes, 2000) } };
+  return {
+    ok: true,
+    value: {
+      action,
+      lab_order_id: b.lab_order_id as string,
+      analytes,
+      manual_critical,
+      notes: str(b.notes, 2000),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -488,7 +685,9 @@ export interface LadderRow {
 export function buildLadderSchedule(createdAt: Date): LadderRow[] {
   return ESCALATION_LEVELS.map((level) => ({
     escalation_level: level,
-    scheduled_for: new Date(createdAt.getTime() + ESCALATION_DELAY_MINUTES[level] * 60_000).toISOString(),
+    scheduled_for: new Date(
+      createdAt.getTime() + ESCALATION_DELAY_MINUTES[level] * 60_000
+    ).toISOString(),
   }));
 }
 
@@ -514,7 +713,11 @@ export interface DispatchOutcome {
  * one recipient. A pager hook that is not configured does not count as
  * delivery. Otherwise retry up to MAX_DISPATCH_ATTEMPTS, then 'failed'.
  */
-export function decideDispatchOutcome(results: readonly ChannelResult[], attempt: number, now: Date): DispatchOutcome {
+export function decideDispatchOutcome(
+  results: readonly ChannelResult[],
+  attempt: number,
+  now: Date
+): DispatchOutcome {
   const delivered = results.filter((r) => r.status === 'delivered').length;
   const problems = results
     .filter((r) => r.status === 'failed' || r.status === 'no_contact')
@@ -538,7 +741,12 @@ export function decideDispatchOutcome(results: readonly ChannelResult[], attempt
       delivered_count: 0,
     };
   }
-  return { status: 'failed', error_message: `gave up after ${attempt} attempts: ${message}`, retry_at: null, delivered_count: 0 };
+  return {
+    status: 'failed',
+    error_message: `gave up after ${attempt} attempts: ${message}`,
+    retry_at: null,
+    delivered_count: 0,
+  };
 }
 
 /** Column on lab_critical_alerts stamped when a level is dispatched. */
@@ -550,7 +758,12 @@ export const NOTIFIED_AT_COLUMN: Readonly<Record<EscalationLevel, string>> = {
 
 /** Message without PHI for SMS/pager: no patient name, value or test. */
 export function pagerMessage(level: EscalationLevel, alertId: string): string {
-  const who = level === 'primary' ? 'ordering clinician' : level === 'on_call' ? 'on-call clinician (escalated)' : 'emergency department (escalated)';
+  const who =
+    level === 'primary'
+      ? 'ordering clinician'
+      : level === 'on_call'
+        ? 'on-call clinician (escalated)'
+        : 'emergency department (escalated)';
   return `CareHarmony: unacknowledged CRITICAL lab result needs the ${who}. Ref ${alertId.slice(0, 8)}. Open CareHarmony to review and acknowledge.`;
 }
 
@@ -561,12 +774,22 @@ export function inAppMessage(args: {
   value: string | null;
   unit: string | null;
 }): { title: string; message: string } {
-  const prefix = args.level === 'primary' ? 'Critical lab result' : `ESCALATED (${args.level === 'on_call' ? 'on-call, 5 min' : 'ED, 10 min'}): critical lab result`;
-  const sev = args.severity === 'review_required' ? 'needs urgent clinician review (could not be auto-graded)' : args.severity.replace('_', ' ');
+  const prefix =
+    args.level === 'primary'
+      ? 'Critical lab result'
+      : `ESCALATED (${args.level === 'on_call' ? 'on-call, 5 min' : 'ED, 10 min'}): critical lab result`;
+  const sev =
+    args.severity === 'review_required'
+      ? 'needs urgent clinician review (could not be auto-graded)'
+      : args.severity.replace('_', ' ');
   const val = args.value ? ` = ${args.value}${args.unit ? ` ${args.unit}` : ''}` : '';
   return {
     title: `${prefix}: ${args.testName}`.slice(0, 200),
-    message: `${args.testName}${val} — ${sev}. Record the read-back in CareHarmony to stop the escalation.`.slice(0, 1000),
+    message:
+      `${args.testName}${val} — ${sev}. Record the read-back in CareHarmony to stop the escalation.`.slice(
+        0,
+        1000
+      ),
   };
 }
 
@@ -597,11 +820,12 @@ const MIN_SECRET_LENGTH = 32;
  */
 export function isWorkerAuthorized(
   getHeader: (name: string) => string | null,
-  env: { workerSecret?: string | null; serviceRoleKey?: string | null },
+  env: { workerSecret?: string | null; serviceRoleKey?: string | null }
 ): boolean {
   const secret = env.workerSecret ?? '';
   const presented = getHeader(WORKER_SECRET_HEADER);
-  if (secret.length >= MIN_SECRET_LENGTH && presented && constantTimeEqual(presented, secret)) return true;
+  if (secret.length >= MIN_SECRET_LENGTH && presented && constantTimeEqual(presented, secret))
+    return true;
 
   const key = env.serviceRoleKey ?? '';
   const auth = getHeader('authorization') ?? '';

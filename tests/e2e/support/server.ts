@@ -176,21 +176,25 @@ export class Server {
       case 'approve_discharge_step':
       case 'transition_discharge_workflow':
         if (caller !== 'service') return refusal(403, '42501', `permission denied for ${name}`);
-        return name === 'approve_discharge_step' ? this.clearDischarge(args) : this.moveDischarge(args);
+        return name === 'approve_discharge_step'
+          ? this.clearDischarge(args)
+          : this.moveDischarge(args);
       default:
         return this.unknown(`database function ${name}()`);
     }
   }
 
-  private openDischarge(args: Row): Row | Reply {
+  private openDischarge(args: Row): { before: Row } | { refused: Reply } {
     const found = this.db.find('discharge_workflows', {
       id: args.p_workflow_id,
       hospital_id: args.p_hospital_id,
     })[0];
-    if (!found) return this.raise('P0002', 'WORKFLOW_NOT_FOUND');
+    if (!found) return { refused: this.raise('P0002', 'WORKFLOW_NOT_FOUND') };
     return ['completed', 'completed_ama', 'cancelled'].includes(String(found.status))
-      ? this.raise('23514', `TERMINAL_STATE: this discharge is ${String(found.status)}`)
-      : found;
+      ? {
+          refused: this.raise('23514', `TERMINAL_STATE: this discharge is ${String(found.status)}`),
+        }
+      : { before: found };
   }
 
   private actorHolds(args: Row, roles: string[]) {
@@ -200,8 +204,9 @@ export class Server {
 
   /** approve_discharge_step of 20261228_discharge.sql, tested there on PostgreSQL. */
   private clearDischarge(args: Row): Reply {
-    const before = this.openDischarge(args);
-    if ('body' in before) return before as unknown as Reply;
+    const found = this.openDischarge(args);
+    if ('refused' in found) return found.refused;
+    const { before } = found;
     const by = String(args.p_clearance);
     const roles = {
       doctor: ['doctor'],
@@ -212,8 +217,14 @@ export class Server {
     if (!roles) return this.raise('23514', `INVALID_CLEARANCE: ${by}`);
     if (!this.actorHolds(args, roles)) return this.raise('42501', 'ROLE_FORBIDDEN');
     if ((by === 'doctor' || by === 'nurse') && before.current_step !== by)
-      return this.raise('23514', `STEP_MISMATCH: expected ${by}, got ${String(before.current_step)}`);
-    if ((by === 'pharmacy' && before.pharmacy_cleared) || (by === 'billing' && before.billing_cleared))
+      return this.raise(
+        '23514',
+        `STEP_MISMATCH: expected ${by}, got ${String(before.current_step)}`
+      );
+    if (
+      (by === 'pharmacy' && before.pharmacy_cleared) ||
+      (by === 'billing' && before.billing_cleared)
+    )
       return this.raise('23505', `ALREADY_CLEARED: ${by}`);
     if ((by === 'pharmacy' || by === 'billing') && before.status !== 'staging')
       return this.raise('23514', 'STEP_MISMATCH: the doctor has not signed');
@@ -241,7 +252,10 @@ export class Server {
       status: by === 'nurse' ? 'completed' : isReady ? 'in_progress' : 'staging',
       ...{
         doctor: { clinical_notes: details, doctor_clearance_by: args.p_actor_id },
-        pharmacy: { medication_reconciliation: details, pharmacist_reconciliation_by: args.p_actor_id },
+        pharmacy: {
+          medication_reconciliation: details,
+          pharmacist_reconciliation_by: args.p_actor_id,
+        },
         billing: { financial_details: details, billing_clearance_by: args.p_actor_id },
         nurse: { checkout_details: details, nurse_confirmed_by: args.p_actor_id },
       }[by],
@@ -253,8 +267,9 @@ export class Server {
 
   /** transition_discharge_workflow: sending back, cancelling, leaving against advice. */
   private moveDischarge(args: Row): Reply {
-    const before = this.openDischarge(args);
-    if ('body' in before) return before as unknown as Reply;
+    const found = this.openDischarge(args);
+    if ('refused' in found) return found.refused;
+    const { before } = found;
     if (before.current_step !== args.p_expected_step) return this.raise('23514', 'STEP_MISMATCH');
     const next = String(args.p_next_step);
     const reason = String(args.p_rejection_reason ?? '').trim();
@@ -337,7 +352,9 @@ export class Server {
   /** The job that the database runs every minute: it calls the next doctor about a critical result. */
   async everyMinute() {
     if (this.db.find('lab_alert_escalations', { status: 'pending' }).length)
-      await this.edge('critical-lab-check', `Bearer ${SERVICE_KEY}`, { action: 'process_escalations' });
+      await this.edge('critical-lab-check', `Bearer ${SERVICE_KEY}`, {
+        action: 'process_escalations',
+      });
   }
 
   private unknown(what: string): Reply {
@@ -358,10 +375,12 @@ export class Server {
     const name = url.pathname.split('/').pop()!;
     if (url.pathname.startsWith('/auth/v1/')) return this.auth(method, url, values, userOf(caller));
     if (url.pathname.startsWith('/rest/v1/rpc/')) return this.rpc(name, url, values, caller);
-    if (url.pathname.startsWith('/rest/v1/')) return this.db.rest(method, url, header, body, caller);
+    if (url.pathname.startsWith('/rest/v1/'))
+      return this.db.rest(method, url, header, body, caller);
     if (url.pathname.startsWith('/functions/v1/'))
       return this.edge(name, header('authorization'), values);
-    if (url.pathname === '/storage/v1/bucket' && caller === 'service') return { status: 200, body: [] };
+    if (url.pathname === '/storage/v1/bucket' && caller === 'service')
+      return { status: 200, body: [] };
     return this.unknown(`address ${url.pathname}`);
   }
 
@@ -379,7 +398,9 @@ export class Server {
       for (const [topic, { joinRef, caller, wanted }] of channels) {
         const ids = wanted
           .filter((one) => one.table === table && ['*', type].includes(one.event))
-          .filter((one) => !one.filter || this.db.matches(type === 'DELETE' ? old : row, one.filter))
+          .filter(
+            (one) => !one.filter || this.db.matches(type === 'DELETE' ? old : row, one.filter)
+          )
           .map((one) => one.id);
         if (ids.length === 0) continue;
         if (type !== 'DELETE' && !this.db.canRead(table, row, caller)) continue;

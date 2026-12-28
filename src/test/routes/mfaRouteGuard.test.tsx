@@ -74,11 +74,7 @@ const { protectedRoutes, publicRoutes } = await import('@/routes/routeDefinition
 
 // Public-table entries that use the shared guard (everything else there is a
 // pre-auth page or one of the MFA/role-selection pages themselves).
-const GUARDED_PUBLIC_PATHS = [
-  '/dashboard',
-  '/profile',
-  '/notifications',
-];
+const GUARDED_PUBLIC_PATHS = ['/dashboard', '/profile', '/notifications'];
 
 const guardedRoutes = [
   ...protectedRoutes,

@@ -28,7 +28,7 @@ export default defineConfig({
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_PATH },
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, grepInvert: /@phone-only/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     // The same journeys with the nurse, the doctor and the patient on a phone.
     { name: 'phone', use: { ...devices['Pixel 7'] }, grep: /@phone/ },
   ],

@@ -24,7 +24,7 @@ There is no application server of our own ([ADR-0001](../adr/0001-supabase-nativ
 | Part           | What we use                                                                                        |
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | Screens        | React 18, TypeScript in strict mode, Vite 7, Tailwind CSS 3, shadcn/ui on Radix                    |
-| Pages          | React Router 6. Routes in `src/routes/routeDefinitions.tsx`, menu in `src/config/routeManifest.ts` |
+| Pages          | React Router 7. Routes in `src/routes/routeDefinitions.tsx`, menu in `src/config/routeManifest.ts` |
 | Server data    | TanStack Query 5. One client in `src/lib/queryClient.ts`                                           |
 | Forms          | react-hook-form 7 and Zod 4. See [FORMS_DEVELOPMENT_GUIDE.md](FORMS_DEVELOPMENT_GUIDE.md)          |
 | Shared state   | Two contexts only: `AuthContext` (person, hospital, roles) and `ThemeContext`                      |

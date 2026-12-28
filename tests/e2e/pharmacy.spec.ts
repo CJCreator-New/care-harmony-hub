@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test';
-import { expect, HOSPITAL_ID, MEDICINES, PATIENTS, PEOPLE, test, type Hospital } from './support/test';
+import {
+  expect,
+  HOSPITAL_ID,
+  MEDICINES,
+  PATIENTS,
+  PEOPLE,
+  test,
+  type Hospital,
+} from './support/test';
 
 const { kavitha } = PATIENTS;
 const { paracetamol } = MEDICINES;
@@ -73,7 +81,9 @@ test('pharmacy: check, dispense, stock goes down, the patient reads plain words'
     await expect.poll(() => saved().status).toBe('dispensed');
   });
   await expect.poll(() => stock(hospital)).toBe(491);
-  expect(db.find('prescription_items', { id: item.id })[0].is_dispensed).toBe(true);
+  await expect
+    .poll(() => db.find('prescription_items', { id: item.id })[0].is_dispensed)
+    .toBe(true);
 
   await test.step('the patient reads what to do', async () => {
     const home = await hospital.openAs('patient', '/patient/prescriptions');

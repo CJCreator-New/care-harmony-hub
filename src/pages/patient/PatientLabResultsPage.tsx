@@ -146,7 +146,7 @@ export default function PatientLabResultsPage() {
     <DashboardLayout>
       <div className="space-y-6 text-base">
         <PageHeader
-          title="My lab results"
+          title="Lab results"
           description="The reference range is the usual range for this test. Ask your doctor what a result means for you."
         />
 

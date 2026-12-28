@@ -402,7 +402,7 @@ export function VisitWorkflow({ consultation, onReload }: VisitWorkflowProps) {
               ref={stepRef}
               tabIndex={-1}
               aria-label={STEP_TITLES[step - 1]}
-              className="surface p-4 focus:outline-none sm:p-6 [&_:is(input,textarea,button,a)]:scroll-mb-20 [&_:is(input,textarea,button,a)]:scroll-mt-28"
+              className="surface p-4 focus:outline-none sm:p-6 [&_:is(input,textarea,button,a)]:scroll-mt-28"
             >
               <fieldset disabled={isFinishing} className="contents">
                 {step === STEP.history && (
@@ -463,7 +463,10 @@ export function VisitWorkflow({ consultation, onReload }: VisitWorkflowProps) {
             </section>
 
             {/* Back and forward stay in one place. They return to the flow on a short window. */}
-            <div className="flex flex-wrap items-center gap-2 bg-background py-3 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:bottom-[calc(var(--dock-height)+var(--tabbar-height))] [@media(min-height:44rem)]:z-20">
+            <div
+              data-footbar=""
+              className="flex flex-wrap items-center gap-2 bg-background py-3 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:bottom-[calc(var(--dock-height)+var(--tabbar-height))] [@media(min-height:44rem)]:z-20"
+            >
               <Button
                 variant="outline"
                 onClick={() => openStep(step - 1)}

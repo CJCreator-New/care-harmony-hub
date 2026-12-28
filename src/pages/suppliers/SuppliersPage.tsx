@@ -17,9 +17,9 @@ import {
   orderHistory,
   type PurchaseOrder,
 } from '@/components/suppliers/orders';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import {
@@ -238,20 +238,13 @@ export default function SuppliersPage() {
           </TabsContent>
 
           <TabsContent value="suppliers" className="space-y-4">
-            <div className="relative max-w-md">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Search suppliers"
-                placeholder="Supplier or contact name"
-                className="pl-9"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-              />
-            </div>
+            <SearchField
+              label="Search suppliers"
+              placeholder="Supplier or contact name"
+              className="sm:max-w-md"
+              value={searchTerm}
+              onChange={setSearchTerm}
+            />
 
             {suppliers.isError ? (
               <DataError resource="suppliers" onRetry={() => void suppliers.refetch()} />

@@ -13,7 +13,7 @@ import {
 } from '@/hooks/useQueue';
 import { DataError } from '@/components/common/DataStatus';
 import { ageAndSex, fullName } from '@/components/patients/patientFormat';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { useEveryMinute } from '@/components/queue/useEveryMinute';
 import { formatWait, minutesWaited } from '@/components/queue/waitTime';
 import { Badge } from '@/components/ui/badge';

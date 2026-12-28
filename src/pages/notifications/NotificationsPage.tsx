@@ -10,9 +10,9 @@ import {
   type Notification,
 } from '@/hooks/useInAppNotifications';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,7 +27,6 @@ import {
   MessageSquare,
   OctagonAlert,
   Pill,
-  Search,
   Settings,
   Stethoscope,
   type LucideIcon,
@@ -130,6 +129,13 @@ export default function NotificationsPage() {
         />
 
         <div className="flex flex-wrap items-center gap-3">
+          <SearchField
+            label="Search notifications"
+            placeholder="Search notifications"
+            className="min-w-0 flex-1 basis-60"
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
           <SegmentedControl
             label="Show"
             value={filter}
@@ -144,20 +150,6 @@ export default function NotificationsPage() {
               },
             ]}
           />
-          <div className="relative min-w-0 flex-1 basis-56">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Search notifications"
-              placeholder="Search notifications"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
         </div>
 
         {isError ? (

@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ScheduleAppointmentModal } from '@/components/appointments/ScheduleAppointmentModal';
 import { DataError } from '@/components/common/DataStatus';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { ageAndSex, fullName } from '@/components/patients/patientFormat';
 import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { Button } from '@/components/ui/button';
@@ -269,7 +269,7 @@ export default function PatientsPage() {
           description={
             list.isError ? undefined : isFiltered ? `${people} found` : `${people} on record`
           }
-          descriptionPending={!patients}
+          descriptionPending={!patients && !list.isError}
           actions={showRegisterPatient && registerButton}
         />
 

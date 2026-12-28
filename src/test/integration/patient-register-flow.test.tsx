@@ -60,7 +60,10 @@ describe('Patient self-registration (S0-03)', () => {
   });
 
   it('registers only through register-patient, without a hospital id or security answer', async () => {
-    mockInvoke.mockResolvedValue({ data: { success: true, confirmation_email_sent: true }, error: null });
+    mockInvoke.mockResolvedValue({
+      data: { success: true, confirmation_email_sent: true },
+      error: null,
+    });
 
     await fillAndSubmit();
 
@@ -89,15 +92,22 @@ describe('Patient self-registration (S0-03)', () => {
     const body = { error: 'We could not match these details to a patient record.' };
     mockInvoke.mockResolvedValue({
       data: null,
-      error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => body } },
+      error: {
+        message: 'Edge Function returned a non-2xx status code',
+        context: { json: async () => body },
+      },
     });
 
     await fillAndSubmit();
 
     await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Registration Failed', description: body.error, variant: 'destructive' }),
-      ),
+        expect.objectContaining({
+          title: 'Registration Failed',
+          description: body.error,
+          variant: 'destructive',
+        })
+      )
     );
     expect(mockNavigate).not.toHaveBeenCalled();
   });

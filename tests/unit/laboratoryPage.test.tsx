@@ -389,14 +389,17 @@ describe('who sees what', () => {
     expect(await screen.findByRole('button', { name: 'New lab order' })).toBeInTheDocument();
   });
 
-  it.each(['doctor', 'nurse', 'admin'])('shows a %s the orders without the steps', async (viewer) => {
-    role.current = viewer;
-    stored = [order('order-1')];
-    render(<LaboratoryPage />);
-    const line = within(await row('Potassium'));
-    expect(line.getAllByRole('button')).toHaveLength(1);
-    expect(line.getByRole('button', { name: /View order/ })).toBeInTheDocument();
-  });
+  it.each(['doctor', 'nurse', 'admin'])(
+    'shows a %s the orders without the steps',
+    async (viewer) => {
+      role.current = viewer;
+      stored = [order('order-1')];
+      render(<LaboratoryPage />);
+      const line = within(await row('Potassium'));
+      expect(line.getAllByRole('button')).toHaveLength(1);
+      expect(line.getByRole('button', { name: /View order/ })).toBeInTheDocument();
+    }
+  );
 
   it('finds orders by the name of the patient', async () => {
     stored = [order('order-1')];

@@ -9,7 +9,7 @@ import { DOCUMENT_TYPES, type ClinicalDocument } from '@/components/documents/do
 import { DocumentViewer } from '@/components/documents/DocumentViewer';
 import { UploadDocumentModal } from '@/components/documents/UploadDocumentModal';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';

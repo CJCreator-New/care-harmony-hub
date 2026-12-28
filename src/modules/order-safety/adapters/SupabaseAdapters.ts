@@ -133,7 +133,9 @@ function readAgeRange(value: unknown): { min: number; max: number } | undefined 
 export class SupabaseActivityLogAuditAdapter implements AuditLoggerPort {
   async logSafetyEvent(event: AuditSafetyEvent): Promise<string> {
     try {
-      const overridesCount = Number((event.details as Record<string, unknown>)?.overridesCount ?? 0);
+      const overridesCount = Number(
+        (event.details as Record<string, unknown>)?.overridesCount ?? 0
+      );
       const { data, error } = await supabase
         .from('activity_logs')
         .insert({
@@ -190,7 +192,9 @@ export async function loadActivePrescriptionMedications(
     return { medications: [], gaps: ['existing prescriptions could not be loaded'] };
   }
 
-  const items = (data || []).flatMap((rx: any) => (Array.isArray(rx.prescription_items) ? rx.prescription_items : []));
+  const items = (data || []).flatMap((rx: any) =>
+    Array.isArray(rx.prescription_items) ? rx.prescription_items : []
+  );
   const plain: string[] = [];
   const encrypted: Array<{ meta: any }> = [];
   let unreadable = 0;
@@ -220,7 +224,12 @@ export async function loadActivePrescriptionMedications(
       // ciphertext (decryptFields' test-mode fallback) is not a drug name.
       encrypted.forEach((e, i) => {
         const n = Array.isArray(decrypted) ? decrypted[i] : undefined;
-        if (typeof n === 'string' && n && !n.startsWith(ENCRYPTED_PREFIX) && n !== e.meta?.encrypted) {
+        if (
+          typeof n === 'string' &&
+          n &&
+          !n.startsWith(ENCRYPTED_PREFIX) &&
+          n !== e.meta?.encrypted
+        ) {
           plain.push(n);
         } else {
           unreadable++;
@@ -231,9 +240,13 @@ export async function loadActivePrescriptionMedications(
     }
   }
   if (unreadable > 0) {
-    gaps.push(`${unreadable} existing prescription item(s) could not be decrypted for interaction screening`);
+    gaps.push(
+      `${unreadable} existing prescription item(s) could not be decrypted for interaction screening`
+    );
   }
-  const medications = [...new Map(plain.map((n) => [n.toLowerCase().trim(), { drugName: n.trim() }])).values()];
+  const medications = [
+    ...new Map(plain.map((n) => [n.toLowerCase().trim(), { drugName: n.trim() }])).values(),
+  ];
   return { medications, gaps };
 }
 
@@ -274,7 +287,11 @@ export async function loadPatientClinicalRecord(
 
   let activePrescriptionMedications: ActivePatientMedication[] = [];
   try {
-    const active = await loadActivePrescriptionMedications(patientId, (patient as any).hospital_id, options);
+    const active = await loadActivePrescriptionMedications(
+      patientId,
+      (patient as any).hospital_id,
+      options
+    );
     activePrescriptionMedications = active.medications;
     gaps.push(...active.gaps);
   } catch {

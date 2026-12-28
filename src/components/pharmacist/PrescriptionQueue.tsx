@@ -17,9 +17,9 @@ import {
   SafetyAlertBadges,
 } from '@/components/pharmacy/PrescriptionSummary';
 import { priorityOf, sortPrescriptionQueue } from '@/components/pharmacy/prescriptionOrder';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/sonner';
@@ -175,6 +175,13 @@ export function PrescriptionQueue() {
   return (
     <section ref={listRef} tabIndex={-1} aria-label="Prescriptions" className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <SearchField
+          label="Search prescriptions"
+          placeholder="Search by patient or MRN"
+          className="min-w-0 flex-1 basis-60"
+          value={searchTerm}
+          onChange={setSearchTerm}
+        />
         <SegmentedControl
           label="Prescriptions to show"
           value={view}
@@ -189,20 +196,6 @@ export function PrescriptionQueue() {
             { value: 'finished', label: 'Finished' },
           ]}
         />
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            aria-label="Search prescriptions"
-            placeholder="Search by patient or MRN..."
-            className="pl-9"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
-        </div>
       </div>
 
       {isError ? (

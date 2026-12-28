@@ -16,6 +16,7 @@ Run `supabase/pending-migrations/consolidated/99-verify.sql` in the SQL editor. 
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `consolidated/part-07` (`20261105000005`)                       | Removes test functions that can delete data                                                 |
 | `supabase/migrations/20261113000001…`                           | A doctor claiming a patient, emergency bypass, requests for a visit from the patient portal |
+| `20261228_portal_requests.sql`, in the same sitting             | A patient whose identity is not checked can ask for a visit, and withdraw it                |
 | `consolidated/part-09` (`20261105000007`)                       | The database refuses illegal steps of a prescription                                        |
 | `20261228_doctor.sql`, straight after it                        | The hospital's own interaction list; the steps the doctor's and pharmacist's screens make   |
 | `20261228_discharge.sql`, after part 09 and never before it     | Every discharge                                                                             |

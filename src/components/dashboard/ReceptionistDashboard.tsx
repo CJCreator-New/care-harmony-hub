@@ -286,8 +286,8 @@ export function ReceptionistDashboard() {
       </DashboardSection>
 
       <DashboardSection>
-        <div className="space-y-8">
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="load-in-order space-y-8">
+          <div className="grid gap-8 max-lg:load-in-order lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="load-in-order min-w-0 space-y-8">
               {section('arrivals', 'Still to arrive today', renderArrivals())}
               <PortalRequests />

@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Phone } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -134,6 +134,7 @@ export function PatientDashboard() {
       <DashboardSection>
         <PageHeader
           title="My care"
+          description={EMERGENCY}
           meta={
             profile?.mrn && <span className="identifier text-muted-foreground">{profile.mrn}</span>
           }
@@ -301,36 +302,27 @@ export function PatientDashboard() {
         </DashboardSection>
       )}
 
-      <DashboardSection>
-        <EmergencyNumbers />
-      </DashboardSection>
-
       <RequestAppointmentModal open={isRequesting} onOpenChange={setIsRequesting} />
     </DashboardPageTransition>
   );
 }
 
-/** Always on the page, also when the record cannot be shown. */
-function EmergencyNumbers() {
-  return (
-    <section
-      aria-label="Emergency"
-      className="surface flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4"
-    >
-      <p>
-        <span className="font-semibold">Emergency?</span> Call 112 or 108. Do not wait for an answer
-        here.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {['112', '108'].map((number) => (
-          <Button key={number} variant="outline" asChild>
-            <a href={`tel:${number}`}>
-              <Phone aria-hidden="true" />
-              Call {number}
-            </a>
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
-}
+/** Always at the top, also when the record is loading or cannot be shown. */
+const EMERGENCY = (
+  <>
+    <span className="font-semibold text-foreground">Emergency?</span> Call{' '}
+    {['112', '108'].map((number, index) => (
+      <Fragment key={number}>
+        {index > 0 && ' or '}
+        <a
+          href={`tel:${number}`}
+          aria-label={`Call ${number}`}
+          className="-my-2 inline-block rounded py-2 font-semibold text-foreground underline"
+        >
+          {number}
+        </a>
+      </Fragment>
+    ))}
+    . Do not wait for an answer here.
+  </>
+);

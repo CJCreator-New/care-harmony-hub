@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
+import { SearchField } from '@/components/ui/search-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -13,7 +14,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton, SkeletonTable } from '@/components/ui/skeleton';
@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Search, SearchX, Video } from 'lucide-react';
+import { SearchX, Video } from 'lucide-react';
 import { VideoCallModal } from '@/components/telemedicine/VideoCallModal';
 import { isVideoVisit } from '@/components/telemedicine/videoVisit';
 import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
@@ -149,20 +149,13 @@ export default function TelemedicinePage() {
         />
 
         <section aria-label="Telemedicine sessions" className="space-y-4">
-          <div className="relative sm:max-w-md">
-            <Search
-              className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Search by patient name or MRN"
-              placeholder="Search by patient name or MRN"
-              className="pl-9"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
+          <SearchField
+            label="Search by patient name or MRN"
+            placeholder="Search by patient name or MRN"
+            className="sm:max-w-md"
+            value={searchTerm}
+            onChange={setSearchTerm}
+          />
 
           {isError ? (
             <DataError resource="telemedicine sessions" onRetry={() => refetch()} />

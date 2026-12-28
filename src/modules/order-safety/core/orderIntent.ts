@@ -21,7 +21,7 @@ const MASS_UNITS_TO_MG: Record<string, number> = {
   gram: 1000,
   grams: 1000,
   mcg: 0.001,
-  'µg': 0.001,
+  µg: 0.001,
   ug: 0.001,
   microgram: 0.001,
   micrograms: 0.001,
@@ -61,7 +61,9 @@ export function parseUnitCount(dosage: string | null | undefined): number {
     );
   if (!match) return Number.NaN;
   const [, top, bottom, whole, fraction] = match;
-  const count = top ? Number(top) / Number(bottom) : Number(whole ?? 0) + (FRACTIONS[fraction] ?? 0);
+  const count = top
+    ? Number(top) / Number(bottom)
+    : Number(whole ?? 0) + (FRACTIONS[fraction] ?? 0);
   return Number.isFinite(count) && count > 0 ? count : Number.NaN;
 }
 
@@ -114,8 +116,11 @@ export function parseDosesPerDay(frequency: string | null | undefined): number |
   // "1-0-1": units in the morning, at noon and at night.
   const slots = f.match(/^\d(?:\s*-\s*\d){2,3}$/);
   if (slots) return f.split('-').reduce((sum, slot) => sum + Number(slot), 0) || undefined;
-  if (/\bprn\b|as needed|when needed|when required|sos\b/.test(f) && !/\bq\d/.test(f)) return undefined;
-  const interval = f.replace(/\s+/g, '').match(/(?:^|[^a-z])q(\d+)(?:-(\d+))?h|every(\d+)(?:-(\d+))?(?:hours?|hrs?|h)\b/);
+  if (/\bprn\b|as needed|when needed|when required|sos\b/.test(f) && !/\bq\d/.test(f))
+    return undefined;
+  const interval = f
+    .replace(/\s+/g, '')
+    .match(/(?:^|[^a-z])q(\d+)(?:-(\d+))?h|every(\d+)(?:-(\d+))?(?:hours?|hrs?|h)\b/);
   if (interval) {
     const hours = Number(interval[1] ?? interval[3]);
     if (hours > 0) return Math.max(1, Math.floor(24 / hours));
@@ -123,7 +128,8 @@ export function parseDosesPerDay(frequency: string | null | undefined): number |
   if (/\b(?:qid|qds)\b|four times|4 ?x|4 times/.test(f)) return 4;
   if (/\b(?:tid|tds)\b|three times|thrice|3 ?x|3 times/.test(f)) return 3;
   if (/\bbid\b|\bbd\b|twice|2 ?x|2 times/.test(f)) return 2;
-  if (/\b(?:qd|od|daily|once|qhs|hs|at bedtime|at night|nightly|every morning|qam)\b|1 ?x/.test(f)) return 1;
+  if (/\b(?:qd|od|daily|once|qhs|hs|at bedtime|at night|nightly|every morning|qam)\b|1 ?x/.test(f))
+    return 1;
   return undefined;
 }
 
@@ -168,7 +174,8 @@ export function toOrderItems(
 
 // ─── Patient record fields ────────────────────────────────────────────────────
 
-const NO_KNOWN_ALLERGY = /^(none|nil|no|n\/a|na|nka|nkda|nkma|no known (drug )?allergies?|no allergies?|not known|denies)\.?$/i;
+const NO_KNOWN_ALLERGY =
+  /^(none|nil|no|n\/a|na|nka|nkda|nkma|no known (drug )?allergies?|no allergies?|not known|denies)\.?$/i;
 
 /**
  * Normalizes a stored allergy field (string[] | comma/semicolon/newline string)
@@ -188,7 +195,11 @@ export function normalizeAllergyList(raw: unknown): { allergies: string[]; recor
   else push(raw);
   const trimmed = parts.map((p) => p.trim()).filter(Boolean);
   if (trimmed.length === 0) return { allergies: [], recorded: false };
-  const allergies = [...new Map(trimmed.filter((p) => !NO_KNOWN_ALLERGY.test(p)).map((p) => [p.toLowerCase(), p])).values()];
+  const allergies = [
+    ...new Map(
+      trimmed.filter((p) => !NO_KNOWN_ALLERGY.test(p)).map((p) => [p.toLowerCase(), p])
+    ).values(),
+  ];
   return { allergies, recorded: true };
 }
 
@@ -211,7 +222,9 @@ export function medicationsFromRecord(
       }
     } else if (v && typeof v === 'object') {
       const rec = v as Record<string, unknown>;
-      const name = String(rec.name ?? rec.medication_name ?? rec.drug_name ?? rec.medication ?? '').trim();
+      const name = String(
+        rec.name ?? rec.medication_name ?? rec.drug_name ?? rec.medication ?? ''
+      ).trim();
       if (name) {
         const mg = parseDoseMg(String(rec.dosage ?? rec.dose ?? name));
         out.push({ drugName: name, ...(Number.isFinite(mg) ? { dosageMg: mg } : {}) });
@@ -255,7 +268,9 @@ export function mapGender(g: string | null | undefined): 'M' | 'F' | 'O' | undef
  * key identifies the same clinical issue on both screens so a prescriber's
  * documented override can be shown to, and honoured by, the pharmacist.
  */
-export function findingKey(f: Pick<SafetyFinding, 'kind' | 'drugName' | 'interactingSubject' | 'code'>): string {
+export function findingKey(
+  f: Pick<SafetyFinding, 'kind' | 'drugName' | 'interactingSubject' | 'code'>
+): string {
   const norm = (s?: string) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   // Item-independent findings keep their stable code.
   if (f.kind === 'UPSTREAM_CDS_DEGRADATION') return `${f.kind}|${f.code}`;

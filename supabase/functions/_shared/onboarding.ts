@@ -48,7 +48,8 @@ export function isPlausibleBirthDate(value: string, now: Date = new Date()): boo
   if (!m) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const date = new Date(Date.UTC(y, mo - 1, d));
-  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return false;
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d)
+    return false;
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   if (date.getTime() > today) return false;
   return now.getUTCFullYear() - y <= 130;
@@ -66,7 +67,7 @@ function str(input: Record<string, unknown>, key: string): string | null {
  */
 export function parsePatientRegistration(
   body: unknown,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): ParseResult<PatientRegistrationInput> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return { ok: false, errors: ['body must be a JSON object'] };
@@ -89,8 +90,10 @@ export function parsePatientRegistration(
     errors.push('hospitalCode is required');
   }
   if (!mrn || !normalizeMrn(mrn) || mrn.length > MAX_FIELD_LENGTH) errors.push('mrn is required');
-  if (!dateOfBirth || !isPlausibleBirthDate(dateOfBirth.trim(), now)) errors.push('dateOfBirth is invalid');
-  if (!lastName || !normalizeText(lastName) || lastName.length > MAX_FIELD_LENGTH) errors.push('lastName is required');
+  if (!dateOfBirth || !isPlausibleBirthDate(dateOfBirth.trim(), now))
+    errors.push('dateOfBirth is invalid');
+  if (!lastName || !normalizeText(lastName) || lastName.length > MAX_FIELD_LENGTH)
+    errors.push('lastName is required');
 
   if (errors.length > 0) return { ok: false, errors };
   return {
@@ -113,12 +116,20 @@ export function parsePatientRegistration(
 export function clientAddress(headers: Headers): string {
   const forwarded = headers.get('x-forwarded-for');
   const first = forwarded?.split(',')[0]?.trim();
-  return first || headers.get('cf-connecting-ip')?.trim() || headers.get('x-real-ip')?.trim() || 'unknown';
+  return (
+    first ||
+    headers.get('cf-connecting-ip')?.trim() ||
+    headers.get('x-real-ip')?.trim() ||
+    'unknown'
+  );
 }
 
 /** Hex SHA-256 of the address, so the attempts table stores no raw IPs. */
 export async function hashClientKey(address: string, subtle: SubtleCrypto): Promise<string> {
-  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(`patient-claim|${address}`));
+  const digest = await subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`patient-claim|${address}`)
+  );
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -136,11 +147,17 @@ export interface MappedError {
  * Maps an onboarding RPC error (SQLSTATE in `code`) to an HTTP status and a
  * message that is safe to show. Unknown errors become a generic 500.
  */
-export function mapOnboardingRpcError(err: PostgrestLikeError | null | undefined, context: 'hospital' | 'patient'): MappedError {
+export function mapOnboardingRpcError(
+  err: PostgrestLikeError | null | undefined,
+  context: 'hospital' | 'patient'
+): MappedError {
   switch (err?.code) {
     case '42501':
       return context === 'hospital'
-        ? { status: 409, error: 'This account already belongs to a hospital or already has a role.' }
+        ? {
+            status: 409,
+            error: 'This account already belongs to a hospital or already has a role.',
+          }
         : { status: 409, error: 'This account is already registered.' };
     case '23505':
       return context === 'hospital'
@@ -154,7 +171,10 @@ export function mapOnboardingRpcError(err: PostgrestLikeError | null | undefined
     case '22023':
       return { status: 400, error: 'Invalid request.' };
     default:
-      return { status: 500, error: context === 'hospital' ? 'Failed to create hospital' : 'Registration failed' };
+      return {
+        status: 500,
+        error: context === 'hospital' ? 'Failed to create hospital' : 'Registration failed',
+      };
   }
 }
 
@@ -162,7 +182,8 @@ export const PATIENT_NOT_VERIFIED_MESSAGE =
   'We could not match these details to a patient record. Check the hospital code, MRN, date of birth, ' +
   'last name and the email address your hospital has on file, or ask reception to update your record.';
 
-export type ClaimStatus = { status: 'ok' } | { status: 'invalid' } | { status: 'locked'; retry_after_seconds?: number };
+export type ClaimStatus =
+  { status: 'ok' } | { status: 'invalid' } | { status: 'locked'; retry_after_seconds?: number };
 
 /** Interprets the jsonb returned by public.verify_patient_claim. Anything unexpected fails closed. */
 export function interpretClaimStatus(data: unknown): ClaimStatus {
@@ -171,7 +192,10 @@ export function interpretClaimStatus(data: unknown): ClaimStatus {
   if (d.status === 'ok') return { status: 'ok' };
   if (d.status === 'locked') {
     const n = Number(d.retry_after_seconds);
-    return { status: 'locked', retry_after_seconds: Number.isFinite(n) && n > 0 ? Math.ceil(n) : 3600 };
+    return {
+      status: 'locked',
+      retry_after_seconds: Number.isFinite(n) && n > 0 ? Math.ceil(n) : 3600,
+    };
   }
   return { status: 'invalid' };
 }

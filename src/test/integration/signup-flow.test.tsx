@@ -48,8 +48,7 @@ describe('Signup Flow', () => {
     mockFrom.mockReturnValue(chain);
   });
 
-  afterEach(() => {
-  });
+  afterEach(() => {});
 
   it('completes signup and navigates to role setup', { timeout: 20000 }, async () => {
     const user = userEvent.setup();

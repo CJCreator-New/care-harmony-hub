@@ -38,7 +38,7 @@ export function ReportView({ name, about, period, tables, children }: ReportView
   };
 
   return (
-    <div className="space-y-6">
+    <div className="load-in-order space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="max-w-measure min-w-0 flex-1 basis-64 text-sm text-muted-foreground">
           {about}

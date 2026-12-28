@@ -148,7 +148,7 @@ export function AuditLogViewer({ pageSize = 50 }: { pageSize?: number }) {
     (values ?? []).map((value) => ({ value, label: codeToWords(value) }));
 
   return (
-    <div className="space-y-6">
+    <div className="load-in-order space-y-6">
       <PageHeader
         title="Audit log"
         description={

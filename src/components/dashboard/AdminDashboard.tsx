@@ -30,7 +30,7 @@ export function AdminDashboard() {
             <TabsTrigger value="departments">Departments</TabsTrigger>
             <TabsTrigger value="resources">Resources</TabsTrigger>
           </TabsList>
-          <TabsContent value="today" className="space-y-8">
+          <TabsContent value="today" className="load-in-order space-y-8">
             <FirstSteps onOpenDepartments={() => setTab('departments')} />
             <NeedsAttention />
             <TodayInFigures />

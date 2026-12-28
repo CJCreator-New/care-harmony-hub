@@ -23,11 +23,14 @@ function seedInvoice({ db }: Hospital, total: number) {
 }
 
 const openPayment = async (page: Page) => {
-  await page.getByRole('button', { name: /^Take payment/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Take payment/ })
+    .first()
+    .click();
   return page.getByRole('dialog');
 };
 
-test('an invoice is paid in cash with change, the rest by UPI, and the receipt adds up', async ({
+test('billing: an invoice is paid in cash with change, the rest by UPI, and the receipt adds up', async ({
   hospital,
 }) => {
   const { db } = hospital;
@@ -92,7 +95,7 @@ test('an invoice is paid in cash with change, the rest by UPI, and the receipt a
   await expect(receipt).toContainText('607512345678');
 });
 
-test('a button pressed twice, and a payment sent again on a bad line, count once', async ({
+test('billing: a button pressed twice, and a payment sent again on a bad line, count once', async ({
   hospital,
 }) => {
   const { db } = hospital;
@@ -117,7 +120,9 @@ test('a button pressed twice, and a payment sent again on a bad line, count once
   expect(db.find('invoices', { id: invoice.id })[0]).toMatchObject({ paid_amount: 900 });
 });
 
-test('two desks take the same bill: the second one sees it is paid', async ({ hospital }) => {
+test('billing: two desks take the same bill: the second one sees it is paid', async ({
+  hospital,
+}) => {
   seedInvoice(hospital, 600);
   const [one, two] = [
     await hospital.openAs('receptionist', `/billing?patient=${arjun.id}`),

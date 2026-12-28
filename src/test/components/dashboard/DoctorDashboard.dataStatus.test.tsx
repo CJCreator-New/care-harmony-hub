@@ -90,11 +90,7 @@ describe('DoctorDashboard data states', () => {
   it('shows a dash, not zero, when the figures cannot be counted', () => {
     vi.mocked(useDoctorStats).mockReturnValue(failed(refetch.stats));
     render(<DoctorDashboard />);
-    for (const title of [
-      'Appointments today',
-      'Visits completed today',
-      'Results to come',
-    ]) {
+    for (const title of ['Appointments today', 'Visits completed today', 'Results to come']) {
       expect(statValue(title)).toHaveTextContent('—');
     }
   });

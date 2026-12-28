@@ -7,7 +7,7 @@ import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { needsReadBack } from '@/components/lab/labOrder';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ageAndSex, fullName } from '@/components/patients/patientFormat';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { CreateImagingOrderModal } from '@/components/radiology/CreateImagingOrderModal';
 import { imagingOf, MODALITY_LABEL, optionsOf, reportOf } from '@/components/radiology/imaging';
 import { ImagesModal } from '@/components/radiology/ImagesModal';

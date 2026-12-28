@@ -55,7 +55,9 @@ test('walk-in: check-in, preparation, consultation, orders @smoke @phone', async
     await ready.getByRole('button', { name: 'See next patient' }).click();
     await expect(clinic).toHaveURL(/\/consultations\//);
     await expect(clinic.getByText(/Sulfa/).first()).toBeVisible();
-    await clinic.getByRole('textbox', { name: 'Chief complaint' }).fill('Fever and sore throat for three days');
+    await clinic
+      .getByRole('textbox', { name: 'Chief complaint' })
+      .fill('Fever and sore throat for three days');
     await clinic.getByRole('button', { name: 'Use these vitals' }).click();
     await expect(clinic.getByLabel('Heart rate (/min)')).toHaveValue('96');
     await clinic.getByRole('button', { name: 'Next' }).click();
@@ -73,7 +75,9 @@ test('walk-in: check-in, preparation, consultation, orders @smoke @phone', async
     await order.getByRole('button', { name: 'Three times a day' }).click();
     await order.getByLabel('For how many days').fill('3');
     await order.getByRole('button', { name: 'Add prescription' }).click();
-    await expect(clinic.getByRole('list', { name: 'Medicines added' })).toContainText('Paracetamol');
+    await expect(clinic.getByRole('list', { name: 'Medicines added' })).toContainText(
+      'Paracetamol'
+    );
     await clinic.getByRole('button', { name: 'CBC', exact: true }).click();
     await clinic.getByRole('button', { name: 'Next' }).click();
     await clinic.getByRole('button', { name: 'Complete consultation' }).click();

@@ -115,16 +115,25 @@ test('ward: after signing out, nothing about patients is left in the browser', a
     page.evaluate(async () => ({
       local: Object.keys(localStorage),
       session: Object.keys(sessionStorage),
-      caches: await caches.keys(),
+      stored: await caches.keys(),
       databases: (await indexedDB.databases()).map(({ name }) => name),
     }));
   await expect.poll(async () => (await left()).databases).toEqual([]);
-  const { local, session, caches } = await left();
-  expect({ local: local.filter((key) => !HARMLESS.includes(key)), session, caches }).toEqual({
+  const { local, session, stored } = await left();
+  expect({ local: local.filter((key) => !HARMLESS.includes(key)), session, stored }).toEqual({
     local: [],
     session: [],
-    caches: [],
+    stored: [],
   });
   await page.goto('/patients');
+  await expect(page).toHaveURL(/\/hospital\/login$/);
+});
+
+test('ward: a screen nobody touches asks first, then signs out', async ({ hospital }) => {
+  const page = await hospital.openAs('nurse');
+  await expect(page.getByRole('heading', { name: 'Nursing' })).toBeVisible();
+  await hospital.pass(26);
+  await expect(page.getByRole('alertdialog', { name: 'Are you still there?' })).toBeVisible();
+  await hospital.pass(5);
   await expect(page).toHaveURL(/\/hospital\/login$/);
 });

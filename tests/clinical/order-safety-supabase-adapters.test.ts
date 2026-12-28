@@ -46,7 +46,10 @@ import { writeIntakeToPatientRecord } from '@/modules/order-safety/adapters/pati
 import { loadActivePrescriptionMedications } from '@/modules/order-safety/adapters/SupabaseAdapters';
 
 const enc = (ciphertext: string) => ({ encrypted: ciphertext, iv: 'iv', keyVersion: 'v1' });
-const rxRows = (...items: any[]) => ({ data: [{ id: 'rx-1', status: 'pending', prescription_items: items }], error: null });
+const rxRows = (...items: any[]) => ({
+  data: [{ id: 'rx-1', status: 'pending', prescription_items: items }],
+  error: null,
+});
 
 beforeEach(() => {
   invoke.mockReset();
@@ -70,7 +73,12 @@ describe('loadActivePrescriptionMedications (phi-crypto decrypt)', () => {
     expect(out.medications.map((m) => m.drugName).sort()).toEqual(['Aspirin', 'Warfarin']);
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith('phi-crypto', {
-      body: { action: 'decrypt', items: [enc('c1')], resourceType: 'patients', resourceId: 'patient-1' },
+      body: {
+        action: 'decrypt',
+        items: [enc('c1')],
+        resourceType: 'patients',
+        resourceId: 'patient-1',
+      },
     });
   });
 
@@ -82,17 +90,25 @@ describe('loadActivePrescriptionMedications (phi-crypto decrypt)', () => {
         { medication_name: '__ENCRYPTED__v1', encryption_metadata: { medication_name: enc('c2') } }
       ),
     };
-    invoke.mockResolvedValue({ data: null, error: { name: 'FunctionsFetchError', message: 'Failed to send a request' } });
+    invoke.mockResolvedValue({
+      data: null,
+      error: { name: 'FunctionsFetchError', message: 'Failed to send a request' },
+    });
 
     const out = await loadActivePrescriptionMedications('patient-1', 'hosp-1');
 
     expect(out.medications.map((m) => m.drugName)).toEqual(['Aspirin']);
-    expect(out.gaps).toEqual(['2 existing prescription item(s) could not be decrypted for interaction screening']);
+    expect(out.gaps).toEqual([
+      '2 existing prescription item(s) could not be decrypted for interaction screening',
+    ]);
   });
 
   it('a thrown invoke becomes a gap', async () => {
     tables.prescriptions = {
-      select: rxRows({ medication_name: '__ENCRYPTED__v1', encryption_metadata: { medication_name: enc('c1') } }),
+      select: rxRows({
+        medication_name: '__ENCRYPTED__v1',
+        encryption_metadata: { medication_name: enc('c1') },
+      }),
     };
     invoke.mockRejectedValue(new TypeError('Failed to fetch'));
 
@@ -117,7 +133,9 @@ describe('loadActivePrescriptionMedications (phi-crypto decrypt)', () => {
     const out = await loadActivePrescriptionMedications('patient-1', 'hosp-1');
 
     expect(out.medications).toEqual([]);
-    expect(out.gaps).toEqual(['3 existing prescription item(s) could not be decrypted for interaction screening']);
+    expect(out.gaps).toEqual([
+      '3 existing prescription item(s) could not be decrypted for interaction screening',
+    ]);
   });
 
   it('a prescriptions query error is a gap', async () => {
@@ -172,13 +190,21 @@ describe('writeIntakeToPatientRecord', () => {
       update: { data: null, error: { message: 'PHI data must be encrypted before storage' } },
     };
 
-    const out = await writeIntakeToPatientRecord('patient-1', { currentMedications: 'Metformin 500mg' });
+    const out = await writeIntakeToPatientRecord('patient-1', {
+      currentMedications: 'Metformin 500mg',
+    });
 
-    expect(out).toEqual({ ok: false, changed: false, error: 'PHI data must be encrypted before storage' });
+    expect(out).toEqual({
+      ok: false,
+      changed: false,
+      error: 'PHI data must be encrypted before storage',
+    });
   });
 
   it('nothing new to record does not write', async () => {
-    tables.patients = { select: { data: { allergies: ['Penicillin'], current_medications: [] }, error: null } };
+    tables.patients = {
+      select: { data: { allergies: ['Penicillin'], current_medications: [] }, error: null },
+    };
     lastUpdate.patch = undefined;
 
     const out = await writeIntakeToPatientRecord('patient-1', { allergies: 'penicillin' });

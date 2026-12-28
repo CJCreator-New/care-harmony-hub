@@ -130,8 +130,9 @@ function CriticalResult({
         className
       )}
     >
-      <div className="contents sm:flex sm:min-w-0 sm:items-baseline sm:gap-x-3">
-        <p className="line-clamp-2 min-w-0 break-words font-semibold sm:line-clamp-1">
+      {/* The value never gives way: with a long name or large text, the name goes to its own line. */}
+      <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-baseline sm:gap-x-3">
+        <p className="line-clamp-2 min-w-0 break-words font-semibold">
           <OctagonAlert
             className={cn(
               'mr-2 inline size-4 align-[-0.15em] max-sm:hidden',
@@ -141,7 +142,7 @@ function CriticalResult({
           />
           Critical: {criticalHeadline(order)}
         </p>
-        <p className="col-span-2 min-w-0 break-words sm:shrink-0">
+        <p className="col-span-2 min-w-0 break-words">
           {name} {patient?.mrn && <span className="identifier ml-1">{patient.mrn}</span>}
         </p>
       </div>

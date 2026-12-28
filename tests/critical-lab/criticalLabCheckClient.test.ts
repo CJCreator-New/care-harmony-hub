@@ -161,12 +161,10 @@ describe('acknowledgeCriticalLabAlert', () => {
   });
 
   it('acknowledges by lab order id with read-back details', async () => {
-    const invoke = vi
-      .fn()
-      .mockResolvedValue({
-        data: { success: true, acknowledged: true, cancelled_escalations: 2 },
-        error: null,
-      });
+    const invoke = vi.fn().mockResolvedValue({
+      data: { success: true, acknowledged: true, cancelled_escalations: 2 },
+      error: null,
+    });
     const o = await acknowledgeCriticalLabAlert(invoke, {
       labOrderId: ORDER,
       readBack,
@@ -182,21 +180,17 @@ describe('acknowledgeCriticalLabAlert', () => {
   });
 
   it('404 no_open_alert is not an error; other failures are', async () => {
-    const none = vi
-      .fn()
-      .mockResolvedValue({
-        data: null,
-        error: httpError(404, { error: 'No open critical alert', code: 'no_open_alert' }),
-      });
+    const none = vi.fn().mockResolvedValue({
+      data: null,
+      error: httpError(404, { error: 'No open critical alert', code: 'no_open_alert' }),
+    });
     expect(await acknowledgeCriticalLabAlert(none, { labOrderId: ORDER, readBack })).toEqual({
       kind: 'no_open_alert',
     });
-    const boom = vi
-      .fn()
-      .mockResolvedValue({
-        data: null,
-        error: httpError(500, { error: 'Failed to acknowledge critical alert' }),
-      });
+    const boom = vi.fn().mockResolvedValue({
+      data: null,
+      error: httpError(500, { error: 'Failed to acknowledge critical alert' }),
+    });
     expect(await acknowledgeCriticalLabAlert(boom, { labOrderId: ORDER, readBack })).toEqual({
       kind: 'error',
       message: 'Failed to acknowledge critical alert',

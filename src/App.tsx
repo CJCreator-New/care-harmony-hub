@@ -39,12 +39,7 @@ const App = () => {
             <SkipNavigation targetId="main-content" />
             <Sonner position="top-right" />
             <SessionTimeoutDialog />
-            <BrowserRouter
-              future={{
-                v7_startTransition: true,
-                v7_relativeSplatPath: true,
-              }}
-            >
+            <BrowserRouter>
               <RouteAwareErrorBoundary>
                 <Suspense fallback={<RouteFallback />}>
                   <AppRoutes />

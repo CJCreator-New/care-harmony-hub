@@ -119,7 +119,8 @@ exclamation marks.
 - One focus ring, defined once in `index.css`. Do not write `outline-none` without a replacement.
 - Touch targets are 44px on coarse pointers, set in the base layer.
 - Fixed chrome publishes its height (`--header-height`, `--dock-height`, `--tabbar-height`) and
-  `scroll-padding` keeps a focused control clear of it. On short viewports the
+  `scroll-padding` keeps a focused control clear of it. A bar of buttons that sticks to the bottom
+  of a form gets `data-footbar`, which adds its height. On short viewports the
   header and tabs scroll away and only the dock stays, because an alert must not push the page down.
 - Sizes and breakpoints are in `rem`; nothing with text has a fixed height. Pages work at 320px and
   400% zoom.
@@ -127,6 +128,7 @@ exclamation marks.
   It reacts to the space the panel has and to enlarged text, which `md:` does not.
 - Blocks stacked under a list that loads go in a `load-in-order` container (`max-lg:load-in-order`
   when they stack only on a phone). They wait for the list, so an empty result cannot move them.
+  The page header has a fixed height, so nothing waits for it.
   An error message goes below the figures it explains, for the same reason.
 - Shortcuts always use a modifier: `Ctrl/⌘ K` search, `Ctrl/⌘ B` sidebar, `Alt T` notifications.
 

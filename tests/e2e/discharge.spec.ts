@@ -45,6 +45,10 @@ test('discharge: doctor, pharmacy, billing, nurse, each on their own screen @pho
     await desk.getByRole('button', { name: `Clear bill for ${thomas.name}` }).click();
     const dialog = desk.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Clear the bill' }).click();
+    await expect(dialog.getByLabel('Why is there no invoice?')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
     expect(workflow().billing_cleared).toBe(false);
     await dialog.getByLabel('Why is there no invoice?').fill('Treated under the free camp');
     await dialog.getByRole('button', { name: 'Clear the bill' }).click();
@@ -102,7 +106,10 @@ test('discharge: a bill that is not paid holds the patient until somebody says w
   const dialog = desk.getByRole('dialog');
   await expect(dialog).toContainText('Total due₹1,200.00');
   await dialog.getByRole('button', { name: 'Clear with ₹1,200.00 due' }).click();
-  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel(/^Why may the patient leave/)).toHaveAttribute(
+    'aria-invalid',
+    'true'
+  );
   expect(db.find('discharge_workflows', { id })[0].billing_cleared).toBe(false);
 
   await dialog.getByLabel(/^Why may the patient leave/).fill('The insurer pays next week');

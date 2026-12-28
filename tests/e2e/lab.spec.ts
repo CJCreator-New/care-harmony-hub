@@ -74,11 +74,15 @@ test('lab: sample, critical result, read-back, and the red bar goes for everyone
 
   await test.step('first the ordering doctor sees it, after five minutes everybody', async () => {
     await hospital.pass(1);
-    await expect(criticalBar(lab)).toContainText('Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L');
+    await expect(criticalBar(lab)).toContainText(
+      'Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L'
+    );
     await expect(criticalBar(doctor)).toContainText(thomas.name);
     await expect(criticalBar(nurse)).toBeHidden();
     await hospital.pass(5);
-    await expect(criticalBar(nurse)).toContainText('Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L');
+    await expect(criticalBar(nurse)).toContainText(
+      'Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L'
+    );
   });
   expect(told()).toEqual(['primary', 'on_call']);
 

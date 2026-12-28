@@ -213,10 +213,10 @@ Deleting the accounts (section 3) neutralises it. If the same string was ever re
    SUPABASE_URL=https://<test-ref>.supabase.co \
    SUPABASE_SERVICE_ROLE_KEY=<test service key> \
    E2E_TEST_PASSWORD=<per-run value> \
-   node scripts/create-test-users.js
+   npm run seed:test-data
    ```
    The script exits when the URL is the production ref. It also exits when the password is shorter than 12 characters or equals the mock-auth value. It never prints the password.
-5. Point `playwright.e2e-full.config.ts` runs at the test project: its `.env` URL plus `E2E_TEST_PASSWORD`. `tests/e2e/global-setup-seed.ts` refuses production.
+5. Point a local app at the test project (`.env.local`) and sign in with the accounts that the script lists.
 6. Update `.env.staging.example` once the project exists: remove "There is no staging project yet".
 7. **Local development:** `supabase start` (URL `http://127.0.0.1:54321`), plus `.env.local`. Mock-auth Playwright runs need no Supabase at all.
 
@@ -318,7 +318,7 @@ Acceptance criteria (from S0-11, SECF-19/20/21, OPS-06/16/17):
 - [ ] Old Supabase anon JWT, old Kong keys and the old Loggly token are rejected (401 or revoked).
 - [ ] `PHI_ENCRYPTION_KEY` is rotated, 0 rows remain below the new key version, and the previous key is unset.
 - [ ] Production has 0 `@testgeneral.com`, `test-*@caresync.local` and `550e8400-…` users, and no test tenant.
-- [ ] Seed and test scripts abort on the production ref. Try it: `SUPABASE_URL=https://<prod-ref>.supabase.co node scripts/seed-e2e-data.mjs` must exit 1 with "REFUSING TO RUN".
+- [ ] Seed and test scripts abort on the production ref. Try it: `SUPABASE_URL=https://<prod-ref>.supabase.co node scripts/seed-test-data.mjs` must exit 1 with "REFUSING TO RUN".
 - [ ] Push protection is on, and `Secret Scan` is a required check.
 
 Rotation record. Keep it here or in your secrets manager. **No values.**
@@ -344,10 +344,9 @@ Rotation record. Keep it here or in your secrets manager. **No values.**
   - `.gitignore` ignores every `.env` / `.env.*` except `*.example` and `.env.test`.
 - **No shared test password.**
   - `.env.test` holds only a self-describing mock-auth value. It is honoured only by DEV builds with `VITE_E2E_MOCK_AUTH=true`.
-  - E2E specs get their password from `tests/e2e/support/test-credentials.ts`: `E2E_TEST_PASSWORD`, then the mock-auth value.
-  - `create-test-users.js` and `seed-e2e-data.mjs` need a per-run password and never print it.
+  - `seed-test-data.mjs` needs a per-run password and never prints it.
   - The login page hint has no literal.
-- **Production guard** (`scripts/lib/supabase-target-guard.mjs`). It is used by `create-test-users.js`, `seed-e2e-data.mjs`, `seed-test-data.mjs` and `tests/e2e/global-setup-seed.ts`. They abort when the Supabase URL, DB URL or app URL is the production ref from `supabase/config.toml`, or a known production host. There is no override flag.
+- **Production guard** (`scripts/lib/supabase-target-guard.mjs`). It is used by `seed-test-data.mjs`. It aborts when the Supabase URL, DB URL or app URL is the production ref from `supabase/config.toml`, or a known production host. There is no override flag.
 - **CI secret scanning:**
   - `.github/workflows/secret-scan.yml` runs gitleaks v8.21.2 in a pinned container with `--redact`. It scans new commits on PRs and pushes, and the tree plus full history weekly and on demand.
   - `.gitleaks.toml` uses the default rules plus rules for this repo, and a justified allowlist. The Supabase publishable key is deliberately not allowlisted: it is not committed.

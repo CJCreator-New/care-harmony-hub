@@ -30,7 +30,8 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => createMockAuthContext({ primaryRole: 'lab_technician', roles: ['lab_technician'] }),
+  useAuth: () =>
+    createMockAuthContext({ primaryRole: 'lab_technician', roles: ['lab_technician'] }),
 }));
 vi.mock('@/hooks/useWorkflowOrchestrator', async (original) => ({
   ...(await original<typeof import('@/hooks/useWorkflowOrchestrator')>()),
@@ -43,7 +44,12 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </QueryClientProvider>
 );
 
-const DOCTOR = { id: 'doctor-profile', user_id: 'doctor-user', first_name: 'Asha', last_name: 'Rao' };
+const DOCTOR = {
+  id: 'doctor-profile',
+  user_id: 'doctor-user',
+  first_name: 'Asha',
+  last_name: 'Rao',
+};
 const row = {
   id: 'order-1',
   hospital_id: 'test-hospital-id',
@@ -111,7 +117,9 @@ describe('collecting a sample', () => {
     db.respond(({ operation }) => ({ data: operation === 'update' ? null : row }));
     const { result } = renderHook(() => useCollectSample(), { wrapper });
     await act(() =>
-      expect(result.current.mutateAsync({ order: row, sample })).rejects.toThrow(OrderNotChangedError)
+      expect(result.current.mutateAsync({ order: row, sample })).rejects.toThrow(
+        OrderNotChangedError
+      )
     );
   });
 });
@@ -278,7 +286,9 @@ describe('ordering a test', () => {
 
 describe('the lists', () => {
   it('finds orders by the name of the patient', async () => {
-    db.respond(({ table }) => (table === 'patients' ? { data: [{ id: 'patient-1' }] } : { data: [] }));
+    db.respond(({ table }) =>
+      table === 'patients' ? { data: [{ id: 'patient-1' }] } : { data: [] }
+    );
     const { result } = renderHook(() => useLabWorklist('ravi kumar'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(JSON.stringify(db.find('lab_orders', 'select'))).toContain('patient_id.in.(patient-1)');

@@ -9,7 +9,6 @@ import { useToast } from '@/hooks/use-toast';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -28,8 +27,9 @@ import { MoreHorizontal, UserPlus, Users } from 'lucide-react';
 import { DataError } from '@/components/common/DataStatus';
 import { STACKED_ON_PHONE } from '@/components/audit/auditFormat';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { SearchField } from '@/components/ui/search-field';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EditStaffModal } from '@/components/staff/EditStaffModal';
 import { DeactivateStaffDialog } from '@/components/staff/DeactivateStaffDialog';
@@ -194,7 +194,6 @@ function StaffManagementPageContent() {
   );
 
   const pendingCount = invitations.filter((i) => i.status === 'pending').length;
-  const acceptedCount = invitations.filter((i) => i.status === 'accepted').length;
   const invitationsFailed = Boolean(invitationsError) && invitations.length === 0;
   const staffReady = !isLoadingStaff && !staffFailed;
   const invitationsReady = invitationsLoaded && !invitationsFailed;
@@ -203,7 +202,6 @@ function StaffManagementPageContent() {
     staffReady && `${staffMembers.length} staff`,
     invitationsReady &&
       `${pendingCount} ${pendingCount === 1 ? 'invitation' : 'invitations'} waiting`,
-    invitationsReady && `${acceptedCount} accepted`,
   ].filter(Boolean);
 
   const emptyResult = (nothing: string) =>
@@ -403,34 +401,31 @@ function StaffManagementPageContent() {
           }
         />
 
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="List">
-            <Button
-              variant={activeTab === 'staff' ? 'secondary' : 'ghost'}
-              aria-pressed={activeTab === 'staff'}
-              onClick={() => setActiveTab('staff')}
-            >
-              Staff{staffReady && ` (${staffMembers.length})`}
-            </Button>
-            <Button
-              variant={activeTab === 'invitations' ? 'secondary' : 'ghost'}
-              aria-pressed={activeTab === 'invitations'}
-              onClick={() => setActiveTab('invitations')}
-            >
-              Invitations{invitationsReady && ` (${pendingCount} waiting)`}
-            </Button>
-          </div>
-          <div className="w-full space-y-1.5 sm:max-w-xs">
-            <Label htmlFor="staff-search">
-              {activeTab === 'staff' ? 'Search by name or email' : 'Search by email'}
-            </Label>
-            <Input
-              id="staff-search"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchField
+            label={activeTab === 'staff' ? 'Search by name or email' : 'Search by email'}
+            placeholder={activeTab === 'staff' ? 'Search by name or email' : 'Search by email'}
+            className="min-w-0 flex-1 basis-60"
+            value={searchQuery}
+            onChange={setSearchQuery}
+          />
+          <SegmentedControl
+            label="List"
+            value={activeTab}
+            onValueChange={setActiveTab}
+            options={[
+              {
+                value: 'staff',
+                label: 'Staff',
+                count: staffReady ? staffMembers.length : undefined,
+              },
+              {
+                value: 'invitations',
+                label: 'Invitations',
+                count: invitationsReady ? pendingCount : undefined,
+              },
+            ]}
+          />
         </div>
 
         {listFailed ? (

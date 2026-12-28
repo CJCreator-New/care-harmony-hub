@@ -180,8 +180,9 @@ export default {
       addUtilities({
         '.cq': { 'container-type': 'inline-size' },
         // For a vertical stack of blocks that load. A block waits until the ones above it have their
-        // final height, so an empty or failed list cannot pull the rest of the page up.
-        '.load-in-order > :has([data-slot="skeleton"]) ~ *': { display: 'none' },
+        // final height, so an empty or failed list cannot pull the rest of the page up. The page
+        // header keeps the height of its own line, so nothing waits for it.
+        '.load-in-order > :not(header):has([data-slot="skeleton"]) ~ *': { display: 'none' },
       });
       matchVariant('cq', (width) => `@container (min-width: ${width})`, {
         values: { sm: '24rem', md: '36rem', lg: '48rem', xl: '64rem' },

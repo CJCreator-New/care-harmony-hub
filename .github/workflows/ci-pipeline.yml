@@ -1,13 +1,8 @@
 name: CI Pipeline
 
-# S1-07 (OPS-01, OPS-03, SECF-27, OPS-02, TEST-01, TEST-02, TEST-10, OPS-19, OPS-11).
-#
 # Every job below is blocking: no job uses continue-on-error or "|| true".
-# Each job's `name:` is the status-check name that branch protection requires.
-# The list of required checks, and how to enable them, is in
-# docs/operations/CI_REQUIRED_CHECKS.md. Only the "CI required gates" job is
-# needed for a single required check, but the per-job checks are listed too so
-# a failure is visible in the PR without opening the summary.
+# Require only "CI required gates" in branch protection. What each check stops, and how to
+# switch branch protection on, is in docs/operations/CI_REQUIRED_CHECKS.md.
 
 on:
   pull_request:
@@ -208,8 +203,8 @@ jobs:
           OPENAI_API_KEY: AUDITCANARY_RAW_OPENAI
           ANTHROPIC_API_KEY: AUDITCANARY_RAW_ANTHROPIC
 
-  e2e-smoke:
-    name: E2E smoke (Playwright, chromium)
+  journeys:
+    name: Journeys (Playwright, chromium)
     # Pinned: the installed Playwright has no browser build for the image that
     # ubuntu-latest now resolves to. Move this forward together with @playwright/test.
     runs-on: ubuntu-24.04
@@ -223,20 +218,13 @@ jobs:
       - run: npm ci
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      # TEST-01: the Playwright config and every spec must load. A broken import
-      # makes this fail instead of silently running zero tests.
-      # A list with zero tests exits 0, so the count is checked explicitly.
-      - name: Playwright config and specs must load
-        run: |
-          set -o pipefail
-          npx playwright test --list --project=chromium | tee playwright-list.txt
-          grep -E '^Total: [1-9][0-9]* tests?' playwright-list.txt
-      # playwright.config.ts sets headless: false, so run under a virtual display.
-      # The webServer block in that config starts Vite on port 8080.
+      # playwright.config.ts builds the app and serves it. The hospital behind it is in memory
+      # (tests/e2e/support), so this needs no secret and no other server.
+      # Sign-in for every role and one whole visit. No matching test is an error for Playwright.
       - name: Run @smoke tests
-        env:
-          CI: 'true'
-        run: xvfb-run --auto-servernum npx playwright test --grep @smoke --project=chromium
+        run: npm run test:e2e:smoke
+      - name: Run the other journeys
+        run: npm run test:e2e -- --grep-invert @smoke
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -245,7 +233,7 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  # Every screen, for every role, in a real browser against a stubbed backend: loading, empty,
+  # Every kind of page, for the role that uses it most, with a stand-in for the backend: loading, empty,
   # failed and loaded states, layout shift, keyboard focus, reflow at 320px and 200% zoom, dialogs,
   # and axe in light and dark. No pixels are compared here, so a new Chromium build cannot fail it.
   interface-checks:
@@ -320,7 +308,7 @@ jobs:
       - dependency-audit
       - build
       - bundle-canary
-      - e2e-smoke
+      - journeys
       - interface-checks
     steps:
       - name: Every required gate must succeed

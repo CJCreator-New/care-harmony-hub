@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Scan, Search, TestTube2 } from 'lucide-react';
+import { Plus, Scan, TestTube2 } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
 import { DataError } from '@/components/common/DataStatus';
@@ -8,9 +8,9 @@ import { labCounts } from '@/components/lab/labCounts';
 import { COLLECTED_STATUSES, IMAGING_CATEGORY, needsReadBack } from '@/components/lab/labOrder';
 import { LabWorklist } from '@/components/lab/LabWorklist';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SkeletonTable } from '@/components/ui/skeleton';
@@ -118,20 +118,13 @@ function Orders({ filter, onFilterChange }: OrdersProps) {
   return (
     <section aria-label="Lab orders" className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1 basis-64 sm:max-w-md">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            aria-label="Search lab orders by patient, MRN or test"
-            placeholder="Patient, MRN or test"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            className="pl-9"
-          />
-        </div>
+        <SearchField
+          label="Search lab orders by patient, MRN or test"
+          placeholder="Patient, MRN or test"
+          className="min-w-0 flex-1 basis-60"
+          value={searchTerm}
+          onChange={setSearchTerm}
+        />
         <SegmentedControl
           label="Show"
           className="flex-wrap"

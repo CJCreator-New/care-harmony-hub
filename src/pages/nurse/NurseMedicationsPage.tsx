@@ -23,11 +23,10 @@ import {
 } from '@/components/nurse/medicationDoseGuard';
 import { fullName } from '@/components/patients/patientFormat';
 import { useEveryMinute } from '@/components/queue/useEveryMinute';
+import { SearchField } from '@/components/ui/search-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
@@ -289,23 +288,13 @@ export default function NurseMedicationsPage() {
   };
 
   const search = (
-    <div className="max-w-xl space-y-2">
-      <Label htmlFor="emar-search">Search</Label>
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          id="emar-search"
-          type="search"
-          placeholder={patientId ? 'Medicine' : 'Patient, MRN or medicine'}
-          value={searchTerm}
-          onChange={(event) => setSearchTerm(event.target.value)}
-          className="pl-9"
-        />
-      </div>
-    </div>
+    <SearchField
+      label={patientId ? 'Search by medicine' : 'Search by patient, MRN or medicine'}
+      placeholder={patientId ? 'Medicine' : 'Patient, MRN or medicine'}
+      className="sm:max-w-md"
+      value={searchTerm}
+      onChange={setSearchTerm}
+    />
   );
 
   const count = (value: number) => (

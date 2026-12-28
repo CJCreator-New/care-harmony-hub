@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ChevronRight, UserPlus, UserSearch } from 'lucide-react';
 
 import { DataError } from '@/components/common/DataStatus';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { ageAndSex, fullName, phoneEnding } from '@/components/patients/patientFormat';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';

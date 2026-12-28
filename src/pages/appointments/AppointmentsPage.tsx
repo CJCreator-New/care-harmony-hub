@@ -18,7 +18,7 @@ import { appointmentStatus } from '@/components/appointments/appointmentStatus';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { DataError } from '@/components/common/DataStatus';
 import { PatientFacts } from '@/components/patients/PatientSearch';
-import { SearchField } from '@/components/patients/SearchField';
+import { SearchField } from '@/components/ui/search-field';
 import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
 import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { Badge } from '@/components/ui/badge';

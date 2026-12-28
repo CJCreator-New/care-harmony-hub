@@ -93,7 +93,7 @@ export class Hospital {
   async pass(minutes: number) {
     this.skipped += minutes * 60_000;
     await this.server.everyMinute();
-    await Promise.all(this.contexts.map((context) => context.clock.runFor(minutes * 60_000)));
+    await Promise.all(this.contexts.map((context) => context.clock.fastForward(minutes * 60_000)));
   }
 
   /**
@@ -203,7 +203,11 @@ export class Hospital {
 }
 
 /** Chooses from a drop-down list. */
-export async function choose(place: Page | Locator, label: string | RegExp, option: string | RegExp) {
+export async function choose(
+  place: Page | Locator,
+  label: string | RegExp,
+  option: string | RegExp
+) {
   await place.getByRole('combobox', { name: label }).click();
   const page = 'page' in place ? place.page() : place;
   await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();

@@ -10,13 +10,7 @@ export const START = new Date('2026-03-17T04:10:00.000Z');
 export const HOSPITAL_ID = '00000000-0000-4000-8000-000000000001';
 
 export type Role =
-  | 'admin'
-  | 'doctor'
-  | 'nurse'
-  | 'receptionist'
-  | 'pharmacist'
-  | 'lab_technician'
-  | 'patient';
+  'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'lab_technician' | 'patient';
 
 export interface Person {
   role: Role;

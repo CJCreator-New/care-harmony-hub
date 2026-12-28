@@ -64,11 +64,7 @@ describe('Role Switching Tests', () => {
     const onSwitchRole = vi.fn();
 
     render(
-      <RoleSwitcher
-        roles={['admin', 'doctor']}
-        currentRole="admin"
-        onSwitchRole={onSwitchRole}
-      />
+      <RoleSwitcher roles={['admin', 'doctor']} currentRole="admin" onSwitchRole={onSwitchRole} />
     );
 
     await user.click(screen.getByRole('button'));
@@ -80,13 +76,7 @@ describe('Role Switching Tests', () => {
   it('shows empty state when no alternative roles exist', async () => {
     const user = userEvent.setup();
 
-    render(
-      <RoleSwitcher
-        roles={['admin']}
-        currentRole="admin"
-        onSwitchRole={vi.fn()}
-      />
-    );
+    render(<RoleSwitcher roles={['admin']} currentRole="admin" onSwitchRole={vi.fn()} />);
 
     await user.click(screen.getByRole('button'));
 

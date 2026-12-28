@@ -32,7 +32,7 @@ On a phone, the tabs at the bottom are **Home**, **Visits**, **Medicines**, **Re
 
 **Ask for more of a medicine.** On **My prescriptions**, press **Request refill** on a prescription that the pharmacy has already given you. You can write a reason. Press **Send request**. It covers every medicine on that prescription. The pharmacy sees it at once. If you are running out, call the hospital as well.
 
-**Read a test result.** On **My lab results**, open **Ready**. **Outside range** means that the number is not in the usual range for this test. It does not say that you are ill. Ask your doctor what it means for you. **Waiting** shows the tests that are not finished.
+**Read a test result.** On **Lab results**, open **Ready**. **Outside range** means that the number is not in the usual range for this test. It does not say that you are ill. Ask your doctor what it means for you. **Waiting** shows the tests that are not finished.
 
 **Write to your care team.** On **Messages**, press **New message**, choose the person under **To**, write, and press **Send message**. To answer, write under **Your reply** and press **Send**. They see it when they open the app, so do not use it for anything urgent.
 

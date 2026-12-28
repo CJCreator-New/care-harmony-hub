@@ -107,7 +107,6 @@ test('safety: a pair of medicines that must never go together cannot be sent', a
 test('safety: an allergy stops the order until the doctor writes why, and the pharmacist reads it', async ({
   hospital,
 }) => {
-  const { db } = hospital;
   const page = await openTreatment(hospital, kavitha);
   await prescribe(page, MEDICINES.amoxicillin);
   const checks = page.getByRole('region', { name: 'Medication safety checks' });
@@ -143,7 +142,10 @@ test('safety: a dose needs the right wristband, and two nurses cannot give it tw
   const { db } = hospital;
   seedPrescription(hospital, kavitha, MEDICINES.paracetamol);
   const address = `/hospital/nurse/medications?patient=${kavitha.id}`;
-  const nurses = [await hospital.openAs('nurse', address), await hospital.openAs(SECOND_NURSE, address)];
+  const nurses = [
+    await hospital.openAs('nurse', address),
+    await hospital.openAs(SECOND_NURSE, address),
+  ];
   for (const page of nurses) {
     await expect(page.getByText('Allergies: Penicillin').first()).toBeVisible();
     await page.getByRole('button', { name: `Give: Paracetamol for ${kavitha.name}` }).click();

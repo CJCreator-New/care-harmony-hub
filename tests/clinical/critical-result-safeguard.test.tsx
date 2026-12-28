@@ -138,7 +138,9 @@ describe('what the bar says', () => {
     expect(says('lab_technician', 4)).toBe('Phone the ordering doctor.');
     expect(says('lab_technician', 5)).toBe('Phone the on-call doctor.');
     expect(says('lab_technician', 10)).toBe('Phone the Emergency Department lead.');
-    expect(says('lab_technician', 15)).toBe('Phone the Medical Director or the administrator on duty.');
+    expect(says('lab_technician', 15)).toBe(
+      'Phone the Medical Director or the administrator on duty.'
+    );
     expect([0, 5, 10, 15].map((minutes) => safeguardStep(minutes).slice(0, 11))).toEqual([
       'Step 1 of 4',
       'Step 2 of 4',
