@@ -47,7 +47,9 @@ test('billing: an invoice is paid in cash with change, the rest by UPI, and the 
     await dialog.getByLabel('Unit price (₹) of item 2').fill('250');
     await dialog.getByRole('button', { name: 'Create invoice' }).click();
   });
-  await expect.poll(() => db.rows('invoices')).toHaveLength(1);
+  // The invoice is saved first and its items after it, so this waits for the items.
+  await expect.poll(() => db.rows('invoice_items')).toHaveLength(2);
+  expect(db.rows('invoices')).toHaveLength(1);
   const [invoice] = db.rows('invoices');
   expect(invoice).toMatchObject({ patient_id: arjun.id, total: 750, paid_amount: 0 });
   expect(db.find('invoice_items', { invoice_id: invoice.id })).toHaveLength(2);
