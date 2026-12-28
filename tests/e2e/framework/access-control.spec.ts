@@ -14,12 +14,23 @@ const MATRIX: AccessCase[] = [
   { route: '/laboratory', allow: ['admin', 'doctor', 'nurse', 'lab_technician'] },
   { route: '/inventory', allow: ['admin', 'pharmacist'] },
   { route: '/billing', allow: ['admin', 'receptionist'] },
-  { route: '/nurse/protocols', allow: ['admin', 'nurse'] },
-  { route: '/patient/portal', allow: ['patient'] },
-  { route: '/dashboard', allow: ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'] },
+  { route: '/hospital/nurse/medications', allow: ['nurse'] },
+  { route: '/patient/appointments', allow: ['patient'] },
+  {
+    route: '/dashboard',
+    allow: ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'],
+  },
 ];
 
-const ALL_ROLES: UserRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'];
+const ALL_ROLES: UserRole[] = [
+  'admin',
+  'doctor',
+  'nurse',
+  'receptionist',
+  'pharmacist',
+  'lab_technician',
+  'patient',
+];
 const roleFromProject = (projectName: string): UserRole | null =>
   ALL_ROLES.includes(projectName as UserRole) ? (projectName as UserRole) : null;
 
@@ -52,7 +63,10 @@ test.describe('Role Access Control Matrix', () => {
 
       await bootstrapRoleAuth(page, role!);
       await page.goto('/dashboard');
-      test.skip(page.url().includes('/hospital/login'), 'Mock auth is not enabled for current web server.');
+      test.skip(
+        page.url().includes('/hospital/login'),
+        'Mock auth is not enabled for current web server.'
+      );
       await page.goto(item.route);
 
       if (item.allow.includes(role!)) {

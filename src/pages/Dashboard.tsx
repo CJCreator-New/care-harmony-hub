@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { lazy, Suspense } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -62,13 +61,13 @@ export default function Dashboard() {
       case 'patient':
         return <PatientDashboard />;
       default:
-        return <AdminDashboard />;
+        return <PageSkeleton label="Loading dashboard" />;
     }
   };
 
   return (
     <DashboardLayout>
-      <RoleSwitchErrorBoundary key={activeRole || 'loading'} currentRole={activeRole}>
+      <RoleSwitchErrorBoundary key={activeRole || 'loading'} currentRole={activeRole ?? undefined}>
         <Suspense fallback={<PageSkeleton />}>{renderDashboard()}</Suspense>
       </RoleSwitchErrorBoundary>
     </DashboardLayout>

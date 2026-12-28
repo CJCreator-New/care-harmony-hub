@@ -13,6 +13,7 @@ import {
   hasNews2Parameters,
   type VitalSignsEvaluationResult,
 } from '@/modules/vital-signs';
+import { LatestResults } from './LabResults';
 import { describeVitals, news2Variant } from './vitalsSummary';
 
 interface PatientSidebarProps {
@@ -186,6 +187,11 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
           'None recorded'
         )}
       </Detail>
+
+      <div className="space-y-2 p-5">
+        <h3 className="text-sm font-semibold">Latest lab results</h3>
+        <LatestResults patientId={patient.id} />
+      </div>
 
       <Detail title="Tasks for this patient">
         {taskSummary ? (

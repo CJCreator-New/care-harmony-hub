@@ -295,7 +295,6 @@ export class NavigationComponent extends BaseComponent {
       'lab orders': { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
       laboratory: { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
       billing: { label: 'Billing', group: 'Business operations', href: '/billing' },
-      kiosk: { label: 'Kiosk', group: 'Business operations', href: '/kiosk' },
     };
 
     const lower = itemName.toLowerCase().trim();

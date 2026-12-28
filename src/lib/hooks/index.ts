@@ -26,6 +26,3 @@ export * from './pharmacy';
 
 // Auth domain
 export * from './auth';
-
-// Observability domain (audit, metrics, health checks)
-export * from './observability';

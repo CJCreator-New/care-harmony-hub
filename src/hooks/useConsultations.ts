@@ -8,12 +8,14 @@ import { executeWithRateLimitBackoff } from '@/utils/rateLimitBackoff';
 import { supabase } from '@/integrations/supabase/client';
 import { CONSULTATION_COLUMNS, PATIENT_COLUMNS } from '@/lib/queryColumns';
 import { hasPermission } from '@/lib/permissions';
-import type { PostgrestError } from '@supabase/supabase-js';
+import type { Json, TablesUpdate } from '@/integrations/supabase/types';
+import { queueDayStart } from '@/hooks/useQueue';
 import { useAudit } from '@/hooks/useAudit';
 import {
   decryptRecordFields,
   fieldEncryption,
   mergeEncryptionMetadata,
+  type EncryptedData,
 } from '@/utils/dataProtection';
 
 export type ConsultationStatus =
@@ -59,8 +61,6 @@ export interface Consultation {
   vitals: Record<string, any>;
   chief_complaint: string | null;
   history_of_present_illness: string | null;
-  hpi_data: Record<string, any> | null;
-  hpi_notes: string | null;
   // Step 2: Clinical Assessment
   physical_examination: Record<string, any>;
   symptoms: string[];
@@ -107,12 +107,6 @@ export interface Consultation {
   };
 }
 
-export interface ConsultationInsert {
-  patient_id: string;
-  appointment_id?: string | null;
-  nurse_id?: string | null;
-}
-
 export const CONSULTATION_STEPS = [
   {
     step: 1,
@@ -156,65 +150,65 @@ const withConsultationRateLimit = async <T>(fn: () => Promise<T>) =>
     },
   });
 
-const consultationJoinSelect = (includeHpiColumns = true) => `
-  ${includeHpiColumns ? CONSULTATION_COLUMNS.detail : CONSULTATION_COLUMNS.detailWithoutHpi},
+const CONSULTATION_SELECT = `
+  ${CONSULTATION_COLUMNS.detail},
   patient:patients(${PATIENT_COLUMNS.detail}),
   doctor:profiles!consultations_doctor_id_fkey(id, first_name, last_name)
 `;
 
-const getMissingConsultationColumns = (error: PostgrestError | null): string[] => {
-  if (!error) return [];
+/** The clinical text of a note is stored encrypted. */
+const ENCRYPTED_FIELDS = [
+  'chief_complaint',
+  'history_of_present_illness',
+  'treatment_plan',
+  'clinical_notes',
+  'follow_up_notes',
+  'handoff_notes',
+] as const;
 
-  const patterns = [
-    /column consultations\.([a-zA-Z0-9_]+) does not exist/gi,
-    /could not find the '([a-zA-Z0-9_]+)' column of 'consultations' in the schema cache/gi,
-  ];
+/** What a note can hold. Anything else has no column, so it must not look saved. */
+const WRITABLE_FIELDS = [
+  ...ENCRYPTED_FIELDS,
+  'vitals',
+  'physical_examination',
+  'symptoms',
+  'provisional_diagnosis',
+  'diagnoses',
+  'final_diagnosis',
+  'prescriptions',
+  'lab_orders',
+  'referrals',
+  'follow_up_date',
+  'pharmacy_notified',
+  'lab_notified',
+  'billing_notified',
+  'current_step',
+  'status',
+  'started_at',
+  'completed_at',
+] as const;
 
-  const missingColumns = new Set<string>();
+export type ConsultationUpdate = Partial<Pick<Consultation, (typeof WRITABLE_FIELDS)[number]>>;
 
-  for (const pattern of patterns) {
-    for (const match of error.message.matchAll(pattern)) {
-      const columnName = match[1];
-      if (columnName) missingColumns.add(columnName);
-    }
-  }
-
-  return [...missingColumns];
-};
-
-const isMissingHpiColumnError = (error: PostgrestError | null) =>
-  getMissingConsultationColumns(error).some((columnName) =>
-    ['hpi_data', 'hpi_notes'].includes(columnName)
+async function toColumns(updates: ConsultationUpdate) {
+  const unknown = Object.keys(updates).filter(
+    (field) => !(WRITABLE_FIELDS as readonly string[]).includes(field)
   );
+  if (unknown.length > 0) throw new Error(`A note cannot hold: ${unknown.join(', ')}`);
 
-const withConsultationHpiFallback = async <T>(
-  runQuery: (
-    includeHpiColumns: boolean
-  ) => PromiseLike<{ data: T | null; error: PostgrestError | null }>
-) => {
-  const primaryResult = await runQuery(true);
-  if (!isMissingHpiColumnError(primaryResult.error)) {
-    if (primaryResult.error) throw primaryResult.error;
-    return primaryResult.data;
-  }
-
-  const fallbackResult = await runQuery(false);
-  if (fallbackResult.error) throw fallbackResult.error;
-  return fallbackResult.data;
-};
-
-const stripUnsupportedConsultationFields = <T extends Record<string, any>>(
-  updates: T,
-  unsupportedFields: string[]
-): T => {
-  const sanitized = { ...updates };
-
-  for (const field of unsupportedFields) {
-    delete sanitized[field];
-  }
-
-  return sanitized;
-};
+  const columns = { ...updates } as TablesUpdate<'consultations'>;
+  const secrets: Record<string, EncryptedData> = {};
+  await Promise.all(
+    ENCRYPTED_FIELDS.map(async (field) => {
+      const value = updates[field];
+      if (!value || value.startsWith('__ENCRYPTED__')) return;
+      const encrypted = await fieldEncryption.encryptField(value);
+      secrets[field] = encrypted;
+      columns[field] = `__ENCRYPTED__${encrypted.keyVersion}`;
+    })
+  );
+  return { columns, secrets };
+}
 
 /** F2.3 — Decrypt consultation clinical PHI fields if encryption_metadata is present. */
 // CLIN-05: the consultation row is the resource the ciphertext belongs to, so phi-crypto authorises against it.
@@ -240,14 +234,13 @@ export function useConsultations() {
       devLog('Fetching consultations for hospital:', hospital.id);
 
       return withConsultationRateLimit(async () => {
-        const data = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
-            .from('consultations')
-            .select(consultationJoinSelect(includeHpiColumns))
-            .eq('hospital_id', hospital.id)
-            .order('created_at', { ascending: false })
-            .limit(100)
-        );
+        const { data, error } = await supabase
+          .from('consultations')
+          .select(CONSULTATION_SELECT)
+          .eq('hospital_id', hospital.id)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) throw error;
 
         devLog('Consultations fetched:', data?.length ?? 0);
         const rows = (data || []) as any[];
@@ -267,105 +260,18 @@ export function useConsultation(consultationId: string | undefined) {
       if (!consultationId) return null;
 
       return withConsultationRateLimit(async () => {
-        const data = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
-            .from('consultations')
-            .select(consultationJoinSelect(includeHpiColumns))
-            .eq('id', consultationId)
-            .maybeSingle()
-        );
+        const { data, error } = await supabase
+          .from('consultations')
+          .select(CONSULTATION_SELECT)
+          .eq('id', consultationId)
+          .maybeSingle();
+        if (error) throw error;
 
         return (await decryptConsultationFields(data)) as unknown as Consultation | null;
       });
     },
     enabled: !!consultationId,
     staleTime: 60 * 1000, // 1 minute
-  });
-}
-
-export function useCreateConsultation() {
-  const queryClient = useQueryClient();
-  const { hospital, profile, primaryRole } = useAuth();
-  const { logActivity } = useAudit();
-
-  return useMutation({
-    mutationFn: async (data: ConsultationInsert) => {
-      if (!hospital?.id || !profile?.id) throw new Error('Not authenticated');
-      if (!hasPermission(primaryRole ?? undefined, 'consultations:write')) {
-        throw new Error('You do not have permission to create consultations');
-      }
-
-      return withConsultationRateLimit(async () => {
-        // Idempotency guard: return existing non-completed consultation if present
-        const existing = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
-            .from('consultations')
-            .select(consultationJoinSelect(includeHpiColumns))
-            .eq('hospital_id', hospital.id)
-            .eq('patient_id', data.patient_id)
-            .neq('status', 'completed')
-            .maybeSingle()
-        );
-
-        if (existing) return existing as unknown as Consultation;
-
-        const consultation = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
-            .from('consultations')
-            .insert({
-              patient_id: data.patient_id,
-              hospital_id: hospital.id,
-              doctor_id: profile.id,
-              nurse_id: data.nurse_id ?? null,
-              appointment_id: data.appointment_id ?? null,
-              status: 'patient_overview',
-              current_step: 1,
-              started_at: new Date().toISOString(),
-            })
-            .select(consultationJoinSelect(includeHpiColumns))
-            .single()
-        );
-
-        return consultation as unknown as Consultation;
-      });
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['consultations'] });
-      toast.success('Consultation started');
-      // F3.1 — HIPAA §164.312(b): audit log for consultation create
-      void logActivity({
-        actionType: 'CONSULTATION_CREATED',
-        entityType: 'consultations',
-        entityId: data?.id,
-        details: { patient_id: data?.patient_id, doctor_id: data?.doctor_id },
-        severity: 'info',
-      });
-      // T-90: Critical-handoff telemetry — consult_start_success (no PHI in details)
-      void supabase.from('activity_logs').insert({
-        user_id: profile?.user_id ?? null,
-        hospital_id: hospital?.id ?? null,
-        action_type: 'telemetry:consult_start_success',
-        entity_type: 'consultation',
-        entity_id: data?.id ?? null,
-        details: { event: 'consult_start_success', emitted_at: new Date().toISOString() },
-      });
-    },
-    onError: (error: Error) => {
-      toast.error(`Failed to start consultation: ${error.message}`);
-      // T-90: Critical-handoff telemetry — consult_start_failure (no PHI in details)
-      void supabase.from('activity_logs').insert({
-        user_id: profile?.user_id ?? null,
-        hospital_id: hospital?.id ?? null,
-        action_type: 'telemetry:consult_start_failure',
-        entity_type: 'consultation',
-        entity_id: null,
-        details: {
-          event: 'consult_start_failure',
-          error_code: error.message,
-          emitted_at: new Date().toISOString(),
-        },
-      });
-    },
   });
 }
 
@@ -383,70 +289,74 @@ export function useGetOrCreateConsultation() {
       }
 
       return withConsultationRateLimit(async () => {
-        // First, try to find existing consultation
-        const existingConsultation = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
-            .from('consultations')
-            .select(consultationJoinSelect(includeHpiColumns))
-            .eq('patient_id', patientId)
-            .neq('status', 'completed')
-            .maybeSingle()
-        );
-
-        if (existingConsultation) {
-          // Update queue entry to in_service if not already
-          await supabase
-            .from('patient_queue')
-            .update({
-              status: 'in_service',
-              service_start_time: new Date().toISOString(),
-            })
-            .eq('patient_id', patientId)
-            .in('status', ['waiting', 'called']);
-
-          return existingConsultation as unknown as Consultation;
-        }
-
-        // Retrieve latest nurse prep checklist notes from today to seed chief complaint
-        const today = new Date().toISOString().split('T')[0];
-        const { data: latestChecklist } = await supabase
-          .from('patient_prep_checklists')
-          .select('notes')
+        const { data: open, error: openError } = await supabase
+          .from('consultations')
+          .select(CONSULTATION_SELECT)
           .eq('hospital_id', hospital.id)
           .eq('patient_id', patientId)
-          .gte('created_at', `${today}T00:00:00`)
+          .neq('status', 'completed')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
+        if (openError) throw openError;
 
-        const initialChiefComplaint = latestChecklist?.notes || null;
+        // The visit's queue entry carries its appointment, the only one this note completes.
+        const { data: visit, error: visitError } = await supabase
+          .from('patient_queue')
+          .select('id, appointment_id')
+          .eq('hospital_id', hospital.id)
+          .eq('patient_id', patientId)
+          .in('status', ['waiting', 'called', 'in_prep', 'in_service'])
+          .gte('created_at', queueDayStart())
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (visitError) throw visitError;
 
-        // Create new consultation if none exists
-        const consultation = await withConsultationHpiFallback((includeHpiColumns) =>
-          supabase
+        let consultation = open;
+        if (!consultation) {
+          const { data: prep } = await supabase
+            .from('patient_prep_checklists')
+            .select('notes')
+            .eq('hospital_id', hospital.id)
+            .eq('patient_id', patientId)
+            .gte('created_at', queueDayStart())
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          // The nurse's words are a head start. Without encryption the note starts empty.
+          const { columns, secrets } = await toColumns({
+            chief_complaint: prep?.notes || null,
+          }).catch(() => ({ columns: {}, secrets: {} }));
+          const created = await supabase
             .from('consultations')
             .insert({
+              ...columns,
+              encryption_metadata: secrets as unknown as Json,
               patient_id: patientId,
               hospital_id: hospital.id,
               doctor_id: profile.id,
+              appointment_id: visit?.appointment_id ?? null,
               status: 'patient_overview',
               current_step: 1,
               started_at: new Date().toISOString(),
-              ...(initialChiefComplaint ? { chief_complaint: initialChiefComplaint } : {}),
             })
-            .select(consultationJoinSelect(includeHpiColumns))
-            .single()
-        );
+            .select(CONSULTATION_SELECT)
+            .single();
+          if (created.error) throw created.error;
+          consultation = created.data;
+        }
 
-        // Update queue entry to in_service
-        await supabase
-          .from('patient_queue')
-          .update({
-            status: 'in_service',
-            service_start_time: new Date().toISOString(),
-          })
-          .eq('patient_id', patientId)
-          .in('status', ['waiting', 'called']);
+        if (visit) {
+          const { error: queueError } = await supabase
+            .from('patient_queue')
+            .update({ status: 'in_service', service_start_time: new Date().toISOString() })
+            .eq('id', visit.id)
+            .in('status', ['waiting', 'called', 'in_prep']);
+          if (queueError) {
+            toast.warning('The queue still shows this patient as waiting.');
+          }
+        }
 
         return consultation as unknown as Consultation;
       });
@@ -485,69 +395,36 @@ export function useUpdateConsultation() {
   const { logActivity } = useAudit();
 
   return useMutation({
-    mutationFn: async ({ id, ...updates }: Partial<Consultation> & { id: string }) => {
+    mutationFn: async ({ id, ...updates }: ConsultationUpdate & { id: string }) => {
       if (!hasPermission(primaryRole ?? undefined, 'consultations:write')) {
         throw new Error('You do not have permission to update consultations');
       }
 
       return withConsultationRateLimit(async () => {
-        // F2.3 — HIPAA §164.312(a)(2)(iv): encrypt clinical narrative PHI fields before storage
-        const clinicalPHIFields = [
-          'chief_complaint',
-          'history_of_present_illness',
-          'treatment_plan',
-          'clinical_notes',
-          'follow_up_notes',
-          'handoff_notes',
-        ] as const;
-        const encMeta: Record<string, any> = { ...((updates as any).encryption_metadata ?? {}) };
-        for (const field of clinicalPHIFields) {
-          const value = (updates as any)[field];
-          if (value && typeof value === 'string' && !value.startsWith('__ENCRYPTED__')) {
-            const encrypted = await fieldEncryption.encryptField(value);
-            encMeta[field] = encrypted;
-            (updates as any)[field] = `__ENCRYPTED__${encrypted.keyVersion}`;
-          }
-        }
-        if (Object.keys(encMeta).length > 0) {
+        const { columns, secrets } = await toColumns(updates);
+        if (Object.keys(secrets).length > 0) {
           // CLIN-05: a partial update (for example a signed addendum) must not replace the
-          // ciphertext of the other fields. Merge with the stored metadata. A missing-column
-          // error is left for the retry loop below, which strips the field.
+          // ciphertext of the other fields.
           const { data: current, error: readError } = await supabase
             .from('consultations')
             .select('encryption_metadata')
             .eq('id', id)
             .maybeSingle();
-          if (readError && getMissingConsultationColumns(readError).length === 0) throw readError;
-          (updates as any).encryption_metadata = mergeEncryptionMetadata(
-            readError ? undefined : (current as any)?.encryption_metadata,
-            encMeta
-          );
+          if (readError) throw readError;
+          columns.encryption_metadata = mergeEncryptionMetadata(
+            current?.encryption_metadata as unknown as Record<string, EncryptedData> | null,
+            secrets
+          ) as unknown as Json;
         }
 
-        let pendingUpdates = { ...updates };
-
-        while (true) {
-          const result = await supabase
-            .from('consultations')
-            .update(pendingUpdates)
-            .eq('id', id)
-            .select()
-            .single();
-
-          const missingColumns = getMissingConsultationColumns(result.error);
-          if (!missingColumns.length) {
-            if (result.error) throw result.error;
-            return result.data as unknown as Consultation;
-          }
-
-          const nextUpdates = stripUnsupportedConsultationFields(pendingUpdates, missingColumns);
-          if (Object.keys(nextUpdates).length === Object.keys(pendingUpdates).length) {
-            throw result.error;
-          }
-
-          pendingUpdates = nextUpdates;
-        }
+        const { data, error } = await supabase
+          .from('consultations')
+          .update(columns)
+          .eq('id', id)
+          .select()
+          .single();
+        if (error) throw error;
+        return data as unknown as Consultation;
       });
     },
     onSuccess: (data) => {
@@ -563,93 +440,8 @@ export function useUpdateConsultation() {
       });
     },
     onError: (error: Error) => {
-      toast.error(`Failed to update consultation: ${error.message}`);
-    },
-  });
-}
-
-export function useAdvanceConsultationStep() {
-  const queryClient = useQueryClient();
-  const updateConsultation = useUpdateConsultation();
-  const { triggerWorkflow } = useWorkflowOrchestrator();
-  const { primaryRole } = useAuth();
-  const { logActivity } = useAudit();
-
-  return useMutation({
-    mutationFn: async ({
-      consultationId,
-      currentStep,
-    }: {
-      consultationId: string;
-      currentStep: number;
-    }) => {
-      if (!hasPermission(primaryRole ?? undefined, 'consultations:write')) {
-        throw new Error('You do not have permission to advance consultations');
-      }
-
-      const nextStep = currentStep + 1;
-      const nextStatus = CONSULTATION_STEPS[nextStep - 1]?.status || 'completed';
-
-      const updates: Partial<Consultation> & { id: string } = {
-        id: consultationId,
-        current_step: nextStep,
-        status: nextStatus,
-      };
-
-      if (nextStatus === 'completed') {
-        updates.completed_at = new Date().toISOString();
-      }
-
-      return updateConsultation.mutateAsync(updates);
-    },
-    onSuccess: (data) => {
-      if (data.status === 'completed') {
-        void logActivity({
-          actionType: 'CONSULTATION_COMPLETED',
-          entityType: 'consultations',
-          entityId: data.id,
-          details: { patient_id: data.patient_id, doctor_id: data.doctor_id },
-          severity: 'info',
-        });
-        void triggerWorkflow({
-          type: WORKFLOW_EVENT_TYPES.CONSULTATION_COMPLETED,
-          sourceRole: 'doctor',
-          patientId: data.patient_id,
-          data: { consultationId: data.id, doctorId: data.doctor_id },
-          priority: 'normal',
-        });
-        // INT-001: Mark linked appointment as completed
-        void supabase
-          .from('appointments')
-          .update({ status: 'completed' })
-          .eq('patient_id', data.patient_id)
-          .in('status', ['confirmed', 'checked_in', 'in_progress'])
-          .then(({ error }) => {
-            if (error)
-              console.warn(
-                '[useAdvanceConsultationStep] Failed to update appointment status:',
-                error
-              );
-          });
-        // Complete patient_queue entry so it leaves the ready-for-doctor and nurse queues
-        void supabase
-          .from('patient_queue')
-          .update({
-            status: 'completed',
-            service_end_time: new Date().toISOString(),
-          })
-          .eq('patient_id', data.patient_id)
-          .in('status', ['waiting', 'called', 'in_prep', 'in_service'])
-          .then(({ error }) => {
-            if (error)
-              console.warn('[useAdvanceConsultationStep] Failed to update queue status:', error);
-          });
-
-        queryClient.invalidateQueries({ queryKey: ['queue'] });
-        queryClient.invalidateQueries({ queryKey: ['patients-ready-for-doctor'] });
-        queryClient.invalidateQueries({ queryKey: ['nurse-queue'] });
-      }
-      toast.success('Moved to next step');
+      // One message, however often autosave tries again.
+      toast.error(`The note was not saved: ${error.message}`, { id: 'consultation-not-saved' });
     },
   });
 }

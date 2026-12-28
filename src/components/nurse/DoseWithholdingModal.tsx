@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Select,
   SelectContent,
@@ -18,177 +21,246 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { SegmentedControl } from '@/components/ui/segmented-control';
-import { DoseSummary } from './DoseSummary';
+import { Textarea } from '@/components/ui/textarea';
+import { fullName } from '@/components/patients/patientFormat';
+import {
+  doseProblem,
+  useRecordDose,
+  useTellPrescriber,
+  type DoseOrder,
+} from '@/hooks/useMedicationAdministration';
 import { WITHHOLDING_REASONS } from '@/lib/clinical/medicationAdministrationRules';
-import { toast } from 'sonner';
+import { DoseSummary } from './DoseSummary';
+import { useKeptWhileClosing } from './useKeptWhileClosing';
 
-export interface DoseWithholdingModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  prescription: any;
-  patient: any;
-  onWithhold: (data: {
-    prescriptionId: string;
-    patientId: string;
-    medicationName: string;
-    status: 'withheld' | 'refused';
-    reasonCode: string;
-    reasonLabel: string;
-    clinicalNotes: string;
-    alertDoctor: boolean;
-  }) => Promise<void>;
-  isLoading?: boolean;
-}
+const REFUSED = 'patient_refused';
 
+/** Records a dose that was not given, and tells the doctor who prescribed it. */
 export function DoseWithholdingModal({
-  open,
-  onOpenChange,
-  prescription,
-  patient,
-  onWithhold,
-  isLoading = false,
-}: DoseWithholdingModalProps) {
-  const [withholdType, setWithholdType] = useState<'withheld' | 'refused'>('withheld');
-  const [reasonCode, setReasonCode] = useState('vitals_out_of_range');
-  const [clinicalNotes, setClinicalNotes] = useState('');
-  const [alertDoctor, setAlertDoctor] = useState(true);
-
-  useEffect(() => {
-    if (open) {
-      setWithholdType('withheld');
-      setReasonCode('vitals_out_of_range');
-      setClinicalNotes('');
-      setAlertDoctor(true);
-    }
-  }, [open]);
-
-  if (!prescription || !patient) return null;
-
-  const currentReason = WITHHOLDING_REASONS.find((r) => r.code === reasonCode);
-
-  const handleSubmit = async () => {
-    if (clinicalNotes.trim().length < 5) {
-      toast.error('Document specific clinical rationale for withholding or refusal (min 5 chars).');
-      return;
-    }
-
-    await onWithhold({
-      prescriptionId: prescription.id,
-      patientId: patient.id,
-      medicationName: prescription.medication_name,
-      status: withholdType,
-      reasonCode,
-      reasonLabel: currentReason?.label || reasonCode,
-      clinicalNotes: clinicalNotes.trim(),
-      alertDoctor,
-    });
-  };
+  order,
+  onClose,
+}: {
+  order: DoseOrder | null;
+  onClose: () => void;
+}) {
+  const shown = useKeptWhileClosing(order, !!order);
+  const hasInput = useRef(false);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Record a dose not given</DialogTitle>
-          <DialogDescription>
-            Say why the scheduled dose was held or refused, so the doctor can act on it.
-          </DialogDescription>
-        </DialogHeader>
-
-        <DoseSummary
-          patient={patient}
-          medicationName={prescription.medication_name}
-          dosage={prescription.dosage}
-          frequency={prescription.frequency}
-        />
-
-        <div className="space-y-2">
-          <p className="text-sm font-medium">What happened *</p>
-          <SegmentedControl
-            label="What happened"
-            value={withholdType}
-            onValueChange={setWithholdType}
-            options={[
-              { value: 'withheld', label: 'Clinical hold' },
-              { value: 'refused', label: 'Patient refused' },
-            ]}
+    <Dialog open={!!order} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent onInteractOutside={(event) => hasInput.current && event.preventDefault()}>
+        {shown && (
+          <HoldDoseForm
+            key={shown.itemId}
+            order={shown}
+            onInput={(typed) => {
+              hasInput.current = typed;
+            }}
+            onClose={onClose}
           />
-        </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
+function HoldDoseForm({
+  order,
+  onInput,
+  onClose,
+}: {
+  order: DoseOrder;
+  onInput: (typed: boolean) => void;
+  onClose: () => void;
+}) {
+  const recordDose = useRecordDose();
+  const tellPrescriber = useTellPrescriber();
+  const [recordId] = useState(() => crypto.randomUUID());
+  const [status, setStatus] = useState<'held' | 'refused'>('held');
+  const [reasonCode, setReasonCode] = useState('');
+  const [details, setDetails] = useState('');
+  const [wantsDoctor, setWantsDoctor] = useState(!!order.prescriber);
+  const [isSaving, setIsSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [isNotTold, setIsNotTold] = useState(false);
+
+  const name = fullName(order.patient);
+  const doctor = order.prescriber?.name;
+  const what = `${order.medicationName} for ${name}`;
+  const reason =
+    status === 'refused'
+      ? WITHHOLDING_REASONS.find((one) => one.code === REFUSED)
+      : WITHHOLDING_REASONS.find((one) => one.code === reasonCode);
+  const stillNeeded = [!reason && 'the reason', details.trim().length < 5 && 'what you saw'].filter(
+    Boolean
+  );
+
+  const save = async () => {
+    if (!reason) return;
+    setIsSaving(true);
+    setProblem(null);
+    const notes = `${reason.label}. ${details.trim()}`;
+    try {
+      await recordDose.mutateAsync({ id: recordId, order, status, notes });
+    } catch (error) {
+      setProblem(doseProblem(error));
+      setIsSaving(false);
+      return;
+    }
+    onInput(false);
+    const isTold = wantsDoctor && (await tellPrescriber(order, status, notes));
+    setIsSaving(false);
+    if (wantsDoctor && !isTold) {
+      setIsNotTold(true);
+      return;
+    }
+    toast.success(`Recorded as ${status}: ${what}`, {
+      description: isTold ? `${doctor} has a notice.` : undefined,
+    });
+    onClose();
+  };
+
+  if (isNotTold)
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>The dose is recorded as {status}</DialogTitle>
+          <DialogDescription>{what}</DialogDescription>
+        </DialogHeader>
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription className="text-base font-semibold">
+            {doctor ?? 'The doctor'} was not told. Call the doctor.
+          </AlertDescription>
+        </Alert>
+        <DialogFooter>
+          <Button onClick={onClose}>Close</Button>
+        </DialogFooter>
+      </>
+    );
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Record a dose not given</DialogTitle>
+        <DialogDescription>
+          Say why the dose was held or refused, so that the doctor can act on it.
+        </DialogDescription>
+      </DialogHeader>
+
+      <DoseSummary
+        patient={order.patient}
+        medicationName={order.medicationName}
+        dosage={order.dosage}
+        frequency={order.frequency}
+        instructions={order.instructions}
+      />
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium">What happened *</p>
+        <SegmentedControl
+          label="What happened"
+          value={status}
+          onValueChange={setStatus}
+          options={[
+            { value: 'held', label: 'Held by staff' },
+            { value: 'refused', label: 'Patient refused' },
+          ]}
+        />
+      </div>
+
+      {status === 'held' && (
         <div className="space-y-2">
-          <Label htmlFor="withhold-reason">Reason *</Label>
-          <Select value={reasonCode} onValueChange={setReasonCode}>
+          <Label htmlFor="hold-reason">Reason *</Label>
+          <Select
+            value={reasonCode}
+            onValueChange={(next) => {
+              setReasonCode(next);
+              onInput(true);
+            }}
+          >
             <SelectTrigger
-              id="withhold-reason"
+              id="hold-reason"
+              aria-required="true"
               className="h-auto min-h-9 text-left touch:min-h-11 [&>span]:line-clamp-none [&>span]:whitespace-normal"
             >
-              <SelectValue />
+              <SelectValue placeholder="Choose the reason" />
             </SelectTrigger>
             <SelectContent>
-              {WITHHOLDING_REASONS.map((r) => (
-                <SelectItem key={r.code} value={r.code}>
-                  {r.label}
+              {WITHHOLDING_REASONS.filter((one) => one.code !== REFUSED).map((one) => (
+                <SelectItem key={one.code} value={one.code}>
+                  {one.label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
+      )}
 
-        <div className="space-y-2">
-          <Label htmlFor="withhold-notes">Clinical observations and context *</Label>
-          <Textarea
-            id="withhold-notes"
-            value={clinicalNotes}
-            onChange={(e) => setClinicalNotes(e.target.value)}
-            rows={3}
-            aria-required="true"
-            aria-describedby="withhold-notes-hint"
-          />
-          <p id="withhold-notes-hint" className="text-sm text-muted-foreground">
-            At least 5 characters. For example: SBP was 84/52 mmHg before the lisinopril dose, no
-            symptoms.
-          </p>
-        </div>
+      <div className="space-y-2">
+        <Label htmlFor="hold-details">What you saw *</Label>
+        <Textarea
+          id="hold-details"
+          value={details}
+          onChange={(event) => {
+            setDetails(event.target.value);
+            onInput(true);
+          }}
+          rows={3}
+          maxLength={1000}
+          aria-required="true"
+          aria-describedby="hold-details-hint"
+        />
+        <p id="hold-details-hint" className="text-sm text-muted-foreground">
+          At least 5 characters. For example: SBP was 84/52 mmHg before the lisinopril dose, no
+          symptoms.
+        </p>
+      </div>
 
-        <div className="flex items-start gap-3 rounded-xl border p-4">
+      {doctor ? (
+        <label
+          htmlFor="hold-tell-doctor"
+          className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+        >
           <Checkbox
-            id="alert-prescriber"
-            checked={alertDoctor}
-            onCheckedChange={(c) => setAlertDoctor(Boolean(c))}
-            aria-describedby="alert-prescriber-hint"
-            className="mt-0.5"
+            id="hold-tell-doctor"
+            checked={wantsDoctor}
+            onCheckedChange={(checked) => setWantsDoctor(checked === true)}
           />
-          <div className="space-y-0.5">
-            <label htmlFor="alert-prescriber" className="cursor-pointer text-sm font-medium">
-              Alert attending physician of missed or held dose
-            </label>
-            <p id="alert-prescriber-hint" className="text-sm text-muted-foreground">
-              Flags the held dose in the doctor's rounding queue so therapeutic alternatives can be
-              ordered if needed.
-            </p>
-          </div>
-        </div>
+          Send {doctor} a notice
+        </label>
+      ) : (
+        <p className="text-sm">
+          The app does not know who prescribed this, so it cannot send a notice. Tell the doctor
+          yourself.
+        </p>
+      )}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isLoading}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={handleSubmit}
-            loading={isLoading}
-            disabled={clinicalNotes.trim().length < 5}
-          >
-            Record {withholdType === 'refused' ? 'patient refusal' : 'clinical hold'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {problem && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      )}
+      {stillNeeded.length > 0 && (
+        <p id="hold-still-needed" className="text-sm font-medium">
+          Still needed: {stillNeeded.join(', ')}.
+        </p>
+      )}
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={isSaving}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => void save()}
+          loading={isSaving}
+          disabled={stillNeeded.length > 0}
+          aria-describedby={stillNeeded.length > 0 ? 'hold-still-needed' : undefined}
+        >
+          Record as {status}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

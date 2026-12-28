@@ -2,6 +2,7 @@
 // Using wildcard exports to automatically include all exports from each hook file
 export * from './useAppointments';
 export * from './useAppointmentRequests';
-export * from './useAppointmentOptimization';
+export * from './useBooking';
 export * from './useDoctorAvailability';
-export * from './useScheduling';
+export type { FreeTime } from './freeTimes';
+export { EDITS_SLOTS, noticeText, type PatientNotice } from './appointmentEffects';

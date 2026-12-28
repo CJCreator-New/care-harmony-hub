@@ -181,7 +181,7 @@ function Suggestions({
 
       <p className="text-muted-foreground">
         AI can be wrong or miss things. Medicines still go through the safety checks in the
-        Treatment Plan step.
+        Treatment plan step.
       </p>
     </div>
   );

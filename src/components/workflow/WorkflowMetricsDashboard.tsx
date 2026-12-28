@@ -1,12 +1,9 @@
 import type { ReactNode } from 'react';
 import { useWorkflowMetrics, useWorkflowStages } from '@/hooks/useWorkflowMetrics';
-import { useBottleneckDetection } from '@/hooks/useBottleneckDetection';
 import { DataError, StatValue } from '@/components/common/DataStatus';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
-import { AlertTriangle } from 'lucide-react';
 
 const STAGE_STATUS = {
   good: { label: 'Within target', variant: 'success' },
@@ -25,11 +22,6 @@ const sentence = (text: string) => {
 export function WorkflowMetricsDashboard() {
   const { data: metrics, isLoading, isError, refetch } = useWorkflowMetrics();
   const stages = useWorkflowStages();
-  const {
-    data: bottlenecks,
-    isError: bottlenecksError,
-    refetch: refetchBottlenecks,
-  } = useBottleneckDetection();
 
   const figure = (value: ReactNode) => (
     <StatValue isLoading={isLoading} isError={isError} value={value} resource="workflow times" />
@@ -37,33 +29,11 @@ export function WorkflowMetricsDashboard() {
 
   return (
     <div className="space-y-6">
-      {bottlenecksError && (
-        <DataError resource="bottlenecks" onRetry={() => void refetchBottlenecks()} />
-      )}
-      {bottlenecks?.map((bottleneck) => (
-        <Alert
-          key={`${bottleneck.stage_name}-${bottleneck.severity}`}
-          variant={bottleneck.severity === 'critical' ? 'destructive' : 'warning'}
-        >
-          <AlertTriangle aria-hidden="true" />
-          <AlertTitle>
-            {sentence(bottleneck.stage_name)}: {bottleneck.severity} bottleneck
-          </AlertTitle>
-          <AlertDescription>
-            <p>{bottleneck.recommendation}</p>
-            <p className="tabular-nums">
-              Average wait {bottleneck.avg_wait_time.toFixed(1)} min, {bottleneck.queue_length} in
-              queue
-            </p>
-          </AlertDescription>
-        </Alert>
-      ))}
-
       {isError && <DataError resource="workflow times" onRetry={() => void refetch()} />}
 
       <StatGroup className="grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="Check-in to nurse"
+          label="Check-in to being seen"
           value={figure(
             metrics && averageTime(metrics.checkInToNurse, metrics.timedRecords.checkInToNurse)
           )}

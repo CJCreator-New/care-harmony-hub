@@ -1,116 +1,108 @@
-// @ts-nocheck
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
 import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { startOfDay } from 'date-fns';
+import { toast } from 'sonner';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { useAudit } from '@/hooks/useAudit';
 import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
 import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
-import { useAudit } from '@/hooks/useAudit';
-import { decryptRecordFields, fieldEncryption } from '@/utils/dataProtection';
+import { supabase } from '@/integrations/supabase/client';
+import type { Json, Tables } from '@/integrations/supabase/types';
+import { appendToThread } from '@/lib/clinical/prescriptionThread';
 import { hasPermission } from '@/lib/permissions';
-import { createPrescriptionDispensingEngine } from '@/modules/prescription-dispensing';
+import {
+  ASKABLE_STATUSES,
+  DispenseRefused,
+  FINISHED_STATUSES,
+  OPEN_STATUSES,
+  asFreeText,
+  dispensePrescription,
+  statusInWords,
+  type DispenseRequest,
+} from '@/modules/prescription-dispensing';
 
-export interface Prescription {
-  id: string;
-  hospital_id: string;
-  patient_id: string;
-  consultation_id: string | null;
-  prescribed_by: string;
-  status: string;
-  notes: string | null;
-  dispensed_by: string | null;
-  dispensed_at: string | null;
-  created_at: string;
-  updated_at: string;
-  patient?: {
-    id: string;
-    first_name: string;
-    last_name: string;
-    mrn: string;
-    user_id: string | null;
-  };
-  prescriber?: {
-    id: string;
-    first_name: string;
-    last_name: string;
-  };
-  items?: PrescriptionItem[];
+export type PrescriptionItem = Tables<'prescription_items'>;
+
+/** An allergy or interaction finding, as the order-safety check saved it. */
+export interface SafetyFindingRecord {
+  title?: string;
+  detail?: string;
+  override?: { reason?: string };
 }
 
-export interface PrescriptionItem {
-  id: string;
-  prescription_id: string;
-  medication_id: string | null;
-  medication_name: string;
-  dosage: string;
-  frequency: string;
-  duration: string;
-  quantity: number | null;
-  instructions: string | null;
-  is_dispensed: boolean;
-  created_at: string;
-}
-
-const isMissingPrescriptionQueueSchemaError = (error: { message?: string } | null) => {
-  if (!error?.message) return false;
-
-  return (
-    /relation ["']?public\.prescription_queue["']? does not exist/i.test(error.message) ||
-    /relation ["']?prescription_queue["']? does not exist/i.test(error.message) ||
-    /column .* of relation ["']?prescription_queue["']? does not exist/i.test(error.message) ||
-    /could not find the '([a-zA-Z0-9_]+)' column of 'prescription_queue' in the schema cache/i.test(
-      error.message
-    )
-  );
+export type Prescription = Omit<
+  Tables<'prescriptions'>,
+  'allergy_alerts' | 'drug_interactions'
+> & {
+  allergy_alerts: SafetyFindingRecord[] | null;
+  drug_interactions: SafetyFindingRecord[] | null;
+  patient: { id: string; first_name: string; last_name: string; mrn: string } | null;
+  prescriber: { id: string; first_name: string; last_name: string } | null;
+  items: PrescriptionItem[];
 };
 
-// F2.4 — HIPAA §164.312(e)(2)(ii): decrypt PHI fields on prescription items
-async function decryptPrescriptionItems(prescription: any): Promise<any> {
-  if (!prescription.items?.length) return prescription;
-  // CLIN-05: each item row is the resource its ciphertext belongs to, so phi-crypto authorises against it.
-  const decryptedItems = await Promise.all(
-    prescription.items.map((item: any) =>
-      decryptRecordFields(item, { resourceType: 'prescription_items', resourceId: item.id })
-    )
-  );
-  return { ...prescription, items: decryptedItems };
+const OPEN_LIMIT = 300;
+const FINISHED_LIMIT = 50;
+
+/** Every list that shows prescriptions or stock, here and on other screens. */
+function refreshPharmacy(queryClient: QueryClient) {
+  for (const key of [
+    'prescriptions',
+    'prescription-stats',
+    'pending-prescriptions',
+    'pharmacy-stats',
+    'waiting-orders',
+    'medications',
+    'medication-stats',
+  ])
+    void queryClient.invalidateQueries({ queryKey: [key] });
 }
 
-export function usePrescriptions(status?: string) {
+/**
+ * `open`: everything that still needs somebody, the longest waiting first, so that an old one is
+ * never cut off by newer ones. `finished`: the last ones that were dispensed or cancelled.
+ */
+export function usePrescriptions(view: 'open' | 'finished' = 'open') {
   const { hospital } = useAuth();
 
   return useQuery({
-    queryKey: ['prescriptions', hospital?.id, status],
+    queryKey: ['prescriptions', hospital?.id, view],
+    enabled: !!hospital?.id,
+    staleTime: 30_000,
+    // Realtime brings new prescriptions at once. This is for when that connection is down.
+    refetchInterval: view === 'open' ? 60_000 : false,
     queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      let query = supabase
+      const isOpenView = view === 'open';
+      const { data, error } = await supabase
         .from('prescriptions')
         .select(
-          `
-          *,
-          patient:patients(id, first_name, last_name, mrn, user_id),
+          `*,
+          patient:patients(id, first_name, last_name, mrn),
           prescriber:profiles!prescriptions_prescribed_by_fkey(id, first_name, last_name),
-          items:prescription_items(*)
-        `
+          items:prescription_items(*)`
         )
-        .eq('hospital_id', hospital.id)
-        .order('created_at', { ascending: false })
-        .limit(100); // Prevent unbounded queries
-
-      if (status) {
-        query = query.eq('status', status);
-      }
-
-      const { data, error } = await query;
+        .eq('hospital_id', hospital!.id)
+        .in('status', [...(isOpenView ? OPEN_STATUSES : FINISHED_STATUSES)])
+        .order(isOpenView ? 'created_at' : 'updated_at', { ascending: isOpenView })
+        .limit(isOpenView ? OPEN_LIMIT : FINISHED_LIMIT);
       if (error) throw error;
-      const rows = (data || []) as any[];
-      const decrypted = await Promise.all(rows.map(decryptPrescriptionItems));
-      return decrypted as Prescription[];
+      const all = data as unknown as Prescription[];
+      return {
+        // In a fixed order: the database returns the medicines in any order.
+        rows: all
+          .filter(({ items }) => items.length > 0)
+          .map((one) => ({
+            ...one,
+            items: [...one.items].sort(
+              (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+            ),
+          })),
+        /** Headers whose medicines were never saved. Not work, but somebody has to clear them. */
+        empty: all.filter(({ items }) => items.length === 0),
+        isCutOff: all.length === (isOpenView ? OPEN_LIMIT : FINISHED_LIMIT),
+      };
     },
-    enabled: !!hospital?.id,
-    staleTime: 2 * 60 * 1000, // 2 minutes - updated by staff
   });
 }
 
@@ -119,43 +111,63 @@ export function usePrescriptionStats() {
 
   return useQuery({
     queryKey: ['prescription-stats', hospital?.id],
+    enabled: !!hospital?.id,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
-      if (!hospital?.id) return { pending: 0, dispensed: 0, today: 0 };
-
-      const today = new Date().toISOString().split('T')[0];
-
-      const [pendingRes, dispensedRes, todayRes] = await Promise.all([
+      // With at least one medicine: a header without medicines is not work.
+      const count = () =>
         supabase
           .from('prescriptions')
-          .select('id', { count: 'exact', head: true })
-          .eq('hospital_id', hospital.id)
-          .eq('status', 'pending'),
-        supabase
-          .from('prescriptions')
-          .select('id', { count: 'exact', head: true })
-          .eq('hospital_id', hospital.id)
+          .select('id, items:prescription_items!inner(id)', { count: 'exact', head: true })
+          .eq('hospital_id', hospital!.id);
+      const [toCheck, toDispense, dispensedToday] = await Promise.all([
+        count().eq('status', 'pending'),
+        count().in('status', ['verified', 'partially_dispensed']),
+        count()
           .eq('status', 'dispensed')
-          .gte('dispensed_at', `${today}T00:00:00`),
-        supabase
-          .from('prescriptions')
-          .select('id', { count: 'exact', head: true })
-          .eq('hospital_id', hospital.id)
-          .gte('created_at', `${today}T00:00:00`),
+          .gte('dispensed_at', startOfDay(new Date()).toISOString()),
       ]);
-
       // A failed count must surface as a query error, never as a valid zero.
-      const failed = [pendingRes, dispensedRes, todayRes].find((r) => r.error);
+      const failed = [toCheck, toDispense, dispensedToday].find((result) => result.error);
       if (failed?.error) throw failed.error;
-
       return {
-        pending: pendingRes.count ?? 0,
-        dispensed: dispensedRes.count ?? 0,
-        today: todayRes.count ?? 0,
+        toCheck: toCheck.count ?? 0,
+        toDispense: toDispense.count ?? 0,
+        dispensedToday: dispensedToday.count ?? 0,
       };
     },
-    enabled: !!hospital?.id,
-    staleTime: 2 * 60 * 1000, // 2 minutes - updated by staff
   });
+}
+
+export interface NewPrescriptionItem {
+  medication_name: string;
+  /** The hospital's own stock entry, when the medicine was picked from it. */
+  medication_id?: string | null;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  quantity?: number | null;
+  instructions?: string | null;
+}
+
+/**
+ * The header is written before the medicines. When the medicines are refused, the empty
+ * header is closed, so that the pharmacy does not get a prescription with nothing on it.
+ */
+async function closeEmptyPrescription(prescriptionId: string, cause: { message: string }) {
+  const { data, error } = await supabase
+    .from('prescriptions')
+    .update({ status: 'cancelled' })
+    .eq('id', prescriptionId)
+    .select('id');
+  // Row-level security can filter an update out without an error: nothing comes back.
+  if (error || !data?.length) {
+    throw new Error(
+      `${cause.message}. An empty prescription may be left behind (${prescriptionId}). Ask the pharmacy to cancel it.`
+    );
+  }
+  throw new Error(cause.message);
 }
 
 export function useCreatePrescription() {
@@ -163,7 +175,7 @@ export function useCreatePrescription() {
   const { hospital, profile, primaryRole } = useAuth();
   const { triggerWorkflow } = useWorkflowOrchestrator();
   const { logActivity } = useAudit();
-  const { recordOperation, recordCustomEvent } = useClinicalMetrics();
+  const { recordOperation } = useClinicalMetrics();
 
   return useMutation({
     mutationFn: async ({
@@ -175,14 +187,7 @@ export function useCreatePrescription() {
     }: {
       patientId: string;
       consultationId?: string;
-      items: Array<{
-        medication_name: string;
-        dosage: string;
-        frequency: string;
-        duration: string;
-        quantity?: number;
-        instructions?: string;
-      }>;
+      items: NewPrescriptionItem[];
       notes?: string;
       /** Order-safety findings and overrides (order-safety module, buildPrescriptionSafetyColumns). */
       safety?: {
@@ -202,8 +207,8 @@ export function useCreatePrescription() {
             throw new Error('You do not have permission to create prescriptions');
           }
           if (!hospital?.id || !profile?.id) throw new Error('No hospital/profile context');
+          if (items.length === 0) throw new Error('Add at least one medicine');
 
-          // Create prescription
           const { data: prescription, error: rxError } = await supabase
             .from('prescriptions')
             .insert({
@@ -226,106 +231,23 @@ export function useCreatePrescription() {
 
           if (rxError) throw rxError;
 
-          // F2.4 — HIPAA §164.312(e)(2)(ii): encrypt PHI fields in prescription items
-          const encryptedItems = await Promise.all(
-            items.map(async (item) => {
-              const itemEncMeta: Record<string, any> = {};
-              const encItem: any = { ...item };
-              for (const field of ['medication_name', 'dosage', 'instructions'] as const) {
-                if (encItem[field]) {
-                  const enc = await fieldEncryption.encryptField(String(encItem[field]));
-                  itemEncMeta[field] = enc;
-                  encItem[field] = '__ENCRYPTED__' + enc.keyVersion;
-                }
-              }
-              if (Object.keys(itemEncMeta).length > 0) encItem.encryption_metadata = itemEncMeta;
-              return encItem;
-            })
-          );
-
-          // Add prescription items
+          // Not encrypted: `prescription_items` has no column for the ciphertext, and a
+          // row that names one is refused.
           const { error: itemsError } = await supabase.from('prescription_items').insert(
-            encryptedItems.map((item) => ({
+            items.map((item) => ({
+              hospital_id: hospital.id,
               prescription_id: prescription.id,
+              medication_id: item.medication_id ?? null,
               medication_name: item.medication_name,
               dosage: item.dosage,
               frequency: item.frequency,
               duration: item.duration,
-              quantity: item.quantity,
-              instructions: item.instructions,
-              ...(item.encryption_metadata
-                ? { encryption_metadata: item.encryption_metadata }
-                : {}),
+              quantity: item.quantity ?? null,
+              instructions: item.instructions ?? null,
             }))
           );
 
-          if (itemsError) throw itemsError;
-
-          // Add a durable queue entry for pharmacy fulfillment
-          const { error: queueError } = await supabase.from('prescription_queue').insert({
-            hospital_id: hospital.id,
-            prescription_id: prescription.id,
-            patient_id: patientId,
-            status: 'queued',
-            metadata: { item_count: items.length },
-          });
-
-          if (queueError) {
-            if (!isMissingPrescriptionQueueSchemaError(queueError)) {
-              throw queueError;
-            }
-
-            const { error: fallbackTaskError } = await supabase.from('workflow_tasks').insert({
-              hospital_id: hospital.id,
-              patient_id: patientId,
-              title: 'Manual pharmacy queue follow-up required',
-              description:
-                'prescription_queue was unavailable when this prescription was created. Review and route manually.',
-              assigned_to: profile.id,
-              priority: 'high',
-              status: 'pending',
-              workflow_type: 'medication',
-              metadata: {
-                degraded_queue: 'prescription_queue',
-                prescription_id: prescription.id,
-                item_count: items.length,
-                original_error: queueError.message,
-              },
-            });
-
-            if (fallbackTaskError) {
-              throw fallbackTaskError;
-            }
-
-            console.warn(
-              'prescription_queue unavailable; prescription created without durable queue entry',
-              {
-                prescriptionId: prescription.id,
-                error: queueError.message,
-              }
-            );
-          }
-
-          // CLIN-001: Initiate ADR-0004 approval workflow so the prescription
-          // enters the pharmacist review pipeline instead of being directly dispensable.
-          try {
-            const engine = createPrescriptionDispensingEngine();
-            await engine.initiate(
-              { id: profile.id, hospitalId: hospital.id, role: primaryRole || 'doctor' },
-              {
-                prescriptionId: prescription.id,
-                patientId: patientId,
-                metadata: { consultationId: consultationId ?? null },
-              }
-            );
-          } catch (workflowErr) {
-            // Graceful degradation: prescription is still usable even if
-            // approval workflow creation fails.  Log and continue.
-            console.warn(
-              '[useCreatePrescription] Failed to initiate approval workflow:',
-              workflowErr
-            );
-          }
+          if (itemsError) await closeEmptyPrescription(prescription.id, itemsError);
 
           return prescription;
         }
@@ -387,380 +309,209 @@ export function usePrescriptionsRealtime() {
   }, [hospital?.id, queryClient]);
 }
 
+/** Who is acting, or an error that the screen can show. */
+function usePharmacist() {
+  const { profile, hospital, user, primaryRole } = useAuth();
+  return () => {
+    // ADR-0004: a doctor may write prescriptions, but not check or dispense them.
+    if (!hasPermission(primaryRole, 'prescriptions:dispense'))
+      throw new Error('Only a pharmacist can do this. Nothing was changed.');
+    if (!profile?.id || !hospital?.id || !user?.id)
+      throw new Error('You are signed out. Nothing was changed.');
+    return { profileId: profile.id, userId: user.id, hospitalId: hospital.id };
+  };
+}
+
+/** The row as it is now. The list may be a minute old, and notes are only ever added to. */
+async function readNow(prescriptionId: string, allowed: readonly string[]) {
+  const { data, error } = await supabase
+    .from('prescriptions')
+    .select('status, version, notes, allergy_alerts, drug_interactions, prescribed_by')
+    .eq('id', prescriptionId)
+    .maybeSingle();
+  if (error || !data)
+    throw new Error('The prescription could not be read. Nothing was changed. Try again.');
+  if (!allowed.includes(data.status))
+    throw new Error(
+      `This prescription is ${statusInWords(data.status)} now. Nothing was changed.`
+    );
+  return data;
+}
+
+const CHANGED_MEANWHILE =
+  'Someone else changed this prescription in the meantime. Nothing was changed. Open it again.';
+
+export interface ApproveInput {
+  prescriptionId: string;
+  /** The version that the pharmacist read and checked. */
+  seenVersion: number;
+  notes?: string;
+  /** What the pharmacist's safety check found. Added to the prescriber's record. */
+  safety?: { allergy_alerts: unknown[]; drug_interactions: unknown[] };
+}
+
 export function useApprovePrescription() {
   const queryClient = useQueryClient();
-  const { profile, hospital, primaryRole } = useAuth();
+  const pharmacist = usePharmacist();
   const { logActivity } = useAudit();
 
   return useMutation({
-    mutationFn: async ({
-      prescriptionId,
-      notes,
-      safety,
-    }: {
-      prescriptionId: string;
-      notes?: string;
-      /** Pharmacist safety verification (order-safety module); appended, never replacing the prescriber's record. */
-      safety?: { allergy_alerts: unknown[]; drug_interactions: unknown[]; verification_required: boolean };
-    }) => {
-      if (!hasPermission(primaryRole, 'prescriptions:write')) {
-        throw new Error('You do not have permission to approve prescriptions');
-      }
-      if (!profile?.id || !hospital?.id) throw new Error('No profile/hospital context');
-
-      // Advance approval workflow if one exists
-      try {
-        const engine = createPrescriptionDispensingEngine();
-        const workflow = await engine.getWorkflowByPrescriptionId(prescriptionId);
-        if (workflow) {
-          await engine.approve(
-            { id: profile.id, hospitalId: hospital.id, role: primaryRole || 'pharmacist' },
-            { workflowId: workflow.id, notes }
-          );
-        }
-      } catch (err) {
-        console.warn('[useApprovePrescription] Workflow advance failed:', err);
-      }
-
-      // Append the pharmacist's verification to the existing safety record and
-      // notes (audit CLIN-02: these were previously never persisted).
-      const { data: current, error: readError } = await supabase
-        .from('prescriptions')
-        .select('notes, allergy_alerts, drug_interactions')
-        .eq('id', prescriptionId)
-        .single();
-      if (readError) throw readError;
-      const asArray = (v: unknown) => (Array.isArray(v) ? v : []);
-      const verifiedAt = new Date().toISOString();
-
-      // Update prescription status to 'verified'
-      const { error } = await supabase
+    mutationFn: async ({ prescriptionId, seenVersion, notes, safety }: ApproveInput) => {
+      const { profileId } = pharmacist();
+      const now = await readNow(prescriptionId, ['pending']);
+      if (now.version !== seenVersion) throw new Error(CHANGED_MEANWHILE);
+      const asArray = (value: Json | null) => (Array.isArray(value) ? value : []);
+      const time = new Date().toISOString();
+      const { data, error } = await supabase
         .from('prescriptions')
         .update({
           status: 'verified',
-          verified_by: profile.id,
-          verified_at: verifiedAt,
-          updated_at: verifiedAt,
-          ...(notes
-            ? { notes: [current?.notes, notes].filter(Boolean).join('\n') }
-            : {}),
-          ...(safety
-            ? {
-                allergy_alerts: [...asArray(current?.allergy_alerts), ...safety.allergy_alerts] as any,
-                drug_interactions: [...asArray(current?.drug_interactions), ...safety.drug_interactions] as any,
-              }
-            : {}),
+          verified_by: profileId,
+          verified_at: time,
+          updated_at: time,
+          version: now.version + 1,
+          ...(notes && { notes: appendToThread(now.notes, 'pharmacist', asFreeText(notes)) }),
+          ...(safety && {
+            allergy_alerts: [...asArray(now.allergy_alerts), ...(safety.allergy_alerts as Json[])],
+            drug_interactions: [
+              ...asArray(now.drug_interactions),
+              ...(safety.drug_interactions as Json[]),
+            ],
+          }),
         })
-        .eq('id', prescriptionId);
-
-      if (error) throw error;
-
-      return { id: prescriptionId };
+        .eq('id', prescriptionId)
+        .eq('version', now.version)
+        .eq('status', 'pending')
+        .select('id, status, notes, version, verified_at, allergy_alerts, drug_interactions');
+      if (error) throw new Error('The approval was not saved. Try again.');
+      if (!data?.length) throw new Error(CHANGED_MEANWHILE);
+      return data[0] as unknown as Partial<Prescription> & { id: string };
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['prescriptions'] });
-      queryClient.invalidateQueries({ queryKey: ['prescription-stats'] });
-      toast.success('Prescription verified and approved for dispensing');
+    onSuccess: ({ id }) => {
       void logActivity({
         actionType: 'PRESCRIPTION_APPROVED',
         entityType: 'prescriptions',
-        entityId: data.id,
-        details: { approved_by: profile?.id },
+        entityId: id,
         severity: 'info',
       });
     },
-    onError: (error: Error) => {
-      toast.error(`Failed to approve prescription: ${error.message}`);
-    },
+    onSettled: () => refreshPharmacy(queryClient),
   });
 }
 
-export interface DispensedItemAllocation {
-  readonly itemId?: string;
-  readonly medicationName: string;
-  readonly prescribedQuantity: number;
-  readonly dispensedQuantity: number;
-  readonly batchNumber?: string;
-}
-
-export interface ControlledSubstanceWitnessData {
-  readonly witnessName: string;
-  readonly witnessRole: string;
-  readonly witnessId?: string;
-  readonly photoIdVerified: boolean;
-}
-
-export interface DispensePrescriptionOptions {
-  readonly prescriptionId: string;
-  readonly batchNumber?: string;
-  readonly notes?: string;
-  /** Audit reason entered in the dispense confirmation. */
-  readonly reason?: string;
-  readonly patientVerified?: boolean;
-  readonly safetyChecksComplete?: boolean;
-  readonly items?: readonly DispensedItemAllocation[];
-  readonly witness?: ControlledSubstanceWitnessData;
-}
-
+/**
+ * Gives the medicines out. Rejects when nothing was changed. When a part did not happen it
+ * resolves with `isComplete: false`, and the caller shows what was done and what was not.
+ */
 export function useDispensePrescription() {
   const queryClient = useQueryClient();
-  const { profile, hospital, primaryRole } = useAuth();
-  const { logActivity } = useAudit();
-  const { triggerWorkflow } = useWorkflowOrchestrator();
+  const pharmacist = usePharmacist();
 
   return useMutation({
-    mutationFn: async (arg: string | DispensePrescriptionOptions) => {
-      if (!hasPermission(primaryRole, 'prescriptions:write')) {
-        throw new Error('You do not have permission to dispense prescriptions');
-      }
-      if (!profile?.id || !hospital?.id) throw new Error('No profile/hospital context');
-
-      const prescriptionId = typeof arg === 'string' ? arg : arg.prescriptionId;
-      const opts = typeof arg === 'string' ? null : arg;
-
-      // 1. Fetch active inventory medications to check stock and expiry (A1)
-      const { data: medRows } = await supabase
-        .from('medications')
-        .select('*')
-        .eq('hospital_id', hospital.id)
-        .eq('is_active', true);
-
-      let isPartial = false;
-      const stockDeductions: Array<{ id: string; newStock: number; name: string }> = [];
-
-      if (opts?.items && opts.items.length > 0) {
-        for (const item of opts.items) {
-          if (item.dispensedQuantity < item.prescribedQuantity) {
-            isPartial = true;
-          }
-
-          if (item.dispensedQuantity > 0) {
-            const medMatch = (medRows || []).find(
-              (m) =>
-                m.name.toLowerCase().trim() === item.medicationName.toLowerCase().trim() ||
-                (m.generic_name &&
-                  m.generic_name.toLowerCase().trim() === item.medicationName.toLowerCase().trim())
-            );
-
-            if (medMatch) {
-              // Expiry Check (A1)
-              if (medMatch.expiry_date && new Date(medMatch.expiry_date) < new Date()) {
-                throw new Error(
-                  `Medication "${medMatch.name}" batch (${medMatch.batch_number || 'LOT-EXP'}) is expired (${medMatch.expiry_date}). Dispensation blocked.`
-                );
-              }
-
-              // Stock Check (A1)
-              if (medMatch.current_stock < item.dispensedQuantity) {
-                throw new Error(
-                  `Insufficient stock for "${medMatch.name}". Available: ${medMatch.current_stock}, Requested: ${item.dispensedQuantity}.`
-                );
-              }
-
-              stockDeductions.push({
-                id: medMatch.id,
-                newStock: Math.max(0, medMatch.current_stock - item.dispensedQuantity),
-                name: medMatch.name,
-              });
-            }
-          }
-        }
-
-        // Apply atomic stock deductions (A1)
-        for (const deduction of stockDeductions) {
-          await supabase
-            .from('medications')
-            .update({
-              current_stock: deduction.newStock,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', deduction.id);
-        }
-      }
-
-      const finalStatus = isPartial ? 'partially_dispensed' : 'dispensed';
-      const notesWithWitness = opts?.witness
-        ? `${opts?.notes || ''}\n[CONTROLLED SUBSTANCE DISPENSED] Witness: ${opts.witness.witnessName} (${opts.witness.witnessRole}), Photo ID Verified: ${opts.witness.photoIdVerified ? 'YES' : 'NO'}`.trim()
-        : opts?.notes || null;
-
-      const { error } = await supabase
-        .from('prescriptions')
-        .update({
-          status: finalStatus,
-          dispensed_by: profile.id,
-          dispensed_at: new Date().toISOString(),
-          notes: notesWithWitness,
-        })
-        .eq('id', prescriptionId);
-
-      if (error) throw error;
-
-      // Update prescription items
-      if (opts?.items && opts.items.length > 0) {
-        for (const item of opts.items) {
-          if (item.itemId) {
-            await supabase
-              .from('prescription_items')
-              .update({
-                is_dispensed: item.dispensedQuantity > 0,
-                batch_number: item.batchNumber || opts.batchNumber || null,
-              })
-              .eq('id', item.itemId);
-          }
-        }
-      } else {
-        await supabase
-          .from('prescription_items')
-          .update({ is_dispensed: true })
-          .eq('prescription_id', prescriptionId);
-      }
-
-      // Update prescription queue
-      const { error: queueError } = await (supabase.from('prescription_queue') as any)
-        .update({
-          status: isPartial ? 'in_progress' : 'completed',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('hospital_id', hospital.id)
-        .eq('prescription_id', prescriptionId);
-
-      if (queueError) throw queueError;
-
-      // Advance approval workflow
-      try {
-        const engine = createPrescriptionDispensingEngine();
-        const workflow = await engine.getWorkflowByPrescriptionId(prescriptionId);
-        if (workflow) {
-          if (isPartial) {
-            await engine.partiallyDispense(
-              { id: profile.id, hospitalId: hospital.id, role: primaryRole || 'pharmacist' },
-              { workflowId: workflow.id, notes: notesWithWitness || undefined }
-            );
-          } else {
-            await engine.dispense(
-              { id: profile.id, hospitalId: hospital.id, role: primaryRole || 'pharmacist' },
-              { workflowId: workflow.id }
-            );
-          }
-        }
-      } catch (err) {
-        console.warn('[useDispensePrescription] Workflow advance bypassed:', err);
-      }
-
-      return { id: prescriptionId, isPartial, finalStatus, reason: opts?.reason?.trim() || null };
+    mutationFn: async (request: DispenseRequest) => {
+      const actor = pharmacist();
+      if (!navigator.onLine)
+        throw new DispenseRefused('You are offline. Nothing was given or changed.');
+      return dispensePrescription(request, actor);
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['prescriptions'] });
-      queryClient.invalidateQueries({ queryKey: ['prescription-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['medications'] });
-      queryClient.invalidateQueries({ queryKey: ['medications-low-stock'] });
-      toast.success(
-        data.isPartial
-          ? 'Prescription partially dispensed. Backorder tracked.'
-          : 'Prescription dispensed and inventory deducted successfully'
-      );
-      void logActivity({
-        actionType: data.isPartial ? 'PRESCRIPTION_PARTIALLY_DISPENSED' : 'PRESCRIPTION_DISPENSED',
-        entityType: 'prescriptions',
-        entityId: data.id,
-        details: {
-          dispensed_by: profile?.id,
-          status: data.finalStatus,
-          reason: data.reason,
-        },
-        severity: 'info',
-      });
-    },
-    onError: (error: Error) => {
-      toast.error(`Failed to dispense: ${error.message}`);
-    },
+    onSettled: () => refreshPharmacy(queryClient),
   });
 }
 
-export function useClarifyPrescription() {
+/** Holds the prescription and asks the doctor who wrote it. The question goes into the thread. */
+export function useAskPrescriber() {
   const queryClient = useQueryClient();
-  const { profile, hospital, primaryRole } = useAuth();
+  const pharmacist = usePharmacist();
   const { logActivity } = useAudit();
   const { triggerWorkflow } = useWorkflowOrchestrator();
 
   return useMutation({
     mutationFn: async ({
-      prescriptionId,
-      clarificationReason,
-      category,
-      prescriberId,
-      patientId,
+      prescription,
+      question,
     }: {
-      prescriptionId: string;
-      clarificationReason: string;
-      category?: string;
-      prescriberId?: string;
-      patientId?: string;
+      prescription: Pick<Prescription, 'id' | 'patient_id' | 'patient'>;
+      question: string;
     }) => {
-      if (!hasPermission(primaryRole, 'prescriptions:write')) {
-        throw new Error('You do not have permission to request prescription clarification');
-      }
-      if (!profile?.id || !hospital?.id) throw new Error('No profile/hospital context');
-
-      const notesBlock = `\n[PHARMACIST CLARIFICATION REQUEST (${new Date().toLocaleString()})]\nBy: ${profile.first_name || 'Pharmacist'} ${profile.last_name || ''}\nCategory: ${category || 'Clinical Inquiry'}\nInquiry: ${clarificationReason}`;
-
-      const { error } = await supabase
+      pharmacist();
+      const text = asFreeText(question);
+      if (!text) throw new Error('Write the question first.');
+      const now = await readNow(prescription.id, ASKABLE_STATUSES);
+      const { data, error } = await supabase
         .from('prescriptions')
         .update({
           status: 'pending_clarification',
-          notes: notesBlock,
+          notes: appendToThread(now.notes, 'pharmacist', text),
+          version: now.version + 1,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', prescriptionId);
+        .eq('id', prescription.id)
+        .eq('version', now.version)
+        .in('status', [...ASKABLE_STATUSES])
+        .select('id');
+      if (error) throw new Error('The question was not saved. Try again.');
+      if (!data?.length) throw new Error(CHANGED_MEANWHILE);
 
-      if (error) throw error;
-
-      // Keep approval workflow synchronized
-      try {
-        const engine = createPrescriptionDispensingEngine();
-        const workflow = await engine.getWorkflowByPrescriptionId(prescriptionId);
-        if (workflow) {
-          await engine.requestClarification(
-            { id: profile.id, hospitalId: hospital.id, role: primaryRole || 'pharmacist' },
-            { workflowId: workflow.id, notes: clarificationReason }
-          );
-        }
-      } catch (err) {
-        console.warn('[useClarifyPrescription] Workflow advance bypassed:', err);
-      }
-
-      // Notify prescriber via orchestrator
-      if (patientId) {
-        await triggerWorkflow({
-          type: WORKFLOW_EVENT_TYPES.PRESCRIPTION_CLARIFICATION_REQUESTED,
-          sourceRole: 'pharmacist',
-          patientId,
-          data: {
-            prescriptionId,
-            prescriberId,
-            reason: clarificationReason,
-            category,
-          },
-          priority: 'urgent',
-        });
-      }
-
-      return { id: prescriptionId };
+      const { told } = await triggerWorkflow({
+        type: WORKFLOW_EVENT_TYPES.PRESCRIPTION_CLARIFICATION_REQUESTED,
+        sourceRole: 'pharmacist',
+        patientId: prescription.patient_id,
+        data: {
+          prescriptionId: prescription.id,
+          prescriberId: now.prescribed_by,
+          reason: text,
+          ...(prescription.patient && {
+            patientName: `${prescription.patient.first_name} ${prescription.patient.last_name}`,
+          }),
+        },
+        priority: 'high',
+      });
+      return { id: prescription.id, told };
     },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['prescriptions'] });
-      queryClient.invalidateQueries({ queryKey: ['prescription-stats'] });
-      toast.success('Clarification inquiry dispatched to prescribing physician');
+    onSuccess: ({ id }) => {
       void logActivity({
         actionType: 'PRESCRIPTION_CLARIFICATION_REQUESTED',
         entityType: 'prescriptions',
-        entityId: data.id,
-        details: { requested_by: profile?.id },
+        entityId: id,
         severity: 'info',
       });
     },
-    onError: (error: Error) => {
-      toast.error(`Failed to submit clarification: ${error.message}`);
+    onSettled: () => refreshPharmacy(queryClient),
+  });
+}
+
+/** Clears headers that were saved without medicines. One that got its medicines stays. */
+export function useCancelEmptyPrescriptions() {
+  const queryClient = useQueryClient();
+  const pharmacist = usePharmacist();
+
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      pharmacist();
+      const { data: items, error: itemsError } = await supabase
+        .from('prescription_items')
+        .select('prescription_id')
+        .in('prescription_id', ids);
+      if (itemsError) throw itemsError;
+      const filled = new Set(items.map(({ prescription_id }) => prescription_id));
+      const { data, error } = await supabase
+        .from('prescriptions')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .in(
+          'id',
+          ids.filter((id) => !filled.has(id))
+        )
+        .in('status', [...OPEN_STATUSES])
+        .select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('Nothing was cancelled');
+      return data.length;
     },
+    onSuccess: (count) =>
+      toast.success(
+        count === 1 ? 'Empty prescription cancelled' : `${count} empty prescriptions cancelled`
+      ),
+    onError: () => toast.error('Not cancelled. Try again.'),
+    onSettled: () => refreshPharmacy(queryClient),
   });
 }

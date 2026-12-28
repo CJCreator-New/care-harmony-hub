@@ -50,6 +50,7 @@ const TABS: Record<UserRole, Tab[]> = {
     ['/patient/appointments', 'Visits', Calendar],
     ['/patient/prescriptions', 'Medicines', Pill],
     ['/patient/lab-results', 'Results', FlaskConical],
+    ['/patient/messages', 'Messages', MessageSquare],
   ],
 };
 

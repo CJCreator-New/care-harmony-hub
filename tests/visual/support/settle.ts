@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { requestedPath } from './backend';
+import { refusedRequests, requestedPath } from './backend';
 
 /** Data has arrived, fonts are in, and the page's own skeletons are gone. */
 export async function settle(page: Page) {
@@ -22,4 +22,8 @@ export async function settle(page: Page) {
   const wanted = requestedPath.get(page);
   const actual = new URL(page.url()).pathname;
   if (wanted && wanted !== actual) throw new Error(`Opened ${wanted} but landed on ${actual}`);
+
+  // Fixtures answer anything, so a query that the live database refuses would look healthy here.
+  const refused = refusedRequests.get(page);
+  if (refused?.size) throw new Error(`The database would refuse: ${[...refused].join('; ')}`);
 }

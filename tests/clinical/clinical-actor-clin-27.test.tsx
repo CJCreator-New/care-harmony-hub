@@ -1,19 +1,15 @@
 /**
- * CLIN-27 regression: the prescription-dispensing and critical-lab hooks built
+ * CLIN-27 regression: the critical-lab hook built
  * the actor from `profile.role` (does not exist) and `user.role` (always
  * 'authenticated'), and fell back to the tenant 'default-hospital'.
  *
  * The actor now comes from `useClinicalActor()`: a role the user holds and the
- * user's own `profile.hospital_id`. With no tenant the hooks fail closed and
- * make no request.
+ * user's own `profile.hospital_id`. With no tenant the hook fails closed and
+ * makes no request. The pharmacy hooks have the same tests in src/test/hooks/usePrescriptions.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { resolveClinicalActor } from '@/hooks/useClinicalActor';
-import {
-  usePrescriptionDispensing,
-  type PrescriptionDispensingEngine,
-} from '@/modules/prescription-dispensing';
 import {
   useCriticalLabEscalation,
   type CriticalLabEscalationEngine,
@@ -40,23 +36,6 @@ function authAs(roles: string[], hospitalId: string | null) {
     profile: { id: 'profile-1', user_id: 'user-1', hospital_id: hospitalId },
     roles,
     primaryRole: roles[0] ?? null,
-  };
-}
-
-const pendingWorkflow = {
-  id: 'wf-1',
-  status: 'pending_approval',
-  current_step: 2,
-};
-
-function makePrescriptionEngine() {
-  return {
-    getWorkflow: vi.fn().mockResolvedValue(pendingWorkflow),
-    getWorkflowByPrescriptionId: vi.fn().mockResolvedValue(pendingWorkflow),
-    approve: vi.fn().mockResolvedValue({
-      success: true,
-      workflow: { ...pendingWorkflow, status: 'approved' },
-    }),
   };
 }
 
@@ -94,48 +73,6 @@ describe('resolveClinicalActor', () => {
       resolveClinicalActor({ userId: 'u', hospitalId: null, roles: ['doctor'] }).actor
     ).toBeNull();
     expect(resolveClinicalActor({ userId: 'u', hospitalId: 'h', roles: [] }).actor).toBeNull();
-  });
-});
-
-describe('usePrescriptionDispensing actor (CLIN-27)', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('a pharmacist acts as pharmacist and may approve', async () => {
-    mockUseAuth.mockReturnValue(authAs(['pharmacist'], 'hospital-1'));
-    const engine = makePrescriptionEngine();
-    const { result } = renderHook(() =>
-      usePrescriptionDispensing({
-        workflowId: 'wf-1',
-        engine: engine as unknown as PrescriptionDispensingEngine,
-      })
-    );
-    await waitFor(() => expect(result.current.workflow?.id).toBe('wf-1'));
-    expect(result.current.canApprove()).toBe(true);
-
-    await act(async () => {
-      await result.current.advanceStep('approve');
-    });
-    expect(engine.approve).toHaveBeenCalledWith(
-      { id: 'user-1', hospitalId: 'hospital-1', role: 'pharmacist' },
-      expect.objectContaining({ workflowId: 'wf-1' })
-    );
-  });
-
-  it('with no hospital it returns an error and never calls the engine', async () => {
-    mockUseAuth.mockReturnValue(authAs(['pharmacist'], null));
-    const engine = makePrescriptionEngine();
-    const { result } = renderHook(() =>
-      usePrescriptionDispensing({
-        workflowId: 'wf-1',
-        engine: engine as unknown as PrescriptionDispensingEngine,
-      })
-    );
-    let outcome: { success: boolean; error?: string } | undefined;
-    await act(async () => {
-      outcome = await result.current.advanceStep('approve');
-    });
-    expect(outcome?.success).toBe(false);
-    expect(engine.approve).not.toHaveBeenCalled();
   });
 });
 

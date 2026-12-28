@@ -47,6 +47,36 @@ export function parseDoseMg(dosage: string | null | undefined): number {
   return Number.isFinite(value) && value > 0 ? value : Number.NaN;
 }
 
+const FRACTIONS: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+
+/**
+ * How many tablets, capsules or other counted units one dose is: "2 tablets" is 2, "1½ tab" is
+ * 1.5. NaN for ranges ("1-2 tablets"), volumes and anything that is not a count.
+ */
+export function parseUnitCount(dosage: string | null | undefined): number {
+  const match = (dosage ?? '')
+    .toLowerCase()
+    .match(
+      /^\s*(?:(\d+)\/(\d+)|(\d+(?:\.\d+)?)?\s*([½¼¾])?)\s*(?:tab(?:let)?s?|cap(?:sule)?s?|sachets?|suppositor(?:y|ies)|lozenges?|ampoules?|vials?)\b/
+    );
+  if (!match) return Number.NaN;
+  const [, top, bottom, whole, fraction] = match;
+  const count = top ? Number(top) / Number(bottom) : Number(whole ?? 0) + (FRACTIONS[fraction] ?? 0);
+  return Number.isFinite(count) && count > 0 ? count : Number.NaN;
+}
+
+/**
+ * The mass of one dose. "500 mg" says it; "2 tablets" of "Paracetamol 500 mg" is 1000 mg. A dose
+ * that states a count above one AND a mass is ambiguous (per tablet, or together?), so unknown.
+ */
+function doseMgOf(drugName: string, dosage: string | null | undefined): number {
+  const stated = parseDoseMg(dosage);
+  const count = parseUnitCount(dosage);
+  if (Number.isFinite(stated)) return Number.isFinite(count) && count !== 1 ? Number.NaN : stated;
+  const strength = parseDoseMg(drugName);
+  return Number.isFinite(count) ? strength * count : strength;
+}
+
 // ─── Route ────────────────────────────────────────────────────────────────────
 
 const ROUTE_PATTERNS: Array<[RegExp, AdministrationRoute]> = [
@@ -81,16 +111,19 @@ export function inferRoute(...texts: Array<string | null | undefined>): Administ
 export function parseDosesPerDay(frequency: string | null | undefined): number | undefined {
   if (!frequency) return undefined;
   const f = frequency.toLowerCase().trim();
-  if (/\bprn\b|as needed|when required|sos\b/.test(f) && !/\bq\d/.test(f)) return undefined;
+  // "1-0-1": units in the morning, at noon and at night.
+  const slots = f.match(/^\d(?:\s*-\s*\d){2,3}$/);
+  if (slots) return f.split('-').reduce((sum, slot) => sum + Number(slot), 0) || undefined;
+  if (/\bprn\b|as needed|when needed|when required|sos\b/.test(f) && !/\bq\d/.test(f)) return undefined;
   const interval = f.replace(/\s+/g, '').match(/(?:^|[^a-z])q(\d+)(?:-(\d+))?h|every(\d+)(?:-(\d+))?(?:hours?|hrs?|h)\b/);
   if (interval) {
     const hours = Number(interval[1] ?? interval[3]);
     if (hours > 0) return Math.max(1, Math.floor(24 / hours));
   }
-  if (/\bqid\b|four times|4 ?x|4 times/.test(f)) return 4;
-  if (/\btid\b|three times|thrice|3 ?x|3 times/.test(f)) return 3;
+  if (/\b(?:qid|qds)\b|four times|4 ?x|4 times/.test(f)) return 4;
+  if (/\b(?:tid|tds)\b|three times|thrice|3 ?x|3 times/.test(f)) return 3;
   if (/\bbid\b|\bbd\b|twice|2 ?x|2 times/.test(f)) return 2;
-  if (/\b(?:qd|od|daily|once|qhs|hs|at bedtime|nightly|every morning|qam)\b|1 ?x/.test(f)) return 1;
+  if (/\b(?:qd|od|daily|once|qhs|hs|at bedtime|at night|nightly|every morning|qam)\b|1 ?x/.test(f)) return 1;
   return undefined;
 }
 
@@ -120,13 +153,11 @@ export function toOrderItems(
     const drugName = String(row.medication_name ?? row.medication ?? '').trim();
     if (!drugName) return [];
     const dosesPerDay = parseDosesPerDay(row.frequency);
-    const fromDosage = parseDoseMg(row.dosage);
     return [
       {
         clientItemId: row.id ? String(row.id) : `${prefix}-${index}`,
         drugName,
-        // "1 tab" in the dosage field but "Amoxicillin 500mg" as the name: use the name.
-        doseMg: Number.isFinite(fromDosage) ? fromDosage : parseDoseMg(drugName),
+        doseMg: doseMgOf(drugName, row.dosage),
         route: inferRoute(row.route, row.dosage, row.instructions),
         frequency: String(row.frequency ?? '').trim() || 'unspecified',
         ...(dosesPerDay !== undefined ? { dosesPerDay } : {}),

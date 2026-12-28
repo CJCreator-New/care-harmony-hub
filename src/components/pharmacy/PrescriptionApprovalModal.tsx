@@ -12,7 +12,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { CheckCircle2, OctagonAlert, TriangleAlert } from 'lucide-react';
-import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { PrescriptionNotes } from '@/components/pharmacy/PrescriptionNotes';
 import { PrescriptionItemLines } from '@/components/pharmacy/PrescriptionSummary';
 import { OrderSafetyPanel } from '@/components/prescriptions/OrderSafetyPanel';
 import {
@@ -25,18 +26,17 @@ import {
   type PatientClinicalContext,
   type PrescriptionSafetyColumns,
 } from '@/modules/order-safety';
+import type { Prescription } from '@/lib/hooks/pharmacy';
 
 export interface PrescriptionApprovalModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  prescription: any;
+  prescription: Prescription;
+  onClose: () => void;
+  /** Saves the approval. It rejects when nothing was saved, and the dialog shows why. */
   onApprove: (data: {
-    prescriptionId: string;
     notes?: string;
     /** Pharmacist safety verification to append to the prescription's safety record. */
-    safety?: PrescriptionSafetyColumns;
-  }) => void;
-  isLoading?: boolean;
+    safety: PrescriptionSafetyColumns;
+  }) => Promise<unknown>;
 }
 
 const isUnreadableName = (name: unknown) =>
@@ -52,24 +52,21 @@ const isUnreadableName = (name: unknown) =>
  * never selected, so allergy checks always ran against an empty list).
  */
 export function PrescriptionApprovalModal({
-  open,
-  onOpenChange,
   prescription,
+  onClose,
   onApprove,
-  isLoading = false,
 }: PrescriptionApprovalModalProps) {
   const [generalNotes, setGeneralNotes] = useState('');
   const [isSigning, setIsSigning] = useState(false);
+  const [problem, setProblem] = useState<string>();
 
-  const patientId: string | undefined = prescription?.patient_id ?? prescription?.patient?.id;
   const safetyContext = usePatientClinicalContext({
-    patientId,
-    enabled: open && !!patientId,
-    excludePrescriptionId: prescription?.id,
+    patientId: prescription.patient_id,
+    excludePrescriptionId: prescription.id,
   });
 
-  const rawItems: any[] = useMemo(() => prescription?.items ?? [], [prescription?.items]);
-  const unreadableCount = rawItems.filter((i) => isUnreadableName(i?.medication_name)).length;
+  const rawItems = prescription.items;
+  const unreadableCount = rawItems.filter((i) => isUnreadableName(i.medication_name)).length;
 
   // Medication names that could not be decrypted cannot be screened: fail closed.
   const patient: PatientClinicalContext | null = useMemo(() => {
@@ -88,7 +85,7 @@ export function PrescriptionApprovalModal({
   const items = useMemo(
     () =>
       toOrderItems(
-        rawItems.filter((i) => !isUnreadableName(i?.medication_name)),
+        rawItems.filter((i) => !isUnreadableName(i.medication_name)),
         'item'
       ),
     [rawItems]
@@ -114,7 +111,7 @@ export function PrescriptionApprovalModal({
     patient,
     items: evaluatedItems,
     actingRole: 'pharmacist',
-    enabled: open,
+    enabled: true,
     isContextLoading: safetyContext.isLoading,
     contextError: safetyContext.loadError,
   });
@@ -122,10 +119,10 @@ export function PrescriptionApprovalModal({
   const priorOverrides = useMemo(
     () =>
       priorOverridesForFindings(
-        [...(prescription?.allergy_alerts ?? []), ...(prescription?.drug_interactions ?? [])],
+        [...(prescription.allergy_alerts ?? []), ...(prescription.drug_interactions ?? [])],
         safety.findings
       ),
-    [prescription?.allergy_alerts, prescription?.drug_interactions, safety.findings]
+    [prescription.allergy_alerts, prescription.drug_interactions, safety.findings]
   );
   const withoutPrescriberOverride = safety.findings.filter(
     (f) => f.requiresPhysicianOverride && !f.isHardStop && !priorOverrides[f.code]
@@ -135,8 +132,9 @@ export function PrescriptionApprovalModal({
   const allergyUnknown = safetyContext.context?.allergyStatusUnknown;
 
   const handleSubmit = async () => {
-    if (!prescription?.id || !safety.canProceed) return;
+    if (!safety.canProceed || isSigning) return;
     setIsSigning(true);
+    setProblem(undefined);
     try {
       const receipt = await safety.clearAndSign('PHARMACIST_DISPENSE');
       const notes = [
@@ -148,31 +146,24 @@ export function PrescriptionApprovalModal({
       ]
         .filter(Boolean)
         .join('\n');
-      onApprove({
-        prescriptionId: prescription.id,
+      await onApprove({
         notes: notes || undefined,
         safety: buildPrescriptionSafetyColumns(safety.findings, receipt),
       });
-      setGeneralNotes('');
     } catch (err) {
-      toast.error(
-        `Safety verification failed: ${err instanceof Error ? err.message : String(err)}`
-      );
-    } finally {
+      setProblem(err instanceof Error ? err.message : String(err));
       setIsSigning(false);
     }
   };
 
-  if (!prescription) return null;
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => !open && !isSigning && onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Pharmacist Clinical Verification & DUR Review</DialogTitle>
           <DialogDescription>
-            ADR-0004 gated approval: review allergies, interactions and dosing before releasing the
-            prescription for dispensing.
+            Read the allergies, interactions and doses. Nothing can be dispensed before you approve
+            it.
           </DialogDescription>
         </DialogHeader>
 
@@ -214,9 +205,11 @@ export function PrescriptionApprovalModal({
             </div>
           </dl>
 
+          <PrescriptionNotes notes={prescription.notes} />
+
           <section aria-labelledby="approval-items">
             <h3 id="approval-items" className="mb-2 text-sm font-semibold">
-              Prescription items ({rawItems.length})
+              Medicines ({rawItems.length})
             </h3>
             <PrescriptionItemLines
               items={rawItems.map((item) => ({
@@ -229,7 +222,7 @@ export function PrescriptionApprovalModal({
           <section aria-labelledby="approval-safety" className="space-y-3 border-t pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="approval-safety" className="text-sm font-semibold">
-                Drug Utilization Review (DUR) & Safety Screening
+                Safety checks
               </h3>
               {safety.status === 'checking' ? (
                 <Badge variant="outline">Checking…</Badge>
@@ -266,7 +259,7 @@ export function PrescriptionApprovalModal({
           </section>
 
           <div className="space-y-2">
-            <Label htmlFor="pharmacist-general-notes">Verification notes (optional)</Label>
+            <Label htmlFor="pharmacist-general-notes">Note (optional)</Label>
             <Textarea
               id="pharmacist-general-notes"
               rows={2}
@@ -274,21 +267,21 @@ export function PrescriptionApprovalModal({
               onChange={(e) => setGeneralNotes(e.target.value)}
             />
           </div>
+
+          {problem && (
+            <Alert variant="destructive">
+              <OctagonAlert aria-hidden="true" />
+              <AlertTitle>Not approved</AlertTitle>
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
+          )}
         </div>
 
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isLoading || isSigning}
-          >
+          <Button variant="outline" onClick={onClose} disabled={isSigning}>
             Cancel
           </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={!safety.canProceed}
-            loading={isLoading || isSigning}
-          >
+          <Button onClick={handleSubmit} disabled={!safety.canProceed} loading={isSigning}>
             Approve & Release to Dispense
           </Button>
         </DialogFooter>

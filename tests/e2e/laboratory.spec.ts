@@ -26,9 +26,4 @@ test.describe('Laboratory Management', () => {
     await page.goto('/laboratory?tab=results');
     await expect(page).toHaveURL(/laboratory/i);
   });
-
-  test('should open lab automation page', async ({ page }) => {
-    await page.goto('/laboratory/automation');
-    await expect(page).toHaveURL(/laboratory\/automation|access/i);
-  });
 });

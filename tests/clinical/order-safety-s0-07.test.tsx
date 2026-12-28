@@ -84,6 +84,17 @@ describe('S0-07 mapping from application records', () => {
     expect(i.route).toBe('PO');
   });
 
+  it('counts the tablets of one dose, and does not guess when the dose is ambiguous', () => {
+    const mg = (medication_name: string, dosage: string) =>
+      toOrderItems([{ medication_name, dosage, frequency: 'BD' }])[0].doseMg;
+    expect(mg('Paracetamol 500 mg', '2 tablets')).toBe(1000);
+    expect(mg('Paracetamol 500 mg', '½ tab')).toBe(250);
+    expect(mg('Paracetamol 500 mg', '1½ tablets')).toBe(750);
+    expect(mg('Paracetamol 500 mg', '1 tablet (500 mg)')).toBe(500);
+    expect(mg('Paracetamol', '2 tablets of 500 mg')).toBeNaN();
+    expect(mg('Paracetamol', '2 tablets')).toBeNaN();
+  });
+
   it('infers a route only when stated, otherwise UNSPECIFIED', () => {
     expect(inferRoute('10 units SC')).toBe('SC');
     expect(inferRoute('1 g IV')).toBe('IV');
@@ -100,6 +111,12 @@ describe('S0-07 mapping from application records', () => {
     expect(parseDosesPerDay('BID')).toBe(2);
     expect(parseDosesPerDay('once daily')).toBe(1);
     expect(parseDosesPerDay('PRN')).toBeUndefined();
+    expect(parseDosesPerDay('When needed')).toBeUndefined();
+    expect(parseDosesPerDay('At night')).toBe(1);
+    expect(parseDosesPerDay('TDS')).toBe(3);
+    expect(parseDosesPerDay('QDS')).toBe(4);
+    expect(parseDosesPerDay('1-0-1')).toBe(2);
+    expect(parseDosesPerDay('2-0-1')).toBe(3);
     expect(getDosesPerDay('q4h', 1)).toBe(6);
     expect(getDosesPerDay('q6h', 1)).toBe(4);
     expect(getDosesPerDay('q6-8h', 1)).toBe(4);

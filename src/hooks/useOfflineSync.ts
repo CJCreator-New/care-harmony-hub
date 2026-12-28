@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { format } from 'date-fns';
 import { toast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { devLog } from '@/utils/sanitize';
@@ -7,6 +8,7 @@ import {
   isOfflineReplayAllowed,
   MAX_RETRY_ATTEMPTS,
   normalizeOfflineTable,
+  toLiveVitalsRow,
   type ActionExecutor,
   type OfflineCacheKind,
   type OfflineEvent,
@@ -14,6 +16,7 @@ import {
   type SyncStatus,
 } from '@/modules/offline-store';
 import { supabase } from '@/integrations/supabase/client';
+import { registerUnsentWork } from '@/lib/session/unsentWork';
 
 /**
  * SECF-06: offline caches and the pending-write queue live in an encrypted,
@@ -32,7 +35,7 @@ export interface OfflineCache {
 }
 
 interface ReplayResult {
-  error: { message?: string } | null;
+  error: { message?: string; code?: string } | null;
 }
 
 interface ReplayQuery {
@@ -50,6 +53,46 @@ const replayClient = supabase as unknown as { from(table: string): ReplayQuery }
  * whitelisted low-risk tables are replayed; anything else fails closed and
  * stays in the encrypted queue. Payloads are never logged.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The row is there already: an earlier attempt arrived, but its answer did not. */
+const ALREADY_SAVED = '23505';
+
+/** The offline form used to ask for a "patient ID", so an old entry may hold the MRN. */
+async function patientIdFor(value: unknown): Promise<string | null> {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  if (UUID.test(value)) return value;
+  const { data } = await supabase
+    .from('patients')
+    .select('id')
+    .ilike('mrn', value.trim().replace(/[%_\\]/g, '\\$&'))
+    .limit(2);
+  return data?.length === 1 ? data[0].id : null;
+}
+
+/** `client_recorded_at` comes with supabase/migrations/20261113000001, which may not be installed. */
+const lacksDeviceTime = (error: ReplayResult['error']) =>
+  !!error?.message?.includes('client_recorded_at') &&
+  (error.code === 'PGRST204' || error.code === '42703');
+
+async function replayVitals(data: Record<string, unknown>): Promise<boolean> {
+  const row = toLiveVitalsRow(data);
+  if (!row) return true; // An old entry with no reading in it: nothing to save.
+  const patientId = await patientIdFor(row.patient_id);
+  if (!patientId) return false;
+  // `recorded_at` is when the reading was taken, so an entry sent hours later is still in order.
+  const vitals = {
+    ...row,
+    patient_id: patientId,
+    ...(row.client_recorded_at ? { recorded_at: row.client_recorded_at } : {}),
+  };
+  let { error } = await replayClient.from('vital_signs').insert(vitals);
+  if (lacksDeviceTime(error)) {
+    const { client_recorded_at: _deviceTime, ...live } = vitals as Record<string, unknown>;
+    ({ error } = await replayClient.from('vital_signs').insert(live));
+  }
+  return !error || error.code === ALREADY_SAVED;
+}
+
 const replayAction: ActionExecutor = async (action) => {
   const table = normalizeOfflineTable(action.table);
   if (!isOfflineReplayAllowed(table)) {
@@ -62,6 +105,12 @@ const replayAction: ActionExecutor = async (action) => {
   if (recordId) delete payload.id;
 
   try {
+    if (table === 'vital_signs' && action.type === 'create') {
+      const saved = await replayVitals(action.data);
+      if (!saved) devLog(`[offline-sync] replay failed for ${action.type} (${action.id})`);
+      return saved;
+    }
+
     let result: ReplayResult;
     if (action.type === 'create') {
       result = await replayClient.from(table).insert(action.data);
@@ -99,15 +148,19 @@ const notify = (event: OfflineEvent) => {
       });
       break;
     case 'queued':
-      toast({
-        title: 'Kept on this device',
-        description: 'It is sent when the connection returns.',
-      });
-      break;
+      break; // The form that kept it says so, with the patient's name.
     case 'action-too-large':
       toast({
         title: 'Not saved: too large to keep offline',
         description: 'Try again when the connection returns.',
+        variant: 'destructive',
+      });
+      break;
+    case 'queue-full':
+      toast({
+        title: 'Not saved: this device is full',
+        description:
+          'Too many changes are waiting on it. Write this one down, and connect to send them.',
         variant: 'destructive',
       });
       break;
@@ -126,10 +179,41 @@ const notify = (event: OfflineEvent) => {
       break;
     case 'persist-error':
       console.error('[offline-sync] encrypted offline storage failed');
+      if (store.getSnapshot().pendingActions.length > 0)
+        toast({
+          title: 'Keep this page open',
+          description:
+            'This device could not store your changes safely. They are lost if you close the page before they are sent.',
+          variant: 'destructive',
+        });
       break;
   }
 };
 store.onEvent(notify);
+
+/** "Vitals for Ravi Kumar": what a waiting change is, for the person who made it. */
+export const pendingActionTitle = (action: PendingAction): string => {
+  const patient = action.label || `patient ${String(action.data.patient_id ?? 'not known')}`;
+  return `${action.table === 'vital_signs' ? 'Vitals' : 'Change'} for ${patient}`;
+};
+
+let listed: { actions: PendingAction[]; titles: string[] } = { actions: [], titles: [] };
+registerUnsentWork({
+  // The same array comes back until the queue changes, as useSyncExternalStore requires.
+  list: () => {
+    const actions = store.getSnapshot().pendingActions;
+    if (actions !== listed.actions)
+      listed = {
+        actions,
+        titles: actions.map(
+          (a) => `${pendingActionTitle(a)}, ${format(a.timestamp, 'd MMM, HH:mm')}`
+        ),
+      };
+    return listed.titles;
+  },
+  send: () => store.sync(),
+  subscribe: store.subscribe,
+});
 
 export const useOfflineSync = () => {
   const { user } = useAuth();
@@ -148,9 +232,12 @@ export const useOfflineSync = () => {
   }, [userId]);
 
   const queueAction = useCallback(
-    (type: 'create' | 'update' | 'delete', table: string, data: Record<string, unknown>) => {
-      store.queueAction(type, table, data);
-    },
+    (
+      type: 'create' | 'update' | 'delete',
+      table: string,
+      data: Record<string, unknown>,
+      label?: string
+    ): boolean => store.queueAction(type, table, data, label) !== null,
     []
   );
 
@@ -160,6 +247,8 @@ export const useOfflineSync = () => {
   }, []);
 
   const syncData = useCallback(() => store.sync(), []);
+
+  const removePendingAction = useCallback((id: string) => void store.removeAction(id), []);
 
   const clearPendingActions = useCallback(() => {
     void store.clearPendingActions();
@@ -179,6 +268,7 @@ export const useOfflineSync = () => {
     queueAction,
     cacheData,
     syncData,
+    removePendingAction,
     clearPendingActions,
     pendingActionCount: snapshot.pendingActions.length,
   };

@@ -60,7 +60,6 @@ const SuppliersPage = lazy(() => import('../pages/suppliers/SuppliersPage'));
 const SchedulingPage = lazy(() => import('../pages/scheduling/SchedulingPage'));
 const NotificationsPage = lazy(() => import('../pages/notifications/NotificationsPage'));
 const DocumentsPage = lazy(() => import('../pages/documents/DocumentsPage'));
-const NurseCareProtocolsPage = lazy(() => import('../pages/nurse/NurseCareProtocolsPage'));
 const WorkflowDashboard = lazy(() => import('../pages/integration/WorkflowDashboard'));
 const DischargeWorkflowPage = lazy(() => import('../pages/workflow/DischargeWorkflowPage'));
 const NotFound = lazy(() => import('../pages/NotFound'));
@@ -246,12 +245,13 @@ export const redirectRoutes: RouteDefinition[] = [
   { path: '/admin/dashboard', element: <Navigate to="/dashboard" replace /> },
   { path: '/doctor/dashboard', element: <Navigate to="/dashboard" replace /> },
   { path: '/dashboard/nurse', element: <Navigate to="/dashboard" replace /> },
-  { path: '/patient/dashboard', element: <Navigate to="/patient/portal" replace /> },
+  { path: '/patient/dashboard', element: <Navigate to="/dashboard" replace /> },
   { path: '/pharmacy/prescriptions', element: <Navigate to="/pharmacy" replace /> },
   { path: '/prescriptions', element: <Navigate to="/pharmacy" replace /> },
   { path: '/clinical-pharmacy', element: <Navigate to="/pharmacy" replace /> },
   { path: '/pharmacy/clinical', element: <Navigate to="/pharmacy" replace /> },
   { path: '/patient/portal', element: <Navigate to="/dashboard" replace /> },
+  { path: '/nurse/protocols', element: <Navigate to="/dashboard" replace /> },
   { path: '/lab/orders', element: <Navigate to="/laboratory" replace /> },
   { path: '/lab', element: <Navigate to="/laboratory" replace /> },
   { path: '/pharmacy/inventory', element: <Navigate to="/inventory" replace /> },
@@ -516,10 +516,6 @@ export const protectedRoutes: RouteDefinition[] = [
   {
     path: '/documents',
     element: withRoleAccess(<DocumentsPage />),
-  },
-  {
-    path: '/nurse/protocols',
-    element: withRoleAccess(<NurseCareProtocolsPage />),
   },
   {
     path: '/integration/workflow',

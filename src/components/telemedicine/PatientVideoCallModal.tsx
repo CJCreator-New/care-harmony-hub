@@ -1,285 +1,106 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { useEffect } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
-import { CallControl, CallControlBar, CallHeader, CallStage } from './CallControls';
+
+import { Button } from '@/components/ui/button';
+import { CallControl, CallControlBar, CallStage, CallWindow } from './CallControls';
+import { CALL_PROBLEMS, useVideoCall } from './videoCall';
 
 interface PatientVideoCallModalProps {
-  /** Set to true to keep the component mounted and listening for incoming calls */
+  /** While true, a call about this visit appears on whatever page this is on. */
   listening: boolean;
   appointmentId: string;
   doctorName?: string;
 }
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
-};
-
+/** The patient's side of a video consultation: nothing on screen until the hospital calls. */
 export function PatientVideoCallModal({
   listening,
   appointmentId,
   doctorName,
 }: PatientVideoCallModalProps) {
-  const [open, setOpen] = useState(false);
-  const [incomingCall, setIncomingCall] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
-  const [isVideoEnabled, setIsVideoEnabled] = useState(true);
-  const [isAudioEnabled, setIsAudioEnabled] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [remoteConnected, setRemoteConnected] = useState(false);
-  const [callDuration, setCallDuration] = useState(0);
+  const { state, call } = useVideoCall(listening ? appointmentId : undefined, 'called');
+  const { phase, problem, ended } = state;
+  const caller = doctorName ? `Dr. ${doctorName}` : 'Your hospital';
+  const inCall = phase === 'starting' || phase === 'connecting' || phase === 'connected';
+  const canTryAgain = problem === 'blocked' || problem === 'no-device';
 
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
-  const signalingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
-  const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
-  const callTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const formatDuration = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const cleanup = useCallback(() => {
-    signalingChannelRef.current?.send({ type: 'broadcast', event: 'hang-up', payload: {} });
-    peerConnectionRef.current?.close();
-    peerConnectionRef.current = null;
-    if (signalingChannelRef.current) {
-      supabase.removeChannel(signalingChannelRef.current);
-      signalingChannelRef.current = null;
-    }
-    localStreamRef.current?.getTracks().forEach((t) => t.stop());
-    localStreamRef.current = null;
-    if (callTimerRef.current) {
-      clearInterval(callTimerRef.current);
-      callTimerRef.current = null;
-    }
-    pendingCandidatesRef.current = [];
-    pendingOfferRef.current = null;
-    setIsConnected(false);
-    setRemoteConnected(false);
-    setCallDuration(0);
-    setIncomingCall(false);
-    setOpen(false);
-  }, []);
-
-  // Subscribe to signaling channel and wait for incoming offer
   useEffect(() => {
-    if (!listening || !appointmentId) return;
+    if (ended === 'left') toast.info(`${caller} ended the call.`);
+    if (ended === 'missed') toast.info(`${caller} called and has hung up.`);
+  }, [ended, caller]);
 
-    const channel = supabase.channel(`telemedicine:${appointmentId}`, {
-      config: { broadcast: { self: false } },
-    });
-    signalingChannelRef.current = channel;
-
-    channel
-      .on('broadcast', { event: 'offer' }, ({ payload }) => {
-        if (payload.sdp) {
-          pendingOfferRef.current = payload.sdp as RTCSessionDescriptionInit;
-          setIncomingCall(true);
-          setOpen(true);
-        }
-      })
-      .on('broadcast', { event: 'ice-candidate' }, async ({ payload }) => {
-        if (!payload.candidate) return;
-        const pc = peerConnectionRef.current;
-        if (pc?.remoteDescription) {
-          await pc.addIceCandidate(new RTCIceCandidate(payload.candidate as RTCIceCandidateInit));
-        } else {
-          pendingCandidatesRef.current.push(payload.candidate as RTCIceCandidateInit);
-        }
-      })
-      .on('broadcast', { event: 'hang-up' }, () => {
-        toast.info('Doctor ended the call');
-        cleanup();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listening, appointmentId]);
-
-  const handleAnswerCall = async () => {
-    if (!pendingOfferRef.current || !signalingChannelRef.current) return;
-
-    try {
-      // Get local media
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      localStreamRef.current = stream;
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-
-      const pc = new RTCPeerConnection(RTC_CONFIG);
-      peerConnectionRef.current = pc;
-
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-
-      pc.ontrack = (event) => {
-        if (remoteVideoRef.current && event.streams[0]) {
-          remoteVideoRef.current.srcObject = event.streams[0];
-          setRemoteConnected(true);
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          signalingChannelRef.current?.send({
-            type: 'broadcast',
-            event: 'ice-candidate',
-            payload: { candidate: event.candidate.toJSON() },
-          });
-        }
-      };
-
-      pc.onconnectionstatechange = () => {
-        if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
-          setRemoteConnected(false);
-        }
-      };
-
-      await pc.setRemoteDescription(new RTCSessionDescription(pendingOfferRef.current));
-
-      // Drain any ICE candidates that arrived before remote description was set
-      for (const c of pendingCandidatesRef.current) {
-        await pc.addIceCandidate(new RTCIceCandidate(c));
-      }
-      pendingCandidatesRef.current = [];
-
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-
-      signalingChannelRef.current.send({
-        type: 'broadcast',
-        event: 'answer',
-        payload: { sdp: answer },
-      });
-
-      setIncomingCall(false);
-      setIsConnected(true);
-
-      callTimerRef.current = setInterval(() => {
-        setCallDuration((prev) => prev + 1);
-      }, 1000);
-
-      toast.success('Call connected');
-    } catch (error) {
-      console.error('Failed to answer call:', error);
-      toast.error('Could not join the call. Check camera/microphone permissions.');
-    }
-  };
-
-  const handleDeclineCall = () => {
-    signalingChannelRef.current?.send({ type: 'broadcast', event: 'hang-up', payload: {} });
-    setIncomingCall(false);
-    setOpen(false);
-  };
-
-  const toggleVideo = () => {
-    const track = localStreamRef.current?.getVideoTracks()[0];
-    if (track) {
-      track.enabled = !track.enabled;
-      setIsVideoEnabled(track.enabled);
-    }
-  };
-
-  const toggleAudio = () => {
-    const track = localStreamRef.current?.getAudioTracks()[0];
-    if (track) {
-      track.enabled = !track.enabled;
-      setIsAudioEnabled(track.enabled);
-    }
-  };
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      peerConnectionRef.current?.close();
-      localStreamRef.current?.getTracks().forEach((t) => t.stop());
-      if (signalingChannelRef.current) supabase.removeChannel(signalingChannelRef.current);
-      if (callTimerRef.current) clearInterval(callTimerRef.current);
-    };
-  }, []);
-
+  if (phase === 'idle') return null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) cleanup();
-      }}
+    <CallWindow
+      description={caller}
+      connectedAt={state.connectedAt}
+      keepOpen={phase !== 'failed'}
+      onClose={() => call.current?.hangUp()}
     >
-      <DialogContent
-        className={`dark flex flex-col gap-0 bg-card p-0 text-foreground sm:pb-0 ${
-          isFullscreen
-            ? 'h-full sm:h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)]'
-            : 'sm:max-w-3xl'
-        }`}
-      >
-        <CallHeader
-          description={doctorName ? `Dr. ${doctorName}` : 'Video call with your doctor'}
-          duration={isConnected ? formatDuration(callDuration) : undefined}
-          isFullscreen={isFullscreen}
-          onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
-        />
-
-        {incomingCall && !isConnected && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-6 border-t px-6 py-16 text-center">
-            <div role="alert">
-              <h3 className="text-xl font-semibold">Incoming Video Call</h3>
-              <p className="mt-1 text-muted-foreground">
-                {doctorName ? `Dr. ${doctorName}` : 'Your doctor'} is calling
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-6">
-              <Button size="xl" onClick={handleAnswerCall} data-primary-action="true">
-                <Phone aria-hidden="true" />
-                Answer
-              </Button>
-              <Button size="xl" variant="destructive" onClick={handleDeclineCall}>
-                <PhoneOff aria-hidden="true" />
-                Decline
-              </Button>
-            </div>
-            <p className="max-w-[44ch] text-sm text-muted-foreground">
-              Your browser asks for your camera and microphone when you answer. Choose Allow.
-            </p>
+      {inCall ? (
+        <>
+          <div className="flex min-h-0 flex-1 border-t p-4">
+            <CallStage
+              remote={state.remote}
+              local={state.local}
+              isVideoEnabled={state.cameraOn}
+              isConnected={phase === 'connected'}
+              waiting={
+                <p className="text-lg font-medium">
+                  {phase === 'starting'
+                    ? 'Choose Allow when your browser asks for the camera and microphone'
+                    : state.connectedAt
+                      ? 'The line dropped. Connecting again…'
+                      : 'Connecting…'}
+                </p>
+              }
+            />
           </div>
-        )}
-
-        {isConnected && (
-          <>
-            <div className="flex min-h-0 flex-1 border-t p-4">
-              <CallStage
-                remoteVideoRef={remoteVideoRef}
-                localVideoRef={localVideoRef}
-                remoteConnected={remoteConnected}
-                isVideoEnabled={isVideoEnabled}
-                waiting={<p className="text-lg font-medium">Connecting to doctor…</p>}
-              />
-            </div>
-            <CallControlBar onEndCall={cleanup}>
-              <CallControl
-                icon={isAudioEnabled ? Mic : MicOff}
-                label={isAudioEnabled ? 'Mute' : 'Unmute'}
-                active={!isAudioEnabled}
-                onClick={toggleAudio}
-              />
-              <CallControl
-                icon={isVideoEnabled ? Video : VideoOff}
-                label={isVideoEnabled ? 'Stop video' : 'Start video'}
-                active={!isVideoEnabled}
-                onClick={toggleVideo}
-              />
-            </CallControlBar>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          <CallControlBar onEndCall={() => call.current?.hangUp()}>
+            <CallControl
+              icon={state.micOn ? Mic : MicOff}
+              label={state.micOn ? 'Mute' : 'Unmute'}
+              active={!state.micOn}
+              onClick={() => call.current?.setMic(!state.micOn)}
+            />
+            <CallControl
+              icon={state.cameraOn ? Video : VideoOff}
+              label={state.cameraOn ? 'Stop video' : 'Start video'}
+              active={!state.cameraOn}
+              disabled={!state.local?.getVideoTracks().length}
+              onClick={() => call.current?.setCamera(!state.cameraOn)}
+            />
+          </CallControlBar>
+        </>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 border-t px-6 py-16 text-center">
+          <p role="alert" className="max-w-[44ch] text-xl font-semibold">
+            {problem ? CALL_PROBLEMS[problem] : `${caller} is calling`}
+          </p>
+          <div className="flex flex-wrap justify-center gap-4">
+            {(!problem || canTryAgain) && (
+              <Button size="xl" onClick={() => void call.current?.start()}>
+                <Phone aria-hidden="true" />
+                {problem ? 'Try again' : 'Answer'}
+              </Button>
+            )}
+            <Button
+              size="xl"
+              variant={problem ? 'outline' : 'destructive'}
+              onClick={() => call.current?.hangUp()}
+            >
+              {!problem && <PhoneOff aria-hidden="true" />}
+              {problem ? 'Close' : 'Decline'}
+            </Button>
+          </div>
+          <p className="max-w-[44ch] text-sm text-muted-foreground">
+            {problem === 'no-connection'
+              ? 'Keep this page open. The hospital can call you again, or phone you.'
+              : 'Your browser asks for your camera and microphone. Choose Allow.'}
+          </p>
+        </div>
+      )}
+    </CallWindow>
   );
 }

@@ -28,6 +28,7 @@ import {
   useMessageContacts,
   Message,
 } from '@/hooks/useSecureMessaging';
+import { getRoleLabel, type UserRole } from '@/types/rbac';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -73,7 +74,7 @@ export default function PatientMessagesPage() {
     if (!acc.has(otherId)) {
       acc.set(otherId, {
         contactId: otherId,
-        contactName: otherName ? `${otherName.first_name} ${otherName.last_name}` : 'Unknown',
+        contactName: otherName ? `${otherName.first_name} ${otherName.last_name}` : 'The hospital',
         lastMessage: msg,
         unreadCount: 0,
       });
@@ -111,22 +112,29 @@ export default function PatientMessagesPage() {
   const handleSendMessage = async () => {
     if (!newMessage.trim() || !selectedContactId) return;
 
-    await sendMessage.mutateAsync({
-      recipient_id: selectedContactId,
-      content: newMessage.trim(),
-    });
-
+    try {
+      await sendMessage.mutateAsync({
+        recipient_id: selectedContactId,
+        content: newMessage.trim(),
+      });
+    } catch {
+      return; // The hook says that it was not sent. The text stays in the box.
+    }
     setNewMessage('');
   };
 
   const handleStartNewConversation = async () => {
     if (!newConvoRecipient || !newConvoMessage.trim()) return;
 
-    await sendMessage.mutateAsync({
-      recipient_id: newConvoRecipient,
-      subject: newConvoSubject || undefined,
-      content: newConvoMessage.trim(),
-    });
+    try {
+      await sendMessage.mutateAsync({
+        recipient_id: newConvoRecipient,
+        subject: newConvoSubject || undefined,
+        content: newConvoMessage.trim(),
+      });
+    } catch {
+      return; // The hook says that it was not sent. The dialog stays open with the text.
+    }
 
     setIsNewMessageDialogOpen(false);
     setNewConvoRecipient('');
@@ -137,13 +145,17 @@ export default function PatientMessagesPage() {
 
   const conversationsList = Array.from(conversations.values());
   const unreadTotal = conversationsList.reduce((sum, convo) => sum + convo.unreadCount, 0);
-  const contactOptions = contacts.map((contact: any) => ({
+  const contactOptions = contacts.map((contact) => ({
     value: contact.user_id,
-    label: `${contact.first_name} ${contact.last_name}`,
+    label: `${contact.first_name} ${contact.last_name}, ${getRoleLabel(contact.role as UserRole).toLowerCase()}`,
   }));
+  const nameOf = (userId: string) => {
+    const contact = contacts.find((person) => person.user_id === userId);
+    return contact && `${contact.first_name} ${contact.last_name}`;
+  };
   const selectedName = selectedContactId
     ? (conversations.get(selectedContactId)?.contactName ??
-      contactOptions.find((option) => option.value === selectedContactId)?.label ??
+      nameOf(selectedContactId) ??
       'Conversation')
     : null;
 
@@ -342,7 +354,9 @@ export default function PatientMessagesPage() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>New message</DialogTitle>
-              <DialogDescription>Write to someone in your care team..</DialogDescription>
+              <DialogDescription>
+                Write to someone in your care team. In an emergency call 112 or 108.
+              </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">

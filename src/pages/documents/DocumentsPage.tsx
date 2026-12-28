@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { DataError } from '@/components/common/DataStatus';
@@ -21,14 +21,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useAuth } from '@/contexts/AuthContext';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useDocumentUpload } from '@/hooks/useDocumentUpload';
 
 const DocumentsPage = () => {
-  const { profile } = useAuth();
-  const queryClient = useQueryClient();
-  const { documents, documentsByType, isLoading } = useDocuments();
+  const { canRead, documents, documentsByType, isLoading, isError, refetch } = useDocuments();
   const { getDocumentUrl, deleteDocument: deleteDocumentWithStorage } = useDocumentUpload();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,25 +60,18 @@ const DocumentsPage = () => {
 
   const handleDownloadDocument = async (doc: ClinicalDocument) => {
     const url = await getDocumentUrl(doc.file_path);
-    if (url) {
-      const link = window.document.createElement('a');
-      link.href = url;
-      link.download = doc.file_name;
-      link.click();
+    if (!url) {
+      toast.error(`${doc.file_name} did not download. Try again.`);
+      return;
     }
+    const link = window.document.createElement('a');
+    link.href = url;
+    link.download = doc.file_name;
+    link.click();
   };
 
-  // The hook gives no error flag: settled without data, for a known hospital, means it failed.
-  const loadFailed = !documents && !isLoading && !!profile?.hospital_id;
-
   const renderList = () => {
-    if (loadFailed)
-      return (
-        <DataError
-          resource="documents"
-          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['documents'] })}
-        />
-      );
+    if (isError) return <DataError resource="documents" onRetry={() => void refetch()} />;
     if (!documents)
       return (
         <div role="status" aria-label="Loading documents" className="surface divide-y">
@@ -135,6 +125,33 @@ const DocumentsPage = () => {
     );
   };
 
+  const uploadButton = (
+    <Button onClick={() => setIsUploadModalOpen(true)}>
+      <Upload />
+      Upload document
+    </Button>
+  );
+  const uploadDialog = (
+    <UploadDocumentModal open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen} />
+  );
+
+  if (!canRead)
+    return (
+      <DashboardLayout>
+        <div className="space-y-6">
+          <PageHeader title="Documents" />
+          <EmptyState
+            icon={FolderOpen}
+            className="surface"
+            title="Add a document to a patient's record"
+            description="You can add documents here, and doctors, nurses and administrators open them."
+            action={uploadButton}
+          />
+        </div>
+        {uploadDialog}
+      </DashboardLayout>
+    );
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -146,12 +163,7 @@ const DocumentsPage = () => {
               : undefined
           }
           descriptionPending={isLoading}
-          actions={
-            <Button onClick={() => setIsUploadModalOpen(true)}>
-              <Upload />
-              Upload document
-            </Button>
-          }
+          actions={uploadButton}
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -183,7 +195,7 @@ const DocumentsPage = () => {
         {renderList()}
       </div>
 
-      <UploadDocumentModal open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen} />
+      {uploadDialog}
 
       <DocumentViewer
         document={selectedDocument}
@@ -203,8 +215,10 @@ const DocumentsPage = () => {
         confirmLabel="Delete document"
         requireReason={false}
         onConfirm={async () => {
-          if (documentToDelete)
-            await deleteDocumentWithStorage(documentToDelete.id, documentToDelete.file_path);
+          if (!documentToDelete) return;
+          const { id, file_path } = documentToDelete;
+          // The hook says what went wrong. Throwing keeps the question open.
+          if (!(await deleteDocumentWithStorage(id, file_path))) throw new Error('Not deleted');
         }}
       />
     </DashboardLayout>

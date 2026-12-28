@@ -19,6 +19,26 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
+/** One place, one name: the heading, the last breadcrumb and the browser tab agree. */
+for (const [name, role, path] of PAGES.filter(([, role]) => role)) {
+  test(`${name} has one name`, async ({ page }) => {
+    await openAs(page, role, path);
+    await settle(page);
+    const crumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+    const last = (await crumb.locator('[aria-current="page"]').last().innerText()).trim();
+    // The first screen greets the role ("Nursing"); it is called Dashboard in the menu.
+    if (last !== 'Dashboard') await expect(page.locator('h1')).toHaveText(last);
+    // A page about one patient has their name as heading, and keeps it out of the browser tab.
+    if (/\/[\da-f-]{36}$/.test(path)) {
+      await expect(page).toHaveTitle(/^(Patient record|Consultation) \|/);
+      return;
+    }
+    await expect(page).toHaveTitle(
+      new RegExp(`^${last.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`)
+    );
+  });
+}
+
 /** Front-loading: in a list of controls, the words that tell two rows apart must be in the name. */
 for (const [name, role, path] of PAGES) {
   test(`${name} names every control, and no two rows alike`, async ({ page }) => {

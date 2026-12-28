@@ -1,5 +1,6 @@
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Phone } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,17 +15,22 @@ import {
   formatClock,
   formatDate,
   formatDay,
-  isUnlinked,
   nextVisits,
+  waitingRequests,
 } from '@/components/patient/patientFormat';
-import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
+import { medicinesToTake } from '@/components/patient/medicinesToTake';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { RequestAppointmentModal } from '@/components/patient/RequestAppointmentModal';
 import {
   usePatientProfile,
   usePatientAppointments,
   usePatientPrescriptions,
   usePatientLabResults,
 } from '@/lib/hooks/patients';
-import { type PrescriptionItem } from '@/lib/hooks/pharmacy';
+import { isVideoVisit } from '@/components/telemedicine/videoVisit';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
+import { usePatientAppointmentRequests } from '@/lib/hooks/appointments';
+import { useUnreadMessagesCount } from '@/hooks/useSecureMessaging';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
 
 interface RecordSectionProps {
@@ -35,9 +41,8 @@ interface RecordSectionProps {
   isError: boolean;
   onRetry: () => void;
   isEmpty: boolean;
-  empty: string;
-  emptyAction?: React.ReactNode;
-  children: React.ReactNode;
+  empty: ReactNode;
+  children: ReactNode;
 }
 
 /** One list from the record, with its own loading, failed and empty state. */
@@ -50,7 +55,6 @@ function RecordSection({
   onRetry,
   isEmpty,
   empty,
-  emptyAction,
   children,
 }: RecordSectionProps) {
   return (
@@ -75,10 +79,7 @@ function RecordSection({
           <Skeleton className="h-5 w-3/4" />
         </div>
       ) : isEmpty ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-6">
-          <p className="text-muted-foreground">{empty}</p>
-          {emptyAction}
-        </div>
+        <div className="px-4 py-6 text-muted-foreground">{empty}</div>
       ) : (
         <ul className="divide-y">{children}</ul>
       )}
@@ -86,89 +87,79 @@ function RecordSection({
   );
 }
 
+/** One thing the patient can do, with what to expect from it. */
+function Action({
+  title,
+  children,
+  button,
+}: {
+  title: string;
+  children: ReactNode;
+  button: ReactNode;
+}) {
+  return (
+    <section className="surface flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+      <div className="min-w-0 flex-[1_1_14rem]">
+        <h2 className="text-base font-semibold">{title}</h2>
+        <p className="text-muted-foreground">{children}</p>
+      </div>
+      {button}
+    </section>
+  );
+}
+
+const RESULTS_SHOWN = 3;
+
 export function PatientDashboard() {
-  const { profile: patientProfile } = usePatientProfile();
-  const {
-    appointments = [],
-    loading: appointmentsLoading,
-    error: appointmentsError,
-    refetch: refetchAppointments,
-  } = usePatientAppointments();
-  const {
-    prescriptions = [],
-    loading: prescriptionsLoading,
-    error: prescriptionsError,
-    refetch: refetchPrescriptions,
-  } = usePatientPrescriptions();
-  const {
-    labResults = [],
-    loading: labLoading,
-    error: labError,
-    refetch: refetchLabResults,
-  } = usePatientLabResults();
+  const [isRequesting, setIsRequesting] = useState(false);
+  const { profile } = usePatientProfile();
+  const visits = usePatientAppointments();
+  const requests = usePatientAppointmentRequests();
+  const medicines = usePatientPrescriptions();
+  const labs = usePatientLabResults();
+  const unread = useUnreadMessagesCount();
 
-  // Records are "up to date" only when every source loaded successfully.
-  const recordsError = Boolean(appointmentsError || prescriptionsError || labError);
-  const unlinked = [appointmentsError, prescriptionsError, labError].some(isUnlinked);
-  const recordsLoading = appointmentsLoading || prescriptionsLoading || labLoading;
-  const retryRecords = () => {
-    void refetchAppointments();
-    void refetchPrescriptions();
-    void refetchLabResults();
-  };
+  const blocked = [visits.error, medicines.error, labs.error].find(hasNoAccess);
 
-  const [nextVisit, ...laterVisits] = nextVisits(appointments).slice(0, 3);
-  const activePrescriptions = prescriptions.filter((p) => p.status === 'pending').slice(0, 3);
-  const recentLabResults = labResults.filter((l) => l.status === 'completed').slice(0, 3);
+  const [nextVisit, ...laterVisits] = nextVisits(visits.appointments).slice(0, 3);
+  const waiting = waitingRequests(requests.appointmentRequests ?? []);
+  const { toTake, toCollect } = medicinesToTake(medicines.prescriptions);
+  const results = labs.labResults
+    .filter((order) => order.status === 'completed')
+    .sort((a, b) => (b.completed_at ?? b.ordered_at).localeCompare(a.completed_at ?? a.ordered_at))
+    .slice(0, RESULTS_SHOWN);
 
   return (
     <DashboardPageTransition className="space-y-6 text-base">
       <DashboardSection>
         <PageHeader
           title="My care"
-          description={recordsError ? undefined : 'All records up to date'}
-          descriptionPending={recordsLoading}
           meta={
-            patientProfile?.mrn && (
-              <span className="identifier text-muted-foreground">{patientProfile.mrn}</span>
-            )
-          }
-          actions={
-            <Button variant="outline" asChild>
-              <Link to="/patient/messages">Message your care team</Link>
-            </Button>
+            profile?.mrn && <span className="identifier text-muted-foreground">{profile.mrn}</span>
           }
         />
       </DashboardSection>
 
-      {recordsError && (
+      {blocked ? (
         <DashboardSection>
-          {unlinked ? (
-            <UnlinkedSignIn />
-          ) : (
-            <DataError resource="your health records" onRetry={retryRecords} />
-          )}
+          <NoAccess error={blocked} />
         </DashboardSection>
-      )}
-
-      {!unlinked && (
+      ) : (
         <DashboardSection>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="lg:col-span-2">
+          <div className="grid grid-cols-1 gap-4 max-lg:load-in-order lg:grid-cols-2">
+            <div className="min-w-0 lg:col-span-2">
               <RecordSection
-                title="Next appointment"
+                title="Next visit"
                 to="/patient/appointments"
-                resource="upcoming appointments"
-                isLoading={appointmentsLoading}
-                isError={Boolean(appointmentsError)}
-                onRetry={() => void refetchAppointments()}
-                isEmpty={!nextVisit}
-                empty="No upcoming appointments"
-                emptyAction={
-                  <Button asChild>
-                    <Link to="/patient/appointments">Request an appointment</Link>
-                  </Button>
-                }
+                resource="your visits"
+                isLoading={visits.loading || requests.isLoading}
+                isError={Boolean(visits.error || requests.error)}
+                onRetry={() => {
+                  if (visits.error) void visits.refetch();
+                  if (requests.error) void requests.refetch();
+                }}
+                isEmpty={!nextVisit && waiting.length === 0}
+                empty="No visit is booked. You can request one below."
               >
                 {nextVisit && (
                   <li className="space-y-1 p-4">
@@ -195,6 +186,15 @@ export function PatientDashboard() {
                         Reason: {nextVisit.reason_for_visit}
                       </p>
                     )}
+                    {isVideoVisit(nextVisit.appointment_type) && (
+                      <p className="mt-1">
+                        This is a video visit. Open{' '}
+                        <Link to="/patient/appointments" className="font-medium underline">
+                          your visits
+                        </Link>{' '}
+                        a few minutes before the time: the doctor calls you there.
+                      </p>
+                    )}
                   </li>
                 )}
                 {laterVisits.map((visit) => (
@@ -202,68 +202,135 @@ export function PatientDashboard() {
                     <VisitSummary visit={visit} />
                   </li>
                 ))}
+                {waiting.map((request) => (
+                  <li key={request.id} className="p-4">
+                    <p className="break-words">
+                      You asked for {formatDay(request.preferred_date)}
+                      {request.preferred_time && <>, {formatClock(request.preferred_time)}</>}.
+                    </p>
+                    <p className="text-muted-foreground">
+                      This is not booked yet. The front desk has to confirm it.
+                    </p>
+                  </li>
+                ))}
               </RecordSection>
             </div>
 
             <RecordSection
-              title="Medicines to be dispensed"
+              title="What to take"
               to="/patient/prescriptions"
-              resource="active prescriptions"
-              isLoading={prescriptionsLoading}
-              isError={Boolean(prescriptionsError)}
-              onRetry={() => void refetchPrescriptions()}
-              isEmpty={activePrescriptions.length === 0}
-              empty="No active prescriptions"
+              resource="your medicines"
+              isLoading={medicines.loading}
+              isError={Boolean(medicines.error)}
+              onRetry={() => void medicines.refetch()}
+              isEmpty={toTake.length === 0 && toCollect.length === 0}
+              empty="No medicines to take now."
             >
-              {activePrescriptions.map((rx) => (
-                <li key={rx.id} className="space-y-3 p-4">
-                  <p className="text-sm text-muted-foreground">
-                    Prescribed {formatDate(rx.created_at)}
+              {toTake.map(({ item, givenAt }) => (
+                <li key={item.id} className="p-4">
+                  <MedicineDirections item={item} note={`Given on ${formatDate(givenAt)}`} />
+                </li>
+              ))}
+              {toCollect.length > 0 && (
+                <li className="p-4">
+                  <p className="font-semibold">Still at the pharmacy</p>
+                  <p className="break-words">
+                    {toCollect.map((item) => item.medication_name).join(', ')}
                   </p>
-                  {rx.items.slice(0, 2).map((item: PrescriptionItem) => (
-                    <MedicineDirections key={item.id} item={item} />
-                  ))}
-                  {rx.items.length > 2 && (
-                    <p className="text-muted-foreground">
-                      {rx.items.length - 2} more in this prescription
+                  <p className="text-muted-foreground">
+                    How to take {toCollect.length === 1 ? 'it' : 'them'} will show here once the
+                    pharmacy has given {toCollect.length === 1 ? 'it' : 'them'} to you.
+                  </p>
+                </li>
+              )}
+              {toTake.length > 0 && (
+                <li className="p-4 text-muted-foreground">
+                  Not sure about a medicine? Ask the care team before you stop or change it.
+                </li>
+              )}
+            </RecordSection>
+
+            <RecordSection
+              title="New results"
+              to="/patient/lab-results"
+              resource="your lab results"
+              isLoading={labs.loading}
+              isError={Boolean(labs.error)}
+              onRetry={() => void labs.refetch()}
+              isEmpty={results.length === 0}
+              empty="No results yet."
+            >
+              {results.map((order) => (
+                <li
+                  key={order.id}
+                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">{order.test_name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Result from {formatDate(order.completed_at ?? order.ordered_at)}
                     </p>
-                  )}
+                  </div>
+                  {order.is_critical && <Badge variant="destructive">Outside range</Badge>}
                 </li>
               ))}
             </RecordSection>
 
-            <RecordSection
-              title="Latest lab results"
-              to="/patient/lab-results"
-              resource="lab results"
-              isLoading={labLoading}
-              isError={Boolean(labError)}
-              onRetry={() => void refetchLabResults()}
-              isEmpty={recentLabResults.length === 0}
-              empty="No lab results available"
+            <Action
+              title="Message the care team"
+              button={
+                <Button variant="outline" asChild>
+                  <Link to="/patient/messages">Open messages</Link>
+                </Button>
+              }
             >
-              {recentLabResults.map((lab) => (
-                <li
-                  key={lab.id}
-                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold">{lab.test_name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {lab.test_category ? `${lab.test_category}, ` : ''}
-                      {formatDate(lab.completed_at ?? lab.ordered_at)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {lab.is_critical && <Badge variant="destructive">Outside range</Badge>}
-                    <PatientStatusBadge kind="lab" status={lab.status} />
-                  </div>
-                </li>
-              ))}
-            </RecordSection>
+              {unread.isError
+                ? 'We could not check for new messages.'
+                : unread.data
+                  ? `${unread.data} new ${unread.data === 1 ? 'message' : 'messages'} for you.`
+                  : 'Ask about a medicine, a result or a visit.'}
+            </Action>
+
+            <Action
+              title="Request a visit"
+              button={<Button onClick={() => setIsRequesting(true)}>Request a visit</Button>}
+            >
+              Choose a day and time. The front desk confirms it.
+            </Action>
           </div>
         </DashboardSection>
       )}
+
+      <DashboardSection>
+        <EmergencyNumbers />
+      </DashboardSection>
+
+      <RequestAppointmentModal open={isRequesting} onOpenChange={setIsRequesting} />
     </DashboardPageTransition>
+  );
+}
+
+/** Always on the page, also when the record cannot be shown. */
+function EmergencyNumbers() {
+  return (
+    <section
+      aria-label="Emergency"
+      className="surface flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4"
+    >
+      <p>
+        <span className="font-semibold">Emergency?</span> Call 112 or 108. Do not wait for an answer
+        here.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {['112', '108'].map((number) => (
+          <Button key={number} variant="outline" asChild>
+            <a href={`tel:${number}`}>
+              <Phone aria-hidden="true" />
+              Call {number}
+            </a>
+          </Button>
+        ))}
+      </div>
+    </section>
   );
 }

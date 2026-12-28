@@ -1,16 +1,19 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -18,148 +21,193 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { fullName } from '@/components/patients/patientFormat';
+import {
+  doseProblem,
+  useRecordDose,
+  type Administration,
+  type DoseOrder,
+} from '@/hooks/useMedicationAdministration';
 import { DoseSummary } from './DoseSummary';
-import { toast } from 'sonner';
+import { OUTCOMES, type Outcome } from './doseEntry';
+import { useKeptWhileClosing } from './useKeptWhileClosing';
 
-export interface PRNEffectivenessModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  administrationRecord: any;
-  patient: any;
-  onRecordOutcome: (data: {
-    administrationId: string;
-    postDoseScore: string;
-    outcomeResponse: 'effective' | 'partially_effective' | 'ineffective' | 'adverse_reaction';
-    outcomeNotes?: string;
-  }) => Promise<void>;
-  isLoading?: boolean;
+export interface DoseToReassess {
+  order: DoseOrder;
+  dose: Administration;
 }
 
+/** How an as-needed dose worked. Saved as a record of its own, next to the dose. */
 export function PRNEffectivenessModal({
-  open,
-  onOpenChange,
-  administrationRecord,
-  patient,
-  onRecordOutcome,
-  isLoading = false,
-}: PRNEffectivenessModalProps) {
-  const [postDoseScore, setPostDoseScore] = useState('');
-  const [outcomeResponse, setOutcomeResponse] = useState<
-    'effective' | 'partially_effective' | 'ineffective' | 'adverse_reaction'
-  >('effective');
-  const [outcomeNotes, setOutcomeNotes] = useState('');
+  target,
+  onClose,
+}: {
+  target: DoseToReassess | null;
+  onClose: () => void;
+}) {
+  const shown = useKeptWhileClosing(target, !!target);
+  const hasInput = useRef(false);
 
-  useEffect(() => {
-    if (open) {
-      setPostDoseScore('');
-      setOutcomeResponse('effective');
-      setOutcomeNotes('');
-    }
-  }, [open]);
+  return (
+    <Dialog open={!!target} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent onInteractOutside={(event) => hasInput.current && event.preventDefault()}>
+        {shown && (
+          <ReassessForm
+            key={shown.dose.id}
+            {...shown}
+            onInput={(typed) => {
+              hasInput.current = typed;
+            }}
+            onClose={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-  if (!administrationRecord || !patient) return null;
+function ReassessForm({
+  order,
+  dose,
+  onInput,
+  onClose,
+}: DoseToReassess & { onInput: (typed: boolean) => void; onClose: () => void }) {
+  const recordDose = useRecordDose();
+  const [recordId] = useState(() => crypto.randomUUID());
+  const [score, setScore] = useState('');
+  const [outcome, setOutcome] = useState<Outcome | ''>('');
+  const [remarks, setRemarks] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const givenAt = format(new Date(dose.administered_at), 'd MMM, HH:mm');
 
-  const handleSubmit = async () => {
-    if (!postDoseScore.trim()) {
-      toast.error('Record the post-administration symptom/pain score.');
+  const save = async () => {
+    if (!outcome) return;
+    setProblem(null);
+    try {
+      await recordDose.mutateAsync({
+        id: recordId,
+        order,
+        status: 'reassessed',
+        route: dose.route,
+        notes: [
+          `After the dose given ${givenAt}: ${score.trim()}.`,
+          `${OUTCOMES[outcome]}.`,
+          remarks.trim(),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    } catch (error) {
+      setProblem(doseProblem(error));
       return;
     }
-
-    await onRecordOutcome({
-      administrationId: administrationRecord.id,
-      postDoseScore: postDoseScore.trim(),
-      outcomeResponse,
-      outcomeNotes: outcomeNotes.trim() || undefined,
+    toast.success(`Reassessment saved for ${fullName(order.patient)}`, {
+      description:
+        outcome === 'adverse_reaction' ? 'No notice was sent. Call the doctor.' : undefined,
     });
+    onInput(false);
+    onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Reassess PRN dose</DialogTitle>
-          <DialogDescription>Record how the patient responded to the dose.</DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle>Reassess PRN dose</DialogTitle>
+        <DialogDescription>Record how the patient responded to the dose.</DialogDescription>
+      </DialogHeader>
 
-        <DoseSummary
-          patient={patient}
-          medicationName={administrationRecord.medication_name}
-          dosage={administrationRecord.dosage}
+      <DoseSummary
+        patient={order.patient}
+        medicationName={dose.medication_name}
+        dosage={dose.dosage}
+      >
+        <p className="break-words text-sm">
+          Given {givenAt}. {dose.notes}
+        </p>
+      </DoseSummary>
+
+      <div className="space-y-2">
+        <Label htmlFor="post-score">Symptom score now *</Label>
+        <Input
+          id="post-score"
+          value={score}
+          onChange={(event) => {
+            setScore(event.target.value);
+            onInput(true);
+          }}
+          aria-required="true"
+          aria-describedby="post-score-hint"
+        />
+        <p id="post-score-hint" className="text-sm text-muted-foreground">
+          For example: pain 2/10 (mild), nausea resolved, temp 37.1 °C.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="prn-outcome">Response *</Label>
+        <Select
+          value={outcome}
+          onValueChange={(next) => {
+            setOutcome(next as Outcome);
+            onInput(true);
+          }}
         >
-          {administrationRecord.notes && (
-            <p className="break-words text-sm">Baseline note: {administrationRecord.notes}</p>
-          )}
-        </DoseSummary>
-
-        <div className="space-y-2">
-          <Label htmlFor="post-score">Symptom score now *</Label>
-          <Input
-            id="post-score"
-            value={postDoseScore}
-            onChange={(e) => setPostDoseScore(e.target.value)}
-            aria-required="true"
-            aria-describedby="post-score-hint"
-          />
-          <p id="post-score-hint" className="text-sm text-muted-foreground">
-            For example: pain 2/10 (mild), nausea resolved, temp 37.1 °C.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="prn-outcome">Response *</Label>
-          <Select value={outcomeResponse} onValueChange={(val: any) => setOutcomeResponse(val)}>
-            <SelectTrigger
-              id="prn-outcome"
-              className="h-auto min-h-9 text-left touch:min-h-11 [&>span]:line-clamp-none [&>span]:whitespace-normal"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="effective">
-                Effective — Significant Relief (&gt; 50% improvement)
+          <SelectTrigger id="prn-outcome" aria-required="true">
+            <SelectValue placeholder="Choose the response" />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(OUTCOMES).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
               </SelectItem>
-              <SelectItem value="partially_effective">
-                Partially Effective — Mild Relief (Acceptable)
-              </SelectItem>
-              <SelectItem value="ineffective">
-                Ineffective — Refractory (No Change in Symptoms)
-              </SelectItem>
-              <SelectItem value="adverse_reaction">
-                Adverse Reaction / Excessive Sedation
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="outcome-notes">Remarks</Label>
-          <Textarea
-            id="outcome-notes"
-            value={outcomeNotes}
-            onChange={(e) => setOutcomeNotes(e.target.value)}
-            rows={2}
-          />
-        </div>
+      {outcome === 'adverse_reaction' && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription className="font-semibold">
+            Call the doctor now. This form does not send a notice.
+          </AlertDescription>
+        </Alert>
+      )}
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isLoading}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            onClick={handleSubmit}
-            loading={isLoading}
-            disabled={!postDoseScore.trim()}
-          >
-            Save reassessment
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-2">
+        <Label htmlFor="outcome-notes">Remarks (optional)</Label>
+        <Textarea
+          id="outcome-notes"
+          value={remarks}
+          onChange={(event) => {
+            setRemarks(event.target.value);
+            onInput(true);
+          }}
+          rows={2}
+          maxLength={1000}
+        />
+      </div>
+
+      {problem && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{problem}</AlertDescription>
+        </Alert>
+      )}
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={recordDose.isPending}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => void save()}
+          loading={recordDose.isPending}
+          disabled={!score.trim() || !outcome}
+        >
+          Save reassessment
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

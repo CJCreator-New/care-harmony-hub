@@ -1,14 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkflowMetricsDashboard } from '@/components/workflow/WorkflowMetricsDashboard';
-import { useBottleneckDetection } from '@/hooks/useBottleneckDetection';
 import { useWorkflowMetrics, useWorkflowStages } from '@/hooks/useWorkflowMetrics';
 
 vi.mock('@/hooks/useWorkflowMetrics', () => ({
   useWorkflowMetrics: vi.fn(),
   useWorkflowStages: vi.fn(),
 }));
-vi.mock('@/hooks/useBottleneckDetection', () => ({ useBottleneckDetection: vi.fn() }));
 
 const metrics = {
   checkInToNurse: 0,
@@ -25,9 +23,8 @@ const setMetrics = (value: object) =>
 
 describe('WorkflowMetricsDashboard', () => {
   beforeEach(() => {
-    vi.mocked(useBottleneckDetection).mockReturnValue({ data: [], isError: false } as never);
     vi.mocked(useWorkflowStages).mockReturnValue([
-      { stage: 'Check-in to Nurse', avgTime: 0, target: 10, status: 'good', timedRecords: 3 },
+      { stage: 'Check-in to being seen', avgTime: 0, target: 10, status: 'good', timedRecords: 3 },
       { stage: 'Lab Turnaround', avgTime: 0, target: 60, status: 'good', timedRecords: 0 },
     ]);
   });

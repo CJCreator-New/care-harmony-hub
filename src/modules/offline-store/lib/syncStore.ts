@@ -59,7 +59,18 @@ export interface OfflineSyncStore {
   open(userId: string): Promise<void>;
   /** Clears memory, deletes every record, the key and the database. */
   wipe(): Promise<void>;
-  queueAction(type: PendingActionType, table: string, data: Record<string, unknown>): PendingAction | null;
+  /**
+   * Keeps a write until the server accepts it. Returns null, with an event that says why, when it
+   * could not be kept. `label` is what a person sees in the waiting list, such as the patient.
+   */
+  queueAction(
+    type: PendingActionType,
+    table: string,
+    data: Record<string, unknown>,
+    label?: string
+  ): PendingAction | null;
+  /** Removes one waiting write, at the person's explicit request. */
+  removeAction(id: string): Promise<void>;
   cacheData(kind: OfflineCacheKind, data: Record<string, unknown>): void;
   sync(): Promise<void>;
   clearPendingActions(): Promise<void>;
@@ -142,13 +153,9 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
           for (const id of ids) await removeNow(id);
         });
 
-  /** Applies size limits; returns ids of records that fell off. */
+  /** Applies the cache limits; returns ids of records that fell off. Waiting writes never do. */
   function trim(): string[] {
     const dropped: string[] = [];
-    if (pending.length > MAX_PENDING_ACTIONS) {
-      dropped.push(...pending.slice(0, pending.length - MAX_PENDING_ACTIONS).map((a) => a.id));
-      pending = pending.slice(-MAX_PENDING_ACTIONS);
-    }
     for (const kind of CACHE_KINDS) {
       const limit = CACHE_LIMITS[kind];
       if (entries[kind].length > limit) {
@@ -301,9 +308,15 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
       return enqueue(() => adapter.destroy());
     },
 
-    queueAction(type, table, data) {
+    queueAction(type, table, data, label) {
       if (byteLength({ type, table, data }) > MAX_ACTION_BYTES) {
         emit({ type: 'action-too-large' });
+        return null;
+      }
+      if (pending.length >= MAX_PENDING_ACTIONS) {
+        // Refuse the new one while the person is still looking at it. Dropping the oldest would
+        // lose a reading that they were told is kept.
+        emit({ type: 'queue-full' });
         return null;
       }
       const action: PendingAction = {
@@ -314,13 +327,13 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         timestamp: Date.now(),
         retryCount: 0,
         maxRetries: MAX_RETRY_ATTEMPTS,
+        ...(label ? { label } : {}),
       };
       pending = [...pending, action];
       syncStatus = 'pending';
-      const dropped = trim();
       changed();
-      void persist(action.id, { kind: 'action', action });
-      void unpersist(dropped);
+      // A failed write is reported as a persist-error event.
+      persist(action.id, { kind: 'action', action }).catch(() => undefined);
       if (isOnline) void store.sync();
       else emit({ type: 'queued', action });
       return action;
@@ -341,6 +354,14 @@ export function createOfflineSyncStore(options: OfflineSyncStoreOptions): Offlin
         syncing = null;
       });
       return syncing;
+    },
+
+    async removeAction(id) {
+      if (!pending.some((a) => a.id === id)) return;
+      pending = pending.filter((a) => a.id !== id);
+      if (pending.length === 0) syncStatus = 'synced';
+      changed();
+      await unpersist([id]);
     },
 
     async clearPendingActions() {

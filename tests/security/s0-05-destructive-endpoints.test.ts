@@ -215,6 +215,10 @@ describe('DB-11: migrations do not mutate or delete PHI without review', () => {
     // Fills the four sign-off columns the same file adds, from the step each discharge had already
     // reached. No existing column changes, and drafts and cancelled discharges are left out.
     '20261113000001_adr_0012_0015_flow_optimization.sql': ['UPDATE discharge_workflows'],
+    // Moves old discharges to the words of ADR-0014. Each row keeps what it said before in
+    // metadata.before_20261228, nothing is deleted, and a row that fits no rule stops the file.
+    // Run from both table shapes by supabase/pending-migrations/tests/20261228-discharge/run.sh.
+    '20261228_discharge.sql': ['UPDATE discharge_workflows'],
   };
 
   const DML =

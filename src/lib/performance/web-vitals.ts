@@ -10,15 +10,13 @@ interface PerformanceMetric {
   timestamp: number;
 }
 
-const sendToAnalytics = (metric: PerformanceMetric) => {
+const report = (metric: PerformanceMetric) => {
   if (import.meta.env.PROD) {
-    log.info('performance metric', { metric: metric.name, value: metric.value, rating: metric.rating });
-
-    fetch('/api/analytics/performance', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(metric),
-    }).catch(() => {});
+    log.info('performance metric', {
+      metric: metric.name,
+      value: metric.value,
+      rating: metric.rating,
+    });
   }
 };
 
@@ -44,8 +42,8 @@ const handleMetric = (metric: Metric) => {
     rating: getRating(metric.name, metric.value),
     timestamp: Date.now(),
   };
-  
-  sendToAnalytics(performanceMetric);
+
+  report(performanceMetric);
 };
 
 export const initWebVitals = () => {
@@ -54,30 +52,4 @@ export const initWebVitals = () => {
   onLCP(handleMetric);
   onFCP(handleMetric);
   onTTFB(handleMetric);
-};
-
-export const usePerformanceMonitoring = () => {
-  const trackPageLoad = (pageName: string) => {
-    const navigationTiming = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
-    
-    if (navigationTiming) {
-      sendToAnalytics({
-        name: `page-load-${pageName}`,
-        value: navigationTiming.loadEventEnd - navigationTiming.fetchStart,
-        rating: 'good',
-        timestamp: Date.now(),
-      });
-    }
-  };
-
-  const trackCustomMetric = (name: string, value: number) => {
-    sendToAnalytics({
-      name,
-      value,
-      rating: 'good',
-      timestamp: Date.now(),
-    });
-  };
-
-  return { trackPageLoad, trackCustomMetric };
 };

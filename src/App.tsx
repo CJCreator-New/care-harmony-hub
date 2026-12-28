@@ -7,8 +7,6 @@ import { BrowserRouter, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { usePerformanceMonitoring } from '@/hooks/usePerformanceMonitoring';
-import { useAmendmentAlert } from '@/hooks/useAmendmentAlert';
 import { RouteFallback } from '@/components/common/RouteFallback';
 import { SkipNavigation } from '@/components/accessibility/SkipNavigation';
 import { SessionTimeoutDialog } from '@/components/common/SessionTimeoutDialog';
@@ -48,7 +46,9 @@ const App = () => {
               }}
             >
               <RouteAwareErrorBoundary>
-                <AppContent />
+                <Suspense fallback={<RouteFallback />}>
+                  <AppRoutes />
+                </Suspense>
               </RouteAwareErrorBoundary>
             </BrowserRouter>
           </TooltipProvider>
@@ -61,17 +61,6 @@ const App = () => {
 const RouteAwareErrorBoundary = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   return <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>;
-};
-
-const AppContent = () => {
-  usePerformanceMonitoring();
-  useAmendmentAlert();
-
-  return (
-    <Suspense fallback={<RouteFallback />}>
-      <AppRoutes />
-    </Suspense>
-  );
 };
 
 export default App;

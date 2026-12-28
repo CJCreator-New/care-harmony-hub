@@ -1,26 +1,29 @@
-import { Fragment, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { format, isSameDay, isToday, parseISO } from 'date-fns';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { addDays, format, isToday, parseISO } from 'date-fns';
 import {
-  AlertTriangle,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
   Plus,
 } from 'lucide-react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { useAuth } from '@/contexts/AuthContext';
 import { AuditTimeline } from '@/components/audit/AuditTimeline';
-import { ScheduleAppointmentModal } from '@/components/appointments/ScheduleAppointmentModal';
+import { AppointmentCalendar } from '@/components/appointments/AppointmentCalendar';
+import {
+  ScheduleAppointmentModal,
+  type BookingPatient,
+} from '@/components/appointments/ScheduleAppointmentModal';
 import { appointmentStatus } from '@/components/appointments/appointmentStatus';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { DataError } from '@/components/common/DataStatus';
+import { PatientFacts } from '@/components/patients/PatientSearch';
 import { SearchField } from '@/components/patients/SearchField';
-import { formatClock, formatDay } from '@/components/patients/patientFormat';
+import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
+import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import {
   Dialog,
   DialogContent,
@@ -38,7 +41,6 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import { Pagination } from '@/components/ui/pagination';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Select,
@@ -48,29 +50,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { phoneDigits } from '@/lib/format/phone';
 import {
-  useCheckInAppointment,
-  useUpdateAppointment,
+  localDay,
+  useAppointmentDay,
+  useAppointments,
   useAppointmentsRealtime,
+  useUpdateAppointment,
+  type Appointment,
 } from '@/lib/hooks/appointments';
-import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
-import { APPOINTMENT_COLUMNS } from '@/lib/queryColumns';
-
-// Local type for appointment data returned by usePaginatedQuery
-type Appointment = {
-  id: string;
-  scheduled_date: string;
-  scheduled_time: string;
-  status: string;
-  appointment_type: string;
-  reason_for_visit?: string;
-  notes?: string;
-  queue_number?: number;
-  patient?: { id: string; first_name: string; last_name: string; mrn: string; phone?: string };
-  doctor?: { id: string; first_name: string; last_name: string };
-};
+import { usePatient } from '@/lib/hooks/patients';
 
 const STATUSES = [
   'scheduled',
@@ -88,12 +77,16 @@ const PARTS_OF_DAY = [
 ];
 
 const nameOf = (appointment: Appointment) =>
-  `${appointment.patient?.first_name ?? ''} ${appointment.patient?.last_name ?? ''}`.trim() ||
-  'Unknown patient';
+  (appointment.patient && fullName(appointment.patient)) || 'Unknown patient';
+
+/** Which dialog is open, and for whom. */
+type Task =
+  | { name: 'book'; patient?: BookingPatient }
+  | { name: 'move' | 'checkIn' | 'cancel' | 'noShow' | 'history'; appointment: Appointment };
 
 export default function AppointmentsPage() {
-  const { profile } = useAuth();
-  const queryClient = useQueryClient();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
 
   // Enable realtime updates
   useAppointmentsRealtime();
@@ -102,79 +95,53 @@ export default function AppointmentsPage() {
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [historyOf, setHistoryOf] = useState<Appointment | null>(null);
-  const [cancelling, setCancelling] = useState<Appointment | null>(null);
-  const { alerts: amendmentAlerts } = useAmendmentAlerts(null);
+  const [task, setTask] = useState<Task | null>(null);
 
-  // Check if appointment has recent amendments
-  const hasRecentAmendment = (aptId: string) =>
-    amendmentAlerts.some((a) => a.recordId === aptId && a.recordType === 'appointment' && a.unread);
+  // Global search links to one appointment. Open the day it is on, once.
+  const linkedId = searchParams.get('id');
+  const { data: linkedDay } = useAppointmentDay(linkedId);
+  const openedLink = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedDay || openedLink.current === linkedId) return;
+    openedLink.current = linkedId;
+    setSelectedDate(parseISO(linkedDay));
+  }, [linkedDay, linkedId]);
 
-  // Debounce search term for server-side filtering
-  const debouncedSearch = useDebouncedValue(searchTerm, 300);
+  // Another page can send a patient along: the booking opens on them.
+  const carriedPatientId = (location.state as { patientId?: string } | null)?.patientId;
+  const { data: carriedPatient } = usePatient(carriedPatientId);
+  const openedPatient = useRef<string | null>(null);
+  useEffect(() => {
+    if (!carriedPatient || openedPatient.current === carriedPatient.id) return;
+    openedPatient.current = carriedPatient.id;
+    setTask({ name: 'book', patient: carriedPatient });
+  }, [carriedPatient]);
 
-  const dateString = format(selectedDate, 'yyyy-MM-dd');
-
-  // Build filters for the query
-  const filters = {
-    hospital_id: profile?.hospital_id,
-    ...(viewMode === 'list' && dateString && { scheduled_date: dateString }),
-    ...(statusFilter !== 'all' && { status: statusFilter }),
-  };
-  const pageSize = viewMode === 'calendar' ? 100 : 50; // Load more for calendar view
-
-  const {
-    data: rawAppointments,
-    isLoading,
-    error,
-    currentPage,
-    totalPages,
-    count: totalCount,
-    nextPage,
-    prevPage,
-    goToPage,
-  } = usePaginatedQuery({
-    table: 'appointments',
-    select: `${APPOINTMENT_COLUMNS.list},patient:patients(id, first_name, last_name, mrn, phone),doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)`,
-    filters,
-    searchQuery: debouncedSearch,
-    searchColumn: 'patient.first_name,patient.last_name,patient.mrn',
-    orderBy: { column: 'scheduled_time', ascending: true },
-    pageSize,
-  });
-
-  // Cast to proper type
-  const appointments = (rawAppointments || []) as unknown as Appointment[];
-
-  const checkIn = useCheckInAppointment();
+  const dateString = localDay(selectedDate);
+  const dayQuery = useAppointments(dateString);
+  const appointments = dayQuery.data;
   const updateAppointment = useUpdateAppointment();
 
-  // Rejects (keeping the confirmation open) when the update fails, so the reason is not lost.
-  const handleCancel = async (appointmentId: string, reason: string) => {
-    await updateAppointment.mutateAsync({
-      id: appointmentId,
-      status: 'cancelled',
-      cancellationReason: reason,
-    });
+  const words = searchTerm.toLowerCase().split(' ').filter(Boolean);
+  const digits = phoneDigits(searchTerm);
+  const isMatch = (appointment: Appointment) => {
+    if (statusFilter !== 'all' && appointment.status !== statusFilter) return false;
+    if (digits.length >= 4 && phoneDigits(appointment.patient?.phone).includes(digits)) return true;
+    const text = `${nameOf(appointment)} ${appointment.patient?.mrn ?? ''}`.toLowerCase();
+    return words.every((word) => text.includes(word));
   };
+  const isFiltered = searchTerm.trim() !== '' || statusFilter !== 'all';
+  const dayAppointments = (appointments ?? []).filter(isMatch);
+  const count = (status: string) =>
+    appointments?.filter((appointment) => appointment.status === status).length ?? 0;
 
-  const isFiltered = searchTerm !== '' || statusFilter !== 'all';
-  const dayAppointments = appointments
-    .filter((apt) => isSameDay(parseISO(apt.scheduled_date), selectedDate))
-    .sort((a, b) => a.scheduled_time.localeCompare(b.scheduled_time));
-  const count = (status: string) => dayAppointments.filter((a) => a.status === status).length;
-
-  // Said only when it is true of the whole day: loaded, unfiltered and on one page.
   const summary =
-    isLoading || error || isFiltered || totalPages > 1 || dayAppointments.length === 0
+    !appointments?.length || dayQuery.isError
       ? undefined
       : `${count('scheduled')} still to arrive, ${count('checked_in')} checked in, ${count('completed')} completed`;
 
-  const moveDay = (days: number) =>
-    setSelectedDate(
-      (current) => new Date(current.getFullYear(), current.getMonth(), current.getDate() + days)
-    );
+  const close = (open: boolean) => !open && setTask(null);
+  const moveDay = (days: number) => setSelectedDate((current) => addDays(current, days));
 
   const renderRow = (appointment: Appointment) => {
     const status = appointmentStatus(appointment.status);
@@ -190,12 +157,10 @@ export default function AppointmentsPage() {
         <div className="min-w-0 flex-1 basis-48">
           <p className="break-words font-medium">{name}</p>
           <p className="break-words text-muted-foreground">
-            <span className="identifier">{appointment.patient?.mrn}</span>
-            {`, ${appointment.appointment_type}, `}
-            {appointment.doctor
-              ? `Dr. ${appointment.doctor.first_name} ${appointment.doctor.last_name}`
-              : 'no doctor assigned'}
+            {appointment.doctor ? `Dr ${fullName(appointment.doctor)}` : 'No doctor yet'}
+            {`, ${appointment.reason_for_visit || appointment.appointment_type}`}
           </p>
+          {appointment.patient && <PatientFacts patient={appointment.patient} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {appointment.queue_number && (
@@ -204,13 +169,11 @@ export default function AppointmentsPage() {
             </span>
           )}
           <Badge variant={status.variant}>{status.label}</Badge>
-          {appointment.status === 'scheduled' && (
+          {appointment.status === 'scheduled' && isToday(selectedDate) && (
             <Button
               size="sm"
               variant="outline"
-              loading={checkIn.isPending && checkIn.variables === appointment.id}
-              disabled={checkIn.isPending}
-              onClick={() => checkIn.mutate(appointment.id)}
+              onClick={() => setTask({ name: 'checkIn', appointment })}
             >
               Check in<span className="sr-only"> {name}</span>
             </Button>
@@ -222,22 +185,23 @@ export default function AppointmentsPage() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setHistoryOf(appointment)}>
-                View history
-              </DropdownMenuItem>
-              {appointment.status === 'checked_in' && (
-                <DropdownMenuItem
-                  onSelect={() =>
-                    updateAppointment.mutate({ id: appointment.id, status: 'no_show' })
-                  }
-                >
-                  Mark as no-show
+              {appointment.status === 'scheduled' && (
+                <DropdownMenuItem onSelect={() => setTask({ name: 'move', appointment })}>
+                  Change day or time
                 </DropdownMenuItem>
               )}
+              {appointment.status === 'scheduled' && dateString <= localDay() && (
+                <DropdownMenuItem onSelect={() => setTask({ name: 'noShow', appointment })}>
+                  Did not come
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setTask({ name: 'history', appointment })}>
+                View history
+              </DropdownMenuItem>
               {appointment.status === 'scheduled' && (
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
-                  onSelect={() => setCancelling(appointment)}
+                  onSelect={() => setTask({ name: 'cancel', appointment })}
                 >
                   Cancel appointment
                 </DropdownMenuItem>
@@ -250,14 +214,9 @@ export default function AppointmentsPage() {
   };
 
   const renderDay = () => {
-    if (error)
-      return (
-        <DataError
-          resource="appointments"
-          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['appointments'] })}
-        />
-      );
-    if (isLoading)
+    if (dayQuery.isError)
+      return <DataError resource="appointments" onRetry={() => void dayQuery.refetch()} />;
+    if (!appointments)
       return (
         <div role="status" aria-label="Loading appointments" className="surface divide-y">
           {Array.from({ length: 7 }, (_, index) => (
@@ -275,7 +234,7 @@ export default function AppointmentsPage() {
           icon={CalendarIcon}
           className="surface"
           title="No appointment matches"
-          description="Check the name or MRN, or clear the filters."
+          description="Only this day is searched. Check the name, or clear the filters."
           action={
             <Button
               variant="outline"
@@ -293,7 +252,7 @@ export default function AppointmentsPage() {
           icon={CalendarIcon}
           className="surface"
           title="No appointments on this day"
-          description="Choose another day, or schedule one."
+          description="Choose another day, or book one."
         />
       );
 
@@ -335,17 +294,6 @@ export default function AppointmentsPage() {
             </section>
           );
         })}
-        {totalPages > 1 && (
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={goToPage}
-            onPrevious={prevPage}
-            onNext={nextPage}
-            pageSize={pageSize}
-            totalCount={totalCount}
-          />
-        )}
       </div>
     );
   };
@@ -357,153 +305,191 @@ export default function AppointmentsPage() {
           title="Appointments"
           description={summary}
           actions={
-            <Button onClick={() => setIsScheduleModalOpen(true)}>
+            <Button onClick={() => setTask({ name: 'book' })}>
               <Plus />
-              Schedule appointment
+              Book appointment
             </Button>
           }
         />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <SearchField
-            label="Search by patient name or MRN"
-            placeholder="Search by patient name or MRN"
-            className="min-w-0 flex-1 basis-60"
-            value={searchTerm}
-            onChange={setSearchTerm}
-          />
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger
-              className="min-w-0 flex-1 basis-40 sm:max-w-48"
-              aria-label="Filter by appointment status"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              {STATUSES.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {appointmentStatus(status).label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <SegmentedControl
-            label="View"
-            value={viewMode}
-            onValueChange={setViewMode}
-            options={[
-              { value: 'list', label: 'List' },
-              { value: 'calendar', label: 'Calendar' },
-            ]}
-          />
-        </div>
+        <SegmentedControl
+          label="View"
+          value={viewMode}
+          onValueChange={setViewMode}
+          options={[
+            { value: 'list', label: 'Day' },
+            { value: 'calendar', label: 'Calendar' },
+          ]}
+        />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">{format(selectedDate, 'EEEE d MMM yyyy')}</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {!isToday(selectedDate) && (
-              <Button variant="ghost" onClick={() => setSelectedDate(new Date())}>
-                Today
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Previous day"
-              onClick={() => moveDay(-1)}
-            >
-              <ChevronLeft />
-            </Button>
-            <Input
-              type="date"
-              aria-label="Appointment date"
-              className="w-40"
-              value={dateString}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setSelectedDate(parseISO(event.target.value));
-                }
-              }}
-            />
-            <Button variant="outline" size="icon" aria-label="Next day" onClick={() => moveDay(1)}>
-              <ChevronRight />
-            </Button>
-          </div>
-        </div>
-
-        {viewMode === 'list' ? (
-          renderDay()
+        {viewMode === 'calendar' ? (
+          <AppointmentCalendar
+            day={selectedDate}
+            onOpenDay={(day) => {
+              setSelectedDate(day);
+              setViewMode('list');
+            }}
+          />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
-            <div className="surface h-fit max-w-full overflow-x-auto p-4">
-              <Calendar
-                mode="single"
-                selected={selectedDate}
-                onSelect={(date) => date && setSelectedDate(date)}
-                className="p-0"
-                modifiers={{
-                  hasAppointments: (date) =>
-                    appointments.some((apt) => isSameDay(parseISO(apt.scheduled_date), date)),
-                }}
-                modifiersClassNames={{ hasAppointments: 'font-semibold underline' }}
-              />
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">{format(selectedDate, 'EEEE d MMM yyyy')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                {!isToday(selectedDate) && (
+                  <Button variant="ghost" onClick={() => setSelectedDate(new Date())}>
+                    Today
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Previous day"
+                  onClick={() => moveDay(-1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Input
+                  type="date"
+                  aria-label="Appointment date"
+                  className="w-40"
+                  value={dateString}
+                  onChange={(event) => {
+                    if (event.target.value) setSelectedDate(parseISO(event.target.value));
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next day"
+                  onClick={() => moveDay(1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </div>
             </div>
-            <div className="min-w-0">{renderDay()}</div>
-          </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField
+                label="Search this day by name, MRN or phone"
+                placeholder="Search this day by name, MRN or phone"
+                className="min-w-0 flex-1 basis-60"
+                value={searchTerm}
+                onChange={setSearchTerm}
+              />
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger
+                  className="min-w-0 flex-1 basis-40 sm:max-w-48"
+                  aria-label="Filter by appointment status"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {appointmentStatus(status).label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {renderDay()}
+          </>
         )}
       </div>
 
       <ScheduleAppointmentModal
-        open={isScheduleModalOpen}
-        onOpenChange={setIsScheduleModalOpen}
+        open={task?.name === 'book' || task?.name === 'move'}
+        onOpenChange={close}
         selectedDate={selectedDate}
+        patient={
+          task?.name === 'book'
+            ? task.patient
+            : task?.name === 'move'
+              ? (task.appointment.patient as BookingPatient | undefined)
+              : undefined
+        }
+        appointment={task?.name === 'move' ? task.appointment : undefined}
+      />
+
+      <PatientCheckInModal
+        open={task?.name === 'checkIn'}
+        onOpenChange={close}
+        patientId={task?.name === 'checkIn' ? task.appointment.patient_id : undefined}
+        appointmentId={task?.name === 'checkIn' ? task.appointment.id : undefined}
+        onBook={(patient) => setTask({ name: 'book', patient })}
       />
 
       <ConfirmDestructiveAction
-        open={!!cancelling}
-        onOpenChange={(open) => !open && setCancelling(null)}
+        open={task?.name === 'cancel'}
+        onOpenChange={close}
         title="Cancel this appointment?"
         description={
-          cancelling && (
-            <>
-              <p>
-                {nameOf(cancelling)}&apos;s appointment at {formatClock(cancelling.scheduled_time)}{' '}
-                will be marked as cancelled and removed from the queue.
-              </p>
-              <p>The reason is saved in the audit history.</p>
-            </>
+          task?.name === 'cancel' && (
+            <p>
+              {nameOf(task.appointment)}, {formatDay(task.appointment.scheduled_date)} at{' '}
+              {formatClock(task.appointment.scheduled_time)}. The time is free again, and the
+              patient gets a message in the portal if they use it.
+            </p>
           )
         }
         confirmLabel="Cancel appointment"
         onConfirm={async (reason) => {
-          if (cancelling) await handleCancel(cancelling.id, reason);
+          // Rejects when the update fails, so the confirmation stays open with the reason.
+          if (task?.name === 'cancel')
+            await updateAppointment.mutateAsync({
+              id: task.appointment.id,
+              status: 'cancelled',
+              cancellationReason: reason,
+            });
         }}
       />
 
-      <Dialog open={!!historyOf} onOpenChange={(open) => !open && setHistoryOf(null)}>
+      <Dialog open={task?.name === 'noShow'} onOpenChange={close}>
+        <DialogContent>
+          {task?.name === 'noShow' && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Mark {nameOf(task.appointment)} as not come?</DialogTitle>
+                <DialogDescription>
+                  Booked at {formatClock(task.appointment.scheduled_time)}. If they still arrive,
+                  check them in as a walk-in.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setTask(null)}>
+                  Keep the booking
+                </Button>
+                <Button
+                  loading={updateAppointment.isPending}
+                  onClick={() =>
+                    updateAppointment.mutate(
+                      { id: task.appointment.id, status: 'no_show' },
+                      { onSuccess: () => setTask(null) }
+                    )
+                  }
+                >
+                  Did not come
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={task?.name === 'history'} onOpenChange={close}>
         <DialogContent className="sm:max-w-3xl">
-          {historyOf && (
+          {task?.name === 'history' && (
             <>
               <DialogHeader>
                 <DialogTitle>Appointment history</DialogTitle>
                 <DialogDescription>
-                  {nameOf(historyOf)}, {formatDay(historyOf.scheduled_date)} at{' '}
-                  {formatClock(historyOf.scheduled_time)}
+                  {nameOf(task.appointment)}, {formatDay(task.appointment.scheduled_date)} at{' '}
+                  {formatClock(task.appointment.scheduled_time)}
                 </DialogDescription>
               </DialogHeader>
-              {hasRecentAmendment(historyOf.id) && (
-                <p className="flex gap-2 rounded-xl border border-warning-border bg-warning-subtle p-4 text-sm">
-                  <AlertTriangle
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                    aria-hidden="true"
-                  />
-                  Appointment was recently rescheduled or cancelled
-                </p>
-              )}
-              <AuditTimeline recordId={historyOf.id} recordType="appointment" />
+              <AuditTimeline recordId={task.appointment.id} recordType="appointment" />
               <DialogFooter>
-                <Button variant="outline" onClick={() => setHistoryOf(null)}>
+                <Button variant="outline" onClick={() => setTask(null)}>
                   Close
                 </Button>
               </DialogFooter>

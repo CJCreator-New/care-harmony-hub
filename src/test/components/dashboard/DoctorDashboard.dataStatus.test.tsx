@@ -1,77 +1,70 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
 import { render } from '@/test/test-utils';
 import { useDoctorStats } from '@/hooks/useDoctorStats';
-import { usePatientsReadyForDoctor } from '@/lib/hooks/patients';
 import { useActiveQueue } from '@/hooks/useQueue';
+import { useMyResults } from '@/components/consultations/labResults';
+import { usePharmacistQuestions } from '@/components/prescriptions/pharmacistQuestions';
 import { DoctorDashboard } from '@/components/dashboard/DoctorDashboard';
 
+const start = vi.hoisted(() => vi.fn(async () => ({ id: 'visit-1' })));
+
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ profile: { first_name: 'Asha' }, hospital: { id: 'h1' } }),
+  useAuth: () => ({ profile: { id: 'doctor-1', first_name: 'Asha' }, hospital: { id: 'h1' } }),
 }));
-vi.mock('@/hooks/useAudit', () => ({ useAudit: () => ({ logActivity: vi.fn() }) }));
 vi.mock('@/hooks/useSecureMessaging', () => ({ useUnreadMessagesCount: () => ({ data: 0 }) }));
 vi.mock('@/hooks/useDoctorStats', () => ({ useDoctorStats: vi.fn() }));
-vi.mock('@/lib/hooks/patients', () => ({ usePatientsReadyForDoctor: vi.fn() }));
-vi.mock('@/hooks/useQueue', () => ({
+vi.mock('@/hooks/useConsultations', () => ({
+  useGetOrCreateConsultation: () => ({ mutateAsync: start, isPending: false }),
+}));
+vi.mock('@/hooks/useQueue', async (original) => ({
+  ...(await original<object>()),
   useActiveQueue: vi.fn(),
-  useClaimQueuePatient: () => ({ mutate: vi.fn(), isPending: false }),
-  useQueueRealtime: () => undefined,
 }));
-vi.mock('@/hooks/useNurseWorkflow', () => ({ usePatientChecklists: () => ({ checklists: [] }) }));
-vi.mock('@/lib/hooks/appointments', () => ({
-  useTodayAppointments: () => ({ data: [], isLoading: false, isError: false }),
-  useLatestScheduledAppointments: () => ({ data: undefined }),
+vi.mock('@/components/consultations/labResults', async (original) => ({
+  ...(await original<object>()),
+  useMyResults: vi.fn(),
+  useMarkReviewed: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock('@/components/prescriptions/pharmacistQuestions', () => ({
+  usePharmacistQuestions: vi.fn(),
+}));
+// Panels with their own data and their own tests.
+vi.mock('@/components/dashboard/PatientQueue', () => ({ PatientQueue: () => null }));
+vi.mock('@/components/dashboard/UpcomingAppointments', () => ({
+  UpcomingAppointments: () => null,
+}));
+vi.mock('@/components/consultations/MyTasks', () => ({ MyTasks: () => null }));
 vi.mock('@/components/consultations/StartConsultationModal', () => ({
   StartConsultationModal: () => null,
 }));
-vi.mock('@/components/workflow/EnhancedTaskManagement', () => ({
-  EnhancedTaskManagement: () => null,
+vi.mock('@/components/prescriptions/AnswerPharmacistDialog', () => ({
+  AnswerPharmacistDialog: () => <p>Answer dialog</p>,
 }));
 
-const mockedStats = vi.mocked(useDoctorStats);
-const mockedReady = vi.mocked(usePatientsReadyForDoctor);
-const mockedQueue = vi.mocked(useActiveQueue);
+const refetch = { stats: vi.fn(), queue: vi.fn(), results: vi.fn(), questions: vi.fn() };
+const loaded = (data: unknown, retry = vi.fn()) =>
+  ({ data, isLoading: false, isError: false, refetch: retry }) as any;
+const failed = (retry: () => void) =>
+  ({ data: undefined, isLoading: false, isError: true, refetch: retry }) as any;
 
-const refetchStats = vi.fn();
-const refetchReady = vi.fn();
-const refetchQueue = vi.fn();
-
-function setQueries({
-  stats = {
-    todaysPatients: 4,
-    completedConsultations: 2,
-    pendingLabs: 1,
-    pendingLabReviews: 0,
-    pendingPrescriptions: 0,
-    pendingFollowUps: 0,
-  } as Record<string, number> | undefined,
-  statsError = false,
-  ready = [] as unknown[] | undefined,
-  readyError = false,
-  queue = [] as unknown[] | undefined,
-  queueError = false,
-} = {}) {
-  mockedStats.mockReturnValue({
-    data: stats,
-    isLoading: false,
-    isError: statsError,
-    refetch: refetchStats,
-  } as unknown as ReturnType<typeof useDoctorStats>);
-  mockedReady.mockReturnValue({
-    data: ready,
-    isLoading: false,
-    isError: readyError,
-    refetch: refetchReady,
-  } as unknown as ReturnType<typeof usePatientsReadyForDoctor>);
-  mockedQueue.mockReturnValue({
-    data: queue,
-    isLoading: false,
-    isError: queueError,
-    refetch: refetchQueue,
-  } as unknown as ReturnType<typeof useActiveQueue>);
-}
+const patient = {
+  id: 'patient-1',
+  first_name: 'Kavitha',
+  last_name: 'Raman',
+  mrn: 'MRN-1',
+  allergies: ['Penicillin'],
+};
+const entry = {
+  id: 'q1',
+  patient_id: 'patient-1',
+  status: 'waiting',
+  priority: 'urgent',
+  queue_number: 3,
+  check_in_time: new Date().toISOString(),
+  prep: [{ ready_for_doctor: true }],
+  patient,
+};
 
 /** The value is the <dd> that follows the metric's <dt>. */
 function statValue(title: string) {
@@ -83,66 +76,106 @@ function statValue(title: string) {
   return value as HTMLElement;
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(useDoctorStats).mockReturnValue(
+    loaded({ appointmentsToday: 0, completedToday: 0, testsAtLab: 0 })
+  );
+  vi.mocked(useActiveQueue).mockReturnValue(loaded([]));
+  vi.mocked(useMyResults).mockReturnValue(loaded({ total: 0, results: [] }));
+  vi.mocked(usePharmacistQuestions).mockReturnValue(loaded([]));
+});
+
 describe('DoctorDashboard data states', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it('shows a dash, not zero, when the figures cannot be counted', () => {
+    vi.mocked(useDoctorStats).mockReturnValue(failed(refetch.stats));
+    render(<DoctorDashboard />);
+    for (const title of [
+      'Appointments today',
+      'Visits completed today',
+      'Tests at the laboratory',
+    ]) {
+      expect(statValue(title)).toHaveTextContent('—');
+    }
   });
 
-  it('shows a dash and an error, not zero, when the doctor stats query fails', () => {
-    setQueries({ statsError: true, stats: undefined });
+  it('does not say "nobody is ready" when the queue cannot be read', () => {
+    vi.mocked(useActiveQueue).mockReturnValue(failed(refetch.queue));
     render(<DoctorDashboard />);
-
-    expect(statValue("Today's Patients")).toHaveTextContent('—');
-    expect(statValue('Consultations')).toHaveTextContent('—');
-    expect(statValue('Pending Labs')).toHaveTextContent('—');
-    expect(screen.getByText('Could not load pending actions.')).toBeInTheDocument();
-    expect(screen.queryByText('0 pending')).not.toBeInTheDocument();
-    expect(screen.queryByText('0 due')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(refetchStats).toHaveBeenCalled();
-  });
-
-  it('does not show "0 ready" when the patients-ready query fails', () => {
-    setQueries({ readyError: true, ready: undefined });
-    render(<DoctorDashboard />);
-
     expect(screen.getByText('Could not load patients ready for consultation.')).toBeInTheDocument();
-    expect(statValue('Ready for Consult')).toHaveTextContent('—');
-    expect(statValue('Ready for Consult')).not.toHaveTextContent('0');
-    expect(screen.queryByText('Patients Ready for Consultation')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Retry' })[0]);
-    expect(refetchReady).toHaveBeenCalled();
+    expect(screen.queryByText('No patients ready')).not.toBeInTheDocument();
+    expect(statValue('Patients waiting')).toHaveTextContent('—');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch.queue).toHaveBeenCalled();
   });
 
-  it('shows the queue error instead of "No patients in queue" when the active queue query fails', () => {
-    setQueries({ queueError: true, queue: undefined });
+  it('does not say "no results" or hide the questions when those cannot be read', () => {
+    vi.mocked(useMyResults).mockReturnValue(failed(refetch.results));
+    vi.mocked(usePharmacistQuestions).mockReturnValue(failed(refetch.questions));
     render(<DoctorDashboard />);
-
-    expect(screen.getByText('Could not load the patient queue.')).toBeInTheDocument();
-    expect(screen.queryByText('No patients in queue')).not.toBeInTheDocument();
-    expect(screen.queryByText('0 patients active')).not.toBeInTheDocument();
-    expect(screen.getByText('— patients active')).toBeInTheDocument();
+    expect(screen.getByText('Could not load your results.')).toBeInTheDocument();
+    expect(screen.getByText("Could not load the pharmacist's questions.")).toBeInTheDocument();
+    expect(screen.queryByText('No results to review')).not.toBeInTheDocument();
   });
 
   it('shows real counts and empty wording only when every query succeeded', () => {
-    setQueries({
-      stats: {
-        todaysPatients: 0,
-        completedConsultations: 0,
-        pendingLabs: 0,
-        pendingLabReviews: 0,
-        pendingPrescriptions: 0,
-        pendingFollowUps: 0,
-      },
-    });
     render(<DoctorDashboard />);
-
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(statValue("Today's Patients")).toHaveTextContent('0');
-    expect(statValue('Ready for Consult')).toHaveTextContent('0');
-    expect(screen.getAllByText('0 pending').length).toBeGreaterThan(0);
-    expect(screen.getByText('No patients in queue')).toBeInTheDocument();
+    expect(statValue('Appointments today')).toHaveTextContent('0');
+    expect(screen.getByText('No patients ready')).toBeInTheDocument();
+    expect(screen.getByText('No results to review')).toBeInTheDocument();
+    expect(screen.queryByText('Questions from the pharmacist')).not.toBeInTheDocument();
+  });
+});
+
+describe('DoctorDashboard work', () => {
+  it('opens the next patient in one press', () => {
+    vi.mocked(useActiveQueue).mockReturnValue(loaded([entry]));
+    render(<DoctorDashboard />);
+    expect(screen.getByText('Kavitha Raman')).toBeInTheDocument();
+    expect(screen.getByText('Allergies: Penicillin')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'See next patient' }));
+    expect(start).toHaveBeenCalledWith('patient-1');
+  });
+
+  it('shows the question of the pharmacist, and a critical result with its patient', () => {
+    vi.mocked(usePharmacistQuestions).mockReturnValue(
+      loaded([
+        {
+          id: 'rx-1',
+          notes: 'Fever\n[Pharmacist, 28 Dec 2026 09:40] Is 500 mg right?',
+          patient,
+          items: [{ id: 'i1', medication_name: 'Amoxicillin' }],
+        },
+      ])
+    );
+    vi.mocked(useMyResults).mockReturnValue(
+      loaded({
+        total: 1,
+        results: [
+          {
+            id: 'lab-1',
+            patient_id: 'patient-1',
+            patient,
+            test_name: 'Potassium',
+            is_critical: true,
+            completed_at: '2026-12-28T04:00:00Z',
+            result_notes: '6.8 mmol/L',
+          },
+        ],
+      })
+    );
+    render(<DoctorDashboard />);
+    expect(screen.getByText('Is 500 mg right?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Answer ?the question/ }));
+    expect(screen.getByText('Answer dialog')).toBeInTheDocument();
+
+    const results = screen.getByRole('region', { name: /My results/ });
+    expect(within(results).getByText('Critical')).toBeInTheDocument();
+    expect(within(results).getByText('6.8 mmol/L')).toBeInTheDocument();
+    expect(within(results).getByRole('link', { name: 'Kavitha Raman' })).toHaveAttribute(
+      'href',
+      '/patients/patient-1'
+    );
   });
 });

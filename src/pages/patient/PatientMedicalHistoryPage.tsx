@@ -1,19 +1,26 @@
-// @ts-nocheck
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataError } from '@/components/common/DataStatus';
-import { formatDate, isUnlinked } from '@/components/patient/patientFormat';
-import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
+import { formatDate } from '@/components/patient/patientFormat';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
 import { formatPhone } from '@/lib/format/phone';
 import { temperatureLabel } from '@/lib/temperatureLabel';
-import { User } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { usePatientProfile, usePatientVitals } from '@/lib/hooks/patients';
 import { parseISO, differenceInYears } from 'date-fns';
 
-function Section({ title, note, children }) {
+function Section({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="surface min-w-0">
       <div className="border-b px-4 py-3">
@@ -25,7 +32,9 @@ function Section({ title, note, children }) {
   );
 }
 
-function Facts({ items }) {
+type Fact = [label: string, value: ReactNode];
+
+function Facts({ items }: { items: Fact[] }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-3">
       {items
@@ -40,7 +49,7 @@ function Facts({ items }) {
   );
 }
 
-function VitalValue({ value, unit }) {
+function VitalValue({ value, unit }: { value: ReactNode; unit: string }) {
   return (
     <>
       <span className="text-lg font-semibold tabular-nums">{value}</span>{' '}
@@ -59,7 +68,7 @@ export default function PatientMedicalHistoryPage() {
   } = usePatientVitals();
 
   const latestVitals = vitals[0];
-  const vitalFacts = latestVitals
+  const vitalFacts: Fact[] = latestVitals
     ? [
         [
           'Blood pressure',
@@ -105,8 +114,8 @@ export default function PatientMedicalHistoryPage() {
           }
         />
 
-        {isUnlinked(vitalsError) ? (
-          <UnlinkedSignIn />
+        {hasNoAccess(profileError) ? (
+          <NoAccess error={profileError} />
         ) : profileLoading ? (
           <div
             className="grid grid-cols-1 gap-4 lg:grid-cols-2"
@@ -136,7 +145,7 @@ export default function PatientMedicalHistoryPage() {
                   ))}
                 </ul>
               ) : (
-                <p>No allergies recorded</p>
+                <p>No allergies recorded. Tell the front desk if you have one.</p>
               )}
 
               <h3 className="mt-4 text-sm font-normal text-muted-foreground">
@@ -151,7 +160,7 @@ export default function PatientMedicalHistoryPage() {
                   ))}
                 </ul>
               ) : (
-                <p>No chronic conditions</p>
+                <p>None recorded</p>
               )}
             </Section>
 
@@ -242,22 +251,8 @@ export default function PatientMedicalHistoryPage() {
               )}
             </Section>
           </div>
-        ) : profileError ? (
-          <div className="space-y-3">
-            <DataError resource="your medical history" onRetry={() => void refetch()} />
-            <p className="text-muted-foreground">
-              If this keeps happening, contact the hospital. Your patient profile may not have been
-              created yet.
-            </p>
-          </div>
         ) : (
-          <div className="surface">
-            <EmptyState
-              icon={User}
-              title="No patient profile found"
-              description="Your patient profile has not been created yet. Contact the hospital."
-            />
-          </div>
+          <DataError resource="your medical history" onRetry={() => void refetch()} />
         )}
       </div>
     </DashboardLayout>

@@ -1,99 +1,28 @@
-import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { DataError, StatValue } from '@/components/common/DataStatus';
 import { PageHeader } from '@/components/ui/page-header';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useConsultations } from '@/hooks/useConsultations';
-import { useInventoryAutomation } from '@/hooks/useInventoryAutomation';
+import { TaskList } from '@/components/workflow/TaskList';
 import { usePrescriptionStats } from '@/lib/hooks/pharmacy';
 
-import { ClinicalServices } from './ClinicalServices';
-import { InventoryDashboard } from './InventoryDashboard';
 import { PrescriptionQueue } from './PrescriptionQueue';
 import { RefillRequests } from './RefillRequests';
-import { WorkflowTasks } from './WorkflowTasks';
 
-const TABS = ['queue', 'refills', 'tasks', 'clinical', 'inventory'];
+const TABS = ['queue', 'refills', 'tasks'];
 
 export default function PharmacistDashboard() {
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState('queue');
-  const {
-    data: stats,
-    isLoading: statsLoading,
-    isError: statsError,
-    refetch: refetchStats,
-  } = usePrescriptionStats();
-  const {
-    stockAlerts,
-    isLoading: inventoryLoading,
-    alertsError: inventoryError,
-    refetchAlerts,
-  } = useInventoryAutomation();
-  const {
-    data: consultations,
-    isLoading: consultationsLoading,
-    isError: consultationsError,
-    refetch: refetchConsultations,
-  } = useConsultations();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Old links to tabs that are gone ("clinical", "inventory", "analytics") open the queue.
+  const wanted = searchParams.get('tab') ?? '';
+  const tab = TABS.includes(wanted) ? wanted : 'queue';
+  const { data: stats, isLoading, isError, refetch } = usePrescriptionStats();
 
-  // Counts are derived only from successful data. On error they are not used.
-  const activeConsultationCount = (consultations ?? []).filter(
-    (c) => c.status !== 'completed' && c.status !== 'cancelled'
-  ).length;
-  const inventoryAlertCount = (stockAlerts ?? []).filter((a) => a.status !== 'resolved').length;
-
-  const anyError = statsError || consultationsError || inventoryError;
-  const retryAll = () => {
-    void refetchStats();
-    void refetchConsultations();
-    void refetchAlerts();
-  };
-
-  useEffect(() => {
-    const tab = searchParams.get('tab');
-    // The old "analytics" tab repeated the figures that are now under the queue.
-    if (tab === 'analytics') setActiveTab('queue');
-    else if (tab && TABS.includes(tab)) setActiveTab(tab);
-  }, [searchParams]);
-
-  // Each metric carries its own loading/error flags. A failed or pending query
-  // renders "—" or a skeleton, and the all-clear wording is only used on success.
-  const metrics = [
-    {
-      title: 'Pending Prescriptions',
-      resource: 'pending prescriptions',
-      value: stats?.pending ?? 0,
-      loading: statsLoading,
-      error: statsError,
-      hint: stats?.pending ? 'Waiting for dispensing' : 'Up to date',
-    },
-    {
-      title: 'Dispensed Today',
-      resource: 'dispensed prescriptions',
-      value: stats?.dispensed ?? 0,
-      loading: statsLoading,
-      error: statsError,
-      hint: stats?.dispensed ? 'Completed orders' : 'None today',
-    },
-    {
-      title: 'Active Consultations',
-      resource: 'active consultations',
-      value: activeConsultationCount,
-      loading: consultationsLoading,
-      error: consultationsError,
-      hint: activeConsultationCount > 0 ? 'Requiring pharmacy review' : 'None pending',
-    },
-    {
-      title: 'Inventory Alerts',
-      resource: 'inventory alerts',
-      value: inventoryAlertCount,
-      loading: inventoryLoading,
-      error: inventoryError,
-      hint: inventoryAlertCount > 0 ? 'Unresolved' : 'Stock levels OK',
-    },
+  const figures = [
+    { label: 'To check', value: stats?.toCheck },
+    { label: 'To dispense', value: stats?.toDispense },
+    { label: 'Dispensed Today', value: stats?.dispensedToday },
   ];
 
   return (
@@ -101,42 +30,43 @@ export default function PharmacistDashboard() {
       <PageHeader
         title="Pharmacy"
         description={
-          statsError
+          isError
             ? 'Prescription counts unavailable'
             : stats
-              ? `${stats.pending} waiting, ${stats.dispensed} dispensed today`
+              ? `${stats.toCheck} to check, ${stats.toDispense} to dispense`
               : 'Counting prescriptions'
         }
       />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <Tabs
+        value={tab}
+        onValueChange={(next) => setSearchParams({ tab: next }, { replace: true })}
+      >
         <TabsList>
           <TabsTrigger value="queue">Prescription queue</TabsTrigger>
           <TabsTrigger value="refills">Refill requests</TabsTrigger>
-          <TabsTrigger value="tasks">Workflow tasks</TabsTrigger>
-          <TabsTrigger value="clinical">Clinical services</TabsTrigger>
-          <TabsTrigger value="inventory">Inventory & stock</TabsTrigger>
+          <TabsTrigger value="tasks">Tasks</TabsTrigger>
         </TabsList>
 
         {/* The figures sit under a list of unknown length, so they wait for its height. */}
         <TabsContent value="queue" className="space-y-6 [&:has([aria-busy=true])>*+*]:hidden">
           <PrescriptionQueue />
           <div className="space-y-3">
-            {anyError && <DataError resource="pharmacy figures" onRetry={retryAll} />}
+            {isError && <DataError resource="pharmacy figures" onRetry={() => void refetch()} />}
             <StatGroup aria-label="Pharmacy figures">
-              {metrics.map((metric) => (
+              {figures.map(({ label, value }) => (
                 <Stat
-                  key={metric.title}
-                  label={metric.title}
+                  key={label}
+                  label={label}
                   value={
                     <StatValue
-                      isLoading={metric.loading}
-                      isError={metric.error}
-                      value={metric.value}
-                      resource={metric.resource}
+                      isLoading={isLoading}
+                      isError={isError}
+                      value={value}
+                      resource={label.toLowerCase()}
                     />
                   }
-                  hint={metric.error ? 'Could not load' : metric.loading ? undefined : metric.hint}
+                  hint={isError ? 'Could not load' : undefined}
                 />
               ))}
             </StatGroup>
@@ -148,15 +78,7 @@ export default function PharmacistDashboard() {
         </TabsContent>
 
         <TabsContent value="tasks">
-          <WorkflowTasks />
-        </TabsContent>
-
-        <TabsContent value="clinical">
-          <ClinicalServices />
-        </TabsContent>
-
-        <TabsContent value="inventory">
-          <InventoryDashboard />
+          <TaskList />
         </TabsContent>
       </Tabs>
     </div>

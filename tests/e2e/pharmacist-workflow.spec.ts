@@ -26,7 +26,7 @@ pharmacistTest.describe('Pharmacist — Dispense Workflow', () => {
   });
 
   pharmacistTest('checks inventory stock levels', async ({ pharmacistPage: page }) => {
-    await page.goto('/pharmacy/inventory');
+    await page.goto('/inventory');
     await expect(page).toHaveURL(/inventory/);
 
     await expect(page.getByRole('table').or(page.getByTestId('inventory-list'))).toBeVisible();

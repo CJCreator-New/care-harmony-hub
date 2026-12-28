@@ -19,13 +19,13 @@ import { DataVerifier } from '../../helpers/data-verification';
 // ─── Shared state (populated by earlier steps) ────────────────────────────────
 
 const STATE = {
-  patientName:    'WorkflowPatient E2E',
-  patientId:      '',
-  appointmentId:  '',
-  queueId:        '',
+  patientName: 'WorkflowPatient E2E',
+  patientId: '',
+  appointmentId: '',
+  queueId: '',
   consultationId: '',
   prescriptionId: '',
-  labOrderId:     '',
+  labOrderId: '',
 };
 
 // ─── Credentials ──────────────────────────────────────────────────────────────
@@ -33,47 +33,47 @@ const STATE = {
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:8080';
 
 const CREDS = {
-  receptionist:   { email: 'reception@testgeneral.com',  password: E2E_TEST_PASSWORD },
-  nurse:          { email: 'nurse@testgeneral.com',       password: E2E_TEST_PASSWORD },
-  doctor:         { email: 'doctor@testgeneral.com',      password: E2E_TEST_PASSWORD },
-  lab_technician: { email: 'lab@testgeneral.com',         password: E2E_TEST_PASSWORD },
-  pharmacist:     { email: 'pharmacy@testgeneral.com',    password: E2E_TEST_PASSWORD },
-  patient:        { email: 'patient@testgeneral.com',     password: E2E_TEST_PASSWORD },
+  receptionist: { email: 'reception@testgeneral.com', password: E2E_TEST_PASSWORD },
+  nurse: { email: 'nurse@testgeneral.com', password: E2E_TEST_PASSWORD },
+  doctor: { email: 'doctor@testgeneral.com', password: E2E_TEST_PASSWORD },
+  lab_technician: { email: 'lab@testgeneral.com', password: E2E_TEST_PASSWORD },
+  pharmacist: { email: 'pharmacy@testgeneral.com', password: E2E_TEST_PASSWORD },
+  patient: { email: 'patient@testgeneral.com', password: E2E_TEST_PASSWORD },
 };
 
 // ─── Vitals for the test ──────────────────────────────────────────────────────
 
 const VITALS = {
   bloodPressure: '140/90',
-  heartRate:     '78',
-  temperature:   '98.6',
-  weight:        '165',
-  height:        '5\'6"',
+  heartRate: '78',
+  temperature: '98.6',
+  weight: '165',
+  height: '5\'6"',
 };
 
 const DIAGNOSIS = {
   chiefComplaint: 'Persistent headache',
-  icd10Code:      'R51.9',
+  icd10Code: 'R51.9',
   icd10Description: 'Headache',
 };
 
 const PRESCRIPTION_DATA = {
   medication: 'Lisinopril',
-  dosage:     '10mg',
-  frequency:  'Once daily',
-  duration:   '30 days',
+  dosage: '10mg',
+  frequency: 'Once daily',
+  duration: '30 days',
 };
 
 const LAB_ORDER_DATA = {
-  testName:    'Complete Blood Count',
-  testCode:    'CBC',
-  priority:    'normal',
+  testName: 'Complete Blood Count',
+  testCode: 'CBC',
+  priority: 'normal',
 };
 
 const LAB_RESULTS = {
-  wbc:   '7.2 K/µL (Normal)',
-  rbc:   '4.8 M/µL (Normal)',
-  hgb:   '13.5 g/dL (Normal)',
+  wbc: '7.2 K/µL (Normal)',
+  rbc: '4.8 M/µL (Normal)',
+  hgb: '13.5 g/dL (Normal)',
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -82,7 +82,10 @@ async function loginAs(page: Page, creds: { email: string; password: string }) {
   await page.goto(`${BASE_URL}/hospital/login`);
   await page.waitForLoadState('domcontentloaded');
   await page.getByLabel(/email/i).first().fill(creds.email);
-  await page.getByLabel(/password/i).first().fill(creds.password);
+  await page
+    .getByLabel(/password/i)
+    .first()
+    .fill(creds.password);
   await page.getByRole('button', { name: /sign in|log in|login/i }).click();
   await page.waitForURL(/\/(dashboard|patient\/portal|portal)/, { timeout: 30_000 });
   await page.waitForLoadState('networkidle');
@@ -99,7 +102,9 @@ async function typeIntoFirstVisible(page: Page, labelPattern: RegExp, value: str
 // Step 1 — Receptionist: Register patient, schedule appointment, check in
 // ─────────────────────────────────────────────────────────────────────────────
 
-test('Step 1 — Receptionist: register patient + check in → queue entry created', async ({ page }) => {
+test('Step 1 — Receptionist: register patient + check in → queue entry created', async ({
+  page,
+}) => {
   const verifier = new DataVerifier(page);
   await loginAs(page, CREDS.receptionist);
 
@@ -116,9 +121,18 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     await registerBtn.click({ force: true });
     await page.waitForSelector('[role="dialog"]', { timeout: 10_000 });
 
-    await page.getByLabel(/First Name/i).first().fill('WorkflowPatient');
-    await page.getByLabel(/Last Name/i).first().fill('E2E');
-    await page.getByLabel(/Date of Birth/i).first().fill('1985-06-15');
+    await page
+      .getByLabel(/First Name/i)
+      .first()
+      .fill('WorkflowPatient');
+    await page
+      .getByLabel(/Last Name/i)
+      .first()
+      .fill('E2E');
+    await page
+      .getByLabel(/Date of Birth/i)
+      .first()
+      .fill('1985-06-15');
     await page.getByLabel(/Phone/i).first().fill('555-9999');
     await page.getByLabel(/Email/i).first().fill('workflowpatient@e2e.test');
 
@@ -126,14 +140,22 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     const genderTrigger = page.getByLabel(/Gender/i).first();
     if (await genderTrigger.isVisible({ timeout: 2_000 }).catch(() => false)) {
       await genderTrigger.click();
-      await page.getByRole('option', { name: /male|other/i }).first().click().catch(() => {});
+      await page
+        .getByRole('option', { name: /male|other/i })
+        .first()
+        .click()
+        .catch(() => {});
     }
 
     // Scope submit to the dialog so we never accidentally click a page-level button.
     // Then await the window.location.reload() navigation that fires in onSuccess.
     const regDialog = page.locator('[role="dialog"]');
-    const regSubmitBtn = regDialog.getByRole('button', { name: /Register Patient|Save|Create/i }).first();
-    const regNavPromise = page.waitForNavigation({ waitUntil: 'load', timeout: 25_000 }).catch(() => null);
+    const regSubmitBtn = regDialog
+      .getByRole('button', { name: /Register Patient|Save|Create/i })
+      .first();
+    const regNavPromise = page
+      .waitForNavigation({ waitUntil: 'load', timeout: 25_000 })
+      .catch(() => null);
     await regSubmitBtn.click({ force: true });
     await regNavPromise;
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
@@ -152,9 +174,15 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     }
 
     // Soft-check: patient should appear after reload; warn but don't hard-fail
-    const patientVisible = await page.getByText(/WorkflowPatient/i).first().isVisible({ timeout: 10_000 }).catch(() => false);
+    const patientVisible = await page
+      .getByText(/WorkflowPatient/i)
+      .first()
+      .isVisible({ timeout: 10_000 })
+      .catch(() => false);
     if (!patientVisible) {
-      console.log('  \u26a0 WorkflowPatient not visible after registration — reload may not have fired or data is still loading');
+      console.log(
+        '  \u26a0 WorkflowPatient not visible after registration — reload may not have fired or data is still loading'
+      );
     }
   });
 
@@ -189,7 +217,11 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     const apptTypeTrigger = apptDlg.getByLabel(/Appointment Type/i).first();
     if (await apptTypeTrigger.isVisible({ timeout: 3_000 }).catch(() => false)) {
       await apptTypeTrigger.click({ force: true });
-      await page.getByRole('option', { name: /^Consultation$/i }).first().click().catch(() => {});
+      await page
+        .getByRole('option', { name: /^Consultation$/i })
+        .first()
+        .click()
+        .catch(() => {});
     }
 
     // Reason for visit (optional textarea / input)
@@ -200,7 +232,9 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
 
     // Submit — button text is "Schedule Appointment"
     const apptSubmitBtn = apptDlg.getByRole('button', { name: /Schedule Appointment/i }).first();
-    const apptNavPromise = page.waitForNavigation({ waitUntil: 'load', timeout: 20_000 }).catch(() => null);
+    const apptNavPromise = page
+      .waitForNavigation({ waitUntil: 'load', timeout: 20_000 })
+      .catch(() => null);
     await apptSubmitBtn.click({ force: true });
     await apptNavPromise;
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
@@ -218,7 +252,10 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     await page.waitForLoadState('networkidle');
 
     // Find check-in button for our patient or a general check-in
-    const checkInBtn = page.locator('button').filter({ hasText: /Check.?In/i }).first();
+    const checkInBtn = page
+      .locator('button')
+      .filter({ hasText: /Check.?In/i })
+      .first();
     if (await checkInBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await checkInBtn.click();
       await page.waitForLoadState('networkidle');
@@ -226,7 +263,10 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
       // Fallback: navigate to appointments and check in from there
       await page.goto(`${BASE_URL}/appointments`);
       await page.waitForLoadState('networkidle');
-      const checkInFromAppt = page.locator('button').filter({ hasText: /Check.?In/i }).first();
+      const checkInFromAppt = page
+        .locator('button')
+        .filter({ hasText: /Check.?In/i })
+        .first();
       if (await checkInFromAppt.isVisible({ timeout: 3_000 }).catch(() => false)) {
         await checkInFromAppt.click();
         await page.waitForLoadState('networkidle');
@@ -243,7 +283,9 @@ test('Step 1 — Receptionist: register patient + check in → queue entry creat
     const queueList = page.locator('table, [role="table"], [data-testid="queue-list"]').first();
     const queueListVisible = await queueList.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!queueListVisible) {
-      console.log('  \u26a0 Queue table not found — page may render empty state without a <table> element');
+      console.log(
+        '  \u26a0 Queue table not found — page may render empty state without a <table> element'
+      );
     } else {
       const rowCount = await queueList.locator('tr, li, [role="row"]').count();
       expect(rowCount).toBeGreaterThanOrEqual(1); // at minimum the header row
@@ -263,13 +305,18 @@ test('Step 2 — Nurse: triage patient + record vitals → ready for doctor', as
     await page.waitForLoadState('networkidle');
 
     // Click "Start Triage" or first available queue action
-    const triageBtn = page.locator('button').filter({ hasText: /triage|assess|start/i }).first();
+    const triageBtn = page
+      .locator('button')
+      .filter({ hasText: /triage|assess|start/i })
+      .first();
     if (await triageBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await triageBtn.click();
       await page.waitForLoadState('networkidle');
     } else {
       // Navigate to first patient in queue
-      const firstRow = page.locator('table tbody tr, [role="row"]:not([role="columnheader"])').first();
+      const firstRow = page
+        .locator('table tbody tr, [role="row"]:not([role="columnheader"])')
+        .first();
       const actionBtn = firstRow.locator('button, a').first();
       if (await actionBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
         await actionBtn.click();
@@ -296,14 +343,17 @@ test('Step 2 — Nurse: triage patient + record vitals → ready for doctor', as
   });
 
   await test.step('mark ready for doctor', async () => {
-    const readyBtn = page.locator('button').filter({ hasText: /ready.*doctor|send.*doctor|complete.*prep/i }).first();
+    const readyBtn = page
+      .locator('button')
+      .filter({ hasText: /ready.*doctor|send.*doctor|complete.*prep/i })
+      .first();
     if (await readyBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await readyBtn.click();
       await page.waitForLoadState('networkidle');
       // Expect success indicator
-      await expect(
-        page.locator('[data-sonner-toast][data-type="success"], [role="alert"]').first()
-      ).toBeVisible({ timeout: 8_000 }).catch(() => {});
+      await expect(page.locator('[data-sonner-toast][data-type="success"], [role="alert"]').first())
+        .toBeVisible({ timeout: 8_000 })
+        .catch(() => {});
     }
   });
 
@@ -316,7 +366,9 @@ test('Step 2 — Nurse: triage patient + record vitals → ready for doctor', as
     .isVisible({ timeout: 5_000 })
     .catch(() => false);
   if (!queueVisible) {
-    console.log('  \u26a0 Queue table not found — page may render empty state without a <table> element');
+    console.log(
+      '  \u26a0 Queue table not found — page may render empty state without a <table> element'
+    );
   }
 });
 
@@ -333,8 +385,13 @@ test('Step 3 — Doctor: consultation + SOAP + prescription + lab order', async 
     await page.waitForLoadState('networkidle');
 
     // Try to start a new consultation or open a pending one
-    const startBtn = page.locator('button').filter({ hasText: /new|start|begin|create/i }).first();
-    const pendingRow = page.locator('table tbody tr, [role="row"]:not([role="columnheader"])').first();
+    const startBtn = page
+      .locator('button')
+      .filter({ hasText: /new|start|begin|create/i })
+      .first();
+    const pendingRow = page
+      .locator('table tbody tr, [role="row"]:not([role="columnheader"])')
+      .first();
 
     if (await startBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
       await startBtn.click();
@@ -361,12 +418,19 @@ test('Step 3 — Doctor: consultation + SOAP + prescription + lab order', async 
     if (await diagInput.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await diagInput.fill(DIAGNOSIS.icd10Description);
       // Select from dropdown if available
-      await page.getByRole('option').first().click().catch(() => {});
+      await page
+        .getByRole('option')
+        .first()
+        .click()
+        .catch(() => {});
     }
   });
 
   await test.step('create prescription', async () => {
-    const prescBtn = page.locator('button').filter({ hasText: /prescri|add.*med|new.*rx/i }).first();
+    const prescBtn = page
+      .locator('button')
+      .filter({ hasText: /prescri|add.*med|new.*rx/i })
+      .first();
     if (await prescBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await prescBtn.click();
       await page.waitForLoadState('networkidle');
@@ -389,7 +453,10 @@ test('Step 3 — Doctor: consultation + SOAP + prescription + lab order', async 
   });
 
   await test.step('create lab order', async () => {
-    const labBtn = page.locator('button').filter({ hasText: /lab.*order|order.*lab|add.*test/i }).first();
+    const labBtn = page
+      .locator('button')
+      .filter({ hasText: /lab.*order|order.*lab|add.*test/i })
+      .first();
     if (await labBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await labBtn.click();
       await page.waitForLoadState('networkidle');
@@ -409,7 +476,10 @@ test('Step 3 — Doctor: consultation + SOAP + prescription + lab order', async 
   });
 
   await test.step('complete consultation', async () => {
-    const completeBtn = page.locator('button').filter({ hasText: /complete|finish|close/i }).first();
+    const completeBtn = page
+      .locator('button')
+      .filter({ hasText: /complete|finish|close/i })
+      .first();
     if (await completeBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await completeBtn.click();
       await page.waitForLoadState('networkidle');
@@ -437,27 +507,37 @@ test('Step 4 — Lab Tech: collect sample + enter results → status=completed',
     const ordersTable = page.locator('table, [data-testid="lab-orders-list"]').first();
     const labTableVisible = await ordersTable.isVisible({ timeout: 8_000 }).catch(() => false);
     if (!labTableVisible) {
-      console.log('  \u26a0 Lab orders table not found — page may show empty state (no lab orders from Step 3)');
+      console.log(
+        '  \u26a0 Lab orders table not found — page may show empty state (no lab orders from Step 3)'
+      );
     }
   });
 
   await test.step('collect and process sample', async () => {
     // Open the first pending order
-    const firstOrder = page.locator('table tbody tr, [role="row"]:not([role="columnheader"])').first();
+    const firstOrder = page
+      .locator('table tbody tr, [role="row"]:not([role="columnheader"])')
+      .first();
     if (await firstOrder.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await firstOrder.locator('button, a').first().click();
       await page.waitForLoadState('networkidle');
     }
 
     // Mark collected
-    const collectBtn = page.locator('button').filter({ hasText: /collect|sample collected/i }).first();
+    const collectBtn = page
+      .locator('button')
+      .filter({ hasText: /collect|sample collected/i })
+      .first();
     if (await collectBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
       await collectBtn.click();
       await page.waitForLoadState('networkidle');
     }
 
     // Mark processing
-    const processingBtn = page.locator('button').filter({ hasText: /process|processing/i }).first();
+    const processingBtn = page
+      .locator('button')
+      .filter({ hasText: /process|processing/i })
+      .first();
     if (await processingBtn.isVisible({ timeout: 4_000 }).catch(() => false)) {
       await processingBtn.click();
       await page.waitForLoadState('networkidle');
@@ -471,7 +551,9 @@ test('Step 4 — Lab Tech: collect sample + enter results → status=completed',
     await typeIntoFirstVisible(page, /HGB|hemoglobin/i, LAB_RESULTS.hgb);
 
     // Or a general results textarea
-    const resultsArea = page.locator('textarea[name*="result"], textarea[placeholder*="result"]').first();
+    const resultsArea = page
+      .locator('textarea[name*="result"], textarea[placeholder*="result"]')
+      .first();
     if (await resultsArea.isVisible({ timeout: 3_000 }).catch(() => false)) {
       await resultsArea.fill(JSON.stringify(LAB_RESULTS));
     }
@@ -484,7 +566,9 @@ test('Step 4 — Lab Tech: collect sample + enter results → status=completed',
   });
 
   // Verify completed status visible somewhere on the page
-  const completedIndicator = page.locator(':text("completed"), :text("Completed"), [data-status="completed"]').first();
+  const completedIndicator = page
+    .locator(':text("completed"), :text("Completed"), [data-status="completed"]')
+    .first();
   const isCompleted = await completedIndicator.isVisible({ timeout: 8_000 }).catch(() => false);
   if (!isCompleted) {
     console.log('  ℹ Lab order completed indicator not found — may need result review step');
@@ -505,7 +589,9 @@ test('Step 5 — Pharmacist: dispense prescription → status=dispensed', async 
     const prescrList = page.locator('table, [data-testid="prescriptions-list"]').first();
     const rxListVisible = await prescrList.isVisible({ timeout: 8_000 }).catch(() => false);
     if (!rxListVisible) {
-      console.log('  \u26a0 Prescriptions table not found — page may show empty state (no prescriptions from Step 3)');
+      console.log(
+        '  \u26a0 Prescriptions table not found — page may show empty state (no prescriptions from Step 3)'
+      );
     }
   });
 
@@ -513,12 +599,19 @@ test('Step 5 — Pharmacist: dispense prescription → status=dispensed', async 
     // Open the first pending prescription
     const firstRx = page.locator('table tbody tr, [role="row"]:not([role="columnheader"])').first();
     if (await firstRx.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await firstRx.locator('button, a').first().click({ force: true }).catch(() => {});
+      await firstRx
+        .locator('button, a')
+        .first()
+        .click({ force: true })
+        .catch(() => {});
       await page.waitForLoadState('networkidle');
     }
 
     // Click Dispense
-    const dispenseBtn = page.locator('button').filter({ hasText: /dispense/i }).first();
+    const dispenseBtn = page
+      .locator('button')
+      .filter({ hasText: /dispense/i })
+      .first();
     if (await dispenseBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await dispenseBtn.click();
       await page.waitForLoadState('networkidle');
@@ -531,16 +624,18 @@ test('Step 5 — Pharmacist: dispense prescription → status=dispensed', async 
       }
 
       // Success toast
-      await expect(
-        page.locator('[data-sonner-toast][data-type="success"], [role="alert"]').first()
-      ).toBeVisible({ timeout: 8_000 }).catch(() => {});
+      await expect(page.locator('[data-sonner-toast][data-type="success"], [role="alert"]').first())
+        .toBeVisible({ timeout: 8_000 })
+        .catch(() => {});
     }
   });
 
   // Dispensed status should appear
   await page.goto(`${BASE_URL}/pharmacy`);
   await page.waitForLoadState('networkidle');
-  const dispensedText = page.locator(':text("dispensed"), :text("Dispensed"), [data-status="dispensed"]').first();
+  const dispensedText = page
+    .locator(':text("dispensed"), :text("Dispensed"), [data-status="dispensed"]')
+    .first();
   const isDispensed = await dispensedText.isVisible({ timeout: 8_000 }).catch(() => false);
   if (!isDispensed) {
     console.log('  ℹ Dispensed status indicator not found — may need to filter by status');
@@ -551,15 +646,20 @@ test('Step 5 — Pharmacist: dispense prescription → status=dispensed', async 
 // Step 6 — Patient Portal: verify visibility of all 3 records
 // ─────────────────────────────────────────────────────────────────────────────
 
-test('Step 6 — Patient Portal: appointments + prescriptions + lab results all visible', async ({ page }) => {
+test('Step 6 — Patient Portal: appointments + prescriptions + lab results all visible', async ({
+  page,
+}) => {
   await loginAs(page, CREDS.patient);
 
   await test.step('view appointments in portal', async () => {
-    await page.goto(`${BASE_URL}/patient/portal`);
+    await page.goto(`${BASE_URL}/dashboard`);
     await page.waitForLoadState('networkidle');
 
     // Navigate to appointments tab/section
-    const apptTab = page.locator('a, button, [role="tab"]').filter({ hasText: /appointments/i }).first();
+    const apptTab = page
+      .locator('a, button, [role="tab"]')
+      .filter({ hasText: /appointments/i })
+      .first();
     if (await apptTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await apptTab.click();
       await page.waitForLoadState('networkidle');
@@ -568,12 +668,17 @@ test('Step 6 — Patient Portal: appointments + prescriptions + lab results all 
     const apptList = page.locator('table, [data-testid="appointments-list"], ul').first();
     const apptListVisible = await apptList.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!apptListVisible) {
-      console.log('  \u26a0 Appointments list not visible in patient portal — patient may not have appointments');
+      console.log(
+        '  \u26a0 Appointments list not visible in patient portal — patient may not have appointments'
+      );
     }
   });
 
   await test.step('view prescriptions in portal', async () => {
-    const prescrTab = page.locator('a, button, [role="tab"]').filter({ hasText: /prescription|medication/i }).first();
+    const prescrTab = page
+      .locator('a, button, [role="tab"]')
+      .filter({ hasText: /prescription|medication/i })
+      .first();
     if (await prescrTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await prescrTab.click();
       await page.waitForLoadState('networkidle');
@@ -582,12 +687,17 @@ test('Step 6 — Patient Portal: appointments + prescriptions + lab results all 
     const prescrList = page.locator('table, [data-testid="prescriptions-list"], ul').first();
     const portalRxVisible = await prescrList.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!portalRxVisible) {
-      console.log('  \u26a0 Prescriptions list not visible in patient portal — patient may not have prescriptions');
+      console.log(
+        '  \u26a0 Prescriptions list not visible in patient portal — patient may not have prescriptions'
+      );
     }
   });
 
   await test.step('view lab results in portal', async () => {
-    const labTab = page.locator('a, button, [role="tab"]').filter({ hasText: /lab|test result/i }).first();
+    const labTab = page
+      .locator('a, button, [role="tab"]')
+      .filter({ hasText: /lab|test result/i })
+      .first();
     if (await labTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await labTab.click();
       await page.waitForLoadState('networkidle');
@@ -596,7 +706,9 @@ test('Step 6 — Patient Portal: appointments + prescriptions + lab results all 
     const labList = page.locator('table, [data-testid="lab-results-list"], ul').first();
     const portalLabVisible = await labList.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!portalLabVisible) {
-      console.log('  \u26a0 Lab results list not visible in patient portal — patient may not have lab results');
+      console.log(
+        '  \u26a0 Lab results list not visible in patient portal — patient may not have lab results'
+      );
     }
   });
 });

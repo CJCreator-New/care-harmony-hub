@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/select';
 import { useAvailableDoctors, useRouteQueuePatient, type QueueEntry } from '@/hooks/useQueue';
 
+type Acuity = 'red' | 'amber' | 'green';
+
 interface RoutePatientDialogProps {
   entry: QueueEntry | null;
   open: boolean;
@@ -44,7 +46,7 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
 
   const [doctorId, setDoctorId] = useState('');
   const [room, setRoom] = useState('');
-  const [acuity, setAcuity] = useState<'red' | 'amber' | 'green'>('amber');
+  const [acuity, setAcuity] = useState<Acuity | ''>('');
   const [emergencyBypass, setEmergencyBypass] = useState(false);
   const [rationale, setRationale] = useState('');
 
@@ -52,7 +54,7 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
     if (!open) {
       setDoctorId('');
       setRoom('');
-      setAcuity('amber');
+      setAcuity('');
       setEmergencyBypass(false);
       setRationale('');
     }
@@ -67,26 +69,31 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
   const handleSubmit = async () => {
     if (!entry || !doctorId || rationaleMissing) return;
 
-    await routePatient.mutateAsync({
-      queueEntryId: entry.id,
-      doctorId,
-      room: room.trim() || undefined,
-      acuity,
-      emergencyBypass,
-      bypassRationale: emergencyBypass ? rationale.trim() : undefined,
-    });
-
-    onOpenChange(false);
+    try {
+      await routePatient.mutateAsync({
+        queueEntryId: entry.id,
+        doctorId,
+        patientId: entry.patient_id,
+        queueNumber: entry.queue_number,
+        notes: entry.notes,
+        room: room.trim() || undefined,
+        acuity: acuity || undefined,
+        emergencyBypass,
+        bypassRationale: emergencyBypass ? rationale.trim() : undefined,
+      });
+      onOpenChange(false);
+    } catch {
+      // The hook has said why. What was typed stays here.
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>Route {patientName || 'patient'} to a doctor</DialogTitle>
+          <DialogTitle>Send {patientName || 'patient'} to a doctor</DialogTitle>
           <DialogDescription>
-            Push this patient directly to a doctor or room. The assigned doctor is notified
-            immediately and the patient leaves the open pool.
+            The doctor gets a notice, and the patient waits for that doctor only.
           </DialogDescription>
         </DialogHeader>
 
@@ -128,13 +135,10 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="route-acuity">Triage acuity</Label>
-              <Select
-                value={acuity}
-                onValueChange={(value) => setAcuity(value as 'red' | 'amber' | 'green')}
-              >
+              <Label htmlFor="route-acuity">Triage colour (optional)</Label>
+              <Select value={acuity} onValueChange={(value) => setAcuity(value as Acuity)}>
                 <SelectTrigger id="route-acuity">
-                  <SelectValue />
+                  <SelectValue placeholder="Choose a colour" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="red">Red: immediate</SelectItem>
@@ -159,14 +163,14 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
                   Emergency triage bypass
                 </Label>
                 <p id="route-bypass-help" className="text-sm">
-                  Starts care immediately and skips routine vitals intake. A clinical rationale is
-                  recorded in the audit trail.
+                  The doctor sees the patient now, without preparation first. Your reason is kept in
+                  the audit log.
                 </p>
               </div>
             </div>
             {emergencyBypass && (
               <div className="space-y-2">
-                <Label htmlFor="route-rationale">Clinical rationale</Label>
+                <Label htmlFor="route-rationale">Reason</Label>
                 <Textarea
                   id="route-rationale"
                   value={rationale}
@@ -178,7 +182,7 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
                 />
                 {rationaleMissing && (
                   <p id="route-rationale-error" className="text-sm text-destructive">
-                    A rationale of at least 5 characters is required.
+                    Write the reason, at least 5 characters.
                   </p>
                 )}
               </div>
@@ -196,7 +200,7 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
             disabled={!doctorId || rationaleMissing}
             loading={routePatient.isPending}
           >
-            Route patient
+            Send to doctor
           </Button>
         </DialogFooter>
       </DialogContent>

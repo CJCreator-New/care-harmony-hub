@@ -1,26 +1,30 @@
-/**
- * Radiology worklist: safety check, images, preliminary read, final report, and read-back of
- * critical findings.
- */
-
 import { useState } from 'react';
-import { format } from 'date-fns';
-import { OctagonAlert, PhoneCall, Plus, Scan, Search } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { Plus, Scan, Search } from 'lucide-react';
 
 import { DataError } from '@/components/common/DataStatus';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
-import { useQueryFailed } from '@/components/lab/useQueryFailed';
+import { needsReadBack } from '@/components/lab/labOrder';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { ageAndSex, fullName } from '@/components/patients/patientFormat';
+import { SearchField } from '@/components/patients/SearchField';
 import { CreateImagingOrderModal } from '@/components/radiology/CreateImagingOrderModal';
-import { DicomViewerModal } from '@/components/radiology/DicomViewerModal';
+import { imagingOf, MODALITY_LABEL, optionsOf, reportOf } from '@/components/radiology/imaging';
+import { ImagesModal } from '@/components/radiology/ImagesModal';
 import { PreScanSafetyModal } from '@/components/radiology/PreScanSafetyModal';
 import { RadiologyReportingModal } from '@/components/radiology/RadiologyReportingModal';
+import { MinutesSinceResult, ReadBackDialog } from '@/components/radiology/ReadBackDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import {
   Table,
@@ -33,148 +37,256 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useAuth } from '@/contexts/AuthContext';
-import { useRadiologyOrders, type RadiologyOrder } from '@/hooks/useRadiologyOrders';
+import { usePermissions } from '@/hooks/usePermissions';
 import {
-  evaluateCriticalAlertSla,
-  type ImagingModality,
-} from '@/lib/clinical/radiologyWorkflowRules';
+  FINISHED_STUDIES_LIMIT,
+  useImagingDocuments,
+  useRadiologyOrders,
+  type RadiologyOrder,
+} from '@/hooks/useRadiologyOrders';
+import type { ImagingModality } from '@/lib/clinical/radiologyWorkflowRules';
 import { cn } from '@/lib/utils';
 
-type ModalityFilter = ImagingModality | 'all';
-type OrderModal = { open: boolean; order: RadiologyOrder | null };
+type Step = 'safety' | 'report' | 'read-back' | 'images';
 
-const CLOSED: OrderModal = { open: false, order: null };
+const nameOf = ({ patient }: RadiologyOrder) => (patient ? fullName(patient) : 'Name not recorded');
 
-const patientName = (order: RadiologyOrder) =>
-  order.patient ? `${order.patient.first_name} ${order.patient.last_name}` : 'Name not recorded';
-
-/** Finalised studies go last and urgent ones first. The rest keep the order they arrived in. */
-const need = (order: RadiologyOrder) =>
-  order.status === 'completed' || order.status === 'cancelled'
-    ? 2
-    : order.priority === 'urgent' || order.priority === 'high'
-      ? 0
-      : 1;
+const isFinished = ({ status }: RadiologyOrder) => status === 'completed' || status === 'cancelled';
 
 function StudyStatus({ order }: { order: RadiologyOrder }) {
   const [label, variant] =
     order.status === 'completed'
-      ? (['Finalised', 'success'] as const)
+      ? (['Reported', 'success'] as const)
       : order.status === 'cancelled'
         ? (['Cancelled', 'secondary'] as const)
-        : order.metadata?.preliminaryRead
-          ? (['Preliminary read', 'info'] as const)
-          : order.status === 'in_progress'
-            ? (['Scanning', 'info'] as const)
-            : (['Awaiting safety check', 'secondary'] as const);
+        : imagingOf(order).preliminaryRead
+          ? (['First impression only', 'info'] as const)
+          : order.status === 'pending'
+            ? (['To check', 'secondary'] as const)
+            : (['To report', 'info'] as const);
   return (
     <span className="flex flex-wrap gap-1">
       {order.is_critical && <Badge variant="destructive">Critical finding</Badge>}
+      {needsReadBack(order) && <MinutesSinceResult order={order} />}
       <Badge variant={variant}>{label}</Badge>
     </span>
   );
 }
 
 function Impression({ order }: { order: RadiologyOrder }) {
-  const preliminary = order.metadata?.preliminaryRead?.impression;
+  const text =
+    reportOf(order)?.impression ??
+    imagingOf(order).preliminaryRead?.impression ??
+    (isFinished(order) ? order.result_notes : null);
+  if (!text) return <span className="text-muted-foreground">Not read yet</span>;
   // A critical impression is never cut.
-  const className = cn('break-words', !order.is_critical && 'line-clamp-3');
-  if (order.results?.impression)
-    return <span className={className}>{order.results.impression}</span>;
-  if (preliminary) return <span className={className}>Preliminary: {preliminary}</span>;
-  return <span className="text-muted-foreground">Not read yet</span>;
+  return <span className={cn('break-words', !order.is_critical && 'line-clamp-3')}>{text}</span>;
 }
 
-function StudyDetail({ order }: { order: RadiologyOrder }) {
+function Study({ order }: { order: RadiologyOrder }) {
+  const { accession, clinicalIndication } = imagingOf(order);
   return (
-    <span className="block font-normal text-muted-foreground">
-      <span className="identifier block text-xs">
-        {order.specimen_barcode || 'Accession pending'}
+    <>
+      <span className="block break-words font-medium">{order.test_name}</span>
+      <span className="block break-words text-muted-foreground">
+        {clinicalIndication ?? (isFinished(order) ? null : order.result_notes)}
       </span>
-      <span className="block text-xs">
-        {format(new Date(order.ordered_at), 'd MMM yyyy, HH:mm')},{' '}
-        {order.metadata?.contrastProtocol && order.metadata.contrastProtocol !== 'none'
-          ? `contrast: ${order.metadata.contrastProtocol.replace('_', ' ')}`
-          : 'no contrast'}
+      <span className="block text-muted-foreground">
+        {format(parseISO(order.created_at), 'd MMM yyyy, HH:mm')}
+        {accession && (
+          <>
+            , <span className="identifier">{accession}</span>
+          </>
+        )}
       </span>
+    </>
+  );
+}
+
+function PatientLine({ order: { patient } }: { order: RadiologyOrder }) {
+  return (
+    <span className="block break-words text-muted-foreground">
+      <span className="identifier">{patient?.mrn ?? 'MRN not recorded'}</span>
+      {patient && ` ${ageAndSex(patient.date_of_birth, patient.gender)}`}
     </span>
   );
 }
 
+const count = (orders: RadiologyOrder[]) => {
+  const waiting = orders.filter(({ status }) => status === 'pending').length;
+  const toReport = orders.filter((order) => !isFinished(order)).length - waiting;
+  return `${waiting} to check, ${toReport} to report`;
+};
+
+/** Every word has to match: the patient, the MRN, the study or the accession number. */
+const matches = (order: RadiologyOrder, words: string[]) => {
+  const text = [nameOf(order), order.patient?.mrn, order.test_name, imagingOf(order).accession]
+    .join(' ')
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
+};
+
 export default function RadiologyPage() {
-  const { hospital } = useAuth();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedModality, setSelectedModality] = useState<ModalityFilter>('all');
+  const { roles } = useAuth();
+  const canWrite = usePermissions().can('lab:write');
+  // The database lets nobody else order a scan.
+  const canOrder = roles.includes('doctor');
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [safetyModal, setSafetyModal] = useState(CLOSED);
-  const [viewerModal, setViewerModal] = useState(CLOSED);
-  const [reportingModal, setReportingModal] = useState(CLOSED);
+  const [search, setSearch] = useState('');
+  const [modality, setModality] = useState<ImagingModality | 'all'>('all');
+  const [isOrdering, setIsOrdering] = useState(false);
+  const [current, setCurrent] = useState<{ step: Step; order: RadiologyOrder } | null>(null);
 
-  const { orders, isLoading: ordersLoading } = useRadiologyOrders(selectedModality);
-  // Nothing is read until the hospital is known. That is not an empty worklist.
-  const isLoading = ordersLoading || !hospital;
-  const { failed: isError, retry } = useQueryFailed([
-    'radiology-orders',
-    hospital?.id,
-    selectedModality,
-  ]);
+  const studies = useRadiologyOrders();
+  const orders = studies.data ?? [];
+  const files = useImagingDocuments(orders.map(({ patient_id }) => patient_id));
+  const filesOf = (order: RadiologyOrder) =>
+    (files.data ?? []).filter(({ patient_id }) => patient_id === order.patient_id);
 
-  const filteredOrders = orders
-    .filter((order) => {
-      const term = searchTerm.toLowerCase();
-      return (
-        order.test_name.toLowerCase().includes(term) ||
-        order.patient?.first_name.toLowerCase().includes(term) ||
-        order.patient?.last_name.toLowerCase().includes(term) ||
-        order.patient?.mrn.toLowerCase().includes(term) ||
-        (order.specimen_barcode && order.specimen_barcode.toLowerCase().includes(term))
-      );
-    })
-    .sort((a, b) => need(a) - need(b));
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = orders.filter(
+    (order) =>
+      matches(order, words) && (modality === 'all' || imagingOf(order).modality === modality)
+  );
+  const isFiltered = words.length > 0 || modality !== 'all';
+  const finished = orders.filter(isFinished).length;
 
-  const criticalUnnotifiedOrders = orders.filter((o) => o.is_critical && !o.critical_notified_at);
+  const close = () => setCurrent(null);
+  const orderAt = (step: Step) => (current?.step === step ? current.order : null);
 
-  const awaitingScanCount = orders.filter((o) => o.status === 'ordered').length;
-  const inProgressCount = orders.filter((o) => o.status === 'in_progress').length;
-  const preliminaryCount = orders.filter(
-    (o) => o.metadata?.preliminaryRead && o.status !== 'completed'
-  ).length;
-  const finalizedCount = orders.filter((o) => o.status === 'completed').length;
-
-  /** The next step is the only strong button of a row. */
   const renderActions = (order: RadiologyOrder) => {
-    const forOrder = (
-      <span className="sr-only">
-        {' '}
-        for {order.test_name}, {patientName(order)}
-      </span>
+    const action = (step: Step, label: string, variant: 'outline' | 'ghost' = 'outline') => (
+      <Button
+        key={step}
+        size="sm"
+        variant={variant}
+        onClick={() => setCurrent({ step, order })}
+        aria-label={`${label}: ${order.test_name}, ${nameOf(order)}`}
+      >
+        {label}
+      </Button>
     );
-    const awaitingSafety = order.status === 'ordered';
-    const finalised = order.status === 'completed';
+    const isOpen = !isFinished(order);
+    // A failed read is not the same as no images: the dialog says so and tries again.
+    const hasImages = !!imagingOf(order).studyLink || filesOf(order).length > 0 || files.isError;
     return (
       <>
-        <Button size="sm" variant="ghost" onClick={() => setViewerModal({ open: true, order })}>
-          Images
-          {forOrder}
-        </Button>
-        <Button
-          size="sm"
-          variant={awaitingSafety || finalised ? 'outline' : 'default'}
-          onClick={() => setReportingModal({ open: true, order })}
-        >
-          {finalised
-            ? 'View report'
-            : order.metadata?.preliminaryRead
-              ? 'Finalise report'
-              : 'Report'}
-          {forOrder}
-        </Button>
-        {awaitingSafety && (
-          <Button size="sm" onClick={() => setSafetyModal({ open: true, order })}>
-            Safety check
-            {forOrder}
-          </Button>
+        {canWrite && needsReadBack(order) && action('read-back', 'Record read-back')}
+        {canWrite && order.status === 'pending' && action('safety', 'Safety check')}
+        {canWrite && isOpen && order.status !== 'pending' && action('report', 'Write report')}
+        {order.status === 'completed' && action('report', 'View report', 'ghost')}
+        {hasImages && action('images', 'Images', 'ghost')}
+      </>
+    );
+  };
+
+  const renderList = () => {
+    if (studies.isError && !studies.data)
+      return <DataError resource="scans" onRetry={() => void studies.refetch()} />;
+    if (!studies.data)
+      return (
+        <div role="status" aria-label="Loading scans">
+          <SkeletonTable rows={6} columns={5} />
+        </div>
+      );
+    if (shown.length === 0)
+      return (
+        <div className="surface">
+          {isFiltered ? (
+            <EmptyState
+              icon={Search}
+              title="No scan matches"
+              description="Check the spelling, or show every type of scan."
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('');
+                    setModality('all');
+                  }}
+                >
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Scan}
+              title="No scans ordered"
+              description="A scan shows here as soon as a doctor orders it."
+            />
+          )}
+        </div>
+      );
+    return (
+      <>
+        <div className="surface hidden md:block">
+          <Table scrollLabel="Scans">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Priority</TableHead>
+                <TableHead>Patient</TableHead>
+                <TableHead>Scan</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Impression</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((order) => (
+                <TableRow key={order.id}>
+                  <TableCell>
+                    <PriorityBadge priority={order.priority} />
+                  </TableCell>
+                  <TableCell>
+                    <span className="block break-words font-medium">{nameOf(order)}</span>
+                    <PatientLine order={order} />
+                  </TableCell>
+                  <TableCell className="max-w-72">
+                    <Study order={order} />
+                  </TableCell>
+                  <TableCell>
+                    <StudyStatus order={order} />
+                  </TableCell>
+                  <TableCell className="min-w-40 max-w-72">
+                    <Impression order={order} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap justify-end gap-2">{renderActions(order)}</div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <TableCardList>
+          {shown.map((order) => (
+            <TableCard
+              key={order.id}
+              title={
+                <span className="flex flex-wrap items-start justify-between gap-2">
+                  <span className="min-w-0 break-words">
+                    {nameOf(order)}
+                    <span className="block text-sm font-normal">
+                      <PatientLine order={order} />
+                    </span>
+                  </span>
+                  <PriorityBadge priority={order.priority} />
+                </span>
+              }
+              fields={[
+                { label: 'Scan', value: <Study order={order} /> },
+                { label: 'Status', value: <StudyStatus order={order} /> },
+                { label: 'Impression', value: <Impression order={order} /> },
+              ]}
+              actions={renderActions(order)}
+            />
+          ))}
+        </TableCardList>
+        {finished >= FINISHED_STUDIES_LIMIT && (
+          <p className="text-sm text-muted-foreground">
+            Only the {FINISHED_STUDIES_LIMIT} newest finished scans are shown.
+          </p>
         )}
       </>
     );
@@ -186,239 +298,67 @@ export default function RadiologyPage() {
         <PageHeader
           title="Radiology"
           description={
-            isError
-              ? 'Study counts unavailable'
-              : isLoading
-                ? 'Counting studies'
-                : `${awaitingScanCount} awaiting safety check, ${inProgressCount} scanning, ${preliminaryCount} to finalise, ${finalizedCount} finalised`
+            studies.data
+              ? count(orders)
+              : studies.isError
+                ? 'Scans could not be counted'
+                : undefined
           }
+          descriptionPending={!studies.data && !studies.isError}
           actions={
-            <Button
-              variant="outline"
-              className="h-auto min-h-9 max-w-full whitespace-normal"
-              onClick={() => setIsCreateModalOpen(true)}
-            >
-              <Plus aria-hidden="true" />
-              Order imaging study
-            </Button>
+            canOrder && (
+              <Button onClick={() => setIsOrdering(true)}>
+                <Plus aria-hidden="true" />
+                Order a scan
+              </Button>
+            )
           }
         />
 
-        <section aria-label="Imaging studies" className="space-y-4">
+        <section aria-label="Scans" className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl<ModalityFilter>
-              label="Modality"
-              value={selectedModality}
-              onValueChange={setSelectedModality}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'xray', label: 'X-ray' },
-                { value: 'ct', label: 'CT' },
-                { value: 'mri', label: 'MRI' },
-                { value: 'ultrasound', label: 'Ultrasound' },
-              ]}
+            <SearchField
+              label="Search scans"
+              placeholder="Patient, MRN, scan or accession"
+              className="w-full sm:max-w-md sm:flex-1"
+              value={search}
+              onChange={setSearch}
             />
-            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Search studies"
-                placeholder="Patient, MRN, study or accession"
-                className="pl-9"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {criticalUnnotifiedOrders.length > 0 && (
-            <section
-              role="alert"
-              aria-labelledby="critical-findings-heading"
-              className="rounded-xl border border-destructive bg-destructive-subtle text-sm"
+            <Select
+              value={modality}
+              onValueChange={(value) => setModality(value as ImagingModality | 'all')}
             >
-              <h2
-                id="critical-findings-heading"
-                className="flex items-start gap-2 px-4 py-3 text-base font-semibold text-destructive"
-              >
-                <OctagonAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-                Critical radiology finding requiring immediate physician read-back (
-                {criticalUnnotifiedOrders.length})
-              </h2>
-              <ul className="divide-y divide-destructive/30 border-t border-destructive/30">
-                {criticalUnnotifiedOrders.map((order) => {
-                  const sla = evaluateCriticalAlertSla(order.ordered_at);
-                  return (
-                    <li
-                      key={order.id}
-                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
-                    >
-                      <div className="min-w-0 flex-1 basis-56 break-words">
-                        <p className="font-semibold">
-                          {order.test_name}, {patientName(order)}{' '}
-                          <span className="identifier font-normal">{order.patient?.mrn}</span>
-                        </p>
-                        <p>Indication: {order.metadata?.clinicalIndication || 'not recorded'}</p>
-                      </div>
-                      <Badge
-                        variant={sla.isBreached ? 'destructive' : 'warning'}
-                        className="whitespace-normal"
-                      >
-                        {sla.statusLabel}
-                      </Badge>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="h-auto min-h-8 max-w-full whitespace-normal"
-                        onClick={() => setReportingModal({ open: true, order })}
-                      >
-                        <PhoneCall aria-hidden="true" />
-                        Document read-back
-                        <span className="sr-only">
-                          {' '}
-                          for {order.test_name}, {patientName(order)}
-                        </span>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {isError ? (
-            <DataError resource="imaging studies" onRetry={retry} />
-          ) : isLoading ? (
-            <div role="status" aria-label="Loading imaging studies">
-              <SkeletonTable rows={6} columns={6} />
-            </div>
-          ) : filteredOrders.length === 0 ? (
-            <div className="surface">
-              {searchTerm || selectedModality !== 'all' ? (
-                <EmptyState
-                  icon={Search}
-                  title="No studies match"
-                  description="No imaging study fits this search and modality."
-                  action={
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setSearchTerm('');
-                        setSelectedModality('all');
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  }
-                />
-              ) : (
-                <EmptyState
-                  icon={Scan}
-                  title="No imaging studies"
-                  description="Studies show here as soon as they are ordered."
-                />
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="surface hidden md:block">
-                <Table scrollLabel="Imaging studies">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Priority</TableHead>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Study</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Impression</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredOrders.map((order) => (
-                      <TableRow key={order.id}>
-                        <TableCell>
-                          <PriorityBadge priority={order.priority} />
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-medium">{patientName(order)}</span>
-                          <span className="identifier block text-xs text-muted-foreground">
-                            {order.patient?.mrn || 'MRN not recorded'}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-medium">{order.test_name}</span>
-                          <StudyDetail order={order} />
-                        </TableCell>
-                        <TableCell>
-                          <StudyStatus order={order} />
-                        </TableCell>
-                        <TableCell className="min-w-40 max-w-72">
-                          <Impression order={order} />
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap justify-end gap-2 min-[87.5rem]:flex-nowrap">
-                            {renderActions(order)}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              <TableCardList>
-                {filteredOrders.map((order) => (
-                  <TableCard
-                    key={order.id}
-                    title={
-                      <span className="flex flex-wrap items-start justify-between gap-2">
-                        <span className="min-w-0 break-words">
-                          {order.test_name}
-                          <StudyDetail order={order} />
-                        </span>
-                        <PriorityBadge priority={order.priority} />
-                      </span>
-                    }
-                    fields={[
-                      { label: 'Patient', value: patientName(order) },
-                      {
-                        label: 'MRN',
-                        value: (
-                          <span className="identifier">{order.patient?.mrn || 'Not recorded'}</span>
-                        ),
-                      },
-                      { label: 'Status', value: <StudyStatus order={order} /> },
-                      { label: 'Impression', value: <Impression order={order} /> },
-                    ]}
-                    actions={renderActions(order)}
-                  />
+              <SelectTrigger aria-label="Type of scan" className="w-full sm:w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Every type of scan</SelectItem>
+                {optionsOf(MODALITY_LABEL).map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
                 ))}
-              </TableCardList>
-            </>
-          )}
+              </SelectContent>
+            </Select>
+          </div>
+          {renderList()}
         </section>
       </div>
 
-      <CreateImagingOrderModal open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen} />
-
-      <PreScanSafetyModal
-        open={safetyModal.open}
-        onOpenChange={(open) => setSafetyModal({ open, order: safetyModal.order })}
-        order={safetyModal.order}
-      />
-
-      <DicomViewerModal
-        open={viewerModal.open}
-        onOpenChange={(open) => setViewerModal({ open, order: viewerModal.order })}
-        order={viewerModal.order}
-      />
-
+      <CreateImagingOrderModal open={isOrdering} onOpenChange={setIsOrdering} />
+      <PreScanSafetyModal order={orderAt('safety')} onClose={close} />
       <RadiologyReportingModal
-        open={reportingModal.open}
-        onOpenChange={(open) => setReportingModal({ open, order: reportingModal.order })}
-        order={reportingModal.order}
+        order={orderAt('report')}
+        onClose={close}
+        onCritical={(order) => setCurrent({ step: 'read-back', order })}
+      />
+      <ReadBackDialog order={orderAt('read-back')} onClose={close} />
+      <ImagesModal
+        order={orderAt('images')}
+        onClose={close}
+        documents={current ? filesOf(current.order) : []}
+        documentsFailed={files.isError}
+        onRetry={() => void files.refetch()}
       />
     </DashboardLayout>
   );

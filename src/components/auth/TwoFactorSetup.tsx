@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { AuthField } from '@/components/auth/AuthLayout';
+import { BackupCodes } from '@/components/auth/BackupCodes';
+import { setShowingBackupCodes } from '@/components/auth/backupCodes';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +15,9 @@ import {
 } from '@/lib/auth/mfa';
 
 interface TwoFactorSetupProps {
-  /** Called after the factor is verified (the session is now aal2). */
+  /** Called as soon as the factor is verified: two-factor sign-in is on from now. */
+  onVerified?: () => void;
+  /** Called once the user has seen their backup codes. */
   onEnabled?: () => void;
   /** Called after the user abandons the enrolment (the unverified factor is removed). */
   onCancel?: () => void;
@@ -21,12 +25,13 @@ interface TwoFactorSetupProps {
 
 /**
  * TOTP enrolment through Supabase Auth MFA:
- * enroll -> show QR/secret -> challenge + verify a code from the app.
+ * enroll -> show QR/secret -> challenge + verify a code from the app -> backup codes.
  * The factor only counts once `verify` succeeds; unverified factors are
  * removed on cancel, on retry and when the component unmounts.
  */
-export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}) {
+export function TwoFactorSetup({ onVerified, onEnabled, onCancel }: TwoFactorSetupProps = {}) {
   const [pending, setPending] = useState<PendingTotpEnrollment | null>(null);
+  const [isVerified, setIsVerified] = useState(false);
   const [code, setCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +41,7 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
   useEffect(() => {
     return () => {
       if (pendingFactorRef.current) void cancelTotpEnrollment(pendingFactorRef.current);
+      setShowingBackupCodes(false);
     };
   }, []);
 
@@ -65,13 +71,17 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
     setIsLoading(true);
     setError(null);
     try {
+      // Before the call: the confirmed session arrives while it is still running.
+      setShowingBackupCodes(true);
       await confirmTotpEnrollment(pending.factorId, code);
       pendingFactorRef.current = null;
       setPending(null);
       setCode('');
-      toast.success('Two-factor authentication enabled');
-      onEnabled?.();
+      setIsVerified(true);
+      toast.success('Two-factor authentication is on');
+      onVerified?.();
     } catch (err) {
+      setShowingBackupCodes(false);
       setCode('');
       setError(err instanceof Error ? err.message : 'Invalid code');
     } finally {
@@ -89,6 +99,17 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
     setIsLoading(false);
     onCancel?.();
   };
+
+  if (isVerified) {
+    return (
+      <BackupCodes
+        onDone={() => {
+          setShowingBackupCodes(false);
+          onEnabled?.();
+        }}
+      />
+    );
+  }
 
   if (!pending) {
     return (

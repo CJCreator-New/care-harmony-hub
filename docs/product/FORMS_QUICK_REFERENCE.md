@@ -4,7 +4,7 @@
 > **Partially outdated (reviewed 2026-11-13).** `@/lib/hooks/useFormStandardized`
 > does not exist. Build forms with a local Zod 4 schema + `zodResolver`
 > (`@hookform/resolvers` v7) and `@/components/common/FormField`; see
-> `src/components/patients/PatientRegistrationModal.tsx` for a working example.
+> `src/components/patients/PatientRegistrationForm.tsx` for a working example.
 > See [PRODUCT_GUIDE.md](../PRODUCT_GUIDE.md) §12 (gap G5).
 
 ## One-Minute Setup for New Forms
@@ -223,5 +223,5 @@ const form = useFormStandardized(schema, {
 ## Questions?
 
 - See: `docs/product/FORMS_DEVELOPMENT_GUIDE.md` (comprehensive guide)
-- Review: `src/components/patients/PatientRegistrationModal.STANDARDIZED.tsx` (full example)
+- Review: `src/components/patients/PatientRegistrationForm.tsx` (full example)
 - Run tests: `npm run test:unit -- src/test/form-validation.test.ts`

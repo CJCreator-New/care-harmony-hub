@@ -4,7 +4,15 @@ import { bootstrapMockAuth, loginAsTestUser } from './utils/test-helpers';
 
 type LiveRole = UserRole;
 
-const LIVE_ROLES: LiveRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'];
+const LIVE_ROLES: LiveRole[] = [
+  'admin',
+  'doctor',
+  'nurse',
+  'receptionist',
+  'pharmacist',
+  'lab_technician',
+  'patient',
+];
 
 const ROLE_ROUTES: Record<LiveRole, string[]> = {
   admin: ['/dashboard', '/settings/staff', '/settings'],
@@ -13,7 +21,7 @@ const ROLE_ROUTES: Record<LiveRole, string[]> = {
   receptionist: ['/dashboard', '/queue', '/appointments'],
   pharmacist: ['/dashboard', '/pharmacy', '/inventory'],
   lab_technician: ['/dashboard', '/laboratory', '/messages'],
-  patient: ['/patient/portal', '/patient/appointments', '/patient/prescriptions'],
+  patient: ['/dashboard', '/patient/appointments', '/patient/prescriptions'],
 };
 
 const ROLE_BUTTON_HINTS: Record<LiveRole, RegExp[]> = {
@@ -31,7 +39,7 @@ async function loginAs(page: Page, role: LiveRole) {
   if (!creds) {
     // Deterministic mock-auth bootstrap (works even when live credentials are unavailable).
     await bootstrapMockAuth(page, role);
-    await page.goto(role === 'patient' ? '/patient/portal' : '/dashboard');
+    await page.goto('/dashboard');
     await expect(page).toHaveURL(/dashboard|hospital\/account-setup|patient\/portal/i);
     return;
   }
@@ -44,7 +52,9 @@ async function loginAs(page: Page, role: LiveRole) {
 }
 
 async function assertNoRuntimeCrash(page: Page) {
-  await expect(page.getByText(/is not defined|referenceerror|typeerror|something went wrong/i)).toHaveCount(0);
+  await expect(
+    page.getByText(/is not defined|referenceerror|typeerror|something went wrong/i)
+  ).toHaveCount(0);
 }
 
 async function checkDashboardButtons(page: Page, role: LiveRole): Promise<number> {
@@ -144,7 +154,9 @@ async function checkRoleFlowRoutes(page: Page, role: LiveRole) {
     await page.goto(route);
     await page.waitForTimeout(300);
     await assertNoRuntimeCrash(page);
-    await expect(page).toHaveURL(new RegExp(route.replace('/', '\\/').replace('?', '\\?') + '|access|unauthorized', 'i'));
+    await expect(page).toHaveURL(
+      new RegExp(route.replace('/', '\\/').replace('?', '\\?') + '|access|unauthorized', 'i')
+    );
     totalClicked += await clickVisibleInteractiveElements(page, route);
   }
   expect(totalClicked).toBeGreaterThan(0);

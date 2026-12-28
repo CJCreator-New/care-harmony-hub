@@ -14,7 +14,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/billing': 'Billing',
   '/inventory': 'Inventory',
   '/reports': 'Reports',
-  '/queue': 'Queue management',
+  '/queue': 'Queue',
   '/telemedicine': 'Telemedicine',
   '/messages': 'Messages',
   '/notifications': 'Notifications',
@@ -34,9 +34,17 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/settings/health': 'System health',
   '/settings/audit-logs': 'Audit log',
   '/suppliers': 'Suppliers',
-  '/scheduling': 'Scheduling',
-  '/nurse/protocols': 'Care protocols',
-  '/workflow/discharge': 'Discharge workflow',
+  '/scheduling': 'Doctor schedules',
+  '/workflow/discharge': 'Discharge',
+};
+
+/**
+ * Pages about one patient. Their heading is the patient's name; the browser tab does not show it,
+ * because tabs and history on a shared ward computer are seen by others.
+ */
+const RECORD_TITLES: Record<string, string> = {
+  '/patients': 'Patient record',
+  '/consultations': 'Consultation',
 };
 
 /**
@@ -45,7 +53,7 @@ export const ROUTE_TITLES: Record<string, string> = {
  * instead of separate `document.title =` calls per page.
  *
  * @param custom - Optional override; pass a page-specific title from a page component
- *                 (e.g. a patient name after it loads) to replace the route default.
+ *                 (never a patient's name) to replace the route default.
  */
 export function usePageTitle(custom?: string): void {
   const { pathname } = useLocation();
@@ -68,7 +76,7 @@ export function usePageTitle(custom?: string): void {
       .sort((a, b) => b.length - a.length)[0];
 
     if (prefix) {
-      document.title = `${ROUTE_TITLES[prefix]} | ${BASE_TITLE}`;
+      document.title = `${RECORD_TITLES[prefix] ?? ROUTE_TITLES[prefix]} | ${BASE_TITLE}`;
     } else {
       document.title = BASE_TITLE;
     }

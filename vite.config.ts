@@ -171,7 +171,8 @@ export default defineConfig(({ mode }) => ({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      // Video visits need the camera and the microphone, on this site only.
+      'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
     },
   },
 }));

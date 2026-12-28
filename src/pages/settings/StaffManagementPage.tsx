@@ -33,21 +33,18 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EditStaffModal } from '@/components/staff/EditStaffModal';
 import { DeactivateStaffDialog } from '@/components/staff/DeactivateStaffDialog';
+import { JoinLink } from '@/components/staff/JoinLink';
+import type { StaffMember } from '@/components/staff/staffRoles';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { UserRole } from '@/types/auth';
 import { format, isPast } from 'date-fns';
 import { getRoleLabel } from '@/types/rbac';
-
-interface StaffMember {
-  id: string;
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone: string | null;
-  avatar_url: string | null;
-  roles: UserRole[];
-  created_at: string;
-}
 
 const invitationStatus = {
   pending: { label: 'Waiting', variant: 'warning' },
@@ -78,17 +75,11 @@ function StaffManagementPageContent() {
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
   const [staffFailed, setStaffFailed] = useState(false);
   const [invitationsLoaded, setInvitationsLoaded] = useState(false);
-
-  const getJoinLink = (token: string) => `${window.location.origin}/hospital/join/${token}`;
-
-  const copyInviteLink = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(getJoinLink(token));
-      toast({ title: 'Link copied', description: 'Share it with the person you invited.' });
-    } catch {
-      toast({ title: 'Could not copy the link', variant: 'destructive' });
-    }
-  };
+  const [linkToShare, setLinkToShare] = useState<{
+    email: string;
+    token: string;
+    expiresAt: string;
+  } | null>(null);
 
   useEffect(() => {
     if (profile?.hospital_id) {
@@ -177,21 +168,18 @@ function StaffManagementPageContent() {
     loadInvitations();
   };
 
-  const handleResendInvitation = async (id: string) => {
+  const makeNewLink = async ({ id, email }: StaffInvitation) => {
     const result = await resendInvitation(id);
-    if (result.error) {
+    if (result.error || !result.data) {
       toast({
-        title: 'Could not resend the invitation',
-        description: result.error,
+        title: 'Could not make a new link',
+        description: result.error ?? undefined,
         variant: 'destructive',
       });
-    } else {
-      toast({
-        title: 'Invitation resent',
-        description: 'A new join link was generated. The previous link no longer works.',
-      });
-      loadInvitations();
+      return;
     }
+    setLinkToShare({ email, token: result.data.token, expiresAt: result.data.expires_at });
+    loadInvitations();
   };
 
   const filteredStaff = staffMembers.filter(
@@ -290,7 +278,7 @@ function StaffManagementPageContent() {
                       setEditModalOpen(true);
                     }}
                   >
-                    Edit details and roles
+                    Change roles
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
@@ -299,7 +287,7 @@ function StaffManagementPageContent() {
                     }}
                     className="text-destructive focus:text-destructive"
                   >
-                    Deactivate
+                    Remove access
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -321,7 +309,7 @@ function StaffManagementPageContent() {
           <TableHead>Email</TableHead>
           <TableHead>Role</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Sent</TableHead>
+          <TableHead>Created</TableHead>
           <TableHead>
             <span className="sr-only">Options</span>
           </TableHead>
@@ -348,7 +336,7 @@ function StaffManagementPageContent() {
               </span>
             </TableCell>
             <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
-              <span className="md:hidden">Sent </span>
+              <span className="md:hidden">Created </span>
               {format(new Date(invitation.created_at), 'd MMM yyyy')}
             </TableCell>
             <TableCell className="text-right empty:hidden max-md:absolute max-md:right-2 max-md:top-1 md:empty:table-cell">
@@ -364,16 +352,21 @@ function StaffManagementPageContent() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => copyInviteLink(invitation.token)}>
-                      Copy link
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => window.open(getJoinLink(invitation.token), '_blank')}
-                    >
-                      Open link
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleResendInvitation(invitation.id)}>
-                      Resend with a new link
+                    {!isPast(new Date(invitation.expires_at)) && (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          setLinkToShare({
+                            email: invitation.email,
+                            token: invitation.token,
+                            expiresAt: invitation.expires_at,
+                          })
+                        }
+                      >
+                        Show the join link
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => makeNewLink(invitation)}>
+                      Make a new join link
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>
@@ -455,8 +448,24 @@ function StaffManagementPageContent() {
       <StaffInviteModal
         open={inviteModalOpen}
         onOpenChange={setInviteModalOpen}
-        onSuccess={() => loadInvitations()}
+        onSuccess={() => {
+          loadInvitations();
+          loadStaffMembers();
+        }}
       />
+
+      <Dialog open={linkToShare !== null} onOpenChange={(open) => !open && setLinkToShare(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Join link</DialogTitle>
+            <DialogDescription className="[overflow-wrap:anywhere]">
+              No email is sent. Give this link to {linkToShare?.email} yourself, for example in a
+              message.
+            </DialogDescription>
+          </DialogHeader>
+          {linkToShare && <JoinLink token={linkToShare.token} expiresAt={linkToShare.expiresAt} />}
+        </DialogContent>
+      </Dialog>
 
       <EditStaffModal
         open={editModalOpen}
@@ -473,8 +482,8 @@ function StaffManagementPageContent() {
         title="Cancel this invitation?"
         description={
           <p>
-            The invitation sent to {inviteToCancel?.email} will stop working. You can send a new one
-            later. The reason is saved in the audit history.
+            The join link for {inviteToCancel?.email} stops working. You can invite them again
+            later. The reason is saved in the audit log.
           </p>
         }
         confirmLabel="Cancel invitation"

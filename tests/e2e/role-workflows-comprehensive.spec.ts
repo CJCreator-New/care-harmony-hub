@@ -42,7 +42,7 @@ async function bootstrapRole(page: Page, role: Role): Promise<void> {
     },
     { email: emailByRole[role], roleName: role }
   );
-  await page.goto(role === 'patient' ? '/patient/portal' : '/dashboard');
+  await page.goto('/dashboard');
   if (page.url().includes('/hospital/login')) {
     await page.getByLabel(/email/i).fill(emailByRole[role]);
     await page.getByLabel(/password/i).fill(passwordByRole[role]);
@@ -52,33 +52,39 @@ async function bootstrapRole(page: Page, role: Role): Promise<void> {
   if (!page.url().includes('/hospital/login')) {
     await setTestRole(page, role);
   }
-  await page.goto(role === 'patient' ? '/patient/portal' : '/dashboard');
+  await page.goto('/dashboard');
 }
 
 test.describe('Comprehensive Role Workflow Coverage', () => {
   test('DOC-TC-01 Doctor route and RBAC checks', async ({ page }) => {
     await bootstrapRole(page, 'doctor');
-    expect(page.url(), 'No valid mock/live auth context for doctor.').not.toContain('/hospital/login');
+    expect(page.url(), 'No valid mock/live auth context for doctor.').not.toContain(
+      '/hospital/login'
+    );
     await assertRouteAccess(page, '/dashboard', true);
     await assertRouteAccess(page, '/consultations', true);
     await assertRouteAccess(page, '/patients', true);
     await assertRouteAccess(page, '/pharmacy', false);
-    await assertRouteAccess(page, '/patient/portal', false);
+    await assertRouteAccess(page, '/patient/appointments', false);
   });
 
   test('NUR-TC-01 Nurse queue and clinical access checks', async ({ page }) => {
     await bootstrapRole(page, 'nurse');
-    expect(page.url(), 'No valid mock/live auth context for nurse.').not.toContain('/hospital/login');
+    expect(page.url(), 'No valid mock/live auth context for nurse.').not.toContain(
+      '/hospital/login'
+    );
     await assertRouteAccess(page, '/dashboard', true);
     await assertRouteAccess(page, '/queue', true);
     await assertRouteAccess(page, '/consultations', true);
     await assertRouteAccess(page, '/inventory', false);
-    await assertRouteAccess(page, '/patient/portal', false);
+    await assertRouteAccess(page, '/patient/appointments', false);
   });
 
   test('REC-TC-01 Reception scheduling and billing access checks', async ({ page }) => {
     await bootstrapRole(page, 'receptionist');
-    expect(page.url(), 'No valid mock/live auth context for receptionist.').not.toContain('/hospital/login');
+    expect(page.url(), 'No valid mock/live auth context for receptionist.').not.toContain(
+      '/hospital/login'
+    );
     await assertRouteAccess(page, '/dashboard', true);
     await assertRouteAccess(page, '/appointments', true);
     await assertRouteAccess(page, '/queue', true);
@@ -88,7 +94,9 @@ test.describe('Comprehensive Role Workflow Coverage', () => {
 
   test('PHA-TC-01 Pharmacist dispensing and inventory access checks', async ({ page }) => {
     await bootstrapRole(page, 'pharmacist');
-    expect(page.url(), 'No valid mock/live auth context for pharmacist.').not.toContain('/hospital/login');
+    expect(page.url(), 'No valid mock/live auth context for pharmacist.').not.toContain(
+      '/hospital/login'
+    );
     await assertRouteAccess(page, '/dashboard', true);
     await assertRouteAccess(page, '/pharmacy', true);
     await assertRouteAccess(page, '/inventory', true);
@@ -98,18 +106,22 @@ test.describe('Comprehensive Role Workflow Coverage', () => {
 
   test('LAB-TC-01 Lab technician processing access checks', async ({ page }) => {
     await bootstrapRole(page, 'lab_technician');
-    expect(page.url(), 'No valid mock/live auth context for lab technician.').not.toContain('/hospital/login');
+    expect(page.url(), 'No valid mock/live auth context for lab technician.').not.toContain(
+      '/hospital/login'
+    );
     await assertRouteAccess(page, '/dashboard', true);
     await assertRouteAccess(page, '/laboratory', true);
-    await assertRouteAccess(page, '/laboratory/automation', true);
+    await assertRouteAccess(page, '/laboratory', true);
     await assertRouteAccess(page, '/pharmacy', false);
     await assertRouteAccess(page, '/billing', false);
   });
 
   test('PAT-TC-01 Patient portal isolation checks', async ({ page }) => {
     await bootstrapRole(page, 'patient');
-    expect(page.url(), 'No valid mock/live auth context for patient.').not.toContain('/hospital/login');
-    await assertRouteAccess(page, '/patient/portal', true);
+    expect(page.url(), 'No valid mock/live auth context for patient.').not.toContain(
+      '/hospital/login'
+    );
+    await assertRouteAccess(page, '/patient/appointments', true);
     await assertRouteAccess(page, '/patient/appointments', true);
     await assertRouteAccess(page, '/patient/prescriptions', true);
     await assertRouteAccess(page, '/patient/lab-results', true);

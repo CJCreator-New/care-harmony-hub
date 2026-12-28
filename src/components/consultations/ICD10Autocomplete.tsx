@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 
 import { DataError } from '@/components/common/DataStatus';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useICD10Codes } from '@/hooks/useICD10Codes';
@@ -10,6 +11,8 @@ import { ICD10Code } from '@/types/icd10';
 
 interface ICD10AutocompleteProps {
   onSelect: (code: ICD10Code) => void;
+  /** Adds what was typed in the doctor's own words, without a code. */
+  onAddText?: (text: string) => void;
   label?: string;
   placeholder?: string;
   className?: string;
@@ -18,14 +21,15 @@ interface ICD10AutocompleteProps {
 /** Search box with the matching codes listed below it. The list stays in the flow, so it fits any width. */
 export function ICD10Autocomplete({
   onSelect,
+  onAddText,
   label = 'Find a diagnosis',
-  placeholder = 'Search ICD-10 codes...',
+  placeholder = 'Name or ICD-10 code',
   className,
 }: ICD10AutocompleteProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const inputId = useId();
   const { data: codes, isFetching, isError, refetch } = useICD10Codes(searchTerm);
-  const isSearching = searchTerm.length >= 2;
+  const isSearching = searchTerm.trim().length >= 2;
 
   const handleSelect = (code: ICD10Code) => {
     onSelect(code);
@@ -87,9 +91,24 @@ export function ICD10Autocomplete({
         </ul>
       ) : isSearching && !isFetching ? (
         <p role="status" className="text-sm text-muted-foreground">
-          No ICD-10 codes found for &quot;{searchTerm}&quot;
+          No ICD-10 code matches &quot;{searchTerm.trim()}&quot;
         </p>
       ) : null}
+
+      {isSearching && onAddText && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+          onClick={() => {
+            onAddText(searchTerm.trim());
+            setSearchTerm('');
+          }}
+        >
+          Add &quot;{searchTerm.trim()}&quot; without a code
+        </Button>
+      )}
     </div>
   );
 }

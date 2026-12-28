@@ -1,10 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { MoreHorizontal, TriangleAlert, UserCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { differenceInMinutes, differenceInYears } from 'date-fns';
-import { ChevronRight, MoreHorizontal, TriangleAlert, UserCheck } from 'lucide-react';
 
 import { DataError, StatValue } from '@/components/common/DataStatus';
+import { MyResults } from '@/components/consultations/LabResults';
+import { MyTasks } from '@/components/consultations/MyTasks';
+import { readyForMe } from '@/components/consultations/readyPatients';
 import { StartConsultationModal } from '@/components/consultations/StartConsultationModal';
+import { ageAndSex, fullName } from '@/components/patients/patientFormat';
+import { PharmacistQuestions } from '@/components/prescriptions/PharmacistQuestions';
+import { formatWait, minutesWaited } from '@/components/queue/waitTime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,95 +22,58 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
-import { EnhancedTaskManagement } from '@/components/workflow/EnhancedTaskManagement';
-import { useAudit } from '@/hooks/useAudit';
+import { useAuth } from '@/contexts/AuthContext';
+import { useGetOrCreateConsultation } from '@/hooks/useConsultations';
 import { useDoctorStats } from '@/hooks/useDoctorStats';
+import { isReadyForDoctor, queueReason, useActiveQueue, type QueueEntry } from '@/hooks/useQueue';
 import { useUnreadMessagesCount } from '@/hooks/useSecureMessaging';
-import { usePatientsReadyForDoctor } from '@/lib/hooks/patients';
 import { cn } from '@/lib/utils';
 import { PatientQueue } from './PatientQueue';
 import { UpcomingAppointments } from './UpcomingAppointments';
 
-type ReadyPatient = NonNullable<ReturnType<typeof usePatientsReadyForDoctor>['data']>[number];
-
-const PRIORITY_RANK: Record<string, number> = { emergency: 0, urgent: 1, high: 2 };
 const PRIORITY_BADGE = { emergency: 'emergency', urgent: 'urgent' } as const;
-
-/** Emergencies first, then urgent, then whoever has waited longest. */
-function byNeed(a: ReadyPatient, b: ReadyPatient) {
-  const rank = (entry: ReadyPatient) => PRIORITY_RANK[entry.queue_entry?.priority ?? ''] ?? 3;
-  const arrived = (entry: ReadyPatient) =>
-    entry.queue_entry ? new Date(entry.queue_entry.check_in_time).getTime() : Infinity;
-  return rank(a) - rank(b) || arrived(a) - arrived(b);
-}
-
-const waitMinutes = (entry: ReadyPatient) =>
-  entry.queue_entry
-    ? Math.max(0, differenceInMinutes(new Date(), new Date(entry.queue_entry.check_in_time)))
-    : null;
-
-const formatWait = (minutes: number) =>
-  minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 
 export function DoctorDashboard() {
   const navigate = useNavigate();
+  const { profile } = useAuth();
   const { data: unreadCount } = useUnreadMessagesCount();
-  const {
-    data: stats,
-    isLoading: statsLoading,
-    isError: statsError,
-    refetch: refetchStats,
-  } = useDoctorStats();
-  const {
-    data: patientsReadyData,
-    isLoading: readyLoading,
-    isError: readyError,
-    refetch: refetchReady,
-  } = usePatientsReadyForDoctor();
+  const stats = useDoctorStats();
+  const queue = useActiveQueue();
+  const start = useGetOrCreateConsultation();
   const [showConsultationModal, setShowConsultationModal] = useState(false);
-  const { logActivity } = useAudit();
 
   // A failed query is never shown as an empty list.
-  const patientsReady = useMemo(
-    () => (readyError ? [] : [...(patientsReadyData ?? [])].sort(byNeed)),
-    [patientsReadyData, readyError]
-  );
+  const patientsReady = queue.isError ? [] : readyForMe(queue.data, profile?.id);
   const [nextPatient, ...otherPatients] = patientsReady;
-  const longestWait = Math.max(0, ...patientsReady.map((entry) => waitMinutes(entry) ?? 0));
+  const longestWait = Math.max(
+    0,
+    ...patientsReady.map((entry) => minutesWaited(entry.check_in_time))
+  );
 
-  const handleStartConsultation = (patientId: string) => {
-    logActivity({
-      actionType: 'START_CONSULTATION',
-      entityType: 'patients',
-      entityId: patientId,
-      severity: 'info',
-    });
-    navigate(`/consultations?patientId=${patientId}`);
+  const see = async (patientId: string) => {
+    try {
+      const visit = await start.mutateAsync(patientId);
+      navigate(`/consultations/${visit.id}`);
+    } catch {
+      // The hook has said why. The row stays for another try.
+    }
   };
+  const isOpening = (entry: QueueEntry) => start.isPending && start.variables === entry.patient_id;
 
   // With nobody ready, claiming from the queue is the next thing to do. Keys keep the panels mounted.
-  const ownTasks = <EnhancedTaskManagement key="tasks" />;
+  const ownTasks = <MyTasks key="tasks" />;
   const waitingQueue = <PatientQueue key="queue" />;
 
-  const reviewItems = [
-    {
-      label: 'Lab results to review',
-      to: '/laboratory',
-      count: stats?.pendingLabReviews,
-      unit: 'pending',
-    },
-    {
-      label: 'Prescriptions pending',
-      to: '/consultations',
-      count: stats?.pendingPrescriptions,
-      unit: 'pending',
-    },
-    { label: 'Follow-up notes', to: '/consultations', count: stats?.pendingFollowUps, unit: 'due' },
-  ];
   const figures = [
-    { label: "Today's Patients", value: stats?.todaysPatients, hint: 'scheduled' },
-    { label: 'Consultations', value: stats?.completedConsultations, hint: 'completed today' },
-    { label: 'Pending Labs', value: stats?.pendingLabs, hint: 'awaiting results' },
+    {
+      label: 'Patients waiting',
+      value: queue.data?.filter(({ status }) => status !== 'in_service' && status !== 'completed')
+        .length,
+      from: queue,
+    },
+    { label: 'Appointments today', value: stats.data?.appointmentsToday, from: stats },
+    { label: 'Visits completed today', value: stats.data?.completedToday, from: stats },
+    { label: 'Tests at the laboratory', value: stats.data?.testsAtLab, from: stats },
   ];
 
   return (
@@ -113,9 +81,9 @@ export function DoctorDashboard() {
       <PageHeader
         title="Dashboard"
         description={
-          readyError
+          queue.isError
             ? 'Could not check who is ready for you'
-            : readyLoading && !patientsReadyData
+            : !queue.data
               ? 'Checking who is ready for you'
               : patientsReady.length === 0
                 ? 'No patients are ready for you yet'
@@ -148,20 +116,26 @@ export function DoctorDashboard() {
               variant={nextPatient ? 'outline' : 'default'}
               onClick={() => setShowConsultationModal(true)}
             >
-              Start Consultation
+              Start consultation
             </Button>
           </>
         }
       />
 
       <div className="load-in-order space-y-6">
+        {/* Somebody is standing at the pharmacy counter: this comes before anything else. */}
+        <PharmacistQuestions />
+
         <section aria-labelledby="ready-heading" className="space-y-3">
           <h2 id="ready-heading" className="text-base font-semibold">
             Ready for consultation
           </h2>
-          {readyError ? (
-            <DataError resource="patients ready for consultation" onRetry={() => refetchReady()} />
-          ) : readyLoading && !patientsReadyData ? (
+          {queue.isError ? (
+            <DataError
+              resource="patients ready for consultation"
+              onRetry={() => void queue.refetch()}
+            />
+          ) : !queue.data ? (
             <Skeleton
               role="status"
               aria-label="Loading patients ready for consultation"
@@ -171,7 +145,11 @@ export function DoctorDashboard() {
             <EmptyState
               icon={UserCheck}
               title="No patients ready"
-              description="Patients appear here when the nurse finishes their preparation. You can claim a waiting patient from the queue below."
+              description={
+                queue.data.some(isReadyForDoctor)
+                  ? 'The patients who are ready are with other doctors. You can claim one from the queue below.'
+                  : 'Patients appear here when the nurse finishes their preparation. You can claim a waiting patient from the queue below.'
+              }
               size="sm"
               className="surface"
             />
@@ -182,7 +160,9 @@ export function DoctorDashboard() {
                 <Button
                   size="lg"
                   className="w-full sm:w-auto"
-                  onClick={() => handleStartConsultation(nextPatient.patient.id)}
+                  loading={isOpening(nextPatient)}
+                  disabled={start.isPending}
+                  onClick={() => see(nextPatient.patient_id)}
                 >
                   See next patient
                 </Button>
@@ -198,12 +178,13 @@ export function DoctorDashboard() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleStartConsultation(entry.patient.id)}
+                        loading={isOpening(entry)}
+                        disabled={start.isPending}
+                        onClick={() => see(entry.patient_id)}
                       >
                         Start
                         <span className="sr-only">
-                          {' '}
-                          consultation for {entry.patient.first_name} {entry.patient.last_name}
+                          {` consultation for ${entry.patient ? fullName(entry.patient) : 'this patient'}`}
                         </span>
                       </Button>
                     </li>
@@ -214,44 +195,7 @@ export function DoctorDashboard() {
           )}
         </section>
 
-        <section aria-labelledby="review-heading" className="space-y-3">
-          <h2 id="review-heading" className="text-base font-semibold">
-            To sign or review
-          </h2>
-          {statsError ? (
-            <DataError resource="pending actions" onRetry={() => refetchStats()} />
-          ) : (
-            <ul className="surface grid divide-y overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-              {reviewItems.map((item) => (
-                <li key={item.label}>
-                  <Link
-                    to={item.to}
-                    className="flex h-full items-center justify-between gap-3 px-5 py-3 transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{item.label}</span>
-                      {statsLoading ? (
-                        <Skeleton className="mt-1 h-4 w-16" />
-                      ) : (
-                        <span
-                          className={
-                            item.count ? 'text-sm font-medium' : 'text-sm text-muted-foreground'
-                          }
-                        >
-                          {`${item.count ?? 0} ${item.unit}`}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronRight
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <MyResults />
 
         {/* Side by side only while both have room, so larger text stacks them instead of clipping. */}
         <div className="flex flex-wrap items-start gap-6 max-lg:load-in-order">
@@ -260,31 +204,18 @@ export function DoctorDashboard() {
           </div>
           <div className="min-w-0 flex-[1_1_18rem] space-y-6">
             <StatGroup>
-              <Stat
-                label="Ready for Consult"
-                value={
-                  <StatValue
-                    isLoading={readyLoading}
-                    isError={readyError}
-                    value={patientsReadyData?.length ?? 0}
-                    resource="Patients ready"
-                  />
-                }
-                hint="awaiting you"
-              />
               {figures.map((figure) => (
                 <Stat
                   key={figure.label}
                   label={figure.label}
                   value={
                     <StatValue
-                      isLoading={statsLoading}
-                      isError={statsError}
+                      isLoading={figure.from.isLoading}
+                      isError={figure.from.isError}
                       value={figure.value ?? 0}
                       resource={figure.label}
                     />
                   }
-                  hint={figure.hint}
                 />
               ))}
             </StatGroup>
@@ -301,33 +232,34 @@ export function DoctorDashboard() {
   );
 }
 
-function PatientSummary({ entry, isNext = false }: { entry: ReadyPatient; isNext?: boolean }) {
-  const { patient, queue_entry: queue } = entry;
-  const wait = waitMinutes(entry);
-  const badge = PRIORITY_BADGE[queue?.priority as keyof typeof PRIORITY_BADGE];
+function PatientSummary({ entry, isNext = false }: { entry: QueueEntry; isNext?: boolean }) {
+  const { patient } = entry;
+  if (!patient) return <p className="text-sm">Patient record not available</p>;
+  const badge = PRIORITY_BADGE[entry.priority as keyof typeof PRIORITY_BADGE];
   const facts = [
-    queue && `#${queue.queue_number}`,
-    patient.date_of_birth && `${differenceInYears(new Date(), new Date(patient.date_of_birth))} y`,
-    patient.gender,
-    queue?.department || 'General',
-    wait !== null && `waiting ${formatWait(wait)}`,
+    `#${entry.queue_number}`,
+    ageAndSex(patient.date_of_birth, patient.gender),
+    entry.department || 'General',
+    `waiting ${formatWait(minutesWaited(entry.check_in_time))}`,
   ].filter(Boolean);
+  const reason = entry.appointment?.reason_for_visit || queueReason(entry);
 
   return (
     <div className="min-w-0 flex-1 basis-64 space-y-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <p className={cn('min-w-0 break-words', isNext ? 'text-xl font-semibold' : 'font-medium')}>
-          {patient.first_name} {patient.last_name}
+          {fullName(patient)}
         </p>
         {badge && (
           <Badge variant={badge} className="capitalize">
-            {queue?.priority}
+            {entry.priority}
           </Badge>
         )}
       </div>
       <p className="text-sm text-muted-foreground">
         <span className="identifier">{patient.mrn}</span> · {facts.join(' · ')}
       </p>
+      {reason && <p className="break-words text-sm">{reason}</p>}
       {patient.allergies && patient.allergies.length > 0 && (
         <p className="flex items-start gap-1.5 text-sm font-medium text-destructive">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -155,17 +155,18 @@ export const appointments: Row[] = appointmentSeed.map(
   })
 );
 
+/** Last column: what the nurse's checklist says. `null` is "nobody has started". */
 const queueSeed = [
-  [3, 'waiting', 'emergency', 'red', 6, true],
-  [2, 'waiting', 'urgent', 'amber', 18, false],
-  [1, 'in_service', 'normal', 'green', 34, false],
-  [4, 'called', 'normal', 'green', 26, false],
-  [5, 'waiting', 'normal', 'green', 41, false],
-  [7, 'waiting', 'low', 'green', 12, false],
+  [3, 'waiting', 'emergency', 'red', 6, true, null],
+  [2, 'waiting', 'urgent', 'amber', 18, false, 'ready'],
+  [1, 'in_service', 'normal', 'green', 34, false, 'ready'],
+  [4, 'called', 'normal', 'green', 26, false, 'ready'],
+  [5, 'waiting', 'normal', 'green', 41, false, null],
+  [7, 'in_prep', 'low', 'green', 12, false, 'started'],
 ] as const;
 
 export const patient_queue: Row[] = queueSeed.map(
-  ([patientIndex, status, priority, triage_acuity, waited, emergency_bypass], index) => ({
+  ([patientIndex, status, priority, triage_acuity, waited, emergency_bypass, prep], index) => ({
     id: uuid(4, index + 1),
     hospital_id: HOSPITAL_ID,
     patient_id: patientRef(patientIndex).id,
@@ -194,6 +195,18 @@ export const patient_queue: Row[] = queueSeed.map(
     patients: patientRef(patientIndex),
     assigned_staff: index % 2 === 0 ? staffRef(0) : null,
     appointment: appointments[patientIndex],
+    prep: prep
+      ? [
+          {
+            id: uuid(18, index + 1),
+            ready_for_doctor: prep === 'ready',
+            vitals_completed: true,
+            completed_at: prep === 'ready' ? minutesAgo(4) : null,
+            created_at: minutesAgo(waited - 2),
+            notes: null,
+          },
+        ]
+      : [],
   })
 );
 
@@ -531,14 +544,130 @@ export const hospitals: Row[] = [
   },
 ];
 
+/** One discharge at each stop. Pharmacy and billing work side by side (ADR-0014). */
+export const discharge_workflows: Row[] = (
+  [
+    [0, 'staging', 'pharmacist', true, false, true, 190],
+    [5, 'staging', 'billing', true, true, false, 145],
+    [7, 'in_progress', 'nurse', true, true, true, 60],
+    [2, 'completed', 'completed', true, true, true, 1500],
+  ] as const
+).map(
+  (
+    [patientIndex, status, current_step, doctor_signed, pharmacy_cleared, billing_cleared, minutes],
+    index
+  ) => ({
+    id: uuid(19, index + 1),
+    hospital_id: HOSPITAL_ID,
+    patient_id: patientRef(patientIndex).id,
+    initiated_by: staffRef(0).id,
+    status,
+    current_step,
+    doctor_signed,
+    pharmacy_cleared,
+    billing_cleared,
+    rejection_reason: null,
+    clinical_notes: {
+      diagnosis: 'Community-acquired pneumonia',
+      goingTo: 'home',
+      condition: 'Stable',
+      followUpDate: '2026-03-24',
+      followUpWith: 'Dr Ananya Iyer',
+      instructions: 'Come back at once if breathing gets harder.',
+    },
+    metadata: { history: [] },
+    created_at: minutesAgo(minutes),
+    updated_at: minutesAgo(Math.round(minutes / 2)),
+    patient: patientRef(patientIndex),
+  })
+);
+
+export const task_assignments: Row[] = (
+  [
+    [0, 'Call about HbA1c result', 'follow_up', 'high', 'pending', 60],
+    [5, 'Refer to pulmonology', 'referral', 'medium', 'pending', -180],
+    [2, 'Arrange spirometry', 'follow_up', 'low', 'in_progress', -1440],
+  ] as const
+).map(([patientIndex, title, task_type, priority, status, overdueBy], index) => ({
+  id: uuid(20, index + 1),
+  hospital_id: HOSPITAL_ID,
+  title,
+  description: null,
+  notes: null,
+  task_type,
+  priority,
+  status,
+  due_date: minutesAgo(overdueBy),
+  completed_at: null,
+  assigned_to: staffRef(0).id,
+  assigned_by: staffRef(0).id,
+  patient_id: patientRef(patientIndex).id,
+  patient: patientRef(patientIndex),
+  assignee: staffRef(0),
+  assigner: staffRef(0),
+  created_at: minutesAgo(300),
+  updated_at: minutesAgo(300),
+}));
+
+export const shift_handovers: Row[] = [
+  {
+    id: uuid(21, 1),
+    hospital_id: HOSPITAL_ID,
+    shift_type: 'night',
+    shift_date: '2026-03-16',
+    status: 'pending',
+    outgoing_nurse_id: staffRef(3).id,
+    incoming_nurse_id: null,
+    critical_patients: [
+      {
+        patient_id: patientRef(3).id,
+        patient_name: 'Balasubramaniam Venkataraghavan',
+        notes: 'Potassium 6.8 mmol/L, repeat sample sent at 08:50.',
+      },
+    ],
+    pending_tasks: ['Repeat ECG at 10:00'],
+    notes: 'Quiet night in General Medicine.',
+    handover_time: minutesAgo(150),
+    acknowledged_at: null,
+    created_at: minutesAgo(150),
+    updated_at: minutesAgo(150),
+    outgoing_nurse: staffRef(3),
+    incoming_nurse: null,
+  },
+];
+
+export const medication_administrations: Row[] = [
+  {
+    id: uuid(22, 1),
+    hospital_id: HOSPITAL_ID,
+    patient_id: patientRef(3).id,
+    prescription_id: uuid(6, 3),
+    prescription_item_id: uuid(7, 3),
+    medication_name: 'Furosemide',
+    dosage: '40 mg',
+    route: 'oral',
+    status: 'given',
+    scheduled_time: null,
+    administered_at: minutesAgo(100),
+    administered_by: staffRef(3).id,
+    witness_id: null,
+    notes: null,
+    created_at: minutesAgo(100),
+    patient: patientRef(3),
+    nurse: staffRef(3),
+  },
+];
+
 export const tables: Record<string, Row[]> = {
   activity_logs,
   appointments,
   consultations,
   departments,
+  discharge_workflows,
   hospitals,
   invoices,
   lab_orders,
+  medication_administrations,
   medications,
   notifications,
   patient_queue,
@@ -546,6 +675,8 @@ export const tables: Record<string, Row[]> = {
   payments,
   prescriptions,
   profiles,
+  shift_handovers,
+  task_assignments,
   user_roles,
   vital_signs,
 };

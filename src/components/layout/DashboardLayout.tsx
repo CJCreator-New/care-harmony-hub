@@ -8,7 +8,6 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { NotificationsSystem } from '@/components/common/NotificationsSystem';
 import { Breadcrumb } from '@/components/navigation/Breadcrumb';
 import { RoleSwitcher } from '@/components/auth/RoleSwitcher';
-import { ConnectionStatusBanner } from '@/components/admin/ConnectionStatusBanner';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { CriticalLabAlertBanner } from '@/components/labs/CriticalLabAlertBanner';
 import { CriticalResultSafeguardBanner } from '@/components/safety/CriticalResultSafeguardBanner';
@@ -37,13 +36,16 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import { sendUnsentWork } from '@/lib/session/unsentWork';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
 import { clearDevTestRole, getDevTestRole, setDevTestRole } from '@/utils/devRoleSwitch';
 import { GroupedSidebar } from './GroupedSidebar';
+import { LiveUpdatesBanner } from './LiveUpdatesBanner';
 import { MobileTabBar } from './MobileTabBar';
+import { SignOutWarning } from './SignOutWarning';
 import { StatusDock } from './StatusDock';
 
 interface DashboardLayoutProps {
@@ -165,10 +167,19 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     wasSidebarOpenRef.current = sidebarOpen;
   }, [sidebarOpen]);
 
-  const handleLogout = async () => {
+  const [unsentAtSignOut, setUnsentAtSignOut] = useState<readonly string[]>([]);
+
+  const signOut = async () => {
     logActivity({ actionType: 'logout' });
     await logout();
     navigate('/hospital');
+  };
+
+  /** Signing out deletes what is only on this device, so ask when something could not be sent. */
+  const handleLogout = async () => {
+    const unsent = await sendUnsentWork();
+    if (unsent.length > 0) setUnsentAtSignOut(unsent);
+    else await signOut();
   };
 
   const handleDevRoleSwitch = async (role: UserRole) => {
@@ -441,7 +452,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               />
             ))}
           <OfflineBanner />
-          <ConnectionStatusBanner logToDatabase={true} showOnlyWhenDisconnected={true} />
+          <LiveUpdatesBanner />
         </StatusDock>
 
         {/* tabIndex -1 lets the skip link move keyboard focus here, not just scroll to it. */}
@@ -455,6 +466,15 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         <MobileTabBar role={activeRole} />
       </div>
+
+      <SignOutWarning
+        unsent={unsentAtSignOut}
+        onStay={() => setUnsentAtSignOut([])}
+        onSignOut={() => {
+          setUnsentAtSignOut([]);
+          void signOut();
+        }}
+      />
 
       <GlobalSearchDialog open={searchOpen} onOpenChange={setSearchOpen} role={activeRole} />
 

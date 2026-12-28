@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { PageHeader } from '@/components/ui/page-header';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -8,12 +18,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DataError } from '@/components/common/DataStatus';
 import { Calendar, Plus } from 'lucide-react';
 import { usePatientAppointments } from '@/lib/hooks/patients';
-import { usePatientAppointmentRequests } from '@/lib/hooks/appointments';
+import { usePatientAppointmentRequests, type AppointmentRequest } from '@/lib/hooks/appointments';
 import { RequestAppointmentModal } from '@/components/patient/RequestAppointmentModal';
 import { PatientStatusBadge, VisitSummary } from '@/components/patient/PatientRecordRows';
-import { formatClock, formatDay, isUnlinked, nextVisits } from '@/components/patient/patientFormat';
-import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
+import {
+  formatClock,
+  formatDay,
+  nextVisits,
+  waitingRequests,
+} from '@/components/patient/patientFormat';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
 import { PatientVideoCallModal } from '@/components/telemedicine/PatientVideoCallModal';
+import { isVideoVisit } from '@/components/telemedicine/videoVisit';
 import { parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
 
 interface VisitListProps {
@@ -80,7 +97,10 @@ export default function PatientAppointmentsPage() {
     isLoading: requestsLoading,
     error: requestsError,
     refetch: refetchRequests,
+    cancelAppointmentRequest,
+    isCancelling,
   } = usePatientAppointmentRequests();
+  const [toCancel, setToCancel] = useState<AppointmentRequest | null>(null);
 
   const today = startOfDay(new Date());
   // Today or later, whatever the status: a call can still arrive on any of these.
@@ -91,14 +111,14 @@ export default function PatientAppointmentsPage() {
     (apt) => ahead.includes(apt) || isAfter(parseISO(apt.scheduled_date), today)
   );
   const pastAppointments = appointments.filter((apt) => !upcomingAppointments.includes(apt));
-  const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const pendingRequests = waitingRequests(requests);
 
   // Soonest first, then the cancelled ones.
   const upcomingInOrder = [...ahead, ...upcomingAppointments.filter((apt) => !ahead.includes(apt))];
   const nextVisit = ahead[0];
   const count = (value: number, unknown: boolean) => (unknown ? '' : ` (${value})`);
   const visitsUnknown = isLoading || Boolean(appointmentsError);
-  const unlinked = isUnlinked(appointmentsError);
+  const blocked = hasNoAccess(appointmentsError);
 
   const appointmentList = {
     resource: 'your appointments',
@@ -117,17 +137,17 @@ export default function PatientAppointmentsPage() {
             `Next: ${formatDay(nextVisit.scheduled_date)}, ${formatClock(nextVisit.scheduled_time)}`
           }
           actions={
-            !unlinked && (
+            !blocked && (
               <Button onClick={() => setIsRequestModalOpen(true)}>
                 <Plus aria-hidden="true" />
-                Request appointment
+                Request a visit
               </Button>
             )
           }
         />
 
-        {unlinked ? (
-          <UnlinkedSignIn />
+        {blocked ? (
+          <NoAccess error={appointmentsError} />
         ) : (
           <Tabs defaultValue="upcoming">
             <TabsList>
@@ -147,16 +167,23 @@ export default function PatientAppointmentsPage() {
                 {...appointmentList}
                 isEmpty={upcomingAppointments.length === 0}
                 emptyTitle="No upcoming appointments"
-                emptyDescription="Ask for a day and time. The hospital will check it and confirm."
+                emptyDescription="Ask for a day and time. The front desk will confirm it."
                 emptyAction={
                   <Button variant="outline" onClick={() => setIsRequestModalOpen(true)}>
-                    Request appointment
+                    Request a visit
                   </Button>
                 }
               >
                 {upcomingInOrder.map((apt) => (
-                  <li key={apt.id} className="p-4">
+                  <li key={apt.id} className="space-y-2 p-4">
                     <VisitSummary visit={apt} />
+                    {/* The call reaches the patient only while this page is open. */}
+                    {isVideoVisit(apt.appointment_type) && (
+                      <p className="text-sm font-medium">
+                        The doctor calls you on this page. Open it a few minutes before the time and
+                        keep it open.
+                      </p>
+                    )}
                   </li>
                 ))}
               </VisitList>
@@ -169,8 +196,8 @@ export default function PatientAppointmentsPage() {
                 isError={Boolean(requestsError)}
                 onRetry={() => void refetchRequests()}
                 isEmpty={requests.length === 0}
-                emptyTitle="No appointment requests"
-                emptyDescription="Request an appointment and it will appear here."
+                emptyTitle="No requests"
+                emptyDescription="A visit you ask for shows here until the front desk confirms it."
               >
                 {requests.map((req) => (
                   <li
@@ -189,7 +216,19 @@ export default function PatientAppointmentsPage() {
                         </p>
                       )}
                     </div>
-                    <PatientStatusBadge kind="request" status={req.status} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PatientStatusBadge kind="request" status={req.status} />
+                      {req.status === 'pending' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Cancel the request for ${formatDay(req.preferred_date)}`}
+                          onClick={() => setToCancel(req)}
+                        >
+                          Cancel request
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </VisitList>
@@ -213,6 +252,28 @@ export default function PatientAppointmentsPage() {
         )}
 
         <RequestAppointmentModal open={isRequestModalOpen} onOpenChange={setIsRequestModalOpen} />
+
+        <AlertDialog open={!!toCancel} onOpenChange={(open) => !open && setToCancel(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Cancel your request for {toCancel && formatDay(toCancel.preferred_date)}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                The front desk will no longer book it. You can ask for another day at any time.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep the request</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={isCancelling}
+                onClick={() => toCancel && cancelAppointmentRequest(toCancel.id)}
+              >
+                Cancel the request
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Listen for incoming telemedicine calls on every visit from today on */}
         {fromToday.map((apt) => (

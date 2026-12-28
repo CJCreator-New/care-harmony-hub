@@ -4,5 +4,3 @@ export * from './usePatients';
 export * from './usePatientQuery';
 export * from './usePatientIdentity';
 export * from './usePatientPortal';
-export * from './usePatientPortalQueries';
-export * from './usePatientsReadyForDoctor';

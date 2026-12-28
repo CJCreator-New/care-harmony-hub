@@ -4,7 +4,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { HPITemplateSelector } from '../HPITemplateSelector';
 import { useLatestVitals } from '@/hooks/useVitalSigns';
 import { format } from 'date-fns';
 import { inferTemperatureUnit } from '@/modules/vital-signs';
@@ -19,6 +18,9 @@ import {
   switchWeightUnit,
   weightNeedsUnit,
 } from './consultationVitals';
+import { addPrompts, HISTORY_PROMPTS } from '../prompts';
+import type { UpdateVisit, VisitDraft } from '../useVisitDraft';
+import { NEEDED } from '../visitRules';
 import { StepHeading, StepSection } from './StepSection';
 
 function UnitToggle<T extends string>({
@@ -88,8 +90,8 @@ function VitalInput({ id, label, unit, hint, onValueChange, ...input }: VitalInp
 }
 
 interface ChiefComplaintStepProps {
-  data: Record<string, any>;
-  onUpdate: (field: string, value: any) => void;
+  data: Partial<VisitDraft>;
+  onUpdate: UpdateVisit;
   patient?: {
     id: string;
     first_name: string;
@@ -125,20 +127,55 @@ export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintSt
   return (
     <div className="space-y-6">
       <StepHeading
-        title="Chief Complaint & History"
-        description="Document the patient's primary complaint and relevant history"
+        title="Chief complaint and history"
+        description="Why the patient came, and the story behind it."
       />
 
       <div className="space-y-2">
-        <Label htmlFor="chief_complaint">Chief Complaint *</Label>
+        <Label htmlFor="chief_complaint">Chief complaint *</Label>
         <Textarea
           id="chief_complaint"
-          placeholder="Enter the patient's primary complaint in their own words..."
-          className="min-h-24"
+          placeholder="In the patient's own words"
+          className="min-h-20"
           aria-required="true"
+          aria-describedby="chief_complaint-hint"
           value={data.chief_complaint || ''}
           onChange={(e) => onUpdate('chief_complaint', e.target.value)}
         />
+        <p id="chief_complaint-hint" className="text-sm text-muted-foreground">
+          {NEEDED.complaint}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="history">History</Label>
+        <Textarea
+          id="history"
+          className="min-h-36"
+          aria-describedby="history-hint"
+          value={data.history_of_present_illness || ''}
+          onChange={(e) => onUpdate('history_of_present_illness', e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p id="history-hint" className="text-sm text-muted-foreground">
+            Write freely, or add prompts. Prompts you leave empty are not saved.
+          </p>
+          <div role="group" aria-label="Add prompts" className="flex flex-wrap gap-1.5">
+            {Object.entries(HISTORY_PROMPTS).map(([name, prompts]) => (
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onUpdate('history_of_present_illness', (now) => addPrompts(now, prompts))
+                }
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <StepSection title="Vital signs">
@@ -196,14 +233,14 @@ export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintSt
           />
           <VitalInput
             id="consult-heart-rate"
-            label="Heart Rate (bpm)"
+            label="Heart rate (/min)"
             placeholder="72"
             value={vitals.heart_rate || ''}
             onValueChange={(value) => handleVitalsChange('heart_rate', value)}
           />
           <VitalInput
             id="consult-blood-pressure"
-            label="Blood Pressure"
+            label="Blood pressure"
             type="text"
             inputMode="text"
             placeholder="120/80"
@@ -212,14 +249,14 @@ export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintSt
           />
           <VitalInput
             id="consult-respiratory-rate"
-            label="Resp. Rate (rpm)"
+            label="Breathing rate (/min)"
             placeholder="16"
             value={vitals.respiratory_rate || ''}
             onValueChange={(value) => handleVitalsChange('respiratory_rate', value)}
           />
           <VitalInput
             id="consult-oxygen"
-            label="O2 Saturation (%)"
+            label="SpO₂ (%)"
             placeholder="98"
             value={vitals.oxygen_saturation || ''}
             onValueChange={(value) => handleVitalsChange('oxygen_saturation', value)}
@@ -275,7 +312,7 @@ export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintSt
           />
           <VitalInput
             id="consult-pain"
-            label="Pain Level (0-10)"
+            label="Pain (0-10)"
             min="0"
             max="10"
             placeholder="0"
@@ -284,22 +321,6 @@ export function ChiefComplaintStep({ data, onUpdate, patient }: ChiefComplaintSt
           />
         </div>
       </StepSection>
-
-      <HPITemplateSelector
-        value={data.hpi_data || { template_type: 'OLDCARTS' }}
-        onChange={(hpi) => onUpdate('hpi_data', hpi)}
-      />
-
-      <div className="space-y-2">
-        <Label htmlFor="hpi_notes">Additional HPI Notes</Label>
-        <Textarea
-          id="hpi_notes"
-          placeholder="Any additional details about the present illness..."
-          className="min-h-24"
-          value={data.hpi_notes || ''}
-          onChange={(e) => onUpdate('hpi_notes', e.target.value)}
-        />
-      </div>
     </div>
   );
 }

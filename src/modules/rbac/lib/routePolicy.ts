@@ -28,7 +28,6 @@ const ADMIN_DOCTOR: readonly UserRole[] = ['admin', 'doctor'];
 const ADMIN_DOCTOR_NURSE: readonly UserRole[] = ['admin', 'doctor', 'nurse'];
 const ADMIN_PHARMACIST: readonly UserRole[] = ['admin', 'pharmacist'];
 const ADMIN_RECEPTIONIST: readonly UserRole[] = ['admin', 'receptionist'];
-const ADMIN_NURSE: readonly UserRole[] = ['admin', 'nurse'];
 const ADMIN_LAB: readonly UserRole[] = ['admin', 'lab_technician'];
 const FRONT_DESK_CLINICAL: readonly UserRole[] = ['admin', 'doctor', 'nurse', 'receptionist'];
 const LAB_VIEWERS: readonly UserRole[] = ['admin', 'doctor', 'nurse', 'lab_technician'];
@@ -58,7 +57,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { path: '/patients', roles: FRONT_DESK_CLINICAL, capability: C.PATIENT_READ },
   { path: '/appointments', roles: FRONT_DESK_CLINICAL, capability: C.APPOINTMENT_READ },
   { path: '/queue', roles: FRONT_DESK_CLINICAL, capability: C.QUEUE_READ },
-  { path: '/nurse/protocols', roles: ADMIN_NURSE },
   {
     path: '/scheduling',
     roles: ['admin', 'doctor', 'receptionist'],
@@ -71,7 +69,10 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   // Clinical care
   { path: '/consultations', roles: ADMIN_DOCTOR_NURSE, capability: C.CONSULTATION_READ },
   { path: '/telemedicine', roles: ADMIN_DOCTOR_NURSE },
-  { path: '/messages', roles: ['admin', 'doctor', 'nurse', 'pharmacist', 'lab_technician'] },
+  {
+    path: '/messages',
+    roles: ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'],
+  },
   { path: '/workflow/discharge', roles: DISCHARGE_ROLES },
   { path: '/integration/workflow', roles: WORKFLOW_ROLES },
 

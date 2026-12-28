@@ -31,7 +31,6 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['telemedicine', 'doctor', '/telemedicine'],
   ['messages', 'doctor', '/messages'],
   ['radiology', 'doctor', '/radiology'],
-  ['care-protocols', 'nurse', '/nurse/protocols'],
   ['medications', 'nurse', '/hospital/nurse/medications'],
   ['discharge', 'nurse', '/workflow/discharge'],
   ['scheduling', 'receptionist', '/scheduling'],

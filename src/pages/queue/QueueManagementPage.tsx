@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -22,23 +22,29 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { AlertTriangle, MoreHorizontal, Users } from 'lucide-react';
+import { AlertTriangle, MoreHorizontal, OctagonAlert, Users } from 'lucide-react';
 import {
+  isEmergencyBypass,
+  isReadyForDoctor,
+  needsIsolation,
+  peopleAhead,
+  queueReason,
   useActiveQueue,
   useCallNextPatient,
-  useStartService,
   useCompleteService,
   useQueueRealtime,
-  QueueEntry,
+  useStartService,
+  type QueueEntry,
 } from '@/hooks/useQueue';
-import { usePatientChecklists } from '@/hooks/useNurseWorkflow';
 import { usePermissions } from '@/hooks/usePermissions';
 import { formatDistanceToNow } from 'date-fns';
-import { RecordVitalsModal } from '@/components/nurse/RecordVitalsModal';
-import { PatientPrepChecklistCard } from '@/components/nurse/PatientPrepChecklistCard';
-import { WalkInRegistrationModal } from '@/components/receptionist/WalkInRegistrationModal';
+import { PatientPrepModal } from '@/components/nurse/PatientPrepModal';
+import { RecordVitalsModal, type VitalsPatient } from '@/components/nurse/RecordVitalsModal';
+import { fullName } from '@/components/patients/patientFormat';
+import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { RoutePatientDialog } from '@/components/queue/RoutePatientDialog';
+import { useEveryMinute } from '@/components/queue/useEveryMinute';
 import { formatWait, minutesWaited } from '@/components/queue/waitTime';
 import { DataError } from '@/components/common/DataStatus';
 import { cn } from '@/lib/utils';
@@ -58,36 +64,21 @@ const priorityGroup = (entry: QueueEntry): PriorityFilter =>
     ? entry.priority
     : 'routine';
 
-const isPinned = (entry: QueueEntry) => entry.emergency_bypass || entry.triage_acuity === 'red';
+const isPinned = (entry: QueueEntry) => isEmergencyBypass(entry) || entry.triage_acuity === 'red';
 
 const patientName = (entry: QueueEntry) =>
-  [entry.patient?.first_name, entry.patient?.last_name].filter(Boolean).join(' ') ||
-  'Unknown patient';
+  (entry.patient && fullName(entry.patient)) || 'Unknown patient';
 
 const isActing = (action: { isPending: boolean; variables: string | undefined }, id: string) =>
   action.isPending && action.variables === id;
 
-const PREP_LABEL: Record<string, string> = {
-  in_progress: 'Prep in progress',
-  started: 'Prep started',
-};
-
 /** One template for the column names and the rows, so waiting times line up. */
 const ROW_GRID =
-  'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 md:grid-cols-[6.75rem_2.75rem_minmax(0,1fr)_6rem_9.75rem] md:items-center';
+  'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 md:grid-cols-[6.5rem_minmax(0,1fr)_5rem_9rem] md:items-center';
 
 export default function QueueManagementPage() {
-  const {
-    data: queue = [],
-    isLoading,
-    isError: queueError,
-    refetch: refetchQueue,
-  } = useActiveQueue();
-  const {
-    checklists = [],
-    error: checklistsError,
-    refetch: refetchChecklists,
-  } = usePatientChecklists();
+  const { data, isLoading, isError: queueError, refetch: refetchQueue } = useActiveQueue();
+  const queue = data ?? [];
   const permissions = usePermissions();
   const callNext = useCallNextPatient();
   const startService = useStartService();
@@ -96,60 +87,40 @@ export default function QueueManagementPage() {
   // Enable realtime updates
   useQueueRealtime();
 
-  // Nurse workflow state
+  useEveryMinute();
+
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
-  const [isVitalsModalOpen, setIsVitalsModalOpen] = useState(false);
-  const [selectedPatientForVitals, setSelectedPatientForVitals] = useState<any>(null);
-  const [selectedQueueEntryForPrep, setSelectedQueueEntryForPrep] = useState<QueueEntry | null>(
-    null
-  );
+  /** The patient to record vitals for. `'choose'` when nobody is picked yet. */
+  const [vitalsFor, setVitalsFor] = useState<VitalsPatient | 'choose' | null>(null);
+  const [prepEntry, setPrepEntry] = useState<QueueEntry | null>(null);
   const [routeEntry, setRouteEntry] = useState<QueueEntry | null>(null);
   const [confirmCompleteId, setConfirmCompleteId] = useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
-  const prepRef = useRef<HTMLElement>(null);
-
-  // The checklist opens above the list, so bring it to the person who asked for it.
-  useEffect(() => {
-    if (selectedQueueEntryForPrep) prepRef.current?.focus();
-  }, [selectedQueueEntryForPrep]);
 
   const canRecordVitals = permissions.can('vitals:write');
   const canManageQueue = permissions.can('queue:write');
 
-  // Force re-render every minute for wait times
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const interval = setInterval(() => setTick((t) => t + 1), 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Get prep status for each patient
-  const getPatientPrepStatus = (patientId: string) => {
-    const checklist = checklists.find((c) => c.patient_id === patientId);
-    if (!checklist) return 'not_started';
-    if (checklist.ready_for_doctor) return 'ready';
-    if (checklist.vitals_completed) return 'in_progress';
-    return 'started';
-  };
-
-  const readyPatients = queue.filter(
-    (q) => q.status === 'waiting' && getPatientPrepStatus(q.patient_id) === 'ready'
-  );
+  // A bypass patient is ready at once, but stays at the top of the waiting list where nobody can
+  // miss them until someone calls them.
+  const isInReadyGroup = (entry: QueueEntry) =>
+    entry.status === 'waiting' && isReadyForDoctor(entry) && !isEmergencyBypass(entry);
+  const readyPatients = queue.filter(isInReadyGroup);
   const waitingPatients = queue.filter(
-    (q) => q.status === 'waiting' && getPatientPrepStatus(q.patient_id) !== 'ready'
+    (entry) => (entry.status === 'waiting' || entry.status === 'in_prep') && !isInReadyGroup(entry)
   );
   const calledPatients = queue.filter((q) => q.status === 'called');
   const inServicePatients = queue.filter((q) => q.status === 'in_service');
 
-  const waits = waitingPatients.map((entry) => minutesWaited(entry.check_in_time));
-  const avgWaitTime =
-    waits.length > 0 ? Math.round(waits.reduce((sum, wait) => sum + wait, 0) / waits.length) : 0;
-
+  const longestWait = Math.max(
+    0,
+    ...[...waitingPatients, ...readyPatients].map((entry) => minutesWaited(entry.check_in_time))
+  );
+  // The same two numbers as on the nurse dashboard, by the same rule.
+  const readyCount = queue.filter(isReadyForDoctor).length;
   const summary = [
-    `${waitingPatients.length} waiting`,
-    waits.length > 0 && `longest ${formatWait(Math.max(...waits))}`,
-    waits.length > 0 && `average ${formatWait(avgWaitTime)}`,
-    checklistsError && 'preparation status unknown',
+    `${queue.length - inServicePatients.length - readyCount} to prepare`,
+    `${readyCount} ready for the doctor`,
+    longestWait > 0 && `longest wait ${formatWait(longestWait)}`,
   ]
     .filter(Boolean)
     .join(', ');
@@ -179,37 +150,20 @@ export default function QueueManagementPage() {
     }
   };
 
-  const handleRecordVitals = (entry: QueueEntry) => {
-    setSelectedPatientForVitals({
-      id: entry.patient?.id,
-      first_name: entry.patient?.first_name,
-      last_name: entry.patient?.last_name,
-      mrn: entry.patient?.mrn,
-    });
-    setIsVitalsModalOpen(true);
-  };
-
-  const handleStartPrep = (entry: QueueEntry) => {
-    setSelectedQueueEntryForPrep(entry);
-  };
-
-  const handlePrepComplete = () => {
-    setSelectedQueueEntryForPrep(null);
-  };
-
   const renderNextStep = (entry: QueueEntry) => {
-    const prepLabel =
-      getPatientPrepStatus(entry.patient_id) === 'not_started' ? 'Start prep' : 'Continue prep';
     const steps = [
-      canRecordVitals && { label: prepLabel, run: () => handleStartPrep(entry) },
+      canRecordVitals && { label: 'Start prep', run: () => setPrepEntry(entry) },
       canManageQueue && { label: 'Call', run: () => handleCallNext(entry.id) },
-      canRecordVitals && { label: 'Record vitals', run: () => handleRecordVitals(entry) },
-      canManageQueue && { label: 'Route to doctor', run: () => setRouteEntry(entry) },
+      canRecordVitals && {
+        label: 'Record vitals',
+        run: () => entry.patient && setVitalsFor(entry.patient),
+      },
+      canManageQueue && { label: 'Send to a doctor', run: () => setRouteEntry(entry) },
     ].filter((step) => !!step);
     if (steps.length === 0) return null;
 
     // Bypass means routine intake is skipped, so prep is not the next step.
-    const nextIndex = entry.emergency_bypass
+    const nextIndex = isEmergencyBypass(entry)
       ? Math.max(
           0,
           steps.findIndex((step) => step.label === 'Call')
@@ -271,7 +225,7 @@ export default function QueueManagementPage() {
         </p>
         {isPinned(entry) && (
           <Badge variant="emergency" className="mt-1">
-            {entry.emergency_bypass ? 'Emergency bypass' : 'Red acuity'}
+            {isEmergencyBypass(entry) ? 'Emergency bypass' : 'Red acuity'}
           </Badge>
         )}
       </div>
@@ -337,9 +291,7 @@ export default function QueueManagementPage() {
       <div className="space-y-6">
         <PageHeader
           title="Queue"
-          description={
-            queueError ? undefined : isLoading ? 'Loading patients in the queue' : `${summary}.`
-          }
+          description={data ? summary : isLoading ? 'Loading patients in the queue' : undefined}
           actions={
             <>
               {canManageQueue && (
@@ -351,38 +303,20 @@ export default function QueueManagementPage() {
                 </Button>
               )}
               {canRecordVitals && (
-                <Button onClick={() => setIsVitalsModalOpen(true)}>Record vitals</Button>
+                <Button onClick={() => setVitalsFor('choose')}>Record vitals</Button>
               )}
             </>
           }
         />
 
-        {selectedQueueEntryForPrep && (
-          <section
-            ref={prepRef}
-            tabIndex={-1}
-            aria-label={`Preparation for ${patientName(selectedQueueEntryForPrep)}`}
-            className="space-y-2 rounded-xl"
-          >
-            <div className="flex justify-end">
-              <Button size="sm" variant="ghost" onClick={handlePrepComplete}>
-                Close preparation
-              </Button>
-            </div>
-            <PatientPrepChecklistCard
-              patientId={selectedQueueEntryForPrep.patient_id}
-              patientName={`${selectedQueueEntryForPrep.patient?.first_name} ${selectedQueueEntryForPrep.patient?.last_name}`}
-              queueEntryId={selectedQueueEntryForPrep.id}
-              appointmentId={selectedQueueEntryForPrep.appointment_id || undefined}
-              onComplete={handlePrepComplete}
-            />
-          </section>
+        {queueError && (
+          <DataError
+            resource={data ? 'the latest queue, so this list may be old' : 'the patient queue'}
+            onRetry={() => void refetchQueue()}
+          />
         )}
-
-        {queueError ? (
-          <DataError resource="the patient queue" onRetry={() => void refetchQueue()} />
-        ) : (
-          <div className="grid gap-6 max-xl:load-in-order xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+        {(data || !queueError) && (
+          <div className="grid gap-6 max-xl:load-in-order xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
             <section aria-labelledby="queue-waiting" className="min-w-0 space-y-3">
               <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <h2 id="queue-waiting" className="text-base font-semibold">
@@ -441,7 +375,6 @@ export default function QueueManagementPage() {
                         'hidden border-b bg-muted py-2.5 text-xs font-medium text-muted-foreground md:grid'
                       )}
                     >
-                      <span>Priority</span>
                       <span>Token</span>
                       <span>Patient</span>
                       <span className="text-right">Waiting</span>
@@ -449,7 +382,9 @@ export default function QueueManagementPage() {
                     </div>
                     <ol className="divide-y">
                       {visiblePatients.map((entry) => {
-                        const prep = PREP_LABEL[getPatientPrepStatus(entry.patient_id)];
+                        const ahead = peopleAhead(entry, queue);
+                        const reason =
+                          queueReason(entry) || entry.appointment?.reason_for_visit?.trim();
                         return (
                           <li
                             key={entry.id}
@@ -460,33 +395,48 @@ export default function QueueManagementPage() {
                                 'bg-destructive-subtle'
                             )}
                           >
-                            <div>
-                              <PriorityBadge priority={entry.priority} />
+                            {/* On a phone the badge and the token are two cells of the first line. */}
+                            <div className="contents md:flex md:flex-col md:items-start md:gap-1">
+                              <div className="self-center md:order-last md:self-start">
+                                <PriorityBadge priority={entry.priority} />
+                              </div>
+                              <span className="identifier self-center font-semibold md:self-start">
+                                #{entry.queue_number}
+                              </span>
                             </div>
-                            <span className="identifier self-center font-semibold">
-                              #{entry.queue_number}
-                            </span>
-                            <div className="col-span-2 col-start-1 row-start-2 min-w-0 md:col-span-1 md:col-start-3 md:row-start-1">
+                            <div className="col-span-2 col-start-1 row-start-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1">
                               <p className="break-words font-medium">{patientName(entry)}</p>
                               <p className="text-sm text-muted-foreground">
                                 <span className="identifier">{entry.patient?.mrn}</span>
                                 {' · '}
                                 {entry.department || 'General'}
-                                {prep && ` · ${prep}`}
+                                {entry.status === 'in_prep' && ' · In preparation'}
                               </p>
+                              {reason && <p className="break-words text-sm">{reason}</p>}
+                              {needsIsolation(entry) && (
+                                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-destructive">
+                                  <OctagonAlert className="size-4 shrink-0" aria-hidden="true" />
+                                  Isolation required
+                                </p>
+                              )}
                               {isPinned(entry) && (
                                 <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-destructive">
                                   <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                                  {entry.emergency_bypass ? 'Emergency bypass' : 'Red acuity'},
+                                  {isEmergencyBypass(entry) ? 'Emergency bypass' : 'Red acuity'},
                                   pinned
                                 </p>
                               )}
                             </div>
-                            <p className="col-start-3 row-start-1 self-center text-right font-semibold tabular-nums md:col-start-4">
+                            <p className="col-start-3 row-start-1 self-center text-right tabular-nums">
                               <span className="sr-only">Waiting </span>
-                              {formatWait(minutesWaited(entry.check_in_time))}
+                              <span className="block font-semibold">
+                                {formatWait(minutesWaited(entry.check_in_time))}
+                              </span>
+                              <span className="block text-sm text-muted-foreground">
+                                {ahead === 0 ? 'Next' : `${ahead} ahead`}
+                              </span>
                             </p>
-                            <div className="col-start-3 row-start-2 flex items-center justify-end gap-1 self-end md:col-start-5 md:row-start-1 md:self-center">
+                            <div className="col-start-3 row-start-2 flex items-center justify-end gap-1 self-end md:col-start-4 md:row-start-1 md:self-center">
                               {renderNextStep(entry)}
                             </div>
                           </li>
@@ -496,10 +446,6 @@ export default function QueueManagementPage() {
                   </>
                 )}
               </div>
-              {/* Below the list, so a late failure cannot push the row someone is about to press. */}
-              {checklistsError && (
-                <DataError resource="preparation status" onRetry={() => void refetchChecklists()} />
-              )}
             </section>
 
             <div className="load-in-order surface min-w-0 divide-y">
@@ -527,7 +473,7 @@ export default function QueueManagementPage() {
         )}
       </div>
 
-      <WalkInRegistrationModal open={isWalkInModalOpen} onOpenChange={setIsWalkInModalOpen} />
+      <PatientCheckInModal open={isWalkInModalOpen} onOpenChange={setIsWalkInModalOpen} />
 
       <RoutePatientDialog
         entry={routeEntry}
@@ -535,14 +481,12 @@ export default function QueueManagementPage() {
         onOpenChange={(open) => !open && setRouteEntry(null)}
       />
 
+      <PatientPrepModal entry={prepEntry} onClose={() => setPrepEntry(null)} />
+
       <RecordVitalsModal
-        open={isVitalsModalOpen}
-        onOpenChange={(open) => {
-          setIsVitalsModalOpen(open);
-          if (!open) setSelectedPatientForVitals(null);
-        }}
-        patient={selectedPatientForVitals}
-        showPatientSelector={!selectedPatientForVitals}
+        open={vitalsFor !== null}
+        onOpenChange={(open) => !open && setVitalsFor(null)}
+        patient={vitalsFor === 'choose' ? null : vitalsFor}
       />
 
       <AlertDialog

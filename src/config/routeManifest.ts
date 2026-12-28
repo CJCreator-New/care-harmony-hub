@@ -22,7 +22,7 @@ import {
   Truck,
   Users,
   Video,
-  Zap,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { CANONICAL_ROLES, findRoutePolicy, type UserRole } from '@/modules/rbac';
 
@@ -94,6 +94,13 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
+        label: 'Hand-offs',
+        href: '/integration/workflow',
+        icon: ArrowLeftRight,
+        releaseTier: 'tier1',
+        testOwner: 'api-security',
+      },
+      {
         label: 'Discharge',
         href: '/workflow/discharge',
         icon: LogOut,
@@ -133,13 +140,6 @@ const manifestSource: ManifestGroupSource[] = [
         href: '/hospital/nurse/medications',
         icon: Pill,
         releaseTier: 'tier1',
-        testOwner: 'integration',
-      },
-      {
-        label: 'Care protocols',
-        href: '/nurse/protocols',
-        icon: ClipboardList,
-        releaseTier: 'tier2',
         testOwner: 'integration',
       },
       {
@@ -256,13 +256,6 @@ const manifestSource: ManifestGroupSource[] = [
         icon: BarChart3,
         releaseTier: 'tier2',
         testOwner: 'integration',
-      },
-      {
-        label: 'Hand-offs',
-        href: '/integration/workflow',
-        icon: Zap,
-        releaseTier: 'tier1',
-        testOwner: 'api-security',
       },
     ],
   },

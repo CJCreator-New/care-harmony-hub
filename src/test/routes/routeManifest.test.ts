@@ -16,7 +16,8 @@ describe('route manifest contract', () => {
     expect(protectedPaths).toContain('/integration/workflow');
     expect(redirectPaths).toContain('/workflow');
     expect(redirectPaths).toContain('/administration');
-    expect(manifestHrefs).toContain('/nurse/protocols');
+    expect(redirectPaths).toContain('/nurse/protocols');
+    expect(manifestHrefs).not.toContain('/nurse/protocols');
   });
 
   it('hides business and pharmacy routes from doctor and nurse sidebars', () => {

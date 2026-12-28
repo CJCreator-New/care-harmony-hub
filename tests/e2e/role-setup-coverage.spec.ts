@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { createErrorCollector, enableTestMode, installMockApi, loginAsRole, navigateTo } from './utils';
+import {
+  createErrorCollector,
+  enableTestMode,
+  installMockApi,
+  loginAsRole,
+  navigateTo,
+} from './utils';
 
 type RoleScenario = {
   roleName: string;
@@ -8,13 +14,46 @@ type RoleScenario = {
 };
 
 const scenarios: RoleScenario[] = [
-  { roleName: 'Admin', loginRole: 'admin', routes: ['/dashboard', '/settings', '/settings/staff', '/reports'] },
-  { roleName: 'Doctor', loginRole: 'doctor', routes: ['/dashboard', '/consultations', '/appointments', '/messages'] },
-  { roleName: 'Nurse', loginRole: 'nurse', routes: ['/dashboard', '/queue', '/consultations', '/nurse/protocols'] },
-  { roleName: 'Receptionist', loginRole: 'receptionist', routes: ['/dashboard', '/appointments', '/billing', '/receptionist/smart-scheduler'] },
-  { roleName: 'Lab', loginRole: 'lab', routes: ['/dashboard', '/laboratory', '/laboratory/automation', '/integration/workflow'] },
-  { roleName: 'Pharmacist', loginRole: 'pharmacist', routes: ['/dashboard', '/pharmacy', '/pharmacy/clinical', '/inventory'] },
-  { roleName: 'Patient Portal', loginRole: 'patient', routes: ['/patient/portal', '/patient/appointments', '/patient/prescriptions', '/patient/lab-results'] },
+  {
+    roleName: 'Admin',
+    loginRole: 'admin',
+    routes: ['/dashboard', '/settings', '/settings/staff', '/reports'],
+  },
+  {
+    roleName: 'Doctor',
+    loginRole: 'doctor',
+    routes: ['/dashboard', '/consultations', '/appointments', '/messages'],
+  },
+  {
+    roleName: 'Nurse',
+    loginRole: 'nurse',
+    routes: ['/dashboard', '/queue', '/consultations', '/hospital/nurse/medications'],
+  },
+  {
+    roleName: 'Receptionist',
+    loginRole: 'receptionist',
+    routes: ['/dashboard', '/appointments', '/billing'],
+  },
+  {
+    roleName: 'Lab',
+    loginRole: 'lab',
+    routes: ['/dashboard', '/laboratory', '/integration/workflow'],
+  },
+  {
+    roleName: 'Pharmacist',
+    loginRole: 'pharmacist',
+    routes: ['/dashboard', '/pharmacy', '/inventory'],
+  },
+  {
+    roleName: 'Patient Portal',
+    loginRole: 'patient',
+    routes: [
+      '/dashboard',
+      '/patient/appointments',
+      '/patient/prescriptions',
+      '/patient/lab-results',
+    ],
+  },
 ];
 
 test.describe('Role-Based E2E Setup Coverage', () => {

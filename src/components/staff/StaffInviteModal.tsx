@@ -28,19 +28,37 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
 import { useStaffInvitations } from '@/hooks/useStaffInvitations';
-import { useActivityLog } from '@/hooks/useActivityLog';
-import { useToast } from '@/hooks/use-toast';
-import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
-import { Copy, Check, ExternalLink } from 'lucide-react';
+import { recordActivity } from '@/utils/auditLogQueue';
+import { JoinLink } from './JoinLink';
+import { changeStaffRoles, findPersonByEmail, StaffChangeError } from './staffRoles';
+
+/** An Admin is made from the staff list, once the person has joined. */
+const INVITED_ROLES = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'] as const;
 
 const inviteSchema = z.object({
-  email: z.string().email('Enter an email address, for example name@hospital.org'),
-  role: z.enum(['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'] as const),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Enter an email address, for example name@hospital.org'),
+  role: z.enum(INVITED_ROLES, { message: 'Choose a role' }),
 });
+type Invite = z.infer<typeof inviteSchema>;
 
-type InviteFormData = z.infer<typeof inviteSchema>;
+const roleDescriptions: Record<Invite['role'], string> = {
+  doctor: 'Consultations, prescriptions, lab orders',
+  nurse: 'Vitals, preparing patients, ward care',
+  receptionist: 'Check-in, appointments, billing',
+  pharmacist: 'Dispensing and medicine stock',
+  lab_technician: 'Lab tests and results',
+};
+
+type Done =
+  | { kind: 'link'; email: string; token: string; expiresAt: string }
+  | { kind: 'access'; name: string; role: Invite['role'] };
 
 interface StaffInviteModalProps {
   open: boolean;
@@ -48,146 +66,119 @@ interface StaffInviteModalProps {
   onSuccess?: () => void;
 }
 
-const roleDescriptions: Record<string, string> = {
-  doctor: 'Can manage consultations, prescriptions, and patient care',
-  nurse: 'Can record vitals, assist consultations, and manage queue',
-  receptionist: 'Can manage appointments, check-ins, and billing',
-  pharmacist: 'Can dispense medications and manage inventory',
-  lab_technician: 'Can process lab orders and upload results',
-};
-
 export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteModalProps) {
-  const { createInvitation, isLoading } = useStaffInvitations();
-  const { logActivity } = useActivityLog();
-  const { toast } = useToast();
-  const [selectedRole, setSelectedRole] = useState<string>('');
-  const [inviteSuccess, setInviteSuccess] = useState<{ email: string; token: string } | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  const form = useForm<InviteFormData>({
+  const { user, profile } = useAuth();
+  const { createInvitation } = useStaffInvitations();
+  const [done, setDone] = useState<Done | null>(null);
+  const form = useForm<Invite>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: {
-      email: '',
-      role: undefined,
-    },
+    defaultValues: { email: '', role: undefined },
   });
+  const chosenRole = form.watch('role');
+  const refuse = (message: string) => form.setError('root', { message });
 
-  const getJoinLink = (token: string) => `${window.location.origin}/hospital/join/${token}`;
-
-  const copyToClipboard = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(getJoinLink(token));
-      setCopied(true);
-      toast({ title: 'Link copied', description: 'Share it with the person you invited.' });
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast({
-        title: 'Could not copy the link',
-        description: 'Select the link and copy it.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const onSubmit = async (data: InviteFormData) => {
-    const result = await createInvitation({
-      email: data.email,
-      role: data.role as UserRole,
-    });
-
-    if (result.error) {
-      toast({
-        title: 'Could not create the invitation',
-        description: result.error,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    // Log activity
-    logActivity({
-      actionType: 'staff_invite',
-      entityType: 'staff_invitation',
-      entityId: result.data?.id,
-      details: { email: data.email, role: data.role },
-    });
-
-    setInviteSuccess({ email: data.email, token: result.data?.token || '' });
-    onSuccess?.();
-  };
-
-  const handleClose = () => {
+  const reset = () => {
     form.reset();
-    setSelectedRole('');
-    setInviteSuccess(null);
-    setCopied(false);
+    setDone(null);
+  };
+  const close = () => {
+    reset();
     onOpenChange(false);
   };
 
-  const handleInviteAnother = () => {
-    form.reset();
-    setSelectedRole('');
-    setInviteSuccess(null);
-    setCopied(false);
+  const onSubmit = async ({ email, role }: Invite) => {
+    if (!user?.id || !profile?.hospital_id) return;
+    const hospitalId = profile.hospital_id;
+
+    try {
+      // A join link makes a new account, so it cannot work for someone who already has one.
+      const known = await findPersonByEmail(hospitalId, email);
+      if (known && known.roles.length > 0) {
+        const roles = known.roles.map(getRoleLabel).join(', ');
+        form.setError('email', {
+          message: `${known.name} already works here (${roles}). Change their roles in the staff list.`,
+        });
+        return;
+      }
+      if (known) {
+        await changeStaffRoles({
+          hospitalId,
+          actorId: user.id,
+          userId: known.user_id,
+          wanted: [role],
+          action: 'staff_access_restored',
+        });
+        setDone({ kind: 'access', name: known.name, role });
+        onSuccess?.();
+        return;
+      }
+    } catch (error) {
+      refuse(
+        error instanceof StaffChangeError
+          ? error.message
+          : 'We could not check this email address. Nothing was saved. Try again.'
+      );
+      return;
+    }
+
+    const result = await createInvitation({ email, role });
+    if (result.error || !result.data?.token) {
+      refuse(result.error || 'The invitation was not saved. Try again.');
+      return;
+    }
+    void recordActivity({
+      user_id: user.id,
+      hospital_id: hospitalId,
+      action_type: 'staff_invite',
+      entity_type: 'staff_invitation',
+      entity_id: result.data.id,
+      details: { email, role },
+    });
+    setDone({
+      kind: 'link',
+      email,
+      token: result.data.token,
+      expiresAt: result.data.expires_at,
+    });
+    onSuccess?.();
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-md">
-        {inviteSuccess ? (
+        {done ? (
           <>
             <DialogHeader>
-              <DialogTitle>Invitation Created</DialogTitle>
+              <DialogTitle>
+                {done.kind === 'link' ? 'Join link ready' : `${done.name} has access again`}
+              </DialogTitle>
               <DialogDescription className="[overflow-wrap:anywhere]">
-                No email is sent yet. Share this link with <strong>{inviteSuccess.email}</strong> to
-                join your hospital.
+                {done.kind === 'link'
+                  ? `No email is sent. Give this link to ${done.email} yourself, for example in a message.`
+                  : `They already had an account here, so no link is needed. They sign in as ${getRoleLabel(done.role)} with their old password.`}
               </DialogDescription>
             </DialogHeader>
-
-            <div className="flex items-center gap-2">
-              <Input
-                readOnly
-                aria-label="Join link"
-                value={getJoinLink(inviteSuccess.token)}
-                onFocus={(event) => event.target.select()}
-                className="identifier"
-              />
-              <Button
-                variant="outline"
-                onClick={() => copyToClipboard(inviteSuccess.token)}
-                className="shrink-0"
-              >
-                {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-            </div>
-            <Button
-              variant="link"
-              className="w-fit px-0"
-              onClick={() => window.open(getJoinLink(inviteSuccess.token), '_blank')}
-            >
-              <ExternalLink aria-hidden="true" />
-              Open the join page
-            </Button>
-
+            {done.kind === 'link' && <JoinLink token={done.token} expiresAt={done.expiresAt} />}
             <DialogFooter>
-              <Button variant="outline" onClick={handleInviteAnother}>
+              <Button variant="outline" onClick={reset}>
                 Invite another
               </Button>
-              <Button onClick={handleClose}>Done</Button>
+              <Button variant={done.kind === 'link' ? 'outline' : 'default'} onClick={close}>
+                Done
+              </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Invite staff member</DialogTitle>
+              <DialogTitle>Invite staff</DialogTitle>
               <DialogDescription>
-                You get a join link to share. The person sets their own password.
+                You get a link to pass on. The person opens it and sets their own password.
               </DialogDescription>
             </DialogHeader>
 
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
                 <FormField
                   control={form.control}
                   name="email"
@@ -195,62 +186,52 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                     <FormItem>
                       <FormLabel>Email address</FormLabel>
                       <FormControl>
-                        <Input
-                          {...field}
-                          type="email"
-                          autoComplete="off"
-                          placeholder="staff@example.com"
-                        />
+                        <Input {...field} type="email" autoComplete="off" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-
                 <FormField
                   control={form.control}
                   name="role"
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Role</FormLabel>
-                      <Select
-                        onValueChange={(value) => {
-                          field.onChange(value);
-                          setSelectedRole(value);
-                        }}
-                        defaultValue={field.value}
-                      >
+                      <Select onValueChange={field.onChange} value={field.value ?? ''}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Choose a role" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="doctor">{getRoleLabel('doctor')}</SelectItem>
-                          <SelectItem value="nurse">{getRoleLabel('nurse')}</SelectItem>
-                          <SelectItem value="receptionist">
-                            {getRoleLabel('receptionist')}
-                          </SelectItem>
-                          <SelectItem value="pharmacist">{getRoleLabel('pharmacist')}</SelectItem>
-                          <SelectItem value="lab_technician">
-                            {getRoleLabel('lab_technician')}
-                          </SelectItem>
+                          {INVITED_ROLES.map((role) => (
+                            <SelectItem key={role} value={role}>
+                              {getRoleLabel(role)}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
-                      {selectedRole && (
-                        <FormDescription>{roleDescriptions[selectedRole]}</FormDescription>
+                      {chosenRole && (
+                        <FormDescription>{roleDescriptions[chosenRole]}</FormDescription>
                       )}
                       <FormMessage />
                     </FormItem>
                   )}
                 />
 
+                {form.formState.errors.root && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {form.formState.errors.root.message}
+                  </p>
+                )}
+
                 <DialogFooter>
-                  <Button type="button" variant="outline" onClick={handleClose}>
+                  <Button type="button" variant="outline" onClick={close}>
                     Cancel
                   </Button>
-                  <Button type="submit" loading={isLoading}>
-                    Send invitation
+                  <Button type="submit" loading={form.formState.isSubmitting}>
+                    Create join link
                   </Button>
                 </DialogFooter>
               </form>

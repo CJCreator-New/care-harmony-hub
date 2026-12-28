@@ -7,3 +7,8 @@ export function formatPhone(value: string | null | undefined): string {
   const digits = text.replace(/\D/g, '').replace(/^(?:0091|91|0)(?=\d{10}$)/, '');
   return /^[6-9]\d{9}$/.test(digits) ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : text;
 }
+
+/** Digits of a number without the country code or leading zero, for matching and "ends in". */
+export function phoneDigits(value: string | null | undefined): string {
+  return (value ?? '').replace(/\D/g, '').replace(/^(?:0091|91|0)(?=\d{10}$)/, '');
+}

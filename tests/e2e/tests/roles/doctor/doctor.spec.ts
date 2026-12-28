@@ -96,7 +96,7 @@ test.describe('Doctor Role @doctor @role', () => {
   test.describe('Permission Boundaries @security', () => {
     test('should not access admin settings', async ({ page }) => {
       // Try to navigate directly to admin area
-      await page.goto('/admin/settings');
+      await page.goto('/settings');
 
       const denied = page
         .getByRole('heading', { name: /access denied|unauthorized/i })
@@ -104,13 +104,13 @@ test.describe('Doctor Role @doctor @role', () => {
         .first();
       await expect(async () => {
         const isDenied = await denied.isVisible().catch(() => false);
-        const redirected = !page.url().includes('/admin/settings');
+        const redirected = !page.url().includes('/settings');
         expect(isDenied || redirected).toBeTruthy();
       }).toPass({ timeout: 10_000 });
     });
 
     test('should not access pharmacy inventory', async ({ page }) => {
-      await page.goto('/pharmacy/inventory');
+      await page.goto('/inventory');
 
       const denied = page
         .getByRole('heading', { name: /access denied|unauthorized/i })
@@ -118,7 +118,7 @@ test.describe('Doctor Role @doctor @role', () => {
         .first();
       await expect(async () => {
         const isDenied = await denied.isVisible().catch(() => false);
-        const redirected = !page.url().includes('/pharmacy/inventory');
+        const redirected = !page.url().includes('/inventory');
         expect(isDenied || redirected).toBeTruthy();
       }).toPass({ timeout: 10_000 });
     });

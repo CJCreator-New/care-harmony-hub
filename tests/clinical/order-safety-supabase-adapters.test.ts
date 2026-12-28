@@ -42,10 +42,8 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: { from, functions: { invoke } },
 }));
 
-import {
-  loadActivePrescriptionMedications,
-  writeIntakeToPatientRecord,
-} from '@/modules/order-safety/adapters/SupabaseAdapters';
+import { writeIntakeToPatientRecord } from '@/modules/order-safety/adapters/patientRecordLists';
+import { loadActivePrescriptionMedications } from '@/modules/order-safety/adapters/SupabaseAdapters';
 
 const enc = (ciphertext: string) => ({ encrypted: ciphertext, iv: 'iv', keyVersion: 'v1' });
 const rxRows = (...items: any[]) => ({ data: [{ id: 'rx-1', status: 'pending', prescription_items: items }], error: null });
@@ -135,16 +133,24 @@ describe('writeIntakeToPatientRecord', () => {
 
   it('reports success only when a row was updated', async () => {
     tables.patients = {
-      select: { data: { allergies: ['Latex'], current_medications: [] }, error: null },
-      update: { data: [{ id: 'patient-1' }], error: null },
+      select: {
+        data: { allergies: ['Latex'], current_medications: [], updated_at: 'v1' },
+        error: null,
+      },
+      update: { data: [{ id: 'patient-1', updated_at: 'v2' }], error: null },
     };
 
     const out = await writeIntakeToPatientRecord('patient-1', { allergies: 'Penicillin' });
 
     expect(out).toEqual({ ok: true, changed: true });
-    expect(lastUpdate.patch).toEqual({ allergies: ['Latex', 'Penicillin'] });
+    expect(lastUpdate.patch).toEqual({
+      allergies: ['Latex', 'Penicillin'],
+      updated_at: expect.any(String),
+    });
     expect(lastUpdate.chain.eq).toHaveBeenCalledWith('id', 'patient-1');
-    expect(lastUpdate.chain.select).toHaveBeenCalledWith('id');
+    // Only the version that was read may be changed, and the row is asked back.
+    expect(lastUpdate.chain.eq).toHaveBeenCalledWith('updated_at', 'v1');
+    expect(lastUpdate.chain.select).toHaveBeenCalledWith('id, updated_at');
   });
 
   it('an UPDATE filtered out by RLS (0 rows, no error) is reported as not saved', async () => {

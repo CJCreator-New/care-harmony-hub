@@ -1,25 +1,26 @@
-import { useState } from 'react';
-import {
-  usePrescriptions,
-  useDispensePrescription,
-  useApprovePrescription,
-  useClarifyPrescription,
-} from '@/lib/hooks/pharmacy';
-import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
-import { useAuth } from '@/contexts/AuthContext';
-import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
-import { usePrescriptionApprovalWorkflow } from '@/hooks/usePrescriptionApprovalWorkflow';
-import { usePermissions } from '@/hooks/usePermissions';
-import { PrescriptionDispensingModal } from '@/components/pharmacy/PrescriptionDispensingModal';
+import { useRef, useState } from 'react';
+import { format, formatDistanceToNowStrict } from 'date-fns';
+import { CheckCircle2, Search } from 'lucide-react';
+
+import { DataError } from '@/components/common/DataStatus';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
+import { AskPrescriberDialog } from '@/components/pharmacy/AskPrescriberDialog';
+import { DispenseDialog } from '@/components/pharmacy/DispenseDialog';
+import { MedicineLabels, type MedicineLabel } from '@/components/pharmacy/MedicineLabels';
 import { PrescriptionApprovalModal } from '@/components/pharmacy/PrescriptionApprovalModal';
-import { PrescriptionClarificationModal } from '@/components/pharmacy/PrescriptionClarificationModal';
-import { AmendmentModal } from '@/components/audit/AmendmentModal';
+import { PrescriptionDetailsDialog } from '@/components/pharmacy/PrescriptionDetailsDialog';
+import { PrescriptionStatusBadge } from '@/components/pharmacy/PrescriptionStatusBadge';
 import {
   PrescriptionItemLines,
   SafetyAlertBadges,
 } from '@/components/pharmacy/PrescriptionSummary';
 import { priorityOf, sortPrescriptionQueue } from '@/components/pharmacy/prescriptionOrder';
-import { PriorityBadge } from '@/components/common/PriorityBadge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { SkeletonTable } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/sonner';
 import {
   Table,
   TableBody,
@@ -30,236 +31,127 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
-import { SkeletonTable } from '@/components/ui/skeleton';
-import { CheckCircle2, Search } from 'lucide-react';
-import { format, formatDistanceToNowStrict } from 'date-fns';
-import { toast } from 'sonner';
-import { DataError } from '@/components/common/DataStatus';
+import { usePermissions } from '@/hooks/usePermissions';
+import {
+  useApprovePrescription,
+  useCancelEmptyPrescriptions,
+  usePrescriptions,
+  usePrescriptionsRealtime,
+  type Prescription,
+} from '@/lib/hooks/pharmacy';
+import { canAsk, canDispense } from '@/modules/prescription-dispensing';
 
-const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
-  pending: { label: 'Pending Review', variant: 'warning' },
-  verified: { label: 'Ready to dispense', variant: 'info' },
-  partially_dispensed: { label: 'Partly dispensed', variant: 'warning' },
-  dispensed: { label: 'Dispensed', variant: 'success' },
-  pending_clarification: { label: 'Waiting for prescriber', variant: 'secondary' },
-  cancelled: { label: 'Cancelled', variant: 'outline' },
+type View = 'todo' | 'asked' | 'finished';
+
+type OpenDialog =
+  | { kind: 'approve' | 'dispense' | 'details'; prescription: Prescription }
+  | { kind: 'ask'; prescription: Prescription; question?: string };
+
+const EMPTY: Record<View, { title: string; description: string }> = {
+  todo: {
+    title: 'No prescriptions to check or dispense',
+    description: 'A prescription appears here as soon as a doctor signs it.',
+  },
+  asked: {
+    title: 'No open questions',
+    description: 'A prescription waits here after you ask the prescriber about it.',
+  },
+  finished: {
+    title: 'Nothing dispensed yet',
+    description: 'The last 50 dispensed or cancelled prescriptions show here.',
+  },
 };
 
+const patientName = ({ patient }: Prescription) =>
+  patient ? `${patient.first_name} ${patient.last_name}` : 'Patient not recorded';
+const prescriberName = ({ prescriber }: Prescription) =>
+  prescriber?.last_name ? `Dr. ${prescriber.last_name}` : 'Prescriber not recorded';
+
+/** A new prescription is saved in two steps. Younger than this, its medicines may still come. */
+const EMPTY_AFTER_MS = 5 * 60_000;
+
 export function PrescriptionQueue() {
+  const [view, setView] = useState<View>('todo');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedPrescription, setSelectedPrescription] = useState<any>(null);
-  const [amendmentModalOpen, setAmendmentModalOpen] = useState(false);
-  const [selectedForAmendment, setSelectedForAmendment] = useState<any>(null);
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>(undefined);
-  const [selectedForApproval, setSelectedForApproval] = useState<any>(null);
-  const [approvalModalOpen, setApprovalModalOpen] = useState(false);
-  const [selectedForClarification, setSelectedForClarification] = useState<any>(null);
-  const [clarificationModalOpen, setClarificationModalOpen] = useState(false);
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [printing, setPrinting] = useState<{
+    prescription: Prescription;
+    labels: MedicineLabel[];
+  } | null>(null);
+  const listRef = useRef<HTMLElement>(null);
 
-  const {
-    data: prescriptions,
-    isLoading,
-    isError: prescriptionsError,
-    refetch: refetchPrescriptions,
-  } = usePrescriptions();
-  const dispenseMutation = useDispensePrescription();
-  const approveMutation = useApprovePrescription();
-  const clarifyMutation = useClarifyPrescription();
-  const { triggerWorkflow } = useWorkflowOrchestrator();
-  const { primaryRole } = useAuth();
-  const permissions = usePermissions();
-  const { recordOperation, recordCustomEvent, getCorrelation } = useClinicalMetrics();
-  const canManagePrescriptions = permissions.can('prescriptions:write');
+  usePrescriptionsRealtime();
+  const open = usePrescriptions('open');
+  const { data, isLoading, isError, refetch } = usePrescriptions(
+    view === 'finished' ? 'finished' : 'open'
+  );
+  const { mutateAsync: approve } = useApprovePrescription();
+  const cancelEmpty = useCancelEmptyPrescriptions();
+  const isPharmacist = usePermissions().can('prescriptions:dispense');
 
-  // Prescription approval workflow integration (CLIN-001 / ADR-0004)
-  const {
-    workflow: approvalWorkflow,
-    advanceStep: advanceApprovalStep,
-    canApprove,
-    canReject,
-    canDispense: canWorkflowDispense,
-  } = usePrescriptionApprovalWorkflow(
-    selectedWorkflowId
-      ? { workflowId: selectedWorkflowId }
-      : selectedPrescription?.id
-        ? { prescriptionId: selectedPrescription.id }
-        : undefined
+  const isAsked = ({ status }: Prescription) => status === 'pending_clarification';
+  const inView = (data?.rows ?? []).filter(
+    (one) => view === 'finished' || isAsked(one) === (view === 'asked')
+  );
+  const words = searchTerm.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = inView.filter((one) => {
+    const text = `${patientName(one)} ${one.patient?.mrn ?? ''}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  // The finished ones come newest first.
+  const rows = view === 'finished' ? found : sortPrescriptionQueue(found);
+  const asked = open.data?.rows.filter(isAsked).length;
+  const emptyOnes = (open.data?.empty ?? []).filter(
+    ({ created_at }) => Date.now() - new Date(created_at).getTime() > EMPTY_AFTER_MS
   );
 
-  const filteredPrescriptions = prescriptions?.filter(
-    (p) =>
-      p.patient?.first_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.patient?.last_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.patient?.mrn.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const handleDispense = async (safetyData: {
-    batchNumber: string;
-    patientVerified: boolean;
-    safetyChecksComplete: boolean;
-    reason: string;
-    notes: string;
-    items: Array<{
-      itemId?: string;
-      medicationName: string;
-      prescribedQuantity: number;
-      dispensedQuantity: number;
-      batchNumber?: string;
-    }>;
-    witness?: {
-      witnessName: string;
-      witnessRole: string;
-      photoIdVerified: boolean;
-    };
-  }) => {
-    if (!selectedPrescription) return;
-
-    // ADR-0004: Strict Pharmacist-Gated Invariant - verify approval prior to dispensing
-    if (selectedPrescription.status === 'pending' && approvalWorkflow?.status !== 'approved') {
-      toast.error(
-        'ADR-0004 Invariant: Prescription must be verified and approved by a pharmacist prior to dispensing'
-      );
-      return;
-    }
-
-    // Capture before clearing selection
-    const prescriptionId = selectedPrescription.id as string;
-    const patientId = selectedPrescription.patient_id as string | undefined;
-    const firstMedName = selectedPrescription.items?.[0]?.medication_name as string | undefined;
-    const itemCount = selectedPrescription.items?.length || 0;
-
-    // Phase 3B: Record prescription dispensing with telemetry
-    await recordOperation(
-      {
-        operationName: 'dispense_prescription',
-        workflowType: 'prescription',
-        attributes: {
-          'prescription.id': prescriptionId,
-          'patient.id': patientId || 'unknown',
-          'medication.name': firstMedName || 'unknown',
-          'item.count': itemCount,
-          'correlation.id': getCorrelation().id,
-        },
-      },
-      async () => {
-        await dispenseMutation.mutateAsync({
-          prescriptionId,
-          batchNumber: safetyData.batchNumber,
-          notes: safetyData.notes,
-          patientVerified: safetyData.patientVerified,
-          safetyChecksComplete: safetyData.safetyChecksComplete,
-          items: safetyData.items,
-          witness: safetyData.witness,
-          reason: safetyData.reason,
-        });
-
-        // Emit canonical dispense event for downstream patient notification rules.
-        if (patientId && firstMedName) {
-          await triggerWorkflow({
-            type: WORKFLOW_EVENT_TYPES.MEDICATION_DISPENSED,
-            patientId,
-            data: {
-              prescriptionId,
-              medicationName: firstMedName,
-              batchNumber: safetyData.batchNumber,
-              hasWitness: !!safetyData.witness,
-            },
-          });
-        }
-      }
-    );
-
-    // Record custom event for analytics
-    recordCustomEvent('prescription.dispensed', {
-      prescription_id: prescriptionId,
-      patient_id: patientId,
-      medication_name: firstMedName,
-      item_count: itemCount,
-      batch_number: safetyData.batchNumber,
-      is_witnessed: !!safetyData.witness,
-    });
-
-    setSelectedPrescription(null);
+  /** The row leaves the list, so its button cannot take the focus back. */
+  const finish = () => {
+    setDialog(null);
+    window.setTimeout(() => listRef.current?.focus({ preventScroll: true }), 50);
   };
 
-  const rows = sortPrescriptionQueue(filteredPrescriptions ?? []);
-
-  const statusBadge = (status: string) => {
-    const { label, variant } = STATUS[status] ?? { label: status, variant: 'outline' };
-    return (
-      <Badge variant={variant} className="whitespace-normal md:whitespace-nowrap">
-        {label}
-      </Badge>
-    );
-  };
-  const patientName = (p: any) =>
-    p.patient ? `${p.patient.first_name} ${p.patient.last_name}` : 'Patient not recorded';
-  const prescriberName = (p: any) =>
-    p.prescriber?.last_name ? `Dr. ${p.prescriber.last_name}` : 'Not recorded';
-
-  const rowActions = (p: any) => {
+  const rowActions = (one: Prescription) => {
     const forPatient = (
       <span className="sr-only">
         {' '}
-        for {patientName(p)}, {p.items?.[0]?.medication_name}
+        for {patientName(one)}, {one.items[0]?.medication_name}
       </span>
     );
+    const isToCheck = one.status === 'pending';
+    if (!isPharmacist || !(isToCheck || canDispense(one.status)))
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setDialog({ kind: 'details', prescription: one })}
+        >
+          Details
+          {forPatient}
+        </Button>
+      );
     return (
       <>
-        {p.status === 'pending' && canManagePrescriptions && (
-          <Button
-            size="sm"
-            disabled={approveMutation.isPending}
-            onClick={() => {
-              setSelectedForApproval(p);
-              setApprovalModalOpen(true);
-            }}
-          >
-            Review & Approve
-            {forPatient}
-          </Button>
-        )}
-        {(p.status === 'verified' || p.status === 'partially_dispensed') && (
-          <Button size="sm" onClick={() => setSelectedPrescription(p)}>
-            {p.status === 'partially_dispensed' ? 'Dispense remainder' : 'Dispense'}
-            {forPatient}
-          </Button>
-        )}
-        {p.status !== 'verified' &&
-          p.status !== 'pending' &&
-          p.status !== 'partially_dispensed' && (
-            <Button variant="outline" size="sm" onClick={() => setSelectedPrescription(p)}>
-              Details
-              {forPatient}
-            </Button>
-          )}
-        {(p.status === 'pending' || p.status === 'verified') && canManagePrescriptions && (
+        <Button
+          size="sm"
+          onClick={() =>
+            setDialog({ kind: isToCheck ? 'approve' : 'dispense', prescription: one })
+          }
+        >
+          {isToCheck
+            ? 'Review & Approve'
+            : one.status === 'partially_dispensed'
+              ? 'Dispense remainder'
+              : 'Dispense'}
+          {forPatient}
+        </Button>
+        {canAsk(one.status) && (
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              setSelectedForClarification(p);
-              setClarificationModalOpen(true);
-            }}
+            onClick={() => setDialog({ kind: 'ask', prescription: one })}
           >
             Ask prescriber
-            {forPatient}
-          </Button>
-        )}
-        {permissions.can('consultations:write') && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSelectedForAmendment(p);
-              setAmendmentModalOpen(true);
-            }}
-          >
-            Amend
             {forPatient}
           </Button>
         )}
@@ -268,35 +160,51 @@ export function PrescriptionQueue() {
   };
 
   return (
-    <section aria-label="Prescriptions" className="space-y-4">
-      <div className="relative sm:max-w-md">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
+    <section ref={listRef} tabIndex={-1} aria-label="Prescriptions" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          label="Prescriptions to show"
+          value={view}
+          onValueChange={setView}
+          options={[
+            {
+              value: 'todo',
+              label: 'To do',
+              count: open.data && open.data.rows.length - (asked ?? 0),
+            },
+            { value: 'asked', label: 'With the prescriber', count: asked },
+            { value: 'finished', label: 'Finished' },
+          ]}
         />
-        <Input
-          type="search"
-          aria-label="Search prescriptions"
-          placeholder="Search by patient or MRN..."
-          className="pl-9"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-        />
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label="Search prescriptions"
+            placeholder="Search by patient or MRN..."
+            className="pl-9"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+          />
+        </div>
       </div>
 
-      {prescriptionsError ? (
-        <DataError resource="prescriptions" onRetry={() => refetchPrescriptions()} />
-      ) : isLoading ? (
+      {isError ? (
+        <DataError resource="prescriptions" onRetry={() => void refetch()} />
+      ) : isLoading || !data ? (
         <div role="status" aria-busy="true" aria-label="Loading prescriptions">
           <SkeletonTable rows={6} columns={6} />
         </div>
       ) : rows.length === 0 ? (
         <div className="surface">
-          {searchTerm ? (
+          {searchTerm && inView.length > 0 ? (
             <EmptyState
               icon={Search}
               title="No prescriptions match"
-              description={`Nothing found for "${searchTerm}". Search looks at patient names and MRNs.`}
+              description={`Nothing found for "${searchTerm}" in this list. Search looks at patient names and MRNs.`}
               action={
                 <Button variant="outline" onClick={() => setSearchTerm('')}>
                   Clear search
@@ -304,11 +212,7 @@ export function PrescriptionQueue() {
               }
             />
           ) : (
-            <EmptyState
-              icon={CheckCircle2}
-              title="No prescriptions yet"
-              description="A prescription appears here as soon as a doctor signs it."
-            />
+            <EmptyState icon={CheckCircle2} {...EMPTY[view]} />
           )}
         </div>
       ) : (
@@ -326,31 +230,33 @@ export function PrescriptionQueue() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((p) => (
-                  <TableRow key={p.id}>
+                {rows.map((one) => (
+                  <TableRow key={one.id}>
                     <TableCell className="align-top">
-                      <PriorityBadge priority={priorityOf(p)} />
+                      <PriorityBadge priority={priorityOf(one)} />
                     </TableCell>
                     <TableCell className="align-top">
-                      <span className="block font-medium">{patientName(p)}</span>
-                      <span className="identifier text-muted-foreground">{p.patient?.mrn}</span>
+                      <span className="block font-medium">{patientName(one)}</span>
+                      <span className="identifier text-muted-foreground">{one.patient?.mrn}</span>
                     </TableCell>
                     <TableCell className="space-y-1.5 align-top">
-                      <SafetyAlertBadges prescription={p} />
-                      <PrescriptionItemLines items={p.items} />
+                      <SafetyAlertBadges prescription={one} />
+                      <PrescriptionItemLines items={one.items} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap align-top">
-                      {formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}
+                      {formatDistanceToNowStrict(new Date(one.created_at), { addSuffix: true })}
                       <span className="block text-xs text-muted-foreground">
-                        {format(new Date(p.created_at), 'd MMM yyyy, HH:mm')}
+                        {format(new Date(one.created_at), 'd MMM yyyy, HH:mm')}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {prescriberName(p)}
+                        {prescriberName(one)}
                       </span>
                     </TableCell>
-                    <TableCell className="align-top">{statusBadge(p.status)}</TableCell>
                     <TableCell className="align-top">
-                      <div className="flex flex-wrap justify-end gap-2">{rowActions(p)}</div>
+                      <PrescriptionStatusBadge status={one.status} />
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <div className="flex flex-wrap justify-end gap-2">{rowActions(one)}</div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -358,138 +264,134 @@ export function PrescriptionQueue() {
             </Table>
           </div>
           <TableCardList>
-            {rows.map((p) => (
+            {rows.map((one) => (
               <TableCard
-                key={p.id}
+                key={one.id}
                 title={
                   <span className="grid gap-2">
                     <span className="flex flex-wrap items-start justify-between gap-2">
                       <span className="min-w-0">
-                        <span className="block break-words">{patientName(p)}</span>
+                        <span className="block break-words">{patientName(one)}</span>
                         <span className="identifier font-normal text-muted-foreground">
-                          {p.patient?.mrn}
+                          {one.patient?.mrn}
                         </span>
                       </span>
-                      <PriorityBadge priority={priorityOf(p)} />
+                      <PriorityBadge priority={priorityOf(one)} />
                     </span>
-                    <SafetyAlertBadges prescription={p} />
+                    <SafetyAlertBadges prescription={one} />
                   </span>
                 }
                 fields={[
-                  { label: 'Medication', value: <PrescriptionItemLines items={p.items} /> },
-                  { label: 'Status', value: statusBadge(p.status) },
+                  { label: 'Medication', value: <PrescriptionItemLines items={one.items} /> },
+                  { label: 'Status', value: <PrescriptionStatusBadge status={one.status} /> },
                   {
                     label: 'Prescribed',
-                    value: `${formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}, ${prescriberName(p)}`,
+                    value: `${formatDistanceToNowStrict(new Date(one.created_at), { addSuffix: true })}, ${prescriberName(one)}`,
                   },
                 ]}
-                actions={rowActions(p)}
+                actions={rowActions(one)}
               />
             ))}
           </TableCardList>
+          {data.isCutOff && view !== 'finished' && (
+            <p className="text-sm text-muted-foreground">
+              Only the 300 that have waited longest are shown.
+            </p>
+          )}
         </>
       )}
 
-      {/* Pharmacist Approval & Inline DUR Safety Modal (A2) */}
-      <PrescriptionApprovalModal
-        open={approvalModalOpen}
-        onOpenChange={(open) => {
-          setApprovalModalOpen(open);
-          if (!open) setSelectedForApproval(null);
-        }}
-        prescription={selectedForApproval}
-        onApprove={async ({ prescriptionId, notes, safety }) => {
-          await approveMutation.mutateAsync({ prescriptionId, notes, safety });
-          setApprovalModalOpen(false);
-          setSelectedForApproval(null);
-        }}
-        isLoading={approveMutation.isPending}
-      />
+      {isPharmacist && emptyOnes.length > 0 && (
+        <div className="surface flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm">
+          <div className="min-w-0 flex-1 basis-52">
+            <p className="font-medium">
+              {emptyOnes.length === 1
+                ? 'One prescription was saved without medicines'
+                : `${emptyOnes.length} prescriptions were saved without medicines`}
+            </p>
+            <p className="break-words text-muted-foreground">
+              {emptyOnes
+                .slice(0, 3)
+                .map((one) => `${patientName(one)} (${prescriberName(one)})`)
+                .join(', ')}
+              {emptyOnes.length > 3 && ` and ${emptyOnes.length - 3} more`}. Ask the doctor to
+              write it again.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            loading={cancelEmpty.isPending}
+            onClick={() => cancelEmpty.mutate(emptyOnes.map(({ id }) => id))}
+          >
+            Cancel empty prescriptions
+          </Button>
+        </div>
+      )}
 
-      {/* Prescriber Clarification Inquiry Modal (A5) */}
-      <PrescriptionClarificationModal
-        open={clarificationModalOpen}
-        onOpenChange={(open) => {
-          setClarificationModalOpen(open);
-          if (!open) setSelectedForClarification(null);
-        }}
-        prescription={selectedForClarification}
-        onClarify={async ({
-          prescriptionId,
-          clarificationReason,
-          category,
-          prescriberId,
-          patientId,
-        }) => {
-          await clarifyMutation.mutateAsync({
-            prescriptionId,
-            clarificationReason,
-            category,
-            prescriberId,
-            patientId,
-          });
-          setClarificationModalOpen(false);
-          setSelectedForClarification(null);
-        }}
-        isLoading={clarifyMutation.isPending}
-      />
-
-      {/* Dispensing Safety-Check Modal */}
-      <PrescriptionDispensingModal
-        open={!!selectedPrescription}
-        onOpenChange={(open) => {
-          if (!open) setSelectedPrescription(null);
-        }}
-        prescription={
-          selectedPrescription
-            ? {
-                id: selectedPrescription.id,
-                patient_name:
-                  `${selectedPrescription.patient?.first_name ?? ''} ${selectedPrescription.patient?.last_name ?? ''}`.trim(),
-                patient_mrn: selectedPrescription.patient?.mrn ?? '',
-                doctor_name:
-                  `Dr. ${selectedPrescription.prescriber?.first_name ?? ''} ${selectedPrescription.prescriber?.last_name ?? ''}`.trim(),
-                items: (selectedPrescription.items ?? []).map((item: any) => ({
-                  id: item.id,
-                  medication_name: item.medication_name,
-                  dosage: item.dosage ?? '',
-                  frequency: item.frequency ?? '',
-                  duration: item.duration ?? '',
-                  quantity: item.quantity ?? 0,
-                  instructions: item.instructions ?? '',
-                })),
-                created_at: selectedPrescription.created_at,
-                safety_findings: [
-                  ...(selectedPrescription.allergy_alerts ?? []),
-                  ...(selectedPrescription.drug_interactions ?? []),
-                ],
+      {dialog?.kind === 'approve' && (
+        <PrescriptionApprovalModal
+          key={dialog.prescription.id}
+          prescription={dialog.prescription}
+          onClose={() => setDialog(null)}
+          onApprove={async (approval) => {
+            const approved = await approve({
+              prescriptionId: dialog.prescription.id,
+              seenVersion: dialog.prescription.version,
+              ...approval,
+            });
+            // Straight on: the pharmacist has the packs and the patient at hand.
+            setDialog({
+              kind: 'dispense',
+              prescription: { ...dialog.prescription, ...approved },
+            });
+          }}
+        />
+      )}
+      {dialog?.kind === 'dispense' && (
+        <DispenseDialog
+          key={dialog.prescription.id}
+          prescription={dialog.prescription}
+          onClose={() => setDialog(null)}
+          onAsk={(question) =>
+            setDialog({ kind: 'ask', prescription: dialog.prescription, question })
+          }
+          onDispensed={({ status, warnings }, labels) => {
+            const { prescription } = dialog;
+            finish();
+            toast.success(
+              status === 'dispensed'
+                ? `Dispensed for ${patientName(prescription)}`
+                : `Part dispensed for ${patientName(prescription)}. The rest stays in the queue.`,
+              {
+                duration: 10_000,
+                description: warnings.join(' ') || undefined,
+                ...(labels.length > 0 && {
+                  action: {
+                    label: 'Print labels',
+                    onClick: () => setPrinting({ prescription, labels }),
+                  },
+                }),
               }
-            : null
-        }
-        onDispense={handleDispense}
-        isLoading={dispenseMutation.isPending || !canManagePrescriptions}
-      />
-
-      {/* Phase 2B: Amendment Modal */}
-      <AmendmentModal
-        isOpen={amendmentModalOpen}
-        onClose={() => {
-          setAmendmentModalOpen(false);
-          setSelectedForAmendment(null);
-        }}
-        prescriptionId={selectedForAmendment?.id || ''}
-        items={selectedForAmendment?.items || []}
-        patientName={
-          selectedForAmendment?.patient
-            ? `${selectedForAmendment.patient.first_name} ${selectedForAmendment.patient.last_name}`
-            : 'Patient'
-        }
-        onAmendmentSuccess={() => {
-          toast.success('Amendment submitted for audit');
-          setAmendmentModalOpen(false);
-          setSelectedForAmendment(null);
-        }}
-      />
+            );
+          }}
+        />
+      )}
+      {dialog?.kind === 'ask' && (
+        <AskPrescriberDialog
+          key={dialog.prescription.id}
+          prescription={dialog.prescription}
+          question={dialog.question}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'details' && (
+        <PrescriptionDetailsDialog
+          prescription={dialog.prescription}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {printing && <MedicineLabels {...printing} onClose={() => setPrinting(null)} />}
     </section>
   );
 }

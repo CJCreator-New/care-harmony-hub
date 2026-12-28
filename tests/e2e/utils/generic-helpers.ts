@@ -22,7 +22,11 @@ export function installMockApi(page: Page): void {
     }
 
     if (path.endsWith('/api/entities') && method === 'GET') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockApiState.primaryEntities) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockApiState.primaryEntities),
+      });
     }
 
     if (path.endsWith('/api/entities') && method === 'POST') {
@@ -36,7 +40,11 @@ export function installMockApi(page: Page): void {
         active: true,
       };
       mockApiState.primaryEntities.push(newEntity);
-      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(newEntity) });
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(newEntity),
+      });
     }
 
     if (path.match(/\/api\/entities\/[^/]+$/) && method === 'PUT') {
@@ -44,35 +52,61 @@ export function installMockApi(page: Page): void {
       const body = request.postDataJSON() as Record<string, unknown>;
       const idx = mockApiState.primaryEntities.findIndex((e) => e.id === id);
       if (idx === -1) {
-        return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'Not found' }) });
+        return route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'Not found' }),
+        });
       }
 
       const merged = { ...mockApiState.primaryEntities[idx], ...body };
       mockApiState.primaryEntities[idx] = merged;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(merged) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(merged),
+      });
     }
 
     if (path.match(/\/api\/entities\/[^/]+$/) && method === 'DELETE') {
       const id = path.split('/').pop() ?? '';
-      mockApiState.primaryEntities = mockApiState.primaryEntities.filter((entity) => entity.id !== id);
+      mockApiState.primaryEntities = mockApiState.primaryEntities.filter(
+        (entity) => entity.id !== id
+      );
       return route.fulfill({ status: 204, body: '' });
     }
 
     if (path.endsWith('/api/notifications') && method === 'GET') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockApiState.notifications) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockApiState.notifications),
+      });
     }
 
     if (path.endsWith('/api/settings') && method === 'GET') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockApiState.settings) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockApiState.settings),
+      });
     }
 
     if (path.endsWith('/api/settings') && method === 'PUT') {
       const body = request.postDataJSON() as Record<string, unknown>;
       mockApiState.settings = { ...mockApiState.settings, ...body };
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockApiState.settings) });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(mockApiState.settings),
+      });
     }
 
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true }),
+    });
   });
 }
 
@@ -99,7 +133,7 @@ export async function login(page: Page): Promise<void> {
 
 export async function loginAsRole(
   page: Page,
-  role: 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient',
+  role: 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient'
 ): Promise<void> {
   const user = mockUsers[role];
 
@@ -111,11 +145,6 @@ export async function loginAsRole(
     window.localStorage.setItem('active_role', initUser.role);
     window.localStorage.setItem('TEST_MODE', 'true');
   }, user);
-
-  if (role === 'patient') {
-    await navigateTo(page, '/patient/portal');
-    return;
-  }
 
   await navigateTo(page, '/dashboard');
 }
@@ -142,17 +171,24 @@ export function createErrorCollector(page: Page): { assertNoClientErrors: () => 
         /Creating a worker from 'blob:/i,
       ];
       const relevantConsoleErrors = consoleErrors.filter(
-        (message) => !ignoredConsolePatterns.some((pattern) => pattern.test(message)),
+        (message) => !ignoredConsolePatterns.some((pattern) => pattern.test(message))
       );
 
-      expect.soft(relevantConsoleErrors, `Console errors found:\n${relevantConsoleErrors.join('\n')}`).toEqual([]);
+      expect
+        .soft(relevantConsoleErrors, `Console errors found:\n${relevantConsoleErrors.join('\n')}`)
+        .toEqual([]);
       expect.soft(pageErrors, `Uncaught page errors found:\n${pageErrors.join('\n')}`).toEqual([]);
-      await expect(page.getByText(/something went wrong|unexpected error|error occurred/i)).toHaveCount(0);
+      await expect(
+        page.getByText(/something went wrong|unexpected error|error occurred/i)
+      ).toHaveCount(0);
     },
   };
 }
 
-export async function interactWithFormControls(page: Page, fallbackText = 'Sample text'): Promise<void> {
+export async function interactWithFormControls(
+  page: Page,
+  fallbackText = 'Sample text'
+): Promise<void> {
   const textboxes = page.getByRole('textbox');
   const textboxCount = await textboxes.count();
   for (let i = 0; i < textboxCount; i += 1) {

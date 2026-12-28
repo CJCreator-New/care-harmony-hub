@@ -6,6 +6,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { UserRole } from '@/types/auth';
+import { ROUTE_POLICIES } from '@/modules/rbac';
 import {
   MFA_CHALLENGE_PATH,
   MFA_ENROLL_PATH,
@@ -122,7 +123,12 @@ describe('MFA route guard covers every protected route (SECF-01)', () => {
   afterEach(() => cleanup());
 
   it('guards the full protected route table', () => {
-    expect(protectedRoutes.length).toBeGreaterThan(30);
+    // Every page that the access policy names is in the table tested below.
+    const guarded = guardedRoutes.map((route) => route.path);
+    const unguarded = ROUTE_POLICIES.map((policy) => policy.path).filter(
+      (path) => !guarded.some((route) => route === path || route.startsWith(`${path}/`))
+    );
+    expect(unguarded).toEqual([]);
     expect(guardedRoutes.length).toBe(protectedRoutes.length + GUARDED_PUBLIC_PATHS.length);
   });
 

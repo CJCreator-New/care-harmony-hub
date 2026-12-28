@@ -19,6 +19,14 @@ export interface LocalContraindicationRule {
   readonly interactingDrug: string;
   readonly severity: 'contraindicated' | 'serious' | 'moderate' | 'minor';
   readonly clinicalRecommendation: string;
+  /** What happens, in the words of the list. */
+  readonly description?: string;
+  /** The rule holds only for patients of this age (upper limit not included). */
+  readonly ageMonths?: { readonly min: number; readonly max: number };
+  /** The rule is about the patient's age, not about a second medicine. */
+  readonly isAgeRule?: boolean;
+  readonly contraindicatedInPregnancy?: boolean;
+  readonly contraindicatedInLactation?: boolean;
 }
 
 export interface LocalDdiRepositoryPort {
@@ -31,12 +39,16 @@ export interface LocalDdiRepositoryPort {
   ): Promise<readonly ActivePatientMedication[]>;
 
   /**
-   * Check local hospital database for known contraindication pairs
+   * Rules of the hospital's own list that name this medicine. Rejects when the list
+   * could not be read: "no rules" and "could not look" are different answers.
    */
   findLocalContraindications(
     drugNameOrRxcui: string,
     hospitalId: string
   ): Promise<readonly LocalContraindicationRule[]>;
+
+  /** True when the hospital's list has no rows this user can read. */
+  isListEmpty?(hospitalId: string): Promise<boolean>;
 }
 
 export interface TerminologyInteraction {

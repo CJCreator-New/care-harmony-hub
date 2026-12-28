@@ -1,4 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+
+import { MedicineForm } from '@/components/prescriptions/MedicineForm';
+import { OrderSafetyPanel } from '@/components/prescriptions/OrderSafetyPanel';
+import { EMPTY_MEDICINE, isTyped, missingFrom } from '@/components/prescriptions/medicine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,108 +16,84 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { CheckCircle2 } from 'lucide-react';
-import { useCreateLabOrder } from '@/hooks/useLabOrders';
-import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
-import { OrderSafetyPanel } from '@/components/prescriptions/OrderSafetyPanel';
 import {
   toOrderItems,
   useOrderSafety,
   type PatientClinicalContext,
   type UseOrderSafetyReturn,
 } from '@/modules/order-safety';
+import {
+  isSentLabOrder,
+  isSentPrescription,
+  type LabOrderDraft,
+  type PrescriptionDraft,
+} from '../finishVisit';
+import { addMedicine, NOTHING_TYPED, type TypedOrders } from '../typedOrders';
+import type { UpdateVisit, VisitDraft } from '../useVisitDraft';
+import { NEEDED } from '../visitRules';
 import { StepHeading, StepSection } from './StepSection';
 
+/** What a clinic orders every day. A template adds the tests of its specialty. */
+const COMMON_TESTS = [
+  'CBC',
+  'Fasting blood sugar',
+  'HbA1c',
+  'Lipid profile',
+  'Liver function',
+  'Kidney function',
+  'TSH',
+  'Urine routine',
+];
+
 interface TreatmentPlanStepProps {
-  data: Record<string, any>;
-  onUpdate: (field: string, value: any) => void;
-  patientId?: string;
-  consultationId?: string;
-  /** Order-safety evaluation of `data.prescriptions`, owned by the consultation page (it also gates completion). */
+  data: VisitDraft;
+  onUpdate: UpdateVisit;
+  /** Rows that are typed and not added yet. The page keeps them, so that no step loses them. */
+  typed: TypedOrders;
+  onType: (patch: Partial<TypedOrders>) => void;
+  /** The doctor tried to go on with an unfinished medicine. */
+  showMissing: boolean;
+  onShowMissing: (show: boolean) => void;
+  /** Check of the medicines that are not sent yet, owned by the page. It also gates completion. */
   orderSafety: UseOrderSafetyReturn;
-  /** Patient context used for the draft-row preview. */
   patientContext: PatientClinicalContext | null;
+  suggestedTests?: readonly string[];
+  /** Sends one test to the laboratory now, before the visit is finished. */
+  onSendTest: (order: LabOrderDraft) => void;
+  isSending: boolean;
 }
-
-interface Prescription {
-  medication_name: string;
-  dosage: string;
-  frequency: string;
-  duration: string;
-  instructions: string;
-}
-
-interface LabOrder {
-  test: string;
-  priority: string;
-  notes: string;
-  isSubmitted?: boolean;
-  labOrderId?: string;
-}
-
-interface Referral {
-  specialty: string;
-  reason: string;
-  urgency: string;
-}
-
-const PRESCRIPTION_FIELDS = [
-  { key: 'medication_name', label: 'Medication' },
-  { key: 'dosage', label: 'Dosage' },
-  { key: 'frequency', label: 'Frequency' },
-  { key: 'duration', label: 'Duration' },
-] as const;
 
 export function TreatmentPlanStep({
   data,
   onUpdate,
-  patientId,
-  consultationId,
+  typed,
+  onType,
+  showMissing,
+  onShowMissing,
   orderSafety,
   patientContext,
+  suggestedTests = [],
+  onSendTest,
+  isSending,
 }: TreatmentPlanStepProps) {
-  const { profile } = useAuth();
-  const createLabOrder = useCreateLabOrder();
+  const { prescriptions, lab_orders: labOrders, referrals } = data;
+  const { medicine, test, referral } = typed;
+  const [isChanging, setIsChanging] = useState(false);
 
-  const [newPrescription, setNewPrescription] = useState<Prescription>({
-    medication_name: '',
-    dosage: '',
-    frequency: '',
-    duration: '',
-    instructions: '',
-  });
-  const [newLabOrder, setNewLabOrder] = useState<Omit<LabOrder, 'isSubmitted' | 'labOrderId'>>({
-    test: '',
-    priority: 'routine',
-    notes: '',
-  });
-  const [newReferral, setNewReferral] = useState<Referral>({
-    specialty: '',
-    reason: '',
-    urgency: 'routine',
-  });
-
-  const prescriptions = data.prescriptions || [];
-  const labOrders: LabOrder[] = data.lab_orders || [];
-  const referrals = data.referrals || [];
-
-  // Preview: evaluate the draft row together with the committed rows, so the
-  // prescriber sees allergy/interaction problems before adding it.
-  const draftName = newPrescription.medication_name.trim();
+  // The medicine being typed is checked together with the ones on the list, before it is added.
+  const draftName = medicine.medication_name.trim();
   const draftItems = useMemo(
     () =>
       draftName
-        ? [...toOrderItems(prescriptions, 'rx'), ...toOrderItems([newPrescription], 'draft')]
+        ? [
+            ...toOrderItems(
+              prescriptions.filter((item) => !isSentPrescription(item)),
+              'rx'
+            ),
+            ...toOrderItems([medicine], 'draft'),
+          ]
         : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      draftName,
-      newPrescription.dosage,
-      newPrescription.frequency,
-      newPrescription.instructions,
-      prescriptions,
-    ]
+    [draftName, medicine, prescriptions]
   );
   const draftSafety = useOrderSafety({
     patient: patientContext,
@@ -121,142 +102,77 @@ export function TreatmentPlanStep({
     enabled: !!draftName,
     actingRole: 'doctor',
   });
-  const draftFindingFilter = (f: { clientItemId?: string; interactingSubject?: string }) =>
-    f.clientItemId === 'draft-0' || (!!f.interactingSubject && f.interactingSubject === draftName);
+  const isAboutDraft = (finding: { clientItemId?: string; interactingSubject?: string }) =>
+    finding.clientItemId === 'draft-0' || finding.interactingSubject === draftName;
   const draftHasIssues = draftSafety.findings.some(
-    (f) => draftFindingFilter(f) && (f.requiresPhysicianOverride || f.isHardStop)
+    (finding) => isAboutDraft(finding) && (finding.requiresPhysicianOverride || finding.isHardStop)
   );
   const hasSafetyIssues =
     !!orderSafety.errorMessage ||
     orderSafety.hardStops.length > 0 ||
     orderSafety.unhandledOverrides.length > 0;
 
-  const addPrescription = () => {
-    if (newPrescription.medication_name.trim()) {
-      onUpdate('prescriptions', [...prescriptions, { ...newPrescription }]);
-      setNewPrescription({
-        medication_name: '',
-        dosage: '',
-        frequency: '',
-        duration: '',
-        instructions: '',
-      });
-    }
-  };
-
-  const removePrescription = (index: number) => {
-    onUpdate(
-      'prescriptions',
-      prescriptions.filter((_: Prescription, i: number) => i !== index)
-    );
-  };
-
-  const addLabOrder = () => {
-    if (newLabOrder.test.trim()) {
-      onUpdate('lab_orders', [...labOrders, { ...newLabOrder, isSubmitted: false }]);
-      setNewLabOrder({ test: '', priority: 'routine', notes: '' });
-    }
-  };
-
-  const removeLabOrder = (index: number) => {
-    const order = labOrders[index];
-    if (order.isSubmitted) {
-      toast.error('Cannot remove a submitted lab order');
+  const missing = missingFrom(medicine);
+  const addTypedMedicine = () => {
+    if (Object.keys(missing).length > 0) {
+      onShowMissing(true);
       return;
     }
-    onUpdate(
-      'lab_orders',
-      labOrders.filter((_: LabOrder, i: number) => i !== index)
-    );
+    addMedicine(onUpdate, medicine);
+    onType({ medicine: EMPTY_MEDICINE });
+    onShowMissing(false);
+    setIsChanging(false);
   };
-
-  const submitLabOrder = async (index: number) => {
-    const order = labOrders[index];
-    if (!patientId || !profile?.id) {
-      toast.error('Missing patient or profile information');
-      return;
-    }
-
-    try {
-      const result = await createLabOrder.mutateAsync({
-        hospital_id: profile.hospital_id!,
-        patient_id: patientId,
-        consultation_id: consultationId,
-        test_name: order.test,
-        ordered_by: profile.id,
-        priority:
-          order.priority === 'stat'
-            ? 'emergency'
-            : order.priority === 'urgent'
-              ? 'urgent'
-              : 'normal',
-        status: 'pending',
-      });
-
-      // Update the local state to mark as submitted
-      const updatedOrders = [...labOrders];
-      updatedOrders[index] = { ...order, isSubmitted: true, labOrderId: result.id };
-      onUpdate('lab_orders', updatedOrders);
-
-      toast.success(`Lab order for "${order.test}" submitted to laboratory`);
-    } catch (error) {
-      // Error is handled by the mutation
-    }
+  const clearMedicine = () => {
+    onType({ medicine: EMPTY_MEDICINE });
+    onShowMissing(false);
+    setIsChanging(false);
   };
+  const removeMedicine = (item: PrescriptionDraft) =>
+    onUpdate('prescriptions', (now) => now.filter((one) => one !== item));
 
-  const submitAllLabOrders = async () => {
-    const unsubmittedOrders = labOrders.filter((o) => !o.isSubmitted);
-    if (unsubmittedOrders.length === 0) {
-      toast.info('All lab orders have already been submitted');
-      return;
-    }
-
-    for (let i = 0; i < labOrders.length; i++) {
-      if (!labOrders[i].isSubmitted) {
-        await submitLabOrder(i);
-      }
-    }
+  const addTest = (name: string) => {
+    if (!name.trim()) return;
+    onUpdate('lab_orders', (now) => [...now, { ...test, test: name.trim() }]);
+    onType({ test: { ...NOTHING_TYPED.test, priority: test.priority } });
   };
+  const ordered = new Set(labOrders.map((order) => order.test.toLowerCase()));
+  const oneTapTests = [...new Set([...suggestedTests, ...COMMON_TESTS])].filter(
+    (name) => !ordered.has(name.toLowerCase())
+  );
 
   const addReferral = () => {
-    if (newReferral.specialty.trim()) {
-      onUpdate('referrals', [...referrals, { ...newReferral }]);
-      setNewReferral({ specialty: '', reason: '', urgency: 'routine' });
-    }
+    if (!referral.specialty.trim()) return;
+    onUpdate('referrals', (now) => [...now, referral]);
+    onType({ referral: NOTHING_TYPED.referral });
   };
-
-  const removeReferral = (index: number) => {
-    onUpdate(
-      'referrals',
-      referrals.filter((_: Referral, i: number) => i !== index)
-    );
-  };
-
-  const unsubmittedCount = labOrders.filter((o) => !o.isSubmitted).length;
 
   return (
     <div className="space-y-6">
       <StepHeading
-        title="Treatment Plan"
-        description="Define prescriptions, lab orders, and referrals"
+        title="Treatment plan"
+        description="Your advice, medicines, lab tests and referrals."
       />
 
       <div className="space-y-2">
-        <Label htmlFor="treatment_plan">Treatment Plan Notes *</Label>
+        <Label htmlFor="treatment_plan">Treatment plan</Label>
         <Textarea
           id="treatment_plan"
-          placeholder="Describe the overall treatment plan..."
+          placeholder="Advice, rest, diet, what to watch for"
           className="min-h-24"
-          aria-required="true"
-          value={data.treatment_plan || ''}
+          aria-describedby="treatment_plan-hint"
+          value={data.treatment_plan}
           onChange={(e) => onUpdate('treatment_plan', e.target.value)}
         />
+        <p id="treatment_plan-hint" className="text-sm text-muted-foreground">
+          {NEEDED.plan}
+        </p>
       </div>
 
       <StepSection
         title={
           <>
-            Prescriptions
+            Medicines
             {hasSafetyIssues && <Badge variant="emergency">Safety review required</Badge>}
           </>
         }
@@ -265,110 +181,107 @@ export function TreatmentPlanStep({
         <OrderSafetyPanel safety={orderSafety} />
 
         {prescriptions.length > 0 && (
-          <ul aria-label="Prescriptions added" className="divide-y border-y">
-            {prescriptions.map((rx: Prescription, index: number) => (
+          <ul aria-label="Medicines added" className="divide-y border-y">
+            {prescriptions.map((item, index) => (
               <li
-                key={`${rx.medication_name}-${rx.dosage}-${rx.frequency}-${rx.duration}`}
-                className="flex items-center justify-between gap-4 py-3"
+                key={`${item.medication_name}-${index}`}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
               >
                 <div className="min-w-0">
-                  <p className="font-medium">{rx.medication_name}</p>
+                  <p className="font-medium">{item.medication_name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {[rx.dosage, rx.frequency, rx.duration && `for ${rx.duration}`]
+                    {[item.dosage, item.frequency, item.duration, item.instructions]
                       .filter(Boolean)
-                      .join(', ') || 'No dosage, frequency or duration entered'}
+                      .join(', ') || 'No dose, frequency or duration entered'}
+                    {item.quantity ? `. Quantity ${item.quantity}` : ''}
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => removePrescription(index)}
-                >
-                  Remove
-                  <span className="sr-only"> {rx.medication_name}</span>
-                </Button>
+                {isSentPrescription(item) ? (
+                  <Badge variant="success">
+                    <CheckCircle2 aria-hidden="true" />
+                    Sent to the pharmacy
+                  </Badge>
+                ) : (
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={isTyped(medicine)}
+                      onClick={() => {
+                        onType({ medicine: { ...EMPTY_MEDICINE, ...item } });
+                        removeMedicine(item);
+                        setIsChanging(true);
+                      }}
+                    >
+                      Change
+                      <span className="sr-only"> {item.medication_name}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => removeMedicine(item)}
+                    >
+                      Remove
+                      <span className="sr-only"> {item.medication_name}</span>
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
         )}
 
         <div role="group" aria-label="New prescription" className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {PRESCRIPTION_FIELDS.map(({ key, label }) => (
-              <div key={key} className="space-y-1.5">
-                <Label htmlFor={`rx-${key}`}>{label}</Label>
-                <Input
-                  id={`rx-${key}`}
-                  placeholder={label}
-                  autoComplete="off"
-                  value={newPrescription[key]}
-                  onChange={(e) =>
-                    setNewPrescription({ ...newPrescription, [key]: e.target.value })
-                  }
-                  aria-invalid={(key === 'medication_name' && draftHasIssues) || undefined}
-                />
-              </div>
-            ))}
-          </div>
+          <MedicineForm
+            value={medicine}
+            onChange={(next) => onType({ medicine: next })}
+            errors={showMissing ? missing : undefined}
+            hasSafetyIssue={draftHasIssues}
+          />
 
-          {/* What the medication being typed would trigger, right above the button that adds it. */}
-          {draftName && (
-            <OrderSafetyPanel safety={draftSafety} filter={draftFindingFilter} readOnly />
-          )}
+          {/* What the medicine being typed would trigger, right above the button that adds it. */}
+          {draftName && <OrderSafetyPanel safety={draftSafety} filter={isAboutDraft} readOnly />}
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
-              onClick={addPrescription}
-              disabled={!draftName}
+              onClick={addTypedMedicine}
               variant={draftHasIssues ? 'destructive' : 'outline'}
-              aria-describedby={draftName ? undefined : 'rx-add-hint'}
             >
-              Add prescription
+              {isChanging ? 'Put it back on the prescription' : 'Add prescription'}
             </Button>
-            {!draftName && (
-              <p id="rx-add-hint" className="text-sm text-muted-foreground">
-                Enter a medication name to add the prescription.
-              </p>
+            {isTyped(medicine) && (
+              <Button type="button" variant="ghost" onClick={clearMedicine}>
+                Clear
+              </Button>
             )}
           </div>
         </div>
       </StepSection>
 
       <StepSection
-        title="Lab Orders"
-        action={
-          unsubmittedCount > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={submitAllLabOrders}
-              disabled={createLabOrder.isPending}
-            >
-              Submit All ({unsubmittedCount})
-            </Button>
-          )
-        }
+        title="Lab tests"
+        description="Tests go to the laboratory when you complete the visit. Send one now if the patient can give the sample now."
       >
         {labOrders.length > 0 && (
-          <ul aria-label="Lab orders added" className="divide-y border-y">
-            {labOrders.map((order: LabOrder, index: number) => (
+          <ul aria-label="Lab tests added" className="divide-y border-y">
+            {labOrders.map((order, index) => (
               <li
-                key={order.labOrderId ?? `${order.test}-${order.priority}-${order.notes ?? ''}`}
+                key={order.labOrderId ?? `${order.test}-${index}`}
                 className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
               >
                 <div className="min-w-0">
                   <p className="font-medium">{order.test}</p>
                   <p className="text-sm text-muted-foreground">
-                    Priority: {order.priority === 'stat' ? 'STAT' : order.priority}
+                    Priority: {PRIORITIES[order.priority] ?? order.priority}
                   </p>
                 </div>
-                {order.isSubmitted ? (
+                {isSentLabOrder(order) ? (
                   <Badge variant="success">
                     <CheckCircle2 aria-hidden="true" />
-                    Submitted
+                    Sent to the laboratory
                   </Badge>
                 ) : (
                   <div className="flex gap-1">
@@ -376,17 +289,19 @@ export function TreatmentPlanStep({
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => submitLabOrder(index)}
-                      disabled={createLabOrder.isPending}
+                      onClick={() => onSendTest(order)}
+                      disabled={isSending}
                     >
-                      Submit
+                      Send now
                       <span className="sr-only"> {order.test}</span>
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => removeLabOrder(index)}
+                      onClick={() =>
+                        onUpdate('lab_orders', (now) => now.filter((one) => one !== order))
+                      }
                     >
                       Remove
                       <span className="sr-only"> {order.test}</span>
@@ -399,60 +314,78 @@ export function TreatmentPlanStep({
         )}
         <div
           role="group"
-          aria-label="New lab order"
+          aria-label="New lab test"
           className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"
         >
           <div className="space-y-1.5">
             <Label htmlFor="lab-test">Test</Label>
             <Input
               id="lab-test"
-              placeholder="Test name"
-              value={newLabOrder.test}
-              onChange={(e) => setNewLabOrder({ ...newLabOrder, test: e.target.value })}
+              autoComplete="off"
+              value={test.test}
+              onChange={(e) => onType({ test: { ...test, test: e.target.value } })}
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="lab-priority">Priority</Label>
             <Select
-              value={newLabOrder.priority}
-              onValueChange={(priority) => setNewLabOrder({ ...newLabOrder, priority })}
+              value={test.priority}
+              onValueChange={(priority) => onType({ test: { ...test, priority } })}
             >
               <SelectTrigger id="lab-priority">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="routine">Routine</SelectItem>
-                <SelectItem value="urgent">Urgent</SelectItem>
-                <SelectItem value="stat">STAT</SelectItem>
+                {Object.entries(PRIORITIES).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
-          <Button type="button" variant="outline" onClick={addLabOrder}>
-            Add lab order
+          <Button type="button" variant="outline" onClick={() => addTest(test.test)}>
+            Add test
           </Button>
+        </div>
+        <div role="group" aria-label="Common tests, added in one tap" className="space-y-1.5">
+          <p className="text-sm text-muted-foreground">Common tests, added in one tap</p>
+          <div className="flex flex-wrap gap-1.5">
+            {oneTapTests.map((name) => (
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => addTest(name)}
+              >
+                {name}
+              </Button>
+            ))}
+          </div>
         </div>
       </StepSection>
 
       <StepSection title="Referrals">
         {referrals.length > 0 && (
           <ul aria-label="Referrals added" className="divide-y border-y">
-            {referrals.map((referral: Referral, index: number) => (
+            {referrals.map((one, index) => (
               <li
-                key={`${referral.specialty}-${referral.reason}-${referral.urgency}`}
+                key={`${one.specialty}-${index}`}
                 className="flex items-center justify-between gap-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="font-medium">{referral.specialty}</p>
-                  <p className="text-sm text-muted-foreground">{referral.reason}</p>
+                  <p className="font-medium">{one.specialty}</p>
+                  <p className="text-sm text-muted-foreground">{one.reason}</p>
                 </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => removeReferral(index)}
+                  onClick={() => onUpdate('referrals', (now) => now.filter((r) => r !== one))}
                 >
                   Remove
-                  <span className="sr-only"> {referral.specialty}</span>
+                  <span className="sr-only"> {one.specialty}</span>
                 </Button>
               </li>
             ))}
@@ -464,19 +397,19 @@ export function TreatmentPlanStep({
           className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         >
           <div className="space-y-1.5">
-            <Label htmlFor="referral-specialty">Specialty</Label>
+            <Label htmlFor="referral-specialty">Specialty or hospital</Label>
             <Input
               id="referral-specialty"
-              value={newReferral.specialty}
-              onChange={(e) => setNewReferral({ ...newReferral, specialty: e.target.value })}
+              value={referral.specialty}
+              onChange={(e) => onType({ referral: { ...referral, specialty: e.target.value } })}
             />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="referral-reason">Reason</Label>
             <Input
               id="referral-reason"
-              value={newReferral.reason}
-              onChange={(e) => setNewReferral({ ...newReferral, reason: e.target.value })}
+              value={referral.reason}
+              onChange={(e) => onType({ referral: { ...referral, reason: e.target.value } })}
             />
           </div>
           <Button type="button" variant="outline" onClick={addReferral}>
@@ -487,3 +420,9 @@ export function TreatmentPlanStep({
     </div>
   );
 }
+
+const PRIORITIES: Record<string, string> = {
+  routine: 'Routine',
+  urgent: 'Urgent',
+  stat: 'Emergency',
+};

@@ -33,17 +33,24 @@ export const DocumentViewer = ({ document, open, onOpenChange }: DocumentViewerP
   const [isLoading, setIsLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  const filePath = open ? document?.file_path : undefined;
   useEffect(() => {
-    const fetchUrl = async () => {
-      if (document?.file_path && open) {
-        setIsLoading(true);
-        const url = await getDocumentUrl(document.file_path);
-        setSignedUrl(url);
-        setIsLoading(false);
-      }
+    if (!filePath) return;
+    // Someone may open the next document before this link arrives. A late answer must not
+    // put one patient's file under another patient's name.
+    let isCurrent = true;
+    setSignedUrl(null);
+    setIsLoading(true);
+    void getDocumentUrl(filePath).then((url) => {
+      if (!isCurrent) return;
+      setSignedUrl(url);
+      setIsLoading(false);
+    });
+    return () => {
+      isCurrent = false;
+      setSignedUrl(null);
     };
-    fetchUrl();
-  }, [document?.file_path, open, getDocumentUrl, attempt]);
+  }, [filePath, getDocumentUrl, attempt]);
 
   if (!document) return null;
 

@@ -1,176 +1,96 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { SystemAlert, AlertRule } from '@/types/monitoring';
-import { useToast } from '@/hooks/use-toast';
+import type { TablesInsert } from '@/integrations/supabase/types';
+import type { SystemAlert } from '@/types/monitoring';
 
+const ACKNOWLEDGED = 'alert_acknowledged';
+
+interface LogRow {
+  id: string;
+  action_type: string;
+  severity: SystemAlert['severity'];
+  details: { message?: string; category?: SystemAlert['category'] } | null;
+  created_at: string;
+}
+
+/**
+ * Entries of medium severity and up in the activity log that nobody has acknowledged yet, newest
+ * first. The log can only be added to, so an acknowledgement is an entry of its own that names the
+ * alert; the alert itself never changes.
+ */
 export function useAutomatedAlerts() {
+  const { hospital, user } = useAuth();
   const queryClient = useQueryClient();
-  const { toast } = useToast();
 
-  // Fetch active alerts with real-time subscription
   const { data: activeAlerts, isLoading } = useQuery({
-    queryKey: ['automated-alerts'],
-    queryFn: async () => {
+    queryKey: ['automated-alerts', hospital?.id],
+    queryFn: async (): Promise<SystemAlert[]> => {
       const { data, error } = await supabase
         .from('activity_logs')
-        .select('*')
+        .select('id, action_type, severity, details, created_at')
+        .eq('hospital_id', hospital!.id)
         .in('severity', ['medium', 'high', 'critical'])
-        .is('details->>acknowledged', null)
         .order('created_at', { ascending: false })
         .limit(50);
-
       if (error) throw error;
+      const alerts = data as unknown as LogRow[];
+      if (alerts.length === 0) return [];
 
-      return (data || []).map(log => ({
-        id: log.id,
-        severity: (log.severity as 'low' | 'medium' | 'high' | 'critical') || 'medium',
-        message: (log.details as any)?.message || log.action_type,
-        timestamp: log.created_at,
-        acknowledged: (log.details as any)?.acknowledged || false,
-        acknowledged_by: (log.details as any)?.acknowledged_by,
-        acknowledged_at: (log.details as any)?.acknowledged_at,
-        category: (log.details as any)?.category || 'system',
-        source: log.action_type,
-      })) as SystemAlert[];
-    },
-    refetchInterval: 10000, // Refresh every 10 seconds
-  });
-
-  // Fetch alert rules
-  const { data: alertRules } = useQuery({
-    queryKey: ['alert-rules'],
-    queryFn: async () => {
-      // For now, return default rules - can be moved to database later
-      return [
-        {
-          id: '1',
-          name: 'High Wait Time',
-          metric_name: 'avg_wait_time',
-          condition: 'greater_than' as const,
-          threshold: 30,
-          severity: 'high' as const,
-          enabled: true,
-          notification_channels: ['in_app', 'email'] as ('email' | 'sms' | 'in_app')[],
-        },
-        {
-          id: '2',
-          name: 'Low System Performance',
-          metric_name: 'response_time',
-          condition: 'greater_than' as const,
-          threshold: 2000,
-          severity: 'critical' as const,
-          enabled: true,
-          notification_channels: ['in_app', 'sms'] as ('email' | 'sms' | 'in_app')[],
-        },
-        {
-          id: '3',
-          name: 'High Error Rate',
-          metric_name: 'error_rate',
-          condition: 'greater_than' as const,
-          threshold: 5,
-          severity: 'high' as const,
-          enabled: true,
-          notification_channels: ['in_app'] as ('email' | 'sms' | 'in_app')[],
-        },
-      ] as AlertRule[];
-    },
-  });
-
-  // Acknowledge alert
-  const acknowledgeAlert = useMutation({
-    mutationFn: async ({ alertId, userId }: { alertId: string; userId: string }) => {
-      const { data: existing, error: fetchError } = await supabase
+      const seen = await supabase
         .from('activity_logs')
-        .select('details')
-        .eq('id', alertId)
-        .single();
+        .select('entity_id')
+        .eq('hospital_id', hospital!.id)
+        .eq('action_type', ACKNOWLEDGED)
+        .in(
+          'entity_id',
+          alerts.map((alert) => alert.id)
+        );
+      if (seen.error) throw seen.error;
+      const acknowledged = new Set(
+        (seen.data as { entity_id: string }[]).map((row) => row.entity_id)
+      );
 
-      if (fetchError) throw fetchError;
-
-      const { error } = await supabase
-        .from('activity_logs')
-        .update({
-          details: {
-            ...(existing?.details as object || {}),
-            acknowledged: true,
-            acknowledged_by: userId,
-            acknowledged_at: new Date().toISOString(),
-          },
-        })
-        .eq('id', alertId);
-
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['automated-alerts'] });
-      toast({
-        title: 'Alert Acknowledged',
-        description: 'The alert has been marked as acknowledged.',
-      });
-    },
-  });
-
-  // Create new alert
-  const createAlert = useMutation({
-    mutationFn: async (alert: Omit<SystemAlert, 'id' | 'timestamp' | 'acknowledged'>) => {
-      const { error } = await supabase.from('activity_logs').insert({
-        action_type: alert.source,
-        severity: alert.severity,
-        details: {
-          message: alert.message,
-          category: alert.category,
+      return alerts
+        .filter((alert) => !acknowledged.has(alert.id))
+        .map((alert) => ({
+          id: alert.id,
+          severity: alert.severity,
+          message: alert.details?.message || alert.action_type.replace(/_/g, ' '),
+          timestamp: alert.created_at,
           acknowledged: false,
-        },
-      });
+          category: alert.details?.category ?? 'system',
+          source: alert.action_type,
+        }));
+    },
+    enabled: !!hospital?.id,
+    refetchInterval: 60_000,
+  });
 
+  const { mutate: acknowledgeAlert, isPending: isAcknowledging } = useMutation({
+    mutationFn: async ({ alertId }: { alertId: string; userId?: string }) => {
+      const entry: TablesInsert<'activity_logs'> = {
+        hospital_id: hospital!.id,
+        user_id: user!.id,
+        action_type: ACKNOWLEDGED,
+        entity_type: 'activity_log',
+        entity_id: alertId,
+        severity: 'info',
+      };
+      const { error } = await supabase.from('activity_logs').insert(entry);
       if (error) throw error;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['automated-alerts'] });
+      toast.success('Alert acknowledged');
+      return queryClient.invalidateQueries({ queryKey: ['automated-alerts'] });
     },
+    onError: () =>
+      toast.error('The alert is still open', {
+        description: 'The acknowledgement was not saved. Try again.',
+      }),
   });
 
-  // Evaluate metric against rules
-  const evaluateMetric = (metricName: string, value: number) => {
-    if (!alertRules) return;
-
-    alertRules.forEach(rule => {
-      if (!rule.enabled || rule.metric_name !== metricName) return;
-
-      let shouldAlert = false;
-      switch (rule.condition) {
-        case 'greater_than':
-          shouldAlert = value > rule.threshold;
-          break;
-        case 'less_than':
-          shouldAlert = value < rule.threshold;
-          break;
-        case 'equals':
-          shouldAlert = value === rule.threshold;
-          break;
-        case 'not_equals':
-          shouldAlert = value !== rule.threshold;
-          break;
-      }
-
-      if (shouldAlert) {
-        createAlert.mutate({
-          severity: rule.severity,
-          message: `${rule.name}: ${metricName} is ${value} (threshold: ${rule.threshold})`,
-          category: 'system',
-          source: 'automated_rule',
-        });
-      }
-    });
-  };
-
-  return {
-    activeAlerts,
-    alertRules,
-    isLoading,
-    acknowledgeAlert: acknowledgeAlert.mutate,
-    createAlert: createAlert.mutate,
-    evaluateMetric,
-    isAcknowledging: acknowledgeAlert.isPending,
-  };
+  return { activeAlerts, isLoading, acknowledgeAlert, isAcknowledging };
 }

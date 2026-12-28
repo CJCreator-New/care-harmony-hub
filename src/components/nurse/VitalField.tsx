@@ -6,23 +6,44 @@ import { cn } from '@/lib/utils';
 import { evaluateVitalSigns } from '@/modules/vital-signs';
 
 /**
- * Normal ranges are the ones in `useHealthMonitoring.getVitalSignRanges`, with temperature
- * converted from 97 to 99 °F. Critical and implausible values come from `evaluateVitalSigns`.
+ * Normal ranges for adults. Critical and implausible values come from `evaluateVitalSigns`.
+ * `changesWithAge` marks the ranges that are wrong for a child.
  */
 const VITALS = {
-  bloodPressureSystolic: { label: 'Systolic BP', unit: 'mmHg', normal: [90, 140] },
-  bloodPressureDiastolic: { label: 'Diastolic BP', unit: 'mmHg', normal: [60, 90] },
-  heartRate: { label: 'Heart rate', unit: 'bpm', normal: [60, 100] },
+  bloodPressureSystolic: {
+    label: 'Systolic BP',
+    unit: 'mmHg',
+    normal: [90, 140],
+    changesWithAge: true,
+  },
+  bloodPressureDiastolic: {
+    label: 'Diastolic BP',
+    unit: 'mmHg',
+    normal: [60, 90],
+    changesWithAge: true,
+  },
+  heartRate: { label: 'Heart rate', unit: 'bpm', normal: [60, 100], changesWithAge: true },
   temperature: { label: 'Temperature', unit: '°C', normal: [36.1, 37.2], step: '0.1' },
-  temperatureFahrenheit: { label: 'Temperature', unit: '°F', normal: [97, 99], step: '0.1' },
-  respiratoryRate: { label: 'Respiratory rate', unit: '/min', normal: [12, 20] },
+  respiratoryRate: {
+    label: 'Respiratory rate',
+    unit: '/min',
+    normal: [12, 20],
+    changesWithAge: true,
+  },
   oxygenSaturation: { label: 'SpO2', unit: '%', normal: [95, 100] },
   painScale: { label: 'Pain', unit: '0-10', hint: '0 is no pain, 10 is the worst' },
   weightKg: { label: 'Weight', unit: 'kg', step: '0.1' },
   heightCm: { label: 'Height', unit: 'cm', step: '0.1' },
 } as const satisfies Record<
   string,
-  { label: string; unit: string; normal?: readonly [number, number]; hint?: string; step?: string }
+  {
+    label: string;
+    unit: string;
+    normal?: readonly [number, number];
+    changesWithAge?: true;
+    hint?: string;
+    step?: string;
+  }
 >;
 
 export type VitalKey = keyof typeof VITALS;
@@ -38,21 +59,20 @@ interface VitalFieldProps extends Omit<
   label?: string;
   /** Replaces the reading below the field, for the form's own validation message. */
   error?: string;
+  /** Under 16: the adult limits that change with age are not shown and not judged. */
+  forChild?: boolean;
 }
 
-function readVital(vital: VitalKey, value: string | number) {
+function readVital(vital: VitalKey, value: string | number, forChild: boolean) {
   const number = parseFloat(String(value));
   if (!Number.isFinite(number)) return null;
-  const { validationErrors, criticalAlert } = evaluateVitalSigns(
-    vital === 'temperatureFahrenheit'
-      ? { temperature: number, temperatureUnit: 'fahrenheit' }
-      : { [vital]: number }
-  );
+  const { validationErrors, criticalAlert } = evaluateVitalSigns({ [vital]: number });
   const implausible = Object.values(validationErrors)[0];
   if (implausible) return { level: 'invalid', text: implausible } as const;
+  const spec = VITALS[vital];
+  if (forChild && 'changesWithAge' in spec) return null;
   const critical = criticalAlert.criticalFlags[0];
   if (critical) return { level: 'critical', text: critical } as const;
-  const spec = VITALS[vital];
   if (!('normal' in spec)) return null;
   if (number > spec.normal[1]) return { level: 'warning', text: 'High' } as const;
   if (number < spec.normal[0]) return { level: 'warning', text: 'Low' } as const;
@@ -67,13 +87,17 @@ export function VitalField({
   onValueChange,
   label,
   error,
+  forChild = false,
   className,
   required,
   ...props
 }: VitalFieldProps) {
   const spec = VITALS[vital];
-  const reading = error ? null : readVital(vital, value);
-  const range = 'normal' in spec ? `Normal ${spec.normal[0]} to ${spec.normal[1]}` : undefined;
+  const reading = error ? null : readVital(vital, value, forChild);
+  const range =
+    'normal' in spec && !(forChild && 'changesWithAge' in spec)
+      ? `Normal ${spec.normal[0]} to ${spec.normal[1]}`
+      : undefined;
   const hint = 'hint' in spec ? spec.hint : range;
   const Icon = reading?.level === 'warning' ? CircleAlert : OctagonAlert;
   const message = error ?? reading?.text;

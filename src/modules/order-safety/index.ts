@@ -45,17 +45,21 @@ export {
   SupabaseLocalDdiAdapter,
   HttpRxNormAdapter,
   SupabaseActivityLogAuditAdapter,
-  SupabaseAuditLoggerAdapter,
   loadPatientClinicalRecord,
-  writeIntakeToPatientRecord,
   type LoadedPatientRecord,
 } from './adapters/SupabaseAdapters';
+export {
+  savePatientRecordLists,
+  writeIntakeToPatientRecord,
+  type SaveRecordListsResult,
+} from './adapters/patientRecordLists';
 
 // Mapping from application records to engine inputs
 export {
   toOrderItems,
   parseDoseMg,
   parseDosesPerDay,
+  parseUnitCount,
   inferRoute,
   normalizeAllergyList,
   medicationsFromRecord,
@@ -74,9 +78,13 @@ export {
   type PrescriptionSafetyColumns,
 } from './core/safetyRecord';
 export {
+  changeRecordLists,
   mergeIntakeIntoPatientRecord,
+  readRecordLists,
   type IntakeClinicalText,
+  type PatientRecordLists,
   type PatientRecordPatch,
+  type RecordListsChange,
 } from './core/intakeRecord';
 
 // Core Rules & Taxonomies

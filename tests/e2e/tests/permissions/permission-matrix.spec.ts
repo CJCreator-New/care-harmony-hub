@@ -36,28 +36,28 @@ interface RoleSpec {
 const BASE_URL = process.env.E2E_BASE_URL || 'http://localhost:8080';
 
 const ROLES: RoleSpec[] = [
-  { role: 'admin',          email: 'admin@testgeneral.com',     password: E2E_TEST_PASSWORD },
-  { role: 'doctor',         email: 'doctor@testgeneral.com',    password: E2E_TEST_PASSWORD },
-  { role: 'nurse',          email: 'nurse@testgeneral.com',     password: E2E_TEST_PASSWORD },
-  { role: 'receptionist',   email: 'reception@testgeneral.com', password: E2E_TEST_PASSWORD },
-  { role: 'pharmacist',     email: 'pharmacy@testgeneral.com',  password: E2E_TEST_PASSWORD },
-  { role: 'lab_technician', email: 'lab@testgeneral.com',       password: E2E_TEST_PASSWORD },
-  { role: 'patient',        email: 'patient@testgeneral.com',   password: E2E_TEST_PASSWORD },
+  { role: 'admin', email: 'admin@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'doctor', email: 'doctor@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'nurse', email: 'nurse@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'receptionist', email: 'reception@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'pharmacist', email: 'pharmacy@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'lab_technician', email: 'lab@testgeneral.com', password: E2E_TEST_PASSWORD },
+  { role: 'patient', email: 'patient@testgeneral.com', password: E2E_TEST_PASSWORD },
 ];
 
 const ROUTES: RouteSpec[] = [
-  { path: '/dashboard',       label: 'Dashboard' },
-  { path: '/patients',        label: 'Patients' },
-  { path: '/appointments',    label: 'Appointments' },
-  { path: '/consultations',   label: 'Consultations' },
-  { path: '/laboratory',      label: 'Laboratory' },
-  { path: '/pharmacy',        label: 'Pharmacy' },
-  { path: '/inventory',       label: 'Inventory' },
-  { path: '/billing',         label: 'Billing' },
-  { path: '/queue',           label: 'Queue' },
-  { path: '/patient/portal',  label: 'Patient Portal' },
-  { path: '/settings',        label: 'Settings' },
-  { path: '/staff',           label: 'Staff' },
+  { path: '/dashboard', label: 'Dashboard' },
+  { path: '/patients', label: 'Patients' },
+  { path: '/appointments', label: 'Appointments' },
+  { path: '/consultations', label: 'Consultations' },
+  { path: '/laboratory', label: 'Laboratory' },
+  { path: '/pharmacy', label: 'Pharmacy' },
+  { path: '/inventory', label: 'Inventory' },
+  { path: '/billing', label: 'Billing' },
+  { path: '/queue', label: 'Queue' },
+  { path: '/patient/appointments', label: 'Patient appointments' },
+  { path: '/settings', label: 'Settings' },
+  { path: '/staff', label: 'Staff' },
 ];
 
 /**
@@ -70,29 +70,125 @@ const ROUTES: RouteSpec[] = [
  */
 const ACCESS_MATRIX: Record<string, Record<string, AccessLevel>> = {
   // No RoleProtectedRoute — all authenticated roles land here
-  '/dashboard':      { admin: 'Y', doctor: 'Y', nurse: 'Y', receptionist: 'Y', pharmacist: 'Y', lab_technician: 'Y', patient: 'Y' },
+  '/dashboard': {
+    admin: 'Y',
+    doctor: 'Y',
+    nurse: 'Y',
+    receptionist: 'Y',
+    pharmacist: 'Y',
+    lab_technician: 'Y',
+    patient: 'Y',
+  },
   // allowedRoles: admin, doctor, nurse, receptionist
-  '/patients':       { admin: 'Y', doctor: 'Y', nurse: 'Y', receptionist: 'Y', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/patients': {
+    admin: 'Y',
+    doctor: 'Y',
+    nurse: 'Y',
+    receptionist: 'Y',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, doctor, nurse, receptionist
-  '/appointments':   { admin: 'Y', doctor: 'R', nurse: 'R', receptionist: 'Y', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/appointments': {
+    admin: 'Y',
+    doctor: 'R',
+    nurse: 'R',
+    receptionist: 'Y',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, doctor, nurse
-  '/consultations':  { admin: 'Y', doctor: 'Y', nurse: 'R', receptionist: 'N', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/consultations': {
+    admin: 'Y',
+    doctor: 'Y',
+    nurse: 'R',
+    receptionist: 'N',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, doctor, nurse, lab_technician
-  '/laboratory':     { admin: 'Y', doctor: 'R', nurse: 'R', receptionist: 'N', pharmacist: 'N', lab_technician: 'Y', patient: 'N' },
+  '/laboratory': {
+    admin: 'Y',
+    doctor: 'R',
+    nurse: 'R',
+    receptionist: 'N',
+    pharmacist: 'N',
+    lab_technician: 'Y',
+    patient: 'N',
+  },
   // allowedRoles: admin, pharmacist
-  '/pharmacy':       { admin: 'Y', doctor: 'N', nurse: 'N', receptionist: 'N', pharmacist: 'Y', lab_technician: 'N', patient: 'N' },
+  '/pharmacy': {
+    admin: 'Y',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'N',
+    pharmacist: 'Y',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, pharmacist
-  '/inventory':      { admin: 'Y', doctor: 'N', nurse: 'N', receptionist: 'N', pharmacist: 'Y', lab_technician: 'N', patient: 'N' },
+  '/inventory': {
+    admin: 'Y',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'N',
+    pharmacist: 'Y',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, receptionist
-  '/billing':        { admin: 'Y', doctor: 'N', nurse: 'N', receptionist: 'R', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/billing': {
+    admin: 'Y',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'R',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: admin, doctor, nurse, receptionist
-  '/queue':          { admin: 'Y', doctor: 'R', nurse: 'Y', receptionist: 'Y', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/queue': {
+    admin: 'Y',
+    doctor: 'R',
+    nurse: 'Y',
+    receptionist: 'Y',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // allowedRoles: patient only
-  '/patient/portal': { admin: 'N', doctor: 'N', nurse: 'N', receptionist: 'N', pharmacist: 'N', lab_technician: 'N', patient: 'Y' },
+  '/patient/appointments': {
+    admin: 'N',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'N',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'Y',
+  },
   // allowedRoles: admin
-  '/settings':       { admin: 'Y', doctor: 'N', nurse: 'N', receptionist: 'N', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/settings': {
+    admin: 'Y',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'N',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
   // /staff → redirects to /settings/staff, allowedRoles: admin
-  '/staff':          { admin: 'Y', doctor: 'N', nurse: 'N', receptionist: 'N', pharmacist: 'N', lab_technician: 'N', patient: 'N' },
+  '/staff': {
+    admin: 'Y',
+    doctor: 'N',
+    nurse: 'N',
+    receptionist: 'N',
+    pharmacist: 'N',
+    lab_technician: 'N',
+    patient: 'N',
+  },
 };
 
 /**
@@ -127,15 +223,87 @@ interface CrudSpec {
 }
 
 const CRUD_SPECS: CrudSpec[] = [
-  { role: 'doctor',       table: 'consultations', insert: true,  select: true,  update: true,  delete: false, uiHint: '/consultations' },
-  { role: 'doctor',       table: 'prescriptions', insert: true,  select: true,  update: false, delete: false, uiHint: '/consultations' },
-  { role: 'doctor',       table: 'lab_orders',    insert: true,  select: true,  update: false, delete: false, uiHint: '/consultations' },
-  { role: 'nurse',        table: 'patient_queue', insert: true,  select: true,  update: true,  delete: false, uiHint: '/queue' },
-  { role: 'nurse',        table: 'consultations', insert: false, select: true,  update: false, delete: false, uiHint: '/consultations' },
-  { role: 'receptionist', table: 'appointments',  insert: true,  select: true,  update: true,  delete: false, uiHint: '/appointments' },
-  { role: 'pharmacist',   table: 'prescriptions', insert: false, select: true,  update: true,  delete: false, uiHint: '/pharmacy' },
-  { role: 'pharmacist',   table: 'inventory',     insert: true,  select: true,  update: true,  delete: false, uiHint: '/inventory' },
-  { role: 'lab_technician', table: 'lab_orders',  insert: false, select: true,  update: true,  delete: false, uiHint: '/laboratory' },
+  {
+    role: 'doctor',
+    table: 'consultations',
+    insert: true,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/consultations',
+  },
+  {
+    role: 'doctor',
+    table: 'prescriptions',
+    insert: true,
+    select: true,
+    update: false,
+    delete: false,
+    uiHint: '/consultations',
+  },
+  {
+    role: 'doctor',
+    table: 'lab_orders',
+    insert: true,
+    select: true,
+    update: false,
+    delete: false,
+    uiHint: '/consultations',
+  },
+  {
+    role: 'nurse',
+    table: 'patient_queue',
+    insert: true,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/queue',
+  },
+  {
+    role: 'nurse',
+    table: 'consultations',
+    insert: false,
+    select: true,
+    update: false,
+    delete: false,
+    uiHint: '/consultations',
+  },
+  {
+    role: 'receptionist',
+    table: 'appointments',
+    insert: true,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/appointments',
+  },
+  {
+    role: 'pharmacist',
+    table: 'prescriptions',
+    insert: false,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/pharmacy',
+  },
+  {
+    role: 'pharmacist',
+    table: 'inventory',
+    insert: true,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/inventory',
+  },
+  {
+    role: 'lab_technician',
+    table: 'lab_orders',
+    insert: false,
+    select: true,
+    update: true,
+    delete: false,
+    uiHint: '/laboratory',
+  },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -144,7 +312,10 @@ async function loginAs(page: Page, roleSpec: RoleSpec) {
   await page.goto(`${BASE_URL}/hospital/login`);
   await page.waitForLoadState('domcontentloaded');
   await page.getByLabel(/email/i).first().fill(roleSpec.email);
-  await page.getByLabel(/password/i).first().fill(roleSpec.password);
+  await page
+    .getByLabel(/password/i)
+    .first()
+    .fill(roleSpec.password);
   await page.getByRole('button', { name: /sign in|log in|login/i }).click();
   // Accept any valid post-login destination
   await page.waitForURL(/\/(dashboard|patient\/portal|portal|home)/, { timeout: 30_000 });
@@ -180,7 +351,9 @@ async function assertAccessLevel(page: Page, route: RouteSpec, access: AccessLev
         // Don't fail hard on write buttons — some UIs use disabled state
         const writeCount = await countWriteButtons(page);
         // Soft assertion only for read-only — disabled buttons still render
-        console.log(`    [R] ${route.label} — write buttons visible: ${writeCount} (should be 0 or disabled)`);
+        console.log(
+          `    [R] ${route.label} — write buttons visible: ${writeCount} (should be 0 or disabled)`
+        );
       }
       break;
     }
@@ -194,9 +367,13 @@ async function assertAccessLevel(page: Page, route: RouteSpec, access: AccessLev
       if (!redirectedAway) {
         // RoleProtectedRoute may render a "Access Denied" page at the same URL
         // (showUnauthorized=true is the default). Accept that as a valid denial.
-        const accessDenied = await page.locator(
-          ':text("Access Denied"), :text("access denied"), :text("Permission"), [data-testid="access-denied"], .ShieldAlert, [data-testid="unauthorized"]'
-        ).first().isVisible({ timeout: 5_000 }).catch(() => false);
+        const accessDenied = await page
+          .locator(
+            ':text("Access Denied"), :text("access denied"), :text("Permission"), [data-testid="access-denied"], .ShieldAlert, [data-testid="unauthorized"]'
+          )
+          .first()
+          .isVisible({ timeout: 5_000 })
+          .catch(() => false);
         expect(
           accessDenied,
           `[N] ${route.label}: expected redirect or access denied, still at ${currentUrl}`
@@ -234,80 +411,104 @@ test.describe('2A — Route Access Matrix', () => {
 
 test.describe('2B — CRUD Operation Validation', () => {
   for (const spec of CRUD_SPECS) {
-    const roleSpec = ROLES.find(r => r.role === spec.role)!;
+    const roleSpec = ROLES.find((r) => r.role === spec.role)!;
 
-    test(`[${spec.role}] ${spec.table} — INSERT:${spec.insert} SELECT:${spec.select} UPDATE:${spec.update} DELETE:${spec.delete}`, async ({ page }) => {
+    test(`[${spec.role}] ${spec.table} — INSERT:${spec.insert} SELECT:${spec.select} UPDATE:${spec.update} DELETE:${spec.delete}`, async ({
+      page,
+    }) => {
       await loginAs(page, roleSpec);
       await page.goto(`${BASE_URL}${spec.uiHint}`);
       await page.waitForLoadState('networkidle');
 
       // SELECT: if true, the list/table should be visible with data (or empty state)
       if (spec.select) {
-        const tableOrList = page.locator(
-          'table, [role="table"], [data-testid*="list"], .data-table, ' +
-          '[data-testid*="card"], .card-list, [class*="grid"], [class*="list"]'
-        ).first();
-        const emptyState = page.locator(
-          '[data-testid="empty-state"], .empty-state, :text("No records"), :text("No data"), ' +
-          ':text("No orders"), :text("No consultations"), :text("No appointments"), :text("No results")'
-        ).first();
+        const tableOrList = page
+          .locator(
+            'table, [role="table"], [data-testid*="list"], .data-table, ' +
+              '[data-testid*="card"], .card-list, [class*="grid"], [class*="list"]'
+          )
+          .first();
+        const emptyState = page
+          .locator(
+            '[data-testid="empty-state"], .empty-state, :text("No records"), :text("No data"), ' +
+              ':text("No orders"), :text("No consultations"), :text("No appointments"), :text("No results")'
+          )
+          .first();
         const eitherVisible =
           (await tableOrList.isVisible({ timeout: 8_000 }).catch(() => false)) ||
           (await emptyState.isVisible({ timeout: 2_000 }).catch(() => false));
         if (!eitherVisible) {
-          console.warn(`  ⚠ ${spec.role} SELECT ${spec.table}: no table/list/empty-state found on ${spec.uiHint}`);
+          console.warn(
+            `  ⚠ ${spec.role} SELECT ${spec.table}: no table/list/empty-state found on ${spec.uiHint}`
+          );
         }
       }
 
       // INSERT: create/add button should be present — soft-warn for domain-specific labels
       if (spec.insert) {
-        const createBtn = page.locator(
-          // generic patterns
-          'button:has-text("New"), button:has-text("Add"), button:has-text("Create"), ' +
-          'button:has-text("Register"), a[href$="/new"], [data-testid="create-btn"], ' +
-          // domain-specific labels used in this app
-          'button:has-text("Start"), button:has-text("Schedule"), ' +
-          'button:has-text("Walk-In"), button:has-text("Order"), button:has-text("Book")'
-        ).first();
+        const createBtn = page
+          .locator(
+            // generic patterns
+            'button:has-text("New"), button:has-text("Add"), button:has-text("Create"), ' +
+              'button:has-text("Register"), a[href$="/new"], [data-testid="create-btn"], ' +
+              // domain-specific labels used in this app
+              'button:has-text("Start"), button:has-text("Schedule"), ' +
+              'button:has-text("Walk-In"), button:has-text("Order"), button:has-text("Book")'
+          )
+          .first();
         const btnVisible = await createBtn.isVisible({ timeout: 8_000 }).catch(() => false);
         if (!btnVisible) {
-          console.warn(`  ⚠ ${spec.role} INSERT ${spec.table}: no create/add button found on ${spec.uiHint} (may be inside a submenu)`);
+          console.warn(
+            `  ⚠ ${spec.role} INSERT ${spec.table}: no create/add button found on ${spec.uiHint} (may be inside a submenu)`
+          );
         }
       }
 
       // No INSERT: create button should not be present (or disabled)
       if (!spec.insert) {
-        const createBtn = page.locator(
-          'button:has-text("New"):not([disabled]), button:has-text("Add"):not([disabled]), ' +
-          'button:has-text("Create"):not([disabled]), [data-testid="create-btn"]:not([disabled])'
-        ).first();
+        const createBtn = page
+          .locator(
+            'button:has-text("New"):not([disabled]), button:has-text("Add"):not([disabled]), ' +
+              'button:has-text("Create"):not([disabled]), [data-testid="create-btn"]:not([disabled])'
+          )
+          .first();
         const ctVisible = await createBtn.isVisible({ timeout: 3_000 }).catch(() => false);
         if (ctVisible) {
-          console.warn(`  ⚠ ${spec.role} has a visible Create button on ${spec.uiHint} but INSERT should be false for ${spec.table}`);
+          console.warn(
+            `  ⚠ ${spec.role} has a visible Create button on ${spec.uiHint} but INSERT should be false for ${spec.table}`
+          );
         }
       }
 
       // UPDATE: at least one edit button should be present if records exist
       if (spec.update) {
-        const editBtn = page.locator(
-          'button:has-text("Edit"), button[aria-label*="edit"], ' +
-          '[data-testid="edit-btn"], button:has-text("Update")'
-        ).first();
+        const editBtn = page
+          .locator(
+            'button:has-text("Edit"), button[aria-label*="edit"], ' +
+              '[data-testid="edit-btn"], button:has-text("Update")'
+          )
+          .first();
         const editVisible = await editBtn.isVisible({ timeout: 5_000 }).catch(() => false);
         if (!editVisible) {
-          console.log(`  ℹ ${spec.role} UPDATE allowed but no edit button found (may require selecting a record first)`);
+          console.log(
+            `  ℹ ${spec.role} UPDATE allowed but no edit button found (may require selecting a record first)`
+          );
         }
       }
 
       // DELETE: delete buttons should NOT be visible
       if (!spec.delete) {
-        const deleteBtn = page.locator(
-          'button:has-text("Delete"):not([disabled]), button[aria-label*="delete"]:not([disabled]), ' +
-          '[data-testid="delete-btn"]:not([disabled])'
-        ).first();
+        const deleteBtn = page
+          .locator(
+            'button:has-text("Delete"):not([disabled]), button[aria-label*="delete"]:not([disabled]), ' +
+              '[data-testid="delete-btn"]:not([disabled])'
+          )
+          .first();
         const delVisible = await deleteBtn.isVisible({ timeout: 3_000 }).catch(() => false);
         if (delVisible) {
-          console.warn(`  ⚠ ${spec.role} has a visible Delete button but DELETE should be false for ${spec.table}`);
+          console.warn(
+            `  ⚠ ${spec.role} has a visible Delete button but DELETE should be false for ${spec.table}`
+          );
         }
       }
     });

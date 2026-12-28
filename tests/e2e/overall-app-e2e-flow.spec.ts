@@ -8,17 +8,23 @@ import {
 } from './utils';
 import { loginAsTestUser, type UserRole } from './utils/test-helpers';
 
-const roleLanding: Record<'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient', string> = {
+const roleLanding: Record<
+  'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient',
+  string
+> = {
   admin: '/dashboard',
   doctor: '/dashboard',
   nurse: '/dashboard',
   receptionist: '/dashboard',
   lab: '/dashboard',
   pharmacist: '/dashboard',
-  patient: '/patient/portal',
+  patient: '/dashboard',
 };
 
-const roleToUserRole: Record<'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient', UserRole> = {
+const roleToUserRole: Record<
+  'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient',
+  UserRole
+> = {
   admin: 'admin',
   doctor: 'doctor',
   nurse: 'nurse',
@@ -28,14 +34,22 @@ const roleToUserRole: Record<'admin' | 'doctor' | 'nurse' | 'receptionist' | 'la
   patient: 'patient',
 };
 
-const roleWorkflowRoutes: Record<'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient', string[]> = {
-  admin: ['/dashboard', '/settings', '/settings/staff', '/settings/activity'],
+const roleWorkflowRoutes: Record<
+  'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab' | 'pharmacist' | 'patient',
+  string[]
+> = {
+  admin: ['/dashboard', '/settings', '/settings/staff'],
   doctor: ['/dashboard', '/patients', '/consultations', '/laboratory'],
-  nurse: ['/dashboard', '/queue', '/consultations', '/nurse/protocols'],
+  nurse: ['/dashboard', '/queue', '/consultations', '/hospital/nurse/medications'],
   receptionist: ['/dashboard', '/appointments', '/queue', '/billing'],
-  lab: ['/laboratory', '/laboratory/automation', '/integration/workflow'],
-  pharmacist: ['/pharmacy', '/pharmacy/clinical', '/inventory'],
-  patient: ['/patient/portal', '/patient/appointments', '/patient/prescriptions', '/patient/lab-results'],
+  lab: ['/laboratory', '/integration/workflow'],
+  pharmacist: ['/pharmacy', '/inventory'],
+  patient: [
+    '/dashboard',
+    '/patient/appointments',
+    '/patient/prescriptions',
+    '/patient/lab-results',
+  ],
 };
 
 test.describe('Overall App E2E Workflow', () => {
@@ -54,14 +68,24 @@ test.describe('Overall App E2E Workflow', () => {
     });
 
     await test.step('Phase 2: Authentication for all roles', async () => {
-      const roles = ['admin', 'doctor', 'nurse', 'receptionist', 'lab', 'pharmacist', 'patient'] as const;
+      const roles = [
+        'admin',
+        'doctor',
+        'nurse',
+        'receptionist',
+        'lab',
+        'pharmacist',
+        'patient',
+      ] as const;
 
       for (const role of roles) {
         await loginAsTestUser(page, roleToUserRole[role]);
         await navigateTo(page, roleLanding[role]);
         await expect(page.locator('body')).toBeVisible();
 
-        const effectiveRole = await page.evaluate(() => localStorage.getItem('testRole') || localStorage.getItem('preferredRole'));
+        const effectiveRole = await page.evaluate(
+          () => localStorage.getItem('testRole') || localStorage.getItem('preferredRole')
+        );
         expect(effectiveRole).toBeTruthy();
       }
     });
@@ -91,7 +115,15 @@ test.describe('Overall App E2E Workflow', () => {
     });
 
     await test.step('Phase 4: Core workflows by role', async () => {
-      const roles = ['admin', 'doctor', 'nurse', 'receptionist', 'lab', 'pharmacist', 'patient'] as const;
+      const roles = [
+        'admin',
+        'doctor',
+        'nurse',
+        'receptionist',
+        'lab',
+        'pharmacist',
+        'patient',
+      ] as const;
 
       for (const role of roles) {
         await loginAsTestUser(page, roleToUserRole[role]);
@@ -141,7 +173,7 @@ test.describe('Overall App E2E Workflow', () => {
       await expect(page.locator('body')).toBeVisible();
 
       await loginAsTestUser(page, roleToUserRole.patient);
-      await navigateTo(page, '/patient/portal');
+      await navigateTo(page, '/dashboard');
       await expect(page.locator('body')).toBeVisible();
     });
 
@@ -203,7 +235,9 @@ test.describe('Overall App E2E Workflow', () => {
       }
 
       await expect(page.locator('script:has-text("xss")')).toHaveCount(0);
-      await expect(page.getByText(/something went wrong|unexpected error|error occurred/i)).toHaveCount(0);
+      await expect(
+        page.getByText(/something went wrong|unexpected error|error occurred/i)
+      ).toHaveCount(0);
     });
 
     await test.step('Phase 8: Cleanup/reset verification', async () => {

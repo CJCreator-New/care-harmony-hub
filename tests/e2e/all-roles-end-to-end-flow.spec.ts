@@ -2,19 +2,19 @@ import { E2E_TEST_PASSWORD } from './support/test-credentials';
 import { expect, test, type Page } from '@playwright/test';
 import { setupApiMocks } from './utils/test-helpers';
 
-type Role =
-  | 'receptionist'
-  | 'nurse'
-  | 'doctor'
-  | 'lab_technician'
-  | 'pharmacist'
-  | 'patient';
+type Role = 'receptionist' | 'nurse' | 'doctor' | 'lab_technician' | 'pharmacist' | 'patient';
 
 async function expectDeniedOrRedirect(page: Page, forbiddenPath: string) {
   const current = page.url();
-  const deniedTextVisible = await page.getByText(/access denied/i).isVisible().catch(() => false);
+  const deniedTextVisible = await page
+    .getByText(/access denied/i)
+    .isVisible()
+    .catch(() => false);
   const stillOnForbidden = current.includes(forbiddenPath);
-  expect(deniedTextVisible || !stillOnForbidden, `Expected denial or redirect away from ${forbiddenPath}, got ${current}`).toBe(true);
+  expect(
+    deniedTextVisible || !stillOnForbidden,
+    `Expected denial or redirect away from ${forbiddenPath}, got ${current}`
+  ).toBe(true);
 }
 
 async function gotoAsRole(page: Page, role: Role, route: string) {
@@ -43,7 +43,7 @@ async function gotoAsRole(page: Page, role: Role, route: string) {
     },
     { email: roleEmailMap[role], roleName: role }
   );
-  await page.goto(role === 'patient' ? '/patient/portal' : '/dashboard');
+  await page.goto('/dashboard');
 
   // If mock auth is unavailable, attempt live UI login.
   if (page.url().includes('/hospital/login')) {
@@ -64,12 +64,16 @@ async function gotoAsRole(page: Page, role: Role, route: string) {
 }
 
 test.describe('All Roles End-to-End Flow', () => {
-  test('E2E-ALL-ROLES-01 Reception -> Nurse -> Doctor -> Lab -> Pharmacy -> Patient Portal', async ({ page }) => {
+  test('E2E-ALL-ROLES-01 Reception -> Nurse -> Doctor -> Lab -> Pharmacy -> Patient Portal', async ({
+    page,
+  }) => {
     await setupApiMocks(page);
 
     await test.step('Receptionist: registration/scheduling/check-in routes', async () => {
       await gotoAsRole(page, 'receptionist', '/appointments');
-      expect(page.url(), 'No valid mock/live auth context for receptionist.').not.toContain('/hospital/login');
+      expect(page.url(), 'No valid mock/live auth context for receptionist.').not.toContain(
+        '/hospital/login'
+      );
       await expect(page).toHaveURL(/\/appointments/);
 
       await page.goto('/queue');
@@ -105,9 +109,6 @@ test.describe('All Roles End-to-End Flow', () => {
       await gotoAsRole(page, 'lab_technician', '/laboratory');
       await expect(page).toHaveURL(/\/laboratory/);
 
-      await page.goto('/laboratory/automation');
-      await expect(page).toHaveURL(/\/laboratory\/automation/);
-
       await page.goto('/pharmacy');
       await expectDeniedOrRedirect(page, '/pharmacy');
     });
@@ -127,7 +128,7 @@ test.describe('All Roles End-to-End Flow', () => {
     });
 
     await test.step('Patient: portal self-service routes and staff-route denial', async () => {
-      await gotoAsRole(page, 'patient', '/patient/portal');
+      await gotoAsRole(page, 'patient', '/dashboard');
       await expect(page).toHaveURL(/\/patient\/portal/);
 
       await page.goto('/patient/appointments');

@@ -267,15 +267,32 @@ describe('offline-store', () => {
       expect(failed.length).toBeGreaterThan(0);
     });
 
-    it('rejects oversized actions and caps the queue length', async () => {
+    it('refuses an oversized or surplus action and keeps every waiting one', async () => {
       const { adapter, store } = setup();
       await store.open('user-1');
+      const events: string[] = [];
+      store.onEvent((event) => events.push(event.type));
       expect(store.queueAction('create', 't', { blob: 'x'.repeat(200_000) })).toBeNull();
-      for (let i = 0; i < MAX_PENDING_ACTIONS + 5; i++) store.queueAction('create', 't', { i });
+      expect(events).toEqual(['action-too-large']);
+      for (let i = 0; i < MAX_PENDING_ACTIONS; i++) store.queueAction('create', 't', { i });
+      expect(store.queueAction('create', 't', { i: 'one too many' })).toBeNull();
+      expect(events.at(-1)).toBe('queue-full');
       await store.flush();
+      // The first reading the nurse was told is kept is still there.
       expect(store.getSnapshot().pendingActions).toHaveLength(MAX_PENDING_ACTIONS);
-      expect(store.getSnapshot().pendingActions[0].data).toEqual({ i: 5 });
+      expect(store.getSnapshot().pendingActions[0].data).toEqual({ i: 0 });
       expect(adapter.peek().records).toHaveLength(MAX_PENDING_ACTIONS);
+    });
+
+    it('removes one waiting action and leaves the others', async () => {
+      const { adapter, store } = setup();
+      await store.open('user-1');
+      const first = store.queueAction('create', 'vital_signs', { heart_rate: 80 }, 'Asha Rao');
+      store.queueAction('create', 'vital_signs', { heart_rate: 90 });
+      expect(first?.label).toBe('Asha Rao');
+      await store.removeAction(first!.id);
+      expect(store.getSnapshot().pendingActions.map((a) => a.data)).toEqual([{ heart_rate: 90 }]);
+      expect(adapter.peek().records).toHaveLength(1);
     });
   });
 

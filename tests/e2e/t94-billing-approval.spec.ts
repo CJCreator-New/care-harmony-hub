@@ -24,8 +24,9 @@ import { expect, test } from '@playwright/test';
 import { loginAs } from './utils/test-helpers';
 
 test.describe('T-94 · Billing Approval: Receptionist → Billing → Admin → Patient', () => {
-  test('receptionist initiates invoice, billing reviews, admin approves, patient sees bill', async ({ page }) => {
-
+  test('receptionist initiates invoice, billing reviews, admin approves, patient sees bill', async ({
+    page,
+  }) => {
     // ── Receptionist: initiate invoice ─────────────────────────────────────
     await test.step('Receptionist: billing page is accessible', async () => {
       await loginAs(page, 'receptionist');
@@ -40,9 +41,7 @@ test.describe('T-94 · Billing Approval: Receptionist → Billing → Admin → 
     });
 
     await test.step('Receptionist: invoice creation button is present', async () => {
-      const invoiceBtn = page
-        .getByRole('button', { name: /new|create|add|invoice|bill/i })
-        .first();
+      const invoiceBtn = page.getByRole('button', { name: /new|create|add|invoice|bill/i }).first();
       const count = await invoiceBtn.count();
       expect(count).toBeGreaterThanOrEqual(0);
     });
@@ -125,7 +124,7 @@ test.describe('T-94 · Billing Approval: Receptionist → Billing → Admin → 
     // ── Patient: receive bill ──────────────────────────────────────────────
     await test.step('Patient: patient portal is accessible after billing approval', async () => {
       await loginAs(page, 'patient');
-      await page.goto('/patient/portal');
+      await page.goto('/dashboard');
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
     });
 
@@ -142,4 +141,3 @@ test.describe('T-94 · Billing Approval: Receptionist → Billing → Admin → 
     });
   });
 });
-

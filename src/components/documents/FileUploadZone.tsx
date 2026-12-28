@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
 import { formatFileSize } from './documentTypes';
 
 interface FileUploadZoneProps {
-  onFilesSelected: (files: File[]) => void;
+  /** Uploads the files and returns those that were not saved. They stay in the list. */
+  onUpload: (files: File[]) => Promise<File[]>;
   accept?: Record<string, string[]>;
   maxSize?: number;
   maxFiles?: number;
@@ -30,7 +31,7 @@ const defaultAccept = {
 };
 
 export const FileUploadZone = ({
-  onFilesSelected,
+  onUpload,
   accept = defaultAccept,
   maxSize = 50 * 1024 * 1024, // 50MB
   maxFiles = 5,
@@ -60,10 +61,8 @@ export const FileUploadZone = ({
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleUpload = () => {
-    if (selectedFiles.length > 0) {
-      onFilesSelected(selectedFiles);
-    }
+  const handleUpload = async () => {
+    if (selectedFiles.length > 0) setSelectedFiles(await onUpload(selectedFiles));
   };
 
   const clearAll = () => {
@@ -146,7 +145,11 @@ export const FileUploadZone = ({
               </p>
             </div>
           ) : (
-            <Button onClick={handleUpload} className="w-full" disabled={!!blockedReason}>
+            <Button
+              onClick={() => void handleUpload()}
+              className="w-full"
+              disabled={!!blockedReason}
+            >
               <Upload />
               Upload {selectedFiles.length} {selectedFiles.length === 1 ? 'file' : 'files'}
             </Button>

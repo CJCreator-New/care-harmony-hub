@@ -1,100 +1,118 @@
-import type { ButtonHTMLAttributes, ReactNode, RefObject } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Maximize2, Minimize2, PhoneOff, VideoOff, type LucideIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-interface CallHeaderProps {
+interface CallWindowProps {
   description: ReactNode;
-  /** "04:12" once the call is up. */
-  duration?: string;
-  status?: ReactNode;
-  isFullscreen: boolean;
-  onToggleFullscreen: () => void;
+  /** When the two were connected: starts the clock. */
+  connectedAt: number | null;
+  /** While true, a slip of the mouse or the keyboard does not close the window. */
+  keepOpen: boolean;
+  onClose: () => void;
+  children: ReactNode;
 }
 
-/** Title bar of a call window. The space at the right belongs to the dialog's close button. */
-export function CallHeader({
+/** The window of a video call. Always dark, so the pictures stand out. */
+export function CallWindow({
   description,
-  duration,
-  status,
-  isFullscreen,
-  onToggleFullscreen,
-}: CallHeaderProps) {
+  connectedAt,
+  keepOpen,
+  onClose,
+  children,
+}: CallWindowProps) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const holdOpen = (event: Event) => keepOpen && event.preventDefault();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 pl-4 pr-14">
-      <div className="min-w-0">
-        <DialogTitle className="text-base">Telemedicine Consultation</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </div>
-      <div className="flex items-center gap-3 text-sm">
-        {status}
-        {duration && (
-          <span className="tabular-nums">
-            <span className="sr-only">Call time </span>
-            {duration}
-          </span>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className={cn(
+          'dark flex flex-col gap-0 bg-card p-0 text-foreground sm:pb-0',
+          isFullscreen
+            ? 'h-full sm:h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)]'
+            : 'sm:max-w-4xl'
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleFullscreen}
-          aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
-        >
-          {isFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-        </Button>
-      </div>
-    </div>
+        onInteractOutside={holdOpen}
+        onEscapeKeyDown={holdOpen}
+      >
+        {/* The space at the right belongs to the dialog's close button. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 pl-4 pr-14">
+          <div className="min-w-0">
+            <DialogTitle className="text-base">Video consultation</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </div>
+          <div className="flex items-center gap-3 text-sm">
+            {connectedAt && (
+              <span className="tabular-nums">
+                <span className="sr-only">Call time </span>
+                <CallClock since={connectedAt} />
+              </span>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="max-sm:hidden"
+              onClick={() => setIsFullscreen(!isFullscreen)}
+              aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
+            >
+              {isFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+            </Button>
+          </div>
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 
+/** Shows a stream as soon as there is one, also when it arrives before the element does. */
+function Picture({
+  stream,
+  muted,
+  className,
+}: {
+  stream: MediaStream;
+  muted?: boolean;
+  className?: string;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (video.current) video.current.srcObject = stream;
+  }, [stream]);
+  return <video ref={video} autoPlay playsInline muted={muted} className={className} />;
+}
+
 interface CallStageProps {
-  remoteVideoRef: RefObject<HTMLVideoElement>;
-  localVideoRef: RefObject<HTMLVideoElement>;
-  remoteConnected: boolean;
+  remote: MediaStream | null;
+  local: MediaStream | null;
   isVideoEnabled: boolean;
-  /** Shown until the other person's picture arrives. */
+  /** Shown until the other person's picture arrives, and again when the line drops. */
   waiting: ReactNode;
-  /** Shorter on a narrow window, to leave room for an open chat or notes panel. */
-  compact?: boolean;
+  isConnected: boolean;
 }
 
 /** The other person fills the stage, the user's own picture sits in its corner. */
-export function CallStage({
-  remoteVideoRef,
-  localVideoRef,
-  remoteConnected,
-  isVideoEnabled,
-  waiting,
-  compact,
-}: CallStageProps) {
+export function CallStage({ remote, local, isVideoEnabled, waiting, isConnected }: CallStageProps) {
   return (
-    <div
-      className={cn(
-        'relative flex min-h-[min(26rem,45dvh)] flex-1 items-center justify-center overflow-hidden rounded-xl bg-background',
-        compact && 'max-lg:min-h-48'
+    <div className="relative flex min-h-[min(26rem,45dvh)] flex-1 items-center justify-center overflow-hidden rounded-xl bg-background">
+      {remote && (
+        <Picture stream={remote} className={isConnected ? 'size-full object-cover' : 'hidden'} />
       )}
-    >
-      <video
-        ref={remoteVideoRef}
-        autoPlay
-        playsInline
-        className={remoteConnected ? 'size-full object-cover' : 'hidden'}
-      />
-      {!remoteConnected && (
-        <div role="status" className={cn('p-6 text-center', !compact && 'max-sm:pb-32')}>
+      {!isConnected && (
+        <div role="status" className="p-6 text-center max-sm:pb-32">
           {waiting}
         </div>
       )}
       <div className="absolute bottom-3 right-3 flex aspect-[4/3] w-20 items-center justify-center overflow-hidden rounded-lg border bg-muted sm:w-32 lg:w-44">
-        <video
-          ref={localVideoRef}
-          autoPlay
-          playsInline
-          muted
-          className={isVideoEnabled ? 'size-full object-cover' : 'hidden'}
-        />
+        {local && (
+          <Picture
+            stream={local}
+            muted
+            className={isVideoEnabled ? 'size-full object-cover' : 'hidden'}
+          />
+        )}
         {!isVideoEnabled && (
           <span className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
             <VideoOff className="size-5" aria-hidden="true" />
@@ -104,6 +122,18 @@ export function CallStage({
       </div>
     </div>
   );
+}
+
+/** "04:12" since the two were connected. */
+function CallClock({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  const two = (value: number) => String(value).padStart(2, '0');
+  return <>{`${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`}</>;
 }
 
 interface CallControlProps extends ButtonHTMLAttributes<HTMLButtonElement> {

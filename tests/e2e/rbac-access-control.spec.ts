@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test as authTest } from './fixtures/auth.fixture';
 
 authTest.describe('RBAC — Route Access Control', () => {
-  const adminOnlyRoutes = ['/admin/staff', '/admin/audit', '/admin/settings'];
+  const adminOnlyRoutes = ['/admin/staff', '/admin/audit', '/settings'];
   const doctorOnlyRoutes = ['/consultations'];
   const nurseOnlyRoutes = ['/nurse/queue'];
   const pharmacistOnlyRoutes = ['/pharmacy'];

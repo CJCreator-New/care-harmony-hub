@@ -1,6 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { format } from 'date-fns';
+import { CircleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
+import { queueReason, type QueueEntry } from '@/hooks/useQueue';
+import { PrepNotSavedError, useCompletePrep, useVitalsThisVisit } from '@/hooks/useNursePrep';
+import { useSaveVitals, useTellDoctorCritical } from '@/hooks/useNurseVitals';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
+import { ageAndSex, fullName } from '@/components/patients/patientFormat';
+import { RecordListField } from '@/components/patients/RecordListField';
+import type { Tables } from '@/integrations/supabase/types';
+import { usePatient } from '@/lib/hooks/patients';
+import { medicationsFromRecord } from '@/modules/order-safety';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -11,305 +26,335 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { OctagonAlert } from 'lucide-react';
+import { AllergyLine } from './AllergyLine';
+import { DoctorNotice } from './DoctorNotice';
 import { focusFirstInvalid } from './focusFirstInvalid';
-import { VitalField, type VitalKey } from './VitalField';
-import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
-import { writeIntakeToPatientRecord } from '@/modules/order-safety';
-import { useAuth } from '@/contexts/AuthContext';
-import { useQueryClient } from '@tanstack/react-query';
-import { evaluateVitalSigns } from '@/modules/vital-signs';
-
-interface VitalsData {
-  temperature: number | '';
-  blood_pressure_systolic: number | '';
-  blood_pressure_diastolic: number | '';
-  heart_rate: number | '';
-  respiratory_rate: number | '';
-  oxygen_saturation: number | '';
-  weight: number | '';
-  height: number | '';
-  pain_scale: number | '';
-}
-
-/** Form field, the key `evaluateVitalSigns` reports its errors under, and how the field is shown. */
-const VITAL_FIELDS: { field: keyof VitalsData; vital: VitalKey; label?: string }[] = [
-  { field: 'blood_pressure_systolic', vital: 'bloodPressureSystolic' },
-  { field: 'blood_pressure_diastolic', vital: 'bloodPressureDiastolic' },
-  { field: 'heart_rate', vital: 'heartRate' },
-  { field: 'oxygen_saturation', vital: 'oxygenSaturation', label: 'O2 saturation' },
-  { field: 'temperature', vital: 'temperature' },
-  { field: 'respiratory_rate', vital: 'respiratoryRate' },
-  { field: 'pain_scale', vital: 'painScale', label: 'Pain scale' },
-  { field: 'weight', vital: 'weightKg' },
-  { field: 'height', vital: 'heightCm' },
-];
-
-const PLACEHOLDERS: Partial<Record<keyof VitalsData, string>> = {
-  blood_pressure_systolic: 'Systolic',
-  blood_pressure_diastolic: 'Diastolic',
-};
+import { useKeptWhileClosing } from './useKeptWhileClosing';
+import { VitalsFields } from './VitalsFields';
+import { assessVitals, EMPTY_VITALS, vitalSignsRow } from './vitalsEntry';
 
 interface PatientPrepModalProps {
-  patient: any;
-  queueEntry: any;
-  open: boolean;
+  /** The visit to prepare. Null closes the dialog. */
+  entry: QueueEntry | null;
   onClose: () => void;
-  onComplete: () => void;
 }
 
-export function PatientPrepModal({
-  patient,
-  queueEntry,
-  open,
-  onClose,
-  onComplete,
-}: PatientPrepModalProps) {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [vitals, setVitals] = useState<VitalsData>({
-    temperature: '',
-    blood_pressure_systolic: '',
-    blood_pressure_diastolic: '',
-    heart_rate: '',
-    respiratory_rate: '',
-    oxygen_saturation: '',
-    weight: '',
-    height: '',
-    pain_scale: '',
-  });
-
-  const [chiefComplaint, setChiefComplaint] = useState('');
-  const [allergies, setAllergies] = useState('');
-  const [currentMedications, setCurrentMedications] = useState('');
-  const [notes, setNotes] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const hasValue = (value: number | '') => value !== '' && Number.isFinite(Number(value));
-
-  const handleVitalChange = (field: keyof VitalsData, vital: VitalKey, value: string) => {
-    setVitals((prev) => ({ ...prev, [field]: value === '' ? '' : Number(value) }));
-    setErrors((prev) => ({
-      ...prev,
-      [vital]: '',
-      ...(vital.startsWith('bloodPressure') && { bloodPressure: '' }),
-    }));
-  };
-
-  const calculateBMI = () => {
-    if (vitals.weight && vitals.height) {
-      const weightKg = Number(vitals.weight);
-      const heightM = Number(vitals.height) / 100; // cm to metres
-      return (weightKg / (heightM * heightM)).toFixed(1);
-    }
-    return null;
-  };
-
-  const handleSubmit = async () => {
-    const evaluation = evaluateVitalSigns({
-      temperature: vitals.temperature,
-      temperatureUnit: 'celsius',
-      heartRate: vitals.heart_rate,
-      bloodPressureSystolic: vitals.blood_pressure_systolic,
-      bloodPressureDiastolic: vitals.blood_pressure_diastolic,
-      respiratoryRate: vitals.respiratory_rate,
-      oxygenSaturation: vitals.oxygen_saturation,
-      painScale: vitals.pain_scale,
-      weightKg: vitals.weight,
-      heightCm: vitals.height,
-    });
-
-    if (!evaluation.isValid) {
-      setErrors(evaluation.validationErrors);
-      toast.error('Correct the highlighted vital signs');
-      focusFirstInvalid();
-      return;
-    }
-
-    if (!chiefComplaint.trim()) {
-      setErrors((prev) => ({ ...prev, chiefComplaint: 'Chief complaint is required' }));
-      toast.error('Chief complaint is required');
-      focusFirstInvalid();
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        ...vitals,
-        temperature_celsius: evaluation.normalized.temperatureCelsius,
-        temperature_fahrenheit: evaluation.normalized.temperatureFahrenheit,
-        news2_score: evaluation.news2.totalScore,
-        news2_risk: evaluation.news2.riskLevel,
-        bmi: evaluation.normalized.bmi ?? (calculateBMI() ? Number(calculateBMI()) : null),
-        recorded_at: new Date().toISOString(),
-        recorded_by: user?.id,
-      };
-
-      // Prefer RPC flow, but gracefully fallback when the function is not deployed.
-      const { error: transactionError } = await supabase.rpc('complete_patient_prep', {
-        p_patient_id: patient.id,
-        p_queue_entry_id: queueEntry.id,
-        p_vitals_data: payload,
-        p_chief_complaint: chiefComplaint,
-        p_allergies: allergies || null,
-        p_current_medications: currentMedications || null,
-        p_nurse_notes: notes || null,
-      });
-
-      if (transactionError) {
-        const rpcMessage = (transactionError.message || '').toLowerCase();
-        const rpcCode = transactionError.code || '';
-        // Fallback for: function not found (42883), undefined table (42P01),
-        // raised exception inside the function (P0001/XX000), or "does not exist" messages.
-        const shouldFallback =
-          rpcMessage.includes('function') ||
-          rpcMessage.includes('does not exist') ||
-          rpcCode === '42883' ||
-          rpcCode === '42P01' ||
-          rpcCode === 'P0001' ||
-          rpcCode === 'XX000';
-        if (!shouldFallback) {
-          throw transactionError;
-        }
-
-        const { error: checklistError } = await supabase.from('patient_prep_checklists').upsert({
-          patient_id: patient.id,
-          queue_entry_id: queueEntry.id,
-          hospital_id: patient.hospital_id,
-          vitals_completed: true,
-          chief_complaint_recorded: true,
-          ready_for_doctor: true,
-          notes: notes || null,
-        });
-        if (checklistError) throw checklistError;
-
-        const { error: queueError } = await supabase
-          .from('patient_queue')
-          .update({ status: 'waiting', notes: chiefComplaint, service_start_time: null })
-          .eq('id', queueEntry.id);
-        if (queueError) throw queueError;
-      }
-
-      // Check for critical vital signs using standardized NEWS2 evaluation engine
-      if (evaluation.criticalAlert.isCritical) {
-        await supabase.from('notifications').insert({
-          hospital_id: patient.hospital_id,
-          recipient_id: queueEntry.assigned_to ?? queueEntry.assigned_doctor_id,
-          type: 'critical_vitals',
-          title: `CRITICAL: Abnormal Vital Signs (NEWS2: ${evaluation.news2.totalScore})`,
-          message: `${patient.first_name} ${patient.last_name}: ${evaluation.criticalAlert.summary}`,
-          priority: 'critical',
-          data: {
-            patient_id: patient.id,
-            queue_entry_id: queueEntry.id,
-            critical_values: evaluation.criticalAlert.criticalFlags,
-            news2: evaluation.news2,
-            vitals: evaluation.normalized,
-          },
-        });
-
-        toast.warning(
-          `Critical vital signs detected (${evaluation.news2.riskLevel.toUpperCase()} risk) — doctor alerted immediately`
-        );
-      }
-
-      // CLIN-14: make intake allergies/medications visible to prescribing safety checks.
-      const intakeWrite = await writeIntakeToPatientRecord(patient.id, {
-        allergies,
-        currentMedications,
-      });
-      if (!intakeWrite.ok)
-        toast.warning(
-          'Allergies/medications could not be saved to the patient record. Update the record before prescribing.'
-        );
-
-      toast.success('Patient prep completed');
-      queryClient.invalidateQueries({ queryKey: ['queue'] });
-      queryClient.invalidateQueries({ queryKey: ['patient-prep-checklists'] });
-      queryClient.invalidateQueries({ queryKey: ['pending-handovers'] });
-      queryClient.invalidateQueries({ queryKey: ['patients-ready-for-doctor'] });
-      queryClient.invalidateQueries({ queryKey: ['nurse-queue'] });
-      onComplete();
-      onClose();
-    } catch (error: any) {
-      console.error('Error completing patient prep:', error);
-      toast.error(
-        error?.message
-          ? `Failed to complete patient prep: ${error.message}`
-          : 'Failed to complete patient prep'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const bmi = calculateBMI();
+/** The one preparation form: vitals, reason and allergies, then the patient is the doctor's. */
+export function PatientPrepModal({ entry, onClose }: PatientPrepModalProps) {
+  const hasInput = useRef(false);
+  const shown = useKeptWhileClosing(entry, !!entry);
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Patient preparation</DialogTitle>
-          <DialogDescription>
-            <span className="font-semibold text-foreground">
-              {patient.first_name} {patient.last_name}
-            </span>{' '}
-            MRN: <span className="identifier text-foreground">{patient.mrn}</span>
-          </DialogDescription>
-          {patient.allergies?.length > 0 && (
-            <p className="flex items-start gap-1.5 text-sm font-medium text-destructive">
-              <OctagonAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              Allergies on record: {patient.allergies.join(', ')}
-            </p>
+    <Dialog open={!!entry} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="sm:max-w-2xl"
+        // A stray tap beside the form must not throw away what was typed.
+        onInteractOutside={(event) => hasInput.current && event.preventDefault()}
+      >
+        {shown && (
+          <PrepForm
+            key={shown.id}
+            entry={shown}
+            onInput={(typed) => {
+              hasInput.current = typed;
+            }}
+            onClose={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** "Taken 10:12: BP 120/80, heart rate 72, SpO2 98%". Only what was measured. */
+const vitalsSummary = (vitals: Tables<'vital_signs'>) =>
+  [
+    vitals.blood_pressure_systolic !== null &&
+      `BP ${vitals.blood_pressure_systolic}/${vitals.blood_pressure_diastolic ?? '-'}`,
+    vitals.heart_rate !== null && `heart rate ${vitals.heart_rate}`,
+    vitals.oxygen_saturation !== null && `SpO2 ${vitals.oxygen_saturation}%`,
+    vitals.temperature !== null && `${vitals.temperature} °C`,
+    vitals.respiratory_rate !== null && `respiratory rate ${vitals.respiratory_rate}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+const hasVitalSign = (vitals: Tables<'vital_signs'> | null | undefined) =>
+  !!vitals && vitalsSummary(vitals) !== '';
+
+function PrepForm({
+  entry,
+  onInput,
+  onClose,
+}: {
+  entry: QueueEntry;
+  onInput: (typed: boolean) => void;
+  onClose: () => void;
+}) {
+  const { profile, hospital } = useAuth();
+  const { isOnline } = useOfflineSync();
+  const completePrep = useCompletePrep();
+  const saveVitals = useSaveVitals();
+  const tellCritical = useTellDoctorCritical();
+  const earlier = useVitalsThisVisit(entry);
+  const record = usePatient(entry.patient_id);
+
+  const [vitals, setVitals] = useState(EMPTY_VITALS);
+  const [readingId, setReadingId] = useState(() => crypto.randomUUID());
+  const [takeAgain, setTakeAgain] = useState(false);
+  const [notTaken, setNotTaken] = useState(false);
+  const [notTakenReason, setNotTakenReason] = useState('');
+  const [complaint, setComplaint] = useState(
+    () => queueReason(entry) || (entry.appointment?.reason_for_visit?.trim() ?? '')
+  );
+  const [newAllergies, setNewAllergies] = useState('');
+  const [allergiesChecked, setAllergiesChecked] = useState(false);
+  const [newMedicines, setNewMedicines] = useState('');
+  const [medicinesChecked, setMedicinesChecked] = useState(false);
+  const [note, setNote] = useState('');
+
+  const [showErrors, setShowErrors] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ told: number; reasons: string[] } | null>(null);
+  const [isDone, setIsDone] = useState(false);
+  /** The patient is ready, but the allergies or medicines did not reach the record. */
+  const [isRecordOld, setIsRecordOld] = useState(false);
+
+  const { patient } = entry;
+  const name = (patient && fullName(patient)) || 'this patient';
+  const allergies = patient?.allergies?.filter(Boolean) ?? [];
+  const medicinesOnRecord = medicationsFromRecord(record.data?.current_medications).map(
+    (medicine) => medicine.drugName
+  );
+  const assessment = assessVitals(vitals, patient?.date_of_birth);
+
+  const hasEarlier = hasVitalSign(earlier.data) && !takeAgain;
+  const vitalsMissing = !hasEarlier && !notTaken && !assessment.hasVitalSign;
+  const reasonMissing = notTaken && !hasEarlier && notTakenReason.trim().length < 3;
+  const complaintMissing = !complaint.trim();
+
+  const typed =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      onInput(true);
+      setProblem(null);
+    };
+
+  const rowNow = () =>
+    !hasEarlier && !notTaken && profile?.id && hospital?.id
+      ? vitalSignsRow(vitals, assessment, {
+          id: readingId,
+          patientId: entry.patient_id,
+          hospitalId: hospital.id,
+          recordedBy: profile.id,
+        })
+      : null;
+
+  const refuse = (message: string) => {
+    setShowErrors(true);
+    setProblem(message);
+    focusFirstInvalid();
+  };
+
+  const finish = async () => {
+    if (vitalsMissing) return refuse('Enter the vitals, or say why they were not taken.');
+    if (!hasEarlier && !notTaken && !assessment.isValid)
+      return refuse('Correct the marked readings. Nothing is saved yet.');
+    if (reasonMissing) return refuse('Write why the vitals were not taken.');
+    if (complaintMissing) return refuse('Write why the patient came today.');
+
+    const row = rowNow();
+    const reasons = row ? assessment.critical : [];
+    setIsSaving(true);
+    setProblem(null);
+
+    // The critical notice goes first and does not depend on anything being saved.
+    let told = notice?.told ?? 0;
+    if (reasons.length > 0 && told === 0) {
+      told = await tellCritical({
+        patientId: entry.patient_id,
+        patientName: name,
+        vitalSignsId: readingId,
+        reasons,
+        doctorId: entry.assigned_to,
+      });
+      setNotice({ told, reasons });
+    }
+
+    try {
+      const result = await completePrep({
+        entry,
+        patientName: name,
+        vitals: row,
+        hasVitals: hasEarlier || !!row,
+        vitalsNotTaken: row || hasEarlier ? undefined : notTakenReason,
+        complaint,
+        newAllergies,
+        allergiesChecked,
+        newMedicines,
+        medicinesChecked,
+        note,
+        tellDoctor: told === 0,
+      });
+      onInput(false);
+      setIsRecordOld(!result.recordUpdated);
+      // These two need an answer from the nurse, so the dialog stays until "Done".
+      if (reasons.length > 0 || !result.recordUpdated) {
+        setIsDone(true);
+        return;
+      }
+      if (result.told > 0) toast.success(`${name} is ready. The doctor has a notice.`);
+      else
+        toast.warning(`${name} is ready and on the doctor's list`, {
+          description: 'No notice was sent.',
+        });
+      onClose();
+    } catch (error) {
+      setProblem(
+        error instanceof PrepNotSavedError
+          ? error.message
+          : 'Not saved. The patient is still to be prepared. Try again.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  /** Offline a patient cannot be marked ready, but the readings need not be written on paper. */
+  const keepVitals = async () => {
+    const row = rowNow();
+    if (!row || !assessment.hasReading || !assessment.isValid)
+      return refuse('Enter the vitals first.');
+    if (assessment.critical.length > 0) setNotice({ told: 0, reasons: assessment.critical });
+    try {
+      await saveVitals(row, name);
+      setProblem(
+        'The vitals are on this device. The patient is still to be prepared: finish when the connection returns.'
+      );
+    } catch {
+      setProblem('Not kept. Write the vitals down.');
+    }
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{isDone ? `${name} is ready for the doctor` : `Prepare ${name}`}</DialogTitle>
+        <DialogDescription>
+          Token #{entry.queue_number}
+          {[ageAndSex(patient?.date_of_birth, patient?.gender)]
+            .filter(Boolean)
+            .map((f) => `, ${f}`)}
+          , <span className="identifier text-foreground">{patient?.mrn}</span>
+        </DialogDescription>
+        <AllergyLine allergies={allergies} />
+      </DialogHeader>
+
+      {notice && <DoctorNotice {...notice} />}
+
+      {isRecordOld && (
+        <Alert variant="destructive">
+          <CircleAlert />
+          <AlertDescription className="mb-0.5 text-base font-semibold">
+            Not on the patient record:{' '}
+            {[newAllergies.trim(), newMedicines.trim()].filter(Boolean).join('; ')}
+          </AlertDescription>
+          <AlertDescription>
+            It is only in your note to the doctor. The check when a medicine is prescribed cannot
+            see it. Add it to the record now, or tell the doctor.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {isDone ? (
+        <DialogFooter>
+          <Button variant={isRecordOld ? 'outline' : 'default'} onClick={onClose}>
+            Done
+          </Button>
+          {isRecordOld && (
+            <Button asChild>
+              <Link to={`/patients/${entry.patient_id}?edit=allergies`}>Add it to the record</Link>
+            </Button>
           )}
-        </DialogHeader>
-
-        <div className="space-y-6">
+        </DialogFooter>
+      ) : (
+        <>
           <section aria-labelledby="prep-vitals" className="space-y-3">
-            <div>
-              <h3 id="prep-vitals" className="text-base font-semibold">
-                Vital signs
-              </h3>
-              <p className="text-sm text-muted-foreground">Normal ranges are for adults.</p>
-            </div>
-            <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 sm:grid-cols-3">
-              {VITAL_FIELDS.map(({ field, vital, label }) => (
-                <VitalField
-                  key={field}
-                  id={`prep-${field}`}
-                  vital={vital}
-                  label={label}
-                  placeholder={PLACEHOLDERS[field]}
-                  value={vitals[field]}
-                  onValueChange={(value) => handleVitalChange(field, vital, value)}
-                  error={
-                    errors[vital] ||
-                    (vital === 'bloodPressureSystolic' && errors.bloodPressure) ||
-                    undefined
-                  }
-                />
-              ))}
-            </div>
-            {bmi && (
-              <p className="text-sm text-muted-foreground">
-                BMI <span className="font-semibold tabular-nums text-foreground">{bmi}</span>
-              </p>
-            )}
-
-            {((hasValue(vitals.temperature) && Number(vitals.temperature) > 102) ||
-              (hasValue(vitals.blood_pressure_systolic) &&
-                Number(vitals.blood_pressure_systolic) > 180) ||
-              (hasValue(vitals.heart_rate) && Number(vitals.heart_rate) > 120) ||
-              (hasValue(vitals.oxygen_saturation) && Number(vitals.oxygen_saturation) < 95)) && (
-              <Alert variant="destructive">
-                <OctagonAlert />
-                <AlertDescription>
-                  <strong>Critical values detected:</strong> Please notify the doctor immediately.
-                </AlertDescription>
-              </Alert>
+            <h3 id="prep-vitals" className="text-base font-semibold">
+              Vital signs
+            </h3>
+            {earlier.isLoading ? (
+              <Skeleton
+                role="status"
+                aria-label="Looking for vitals taken today"
+                className="h-20 w-full"
+              />
+            ) : hasEarlier && earlier.data ? (
+              <div className="surface flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    Taken at {format(new Date(earlier.data.recorded_at), 'HH:mm')} for this visit
+                  </p>
+                  <p>{vitalsSummary(earlier.data)}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setTakeAgain(true)}
+                >
+                  Take again
+                </Button>
+              </div>
+            ) : (
+              <>
+                {earlier.isError && (
+                  <p className="text-sm text-muted-foreground">
+                    Could not check for vitals taken earlier today.
+                  </p>
+                )}
+                {!notTaken && (
+                  <VitalsFields
+                    idPrefix="prep"
+                    value={vitals}
+                    onChange={typed((next: typeof vitals) => {
+                      setVitals(next);
+                      setReadingId(crypto.randomUUID());
+                      setNotice(null);
+                    })}
+                    assessment={assessment}
+                    showErrors={showErrors}
+                  />
+                )}
+                <label
+                  htmlFor="prep-not-taken"
+                  className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+                >
+                  <Checkbox
+                    id="prep-not-taken"
+                    checked={notTaken}
+                    onCheckedChange={(checked) => typed(setNotTaken)(checked === true)}
+                  />
+                  Vitals could not be taken
+                </label>
+                {notTaken && (
+                  <div className="space-y-2">
+                    <Label htmlFor="prep-not-taken-reason">Why? *</Label>
+                    <Input
+                      id="prep-not-taken-reason"
+                      value={notTakenReason}
+                      onChange={(event) => typed(setNotTakenReason)(event.target.value)}
+                      placeholder="For example: patient refused, sent straight to the doctor"
+                      aria-required
+                      aria-invalid={(showErrors && reasonMissing) || undefined}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </section>
 
@@ -318,62 +363,126 @@ export function PatientPrepModal({
               Reason and history
             </h3>
             <div className="space-y-2">
-              <Label htmlFor="prep-complaint">Chief complaint *</Label>
+              <Label htmlFor="prep-complaint">Why did the patient come today? *</Label>
               <Textarea
                 id="prep-complaint"
-                value={chiefComplaint}
-                onChange={(e) => {
-                  setChiefComplaint(e.target.value);
-                  setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
-                }}
-                placeholder="What brings the patient in today?"
-                aria-required="true"
-                aria-invalid={errors.chiefComplaint ? true : undefined}
-                aria-describedby={errors.chiefComplaint ? 'prep-complaint-error' : undefined}
-              />
-              {errors.chiefComplaint && (
-                <p id="prep-complaint-error" className="text-sm text-destructive">
-                  {errors.chiefComplaint}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="prep-allergies">Known allergies</Label>
-              <Input
-                id="prep-allergies"
-                value={allergies}
-                onChange={(e) => setAllergies(e.target.value)}
-                placeholder="List any known allergies (NKDA if none)"
+                value={complaint}
+                onChange={(event) => typed(setComplaint)(event.target.value)}
+                placeholder="In the patient's words, and since when"
+                rows={2}
+                aria-required
+                aria-invalid={(showErrors && complaintMissing) || undefined}
               />
             </div>
 
+            <RecordListField
+              id="prep-allergies"
+              label="New allergies"
+              placeholder="Separate with commas. Write NKDA if there are none at all"
+              value={newAllergies}
+              onChange={typed(setNewAllergies)}
+            >
+              <Asked
+                id="prep-allergies-checked"
+                label={
+                  allergies.length > 0
+                    ? 'I asked: the allergies on record are right'
+                    : 'I asked about allergies'
+                }
+                checked={allergiesChecked}
+                onCheckedChange={typed(setAllergiesChecked)}
+              />
+            </RecordListField>
+            <RecordListField
+              id="prep-medicines"
+              label="Medicines the patient takes now"
+              note={
+                record.isError
+                  ? 'The medicines on record could not be loaded.'
+                  : medicinesOnRecord.length > 0
+                    ? `On record: ${medicinesOnRecord.join(', ')}`
+                    : undefined
+              }
+              placeholder="Name and dose, separate with commas"
+              value={newMedicines}
+              onChange={typed(setNewMedicines)}
+            >
+              <Asked
+                id="prep-medicines-checked"
+                label={
+                  medicinesOnRecord.length > 0
+                    ? 'I asked: the medicines on record are right'
+                    : 'I asked about medicines'
+                }
+                checked={medicinesChecked}
+                onCheckedChange={typed(setMedicinesChecked)}
+              />
+            </RecordListField>
+
             <div className="space-y-2">
-              <Label htmlFor="prep-medications">Current medications</Label>
+              <Label htmlFor="prep-note">Note for the doctor (optional)</Label>
               <Textarea
-                id="prep-medications"
-                value={currentMedications}
-                onChange={(e) => setCurrentMedications(e.target.value)}
-                placeholder="List current medications and dosages"
+                id="prep-note"
+                value={note}
+                onChange={(event) => typed(setNote)(event.target.value)}
+                rows={2}
               />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="prep-notes">Notes for the doctor</Label>
-              <Textarea id="prep-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
           </section>
-        </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={handleSubmit} loading={isSubmitting}>
-            Complete prep & notify doctor
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {!isOnline && (
+            <Alert variant="warning">
+              <CircleAlert />
+              <AlertDescription>
+                You are offline. The vitals can stay on this device, but the patient can be marked
+                ready only when the connection returns. If it is urgent, call the doctor.
+              </AlertDescription>
+            </Alert>
+          )}
+          {problem && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{problem}</AlertDescription>
+            </Alert>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            {isOnline ? (
+              <Button onClick={() => void finish()} loading={isSaving}>
+                Mark ready for doctor
+              </Button>
+            ) : (
+              <Button onClick={() => void keepVitals()}>Keep vitals on this device</Button>
+            )}
+          </DialogFooter>
+        </>
+      )}
+    </>
+  );
+}
+
+function Asked({
+  id,
+  label,
+  checked,
+  onCheckedChange,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+      />
+      {label}
+    </label>
   );
 }

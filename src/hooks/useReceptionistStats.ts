@@ -1,241 +1,132 @@
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-import { startOfDay, endOfDay } from 'date-fns';
 import { useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { endOfDay, startOfDay } from 'date-fns';
+
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
+import { OPEN_REQUEST, useAppointments, localDay } from '@/lib/hooks/appointments';
 
 export interface ReceptionistStats {
-  todayAppointments: number;
-  checkedIn: number;
-  waitingInQueue: number;
-  pendingRequests: number;
+  /** Patients whose visit ended today. */
   completedToday: number;
+  /** Minutes from check-in to the start of service. Null until someone has been seen. */
   avgWaitTime: number | null;
-  pendingInvoices: number;
+  /** Money received today, in rupees. */
   totalRevenue: number;
+  /** Invoices with something left to pay. */
+  pendingInvoices: number;
 }
 
+/** Today's figures for the desk. Fails as a whole: a count that did not load is never shown as 0. */
 export function useReceptionistStats() {
   const { hospital } = useAuth();
   const queryClient = useQueryClient();
 
-  // Set up real-time subscriptions
   useEffect(() => {
     if (!hospital?.id) return;
-
-    const channel = supabase
-      .channel('receptionist-realtime')
-      .on(
+    const channel = supabase.channel('receptionist-realtime');
+    const refresh = () =>
+      void queryClient.invalidateQueries({ queryKey: ['receptionist-stats', hospital.id] });
+    for (const table of ['patient_queue', 'payments']) {
+      channel.on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'appointments',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['receptionist-stats'] });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'patient_queue',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['receptionist-stats'] });
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'payments',
-          filter: `hospital_id=eq.${hospital.id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ['receptionist-stats'] });
-        }
-      )
-      .subscribe();
-
+        { event: '*', schema: 'public', table, filter: `hospital_id=eq.${hospital.id}` },
+        refresh
+      );
+    }
+    channel.subscribe();
     return () => {
-      channel.unsubscribe();
+      void channel.unsubscribe();
     };
   }, [hospital?.id, queryClient]);
 
   return useQuery({
     queryKey: ['receptionist-stats', hospital?.id],
     queryFn: async (): Promise<ReceptionistStats> => {
-      if (!hospital?.id) {
-        return {
-          todayAppointments: 0,
-          checkedIn: 0,
-          waitingInQueue: 0,
-          pendingRequests: 0,
-          completedToday: 0,
-          avgWaitTime: null,
-          pendingInvoices: 0,
-          totalRevenue: 0,
-        };
-      }
+      const from = startOfDay(new Date()).toISOString();
+      const to = endOfDay(new Date()).toISOString();
+      const [visits, invoices, payments] = await Promise.all([
+        supabase
+          .from('patient_queue')
+          .select('check_in_time, service_start_time')
+          .eq('hospital_id', hospital!.id)
+          .eq('status', 'completed')
+          .gte('created_at', from)
+          .lte('created_at', to),
+        supabase
+          .from('invoices')
+          .select('id', { count: 'exact', head: true })
+          .eq('hospital_id', hospital!.id)
+          .in('status', ['pending', 'partial']),
+        supabase
+          .from('payments')
+          .select('amount')
+          .eq('hospital_id', hospital!.id)
+          .gte('payment_date', from)
+          .lte('payment_date', to),
+      ]);
+      const error = visits.error ?? invoices.error ?? payments.error;
+      if (error) throw error;
 
-      const today = new Date();
-      const startOfToday = startOfDay(today).toISOString();
-      const endOfToday = endOfDay(today).toISOString();
-
-      // Fetch all data in parallel
-      const [appointmentsResult, queueResult, requestsResult, invoicesResult, paymentsResult] =
-        await Promise.all([
-          // Today's appointments
-          supabase
-            .from('appointments')
-            .select('id, status')
-            .eq('hospital_id', hospital.id)
-            .eq('scheduled_date', today.toISOString().split('T')[0]),
-
-          // Queue entries for today
-          supabase
-            .from('patient_queue')
-            .select('id, status, check_in_time, service_start_time, service_end_time')
-            .eq('hospital_id', hospital.id)
-            .gte('created_at', startOfToday)
-            .lte('created_at', endOfToday),
-
-          // Pending appointment requests
-          supabase
-            .from('appointment_requests')
-            .select('id')
-            .eq('hospital_id', hospital.id)
-            .eq('status', 'pending'),
-
-          // Pending invoices
-          supabase
-            .from('invoices')
-            .select('id, total, paid_amount')
-            .eq('hospital_id', hospital.id)
-            .in('status', ['pending', 'partial']),
-
-          // Today's payments
-          supabase
-            .from('payments')
-            .select('amount')
-            .eq('hospital_id', hospital.id)
-            .gte('payment_date', startOfToday)
-            .lte('payment_date', endOfToday),
-        ]);
-
-      const appointments = appointmentsResult.data || [];
-      const queue = queueResult.data || [];
-      const requests = requestsResult.data || [];
-      const invoices = invoicesResult.data || [];
-      const payments = paymentsResult.data || [];
-
-      // Calculate stats
-      const todayAppointments = appointments.filter((a) => a.status === 'scheduled').length;
-      const checkedIn = appointments.filter((a) => a.status === 'checked_in').length;
-      const waitingInQueue = queue.filter((q) => q.status === 'waiting').length;
-      const pendingRequests = requests.length;
-      const completedToday = queue.filter((q) => q.status === 'completed').length;
-      const pendingInvoices = invoices.length;
-
-      // Calculate average wait time for completed services
-      const completedWithTimes = queue.filter(
-        (q) => q.status === 'completed' && q.check_in_time && q.service_start_time
+      const waits = (visits.data ?? []).flatMap((visit) =>
+        visit.check_in_time && visit.service_start_time
+          ? [
+              Math.max(
+                0,
+                new Date(visit.service_start_time).getTime() -
+                  new Date(visit.check_in_time).getTime()
+              ),
+            ]
+          : []
       );
-      let avgWaitTime: number | null = null;
-      if (completedWithTimes.length > 0) {
-        const totalWaitMs = completedWithTimes.reduce((sum, q) => {
-          const checkIn = new Date(q.check_in_time!).getTime();
-          const serviceStart = new Date(q.service_start_time!).getTime();
-          return sum + Math.max(0, serviceStart - checkIn);
-        }, 0);
-        avgWaitTime = Math.round(totalWaitMs / completedWithTimes.length / 60000); // minutes
-      }
-
-      // Calculate total revenue today
-      const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0);
-
       return {
-        todayAppointments,
-        checkedIn,
-        waitingInQueue,
-        pendingRequests,
-        completedToday,
-        avgWaitTime,
-        pendingInvoices,
-        totalRevenue,
+        completedToday: visits.data?.length ?? 0,
+        avgWaitTime:
+          waits.length > 0
+            ? Math.round(waits.reduce((sum, wait) => sum + wait, 0) / waits.length / 60_000)
+            : null,
+        totalRevenue: (payments.data ?? []).reduce(
+          (sum, payment) => sum + Number(payment.amount),
+          0
+        ),
+        pendingInvoices: invoices.count ?? 0,
       };
     },
     enabled: !!hospital?.id,
-    refetchInterval: 5000, // Refresh every 5 seconds as backup
+    // Realtime does the work. This catches what a dropped connection missed.
+    refetchInterval: 60_000,
   });
 }
 
-// Hook for pending appointment requests with patient details
+/** Portal requests nobody at the desk has answered yet, oldest first. */
 export function usePendingAppointmentRequests() {
   const { hospital } = useAuth();
 
   return useQuery({
     queryKey: ['pending-appointment-requests', hospital?.id],
     queryFn: async () => {
-      if (!hospital?.id) return [];
-
       const { data, error } = await supabase
         .from('appointment_requests')
         .select(
           `
           *,
-          patient:patients(id, first_name, last_name, mrn, phone),
+          patient:patients!appointment_requests_patient_id_fkey(id, first_name, last_name, mrn, phone, date_of_birth, gender),
           doctor:profiles!appointment_requests_doctor_id_fkey(id, first_name, last_name)
         `
         )
-        .eq('hospital_id', hospital.id)
-        .in('status', ['pending', 'pending_confirmation'])
+        .eq('hospital_id', hospital!.id)
+        .in('status', OPEN_REQUEST)
         .order('created_at', { ascending: true });
-
       if (error) throw error;
       return data;
     },
     enabled: !!hospital?.id,
-    refetchInterval: 30000,
+    refetchInterval: 30_000,
   });
 }
 
-// Hook for today's scheduled appointments that haven't checked in
+/** Booked for today and not here yet, earliest first. */
 export function useScheduledAppointments() {
-  const { hospital } = useAuth();
-
-  return useQuery({
-    queryKey: ['scheduled-appointments-today', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return [];
-
-      const today = new Date().toISOString().split('T')[0];
-
-      const { data, error } = await supabase
-        .from('appointments')
-        .select(
-          `
-          *,
-          patient:patients(id, first_name, last_name, mrn, phone),
-          doctor:profiles!appointments_doctor_id_fkey(id, first_name, last_name)
-        `
-        )
-        .eq('hospital_id', hospital.id)
-        .eq('scheduled_date', today)
-        .eq('status', 'scheduled')
-        .order('scheduled_time', { ascending: true });
-
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!hospital?.id,
-    refetchInterval: 30000,
-  });
+  const query = useAppointments(localDay());
+  return { ...query, data: query.data?.filter((visit) => visit.status === 'scheduled') };
 }

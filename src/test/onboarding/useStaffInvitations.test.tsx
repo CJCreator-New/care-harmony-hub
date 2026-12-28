@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useStaffInvitations, mapInvitationInsertError } from '@/hooks/useStaffInvitations';
+import { schemaProblems } from '../../../tests/support/schema';
 
 const mockInvoke = vi.fn();
 const mockFrom = vi.fn();
@@ -14,6 +15,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
+    user: { id: 'user-admin' },
     profile: { id: 'profile-admin', hospital_id: 'hospital-1' },
   }),
 }));
@@ -24,12 +26,14 @@ function makeBuilder(terminal: { maybeSingle?: unknown; single?: unknown } = {})
   for (const method of ['select', 'eq', 'neq', 'in', 'insert', 'update', 'order']) {
     builder[method] = vi.fn(() => builder);
   }
-  builder.maybeSingle = vi.fn().mockResolvedValue(
-    terminal.maybeSingle ?? { data: null, error: null }
-  );
-  builder.single = vi.fn().mockResolvedValue(
-    terminal.single ?? { data: { id: 'invite-new', token: 'token-new' }, error: null }
-  );
+  builder.maybeSingle = vi
+    .fn()
+    .mockResolvedValue(terminal.maybeSingle ?? { data: null, error: null });
+  builder.single = vi
+    .fn()
+    .mockResolvedValue(
+      terminal.single ?? { data: { id: 'invite-new', token: 'token-new' }, error: null }
+    );
   return builder as Record<string, ReturnType<typeof vi.fn>>;
 }
 
@@ -76,10 +80,13 @@ describe('useStaffInvitations.acceptInvitation (FUNC-21)', () => {
     mockInvoke.mockResolvedValue({
       data: null,
       error: Object.assign(new Error('Edge Function returned a non-2xx status code'), {
-        context: new Response(JSON.stringify({ error: 'Too many attempts. Please try again later.' }), {
-          status: 429,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        context: new Response(
+          JSON.stringify({ error: 'Too many attempts. Please try again later.' }),
+          {
+            status: 429,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        ),
       }),
     });
 
@@ -158,7 +165,10 @@ describe('useStaffInvitations.createInvitation (FUNC-21)', () => {
 
     let outcome: Awaited<ReturnType<typeof result.current.createInvitation>> | undefined;
     await act(async () => {
-      outcome = await result.current.createInvitation({ email: 'nurse@hospital.test', role: 'nurse' });
+      outcome = await result.current.createInvitation({
+        email: 'nurse@hospital.test',
+        role: 'nurse',
+      });
     });
 
     expect(builder.insert).toHaveBeenCalled();
@@ -176,7 +186,10 @@ describe('useStaffInvitations.createInvitation (FUNC-21)', () => {
 
     let outcome: Awaited<ReturnType<typeof result.current.createInvitation>> | undefined;
     await act(async () => {
-      outcome = await result.current.createInvitation({ email: 'nurse@hospital.test', role: 'nurse' });
+      outcome = await result.current.createInvitation({
+        email: 'nurse@hospital.test',
+        role: 'nurse',
+      });
     });
 
     expect(builder.insert).not.toHaveBeenCalled();
@@ -191,12 +204,15 @@ describe('mapInvitationInsertError (FUNC-21)', () => {
         code: '23505',
         message: 'duplicate key value violates unique constraint "unique_pending_invitation"',
       })
-    ).toBe('An invitation for this email already exists for this hospital.');
+    ).toBe(
+      'This email already has an invitation. Make a new join link for it in the list of invitations.'
+    );
   });
 
-  it('keeps other database messages and falls back when there is none', () => {
-    expect(mapInvitationInsertError({ code: '42501', message: 'permission denied' })).toBe('permission denied');
-    expect(mapInvitationInsertError(null)).toBe('Failed to create invitation');
+  it('never shows other database text', () => {
+    for (const cause of [{ code: '42501', message: 'permission denied' }, null]) {
+      expect(mapInvitationInsertError(cause)).toBe('The invitation was not saved. Try again.');
+    }
   });
 });
 
@@ -210,9 +226,12 @@ describe('useStaffInvitations.getInvitationByToken (EDGE-23 / FUNC-21)', () => {
       data: null,
       error: {
         message: 'Edge Function returned a non-2xx status code',
-        context: new Response(JSON.stringify({ error: 'Too many attempts. Please try again later.' }), {
-          status: 429,
-        }),
+        context: new Response(
+          JSON.stringify({ error: 'Too many attempts. Please try again later.' }),
+          {
+            status: 429,
+          }
+        ),
       },
     });
 
@@ -238,5 +257,59 @@ describe('useStaffInvitations.getInvitationByToken (EDGE-23 / FUNC-21)', () => {
     });
 
     expect(outcome).toEqual({ data: null, error: 'Invalid or expired invitation' });
+  });
+});
+
+describe('useStaffInvitations, ending and renewing', () => {
+  /** Each call to from() gets the next answer; the chain records what was asked. */
+  const answers = (...results: { data: unknown; error: unknown }[]) => {
+    const builders = results.map((result) => {
+      const builder = makeBuilder();
+      builder.delete = vi.fn(() => builder);
+      Object.assign(builder, {
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
+      });
+      return builder;
+    });
+    builders.forEach((builder) => mockFrom.mockReturnValueOnce(builder));
+    mockFrom.mockReturnValue({ insert: vi.fn().mockResolvedValue({ error: null }) });
+    return builders;
+  };
+
+  beforeEach(() => {
+    mockFrom.mockReset();
+  });
+
+  it('says that nothing was cancelled when the database changed no row', async () => {
+    answers({ data: [], error: null });
+    const { result } = renderHook(() => useStaffInvitations());
+    const outcome = await act(() => result.current.cancelInvitation('invite-1', 'wrong person'));
+    expect(outcome.error).toMatch(/no longer waiting/);
+  });
+
+  it('cancels a second invitation for an email that already has a cancelled one', async () => {
+    const [update, remove] = answers(
+      { data: null, error: { code: '23505', message: 'unique_pending_invitation' } },
+      { data: [{ id: 'invite-2' }], error: null }
+    );
+    const { result } = renderHook(() => useStaffInvitations());
+    const outcome = await act(() => result.current.cancelInvitation('invite-2'));
+    expect(outcome.error).toBeNull();
+    expect(update.update).toHaveBeenCalledWith({ status: 'cancelled' });
+    expect(remove.delete).toHaveBeenCalled();
+    expect(remove.eq).toHaveBeenCalledWith('status', 'pending');
+  });
+
+  it('returns the new link, or says that the old one still works', async () => {
+    const row = { token: 'fresh', expires_at: '2026-03-24T09:00:00Z' };
+    const [update] = answers({ data: [row], error: null }, { data: null, error: { code: 'x' } });
+    const { result } = renderHook(() => useStaffInvitations());
+    const renewed = await act(() => result.current.resendInvitation('invite-1'));
+    expect(renewed.data).toEqual(row);
+    expect(schemaProblems('staff_invitations', update.update.mock.calls[0][0], 'update')).toEqual(
+      []
+    );
+    const failed = await act(() => result.current.resendInvitation('invite-1'));
+    expect(failed.error).toMatch(/old link still works/);
   });
 });

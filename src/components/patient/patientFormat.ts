@@ -38,10 +38,13 @@ const REQUEST_STATUS: Record<string, StatusLabel> = {
 };
 
 const PRESCRIPTION_STATUS: Record<string, StatusLabel> = {
-  pending: { label: 'To be dispensed', variant: 'warning' },
-  approved: { label: 'Approved', variant: 'info' },
-  dispensed: { label: 'Dispensed', variant: 'secondary' },
-  completed: { label: 'Completed', variant: 'secondary' },
+  pending: { label: 'At the pharmacy', variant: 'warning' },
+  approved: { label: 'Checked, at the pharmacy', variant: 'info' },
+  verified: { label: 'Checked, at the pharmacy', variant: 'info' },
+  partially_dispensed: { label: 'Partly given to you', variant: 'warning' },
+  dispensed: { label: 'Given to you', variant: 'secondary' },
+  completed: { label: 'Given to you', variant: 'secondary' },
+  rejected: { label: 'Not approved', variant: 'outline' },
   cancelled: { label: 'Cancelled', variant: 'outline' },
 };
 
@@ -68,10 +71,6 @@ export function patientStatus(kind: keyof typeof STATUS, status: string): Status
   return STATUS[kind][status] ?? { label: sentence(status), variant: 'secondary' };
 }
 
-/** True for the error the `usePatientPortal` hooks give a sign-in that has no patient record. */
-export const isUnlinked = (error: string | null | undefined) =>
-  error === 'Failed to find patient record';
-
 const OVER = new Set(['completed', 'cancelled', 'no_show']);
 
 /** The visits still ahead, soonest first. Finished and cancelled visits of today are not "next". */
@@ -85,4 +84,19 @@ export function nextVisits<
         `${b.scheduled_date}${b.scheduled_time ?? ''}`
       )
     );
+}
+
+const WAITING = new Set(['pending', 'needs_review', 'pending_confirmation']);
+
+/** Requests the front desk has not answered, soonest day first. A day that has passed is left out. */
+export function waitingRequests<
+  T extends { preferred_date: string; alternate_date?: string | null; status: string },
+>(requests: T[], today = format(new Date(), 'yyyy-MM-dd')): T[] {
+  return requests
+    .filter(
+      (request) =>
+        WAITING.has(request.status) &&
+        [request.preferred_date, request.alternate_date ?? ''].some((day) => day >= today)
+    )
+    .sort((a, b) => a.preferred_date.localeCompare(b.preferred_date));
 }

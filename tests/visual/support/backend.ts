@@ -1,4 +1,5 @@
-import type { Page, Route } from '@playwright/test';
+import type { Page, Request, Route } from '@playwright/test';
+import { requestProblems } from '../../support/schema';
 import { FIXED_NOW, rpcResults, tables } from './fixtures';
 
 /**
@@ -42,6 +43,17 @@ const patientSession = JSON.stringify({
 
 /** The path each page was opened with, so `settle` can tell when a guard sent it somewhere else. */
 export const requestedPath = new WeakMap<Page, string>();
+
+/** What a page asked for that the live database does not have. `settle` fails the test on it. */
+export const refusedRequests = new WeakMap<Page, Set<string>>();
+
+const bodyOf = (request: Request): unknown => {
+  try {
+    return request.postDataJSON();
+  } catch {
+    return undefined;
+  }
+};
 
 /** AI is off by default. The stub turns it on in these places so that its screens are checked too. */
 const WITH_AI = /^\/(consultations\/.+|settings)$/;
@@ -102,6 +114,15 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
     if (latencyMs > 0) await new Promise((done) => setTimeout(done, latencyMs));
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+
+    // Answer an impossible question the way PostgREST does, whatever the scenario.
+    const problems = requestProblems(request.method(), url, bodyOf(request));
+    if (problems.length > 0) {
+      const refused = refusedRequests.get(page) ?? new Set();
+      problems.forEach((problem) => refused.add(problem));
+      refusedRequests.set(page, refused);
+      return json(route, 400, { code: 'PGRST204', message: problems.join('; ') });
+    }
 
     if (url.pathname === '/rest/v1/feature_flags' && WITH_AI.test(requestedPath.get(page) ?? ''))
       return json(route, 200, [{ flag_name: 'ai_assistance', enabled: true }]);

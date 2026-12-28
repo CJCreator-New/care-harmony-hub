@@ -63,8 +63,7 @@ test.describe('Patient Role @patient @role', () => {
 
   test.describe('Prescriptions', () => {
     test('PAT-TC-02 patient can view prescriptions page', async ({ page }) => {
-      // Try both patient portal and general medications route
-      await page.goto('/patient/portal');
+      await page.goto('/patient/prescriptions');
       await page.waitForLoadState('networkidle');
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByText(/something went wrong/i)).toHaveCount(0);

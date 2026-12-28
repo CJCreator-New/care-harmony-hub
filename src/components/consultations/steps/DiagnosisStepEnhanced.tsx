@@ -10,134 +10,91 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ICD10Autocomplete } from '../ICD10Autocomplete';
-import { CPTCodeMapper } from '../CPTCodeMapper';
 import { StructuredDiagnosis, DIAGNOSIS_TYPES, ICD10Code } from '@/types/icd10';
+import type { UpdateVisit, VisitDraft } from '../useVisitDraft';
+import { NEEDED } from '../visitRules';
 import { StepHeading, StepSection } from './StepSection';
 
 interface DiagnosisStepEnhancedProps {
-  data: Record<string, any>;
-  onUpdate: (field: string, value: any) => void;
+  data: VisitDraft;
+  onUpdate: UpdateVisit;
 }
 
 export function DiagnosisStepEnhanced({ data, onUpdate }: DiagnosisStepEnhancedProps) {
-  // Get diagnoses from data, supporting both old and new formats
-  const structuredDiagnoses: StructuredDiagnosis[] = data.diagnoses || [];
-  const legacyProvisional = data.provisional_diagnosis || [];
-  const legacyFinal = data.final_diagnosis || [];
+  const { diagnoses } = data;
+  // Notes from before coded diagnoses hold names only.
+  const olderNames = diagnoses.length > 0 ? [] : data.final_diagnosis;
 
-  const addDiagnosis = (icd10: ICD10Code, type: StructuredDiagnosis['type'] = 'primary') => {
-    const newDiagnosis: StructuredDiagnosis = {
-      id: crypto.randomUUID(),
-      icd_code: icd10.code,
-      description: icd10.short_description,
-      type,
-      added_at: new Date().toISOString(),
-    };
-
-    // Check if already added
-    if (structuredDiagnoses.some((d) => d.icd_code === icd10.code)) {
-      return;
-    }
-
-    onUpdate('diagnoses', [...structuredDiagnoses, newDiagnosis]);
-  };
-
-  const removeDiagnosis = (id: string) => {
-    onUpdate(
-      'diagnoses',
-      structuredDiagnoses.filter((d) => d.id !== id)
+  const add = (icd_code: string, description: string) =>
+    onUpdate('diagnoses', (now) =>
+      now.some(
+        (one) =>
+          (icd_code && one.icd_code === icd_code) ||
+          one.description.toLowerCase() === description.toLowerCase()
+      )
+        ? now
+        : [
+            ...now,
+            {
+              id: crypto.randomUUID(),
+              icd_code,
+              description,
+              type: now.length === 0 ? 'primary' : 'secondary',
+              added_at: new Date().toISOString(),
+            },
+          ]
     );
-  };
 
-  const updateDiagnosisType = (id: string, type: StructuredDiagnosis['type']) => {
-    onUpdate(
-      'diagnoses',
-      structuredDiagnoses.map((d) => (d.id === id ? { ...d, type } : d))
+  const change = (id: string, patch: Partial<StructuredDiagnosis>) =>
+    onUpdate('diagnoses', (now) => now.map((one) => (one.id === id ? { ...one, ...patch } : one)));
+
+  const makePrimary = (id: string) =>
+    onUpdate('diagnoses', (now) =>
+      now.map((one): StructuredDiagnosis =>
+        one.id === id
+          ? { ...one, type: 'primary' }
+          : { ...one, type: one.type === 'primary' ? 'secondary' : one.type }
+      )
     );
-  };
-
-  const updateDiagnosisNotes = (id: string, notes: string) => {
-    onUpdate(
-      'diagnoses',
-      structuredDiagnoses.map((d) => (d.id === id ? { ...d, notes } : d))
-    );
-  };
-
-  const setPrimaryDiagnosis = (id: string) => {
-    onUpdate(
-      'diagnoses',
-      structuredDiagnoses.map((d) => ({
-        ...d,
-        type: d.id === id ? 'primary' : d.type === 'primary' ? 'secondary' : d.type,
-      }))
-    );
-  };
-
-  const primaryDiagnosis = structuredDiagnoses.find((d) => d.type === 'primary');
 
   return (
     <div className="space-y-6">
       <StepHeading
-        title="Assessment - Diagnosis"
-        description="Search and add ICD-10 coded diagnoses. Designate primary, secondary, differential, or rule-out."
+        title="Diagnosis"
+        description="What you think it is. The first one you add is the main diagnosis."
       />
 
       <div className="space-y-3">
         <ICD10Autocomplete
-          label="Add Diagnosis"
-          onSelect={(code) =>
-            addDiagnosis(code, structuredDiagnoses.length === 0 ? 'primary' : 'secondary')
-          }
-          placeholder="Search by ICD-10 code or description..."
+          label="Add a diagnosis *"
+          onSelect={(code: ICD10Code) => add(code.code, code.short_description)}
+          onAddText={(text) => add('', text)}
         />
-        {structuredDiagnoses.length > 0 ? (
+        {diagnoses.length > 0 ? (
           <ul aria-label="Diagnoses" className="divide-y border-y">
-            {structuredDiagnoses.map((diagnosis) => (
+            {diagnoses.map((diagnosis) => (
               <DiagnosisRow
                 key={diagnosis.id}
                 diagnosis={diagnosis}
-                onTypeChange={(type) => updateDiagnosisType(diagnosis.id, type)}
-                onSetPrimary={() => setPrimaryDiagnosis(diagnosis.id)}
-                onNotesChange={(notes) => updateDiagnosisNotes(diagnosis.id, notes)}
-                onRemove={() => removeDiagnosis(diagnosis.id)}
+                onTypeChange={(type) => change(diagnosis.id, { type })}
+                onSetPrimary={() => makePrimary(diagnosis.id)}
+                onNotesChange={(notes) => change(diagnosis.id, { notes })}
+                onRemove={() =>
+                  onUpdate('diagnoses', (now) => now.filter((one) => one.id !== diagnosis.id))
+                }
               />
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            No diagnoses added yet. The first one you add is set as primary; you can change this
-            later.
-          </p>
+          <p className="text-sm text-muted-foreground">{NEEDED.diagnosis}</p>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="clinical_reasoning">Clinical Reasoning</Label>
-        <Textarea
-          id="clinical_reasoning"
-          value={data.clinical_reasoning || ''}
-          onChange={(e) => onUpdate('clinical_reasoning', e.target.value)}
-          placeholder="Document your clinical reasoning for the diagnosis, including key findings that support your assessment..."
-          className="min-h-24"
-        />
-      </div>
-
-      {primaryDiagnosis && (
-        <CPTCodeMapper
-          selectedCodes={data.cpt_codes || []}
-          onChange={(codes) => onUpdate('cpt_codes', codes)}
-          diagnosisCode={primaryDiagnosis.icd_code}
-        />
-      )}
-
-      {(legacyProvisional.length > 0 || legacyFinal.length > 0) && (
-        <StepSection title="Legacy Diagnoses (Pre-ICD-10)">
+      {olderNames.length > 0 && (
+        <StepSection title="Diagnoses written before codes were used">
           <ul className="space-y-1 text-sm">
-            {legacyProvisional.map((d: string, i: number) => (
-              <li key={`prov-${i}`}>{d} (Provisional)</li>
-            ))}
-            {legacyFinal.map((d: string, i: number) => (
-              <li key={`final-${i}`}>{d} (Final)</li>
+            {olderNames.map((name) => (
+              <li key={name}>{name}</li>
             ))}
           </ul>
         </StepSection>
@@ -161,7 +118,7 @@ function DiagnosisRow({
   onNotesChange,
   onRemove,
 }: DiagnosisRowProps) {
-  const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
   const noteId = `diagnosis-note-${diagnosis.id}`;
 
   return (
@@ -169,8 +126,8 @@ function DiagnosisRow({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-60">
           <p className="text-sm font-medium">{diagnosis.description}</p>
-          <p className="identifier text-muted-foreground">{diagnosis.icd_code}</p>
-          {diagnosis.notes && draftNote === null && (
+          <p className="identifier text-muted-foreground">{diagnosis.icd_code || 'No code'}</p>
+          {diagnosis.notes && !isNoteOpen && (
             <p className="mt-1 text-sm text-muted-foreground">Note: {diagnosis.notes}</p>
           )}
         </div>
@@ -199,9 +156,10 @@ function DiagnosisRow({
             type="button"
             size="sm"
             variant="ghost"
-            onClick={() => setDraftNote(diagnosis.notes || '')}
+            aria-expanded={isNoteOpen}
+            onClick={() => setIsNoteOpen(!isNoteOpen)}
           >
-            {diagnosis.notes ? 'Edit note' : 'Add note'}
+            {isNoteOpen ? 'Close note' : diagnosis.notes ? 'Edit note' : 'Add note'}
           </Button>
           <Button
             type="button"
@@ -215,30 +173,15 @@ function DiagnosisRow({
         </div>
       </div>
 
-      {draftNote !== null && (
+      {isNoteOpen && (
         <div className="space-y-2">
-          <Label htmlFor={noteId}>Note for this diagnosis</Label>
+          <Label htmlFor={noteId}>Why you think so</Label>
           <Textarea
             id={noteId}
             autoFocus
-            value={draftNote}
-            onChange={(e) => setDraftNote(e.target.value)}
+            value={diagnosis.notes || ''}
+            onChange={(e) => onNotesChange(e.target.value)}
           />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setDraftNote(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                onNotesChange(draftNote);
-                setDraftNote(null);
-              }}
-            >
-              Save Note
-            </Button>
-          </div>
         </div>
       )}
     </li>

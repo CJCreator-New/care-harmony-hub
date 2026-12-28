@@ -97,7 +97,7 @@ governs it.
 ### Stage 2 — Patient registration
 
 - **Receptionist** registers demographics, contacts, insurance and emergency
-  contacts (`PatientRegistrationModal` → `patients`).
+  contacts (`PatientRegistrationForm` → `patients`).
 - The patient may alternatively self-register online (`register-patient`), which
   creates a **Tier-1 unverified** portal identity (ADR-0008).
 

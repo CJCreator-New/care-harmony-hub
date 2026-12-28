@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
-import { StartConsultationModal } from '@/components/consultations/StartConsultationModal';
+import { LatestResults } from '@/components/consultations/LabResults';
 import { EditPatientModal } from '@/components/patients/EditPatientModal';
 import { ageAndSex, formatDay } from '@/components/patients/patientFormat';
 import { PatientTimeline } from '@/components/patients/PatientTimeline';
@@ -22,6 +22,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useGetOrCreateConsultation } from '@/hooks/useConsultations';
 import { usePermissions } from '@/hooks/usePermissions';
 import { usePatientVitalSigns } from '@/hooks/useVitalSigns';
 import { usePatient } from '@/lib/hooks/patients';
@@ -42,7 +43,7 @@ export default function PatientProfilePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const permissions = usePermissions();
-  const [consultationModalOpen, setConsultationModalOpen] = useState(false);
+  const startVisit = useGetOrCreateConsultation();
   const [editModalOpen, setEditModalOpen] = useState(false);
 
   const { data: patient, isError, refetch } = usePatient(id);
@@ -54,6 +55,15 @@ export default function PatientProfilePage() {
 
   const canEditDemographics = permissions.can('patients:write');
   const canCreateConsultation = permissions.can('consultations:write');
+
+  const openVisit = async () => {
+    try {
+      const visit = await startVisit.mutateAsync(id!);
+      navigate(`/consultations/${visit.id}`);
+    } catch {
+      // The hook has said why. The button stays for another try.
+    }
+  };
 
   const back = (
     <Button variant="ghost" size="sm" className="-ml-3 w-fit" onClick={() => navigate(-1)}>
@@ -204,7 +214,7 @@ export default function PatientProfilePage() {
                   </Button>
                 )}
                 {canCreateConsultation && (
-                  <Button onClick={() => setConsultationModalOpen(true)}>
+                  <Button onClick={openVisit} loading={startVisit.isPending}>
                     <Plus />
                     New consultation
                   </Button>
@@ -257,6 +267,7 @@ export default function PatientProfilePage() {
           <TabsList>
             <TabsTrigger value="clinical">Clinical history</TabsTrigger>
             <TabsTrigger value="vitals">Vitals</TabsTrigger>
+            <TabsTrigger value="results">Lab results</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
             <TabsTrigger value="insurance">Insurance</TabsTrigger>
           </TabsList>
@@ -266,6 +277,12 @@ export default function PatientProfilePage() {
           </TabsContent>
 
           <TabsContent value="vitals">{renderVitals()}</TabsContent>
+
+          <TabsContent value="results">
+            <div className="surface p-4">
+              <LatestResults patientId={id!} limit={20} />
+            </div>
+          </TabsContent>
 
           <TabsContent value="documents">
             <EmptyState
@@ -321,10 +338,6 @@ export default function PatientProfilePage() {
         </Tabs>
       </div>
 
-      <StartConsultationModal
-        open={consultationModalOpen}
-        onOpenChange={setConsultationModalOpen}
-      />
       <EditPatientModal open={editModalOpen} onOpenChange={setEditModalOpen} patient={patient} />
     </DashboardLayout>
   );

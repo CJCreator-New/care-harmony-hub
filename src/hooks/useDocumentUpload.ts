@@ -25,40 +25,38 @@ export const useDocumentUpload = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
 
-  const uploadDocument = useCallback(async (
-    file: File,
-    options: UploadOptions
-  ) => {
-    if (!profile?.hospital_id) {
-      toast.error('Hospital not found');
-      return null;
-    }
-
-    const hospitalId = profile.hospital_id;
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${crypto.randomUUID()}.${fileExt}`;
-    const filePath = `${hospitalId}/${options.patientId || 'general'}/${fileName}`;
-
-    setIsUploading(true);
-    setProgress({ loaded: 0, total: file.size, percentage: 0 });
-
-    try {
-      // Upload file to storage
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('documents')
-        .upload(filePath, file, {
-          cacheControl: '3600',
-          upsert: false,
-        });
-
-      if (uploadError) {
-        throw uploadError;
+  /** True once the file and its record are saved. */
+  const uploadDocument = useCallback(
+    async (file: File, options: UploadOptions): Promise<boolean> => {
+      if (!profile?.hospital_id) {
+        toast.error('Hospital not found');
+        return false;
       }
 
-      // Create document record
-      const { data: docData, error: docError } = await supabase
-        .from('documents')
-        .insert({
+      const hospitalId = profile.hospital_id;
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
+      const filePath = `${hospitalId}/${options.patientId || 'general'}/${fileName}`;
+
+      setIsUploading(true);
+      setProgress({ loaded: 0, total: file.size, percentage: 0 });
+
+      try {
+        // Upload file to storage
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('documents')
+          .upload(filePath, file, {
+            cacheControl: '3600',
+            upsert: false,
+          });
+
+        if (uploadError) {
+          throw uploadError;
+        }
+
+        // Not read back: the front desk may add a document but not read one, so asking for the row
+        // would fail although it was saved.
+        const { error: docError } = await supabase.from('documents').insert({
           hospital_id: hospitalId,
           patient_id: options.patientId || null,
           consultation_id: options.consultationId || null,
@@ -72,28 +70,31 @@ export const useDocumentUpload = () => {
           mime_type: file.type,
           is_confidential: options.isConfidential || false,
           tags: options.tags || null,
-        })
-        .select()
-        .single();
+        });
 
-      if (docError) {
-        // Clean up uploaded file if record creation fails
-        await supabase.storage.from('documents').remove([uploadData.path]);
-        throw docError;
+        if (docError) {
+          // Clean up uploaded file if record creation fails
+          await supabase.storage.from('documents').remove([uploadData.path]);
+          throw docError;
+        }
+
+        setProgress({ loaded: file.size, total: file.size, percentage: 100 });
+        toast.success('Document uploaded successfully');
+        return true;
+      } catch (error) {
+        console.error(
+          'Error uploading document:',
+          sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error')
+        );
+        toast.error('Failed to upload document');
+        return false;
+      } finally {
+        setIsUploading(false);
+        setTimeout(() => setProgress(null), 1000);
       }
-
-      setProgress({ loaded: file.size, total: file.size, percentage: 100 });
-      toast.success('Document uploaded successfully');
-      return docData;
-    } catch (error) {
-      console.error('Error uploading document:', sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error'));
-      toast.error('Failed to upload document');
-      return null;
-    } finally {
-      setIsUploading(false);
-      setTimeout(() => setProgress(null), 1000);
-    }
-  }, [profile]);
+    },
+    [profile]
+  );
 
   const getDocumentUrl = useCallback(async (filePath: string) => {
     const { data, error } = await supabase.storage
@@ -110,23 +111,26 @@ export const useDocumentUpload = () => {
 
   const deleteDocument = useCallback(async (documentId: string, filePath: string) => {
     try {
-      // Delete from storage
-      const { error: storageError } = await supabase.storage
-        .from('documents')
-        .remove([filePath]);
-
-      if (storageError) {
-        throw storageError;
-      }
-
-      // Delete record
-      const { error: dbError } = await supabase
+      // The record goes first. Row-level security refuses by deleting nothing, without an error,
+      // and a record must never outlive the file it points to.
+      const { data: deleted, error: dbError } = await supabase
         .from('documents')
         .delete()
-        .eq('id', documentId);
+        .eq('id', documentId)
+        .select('id');
 
-      if (dbError) {
-        throw dbError;
+      if (dbError) throw dbError;
+      if (!deleted?.length) {
+        toast.error(
+          'Document not deleted. Only the person who uploaded it, or an admin, can delete it.'
+        );
+        return false;
+      }
+
+      const { error: storageError } = await supabase.storage.from('documents').remove([filePath]);
+      if (storageError) {
+        // Nobody can open it any more, but the file still takes space.
+        console.error('Document record deleted, file left in storage:', storageError);
       }
 
       toast.success('Document deleted');

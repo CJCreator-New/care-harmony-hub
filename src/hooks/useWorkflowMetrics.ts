@@ -4,12 +4,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { differenceInMinutes, endOfDay, format, startOfDay, subDays } from 'date-fns';
 
 export interface WorkflowMetrics {
-  checkInToNurse: number; // minutes
+  /** Minutes from check-in to the start of the visit. The queue does not record when a nurse starts. */
+  checkInToNurse: number;
   nurseToDoctor: number; // minutes
   consultationDuration: number; // minutes
   labTurnaround: number; // minutes
   prescriptionFill: number; // minutes
-  invoiceGeneration: number; // minutes
   patientThroughput: number; // patients per day
   noShowRate: number; // percentage
   /** Timed records behind each average. An average of 0 with 0 records means nothing was timed. */
@@ -56,7 +56,7 @@ export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
       const start = dateRange?.start || startOfDay(subDays(referencePoint, 6));
       const end = dateRange?.end || endOfDay(referencePoint);
 
-      // Check-in to Nurse (queue entry to vitals recorded)
+      // Check-in to the start of the visit
       const { data: checkInData, error: checkInError } = await supabase
         .from('patient_queue')
         .select('check_in_time, service_start_time, patient_id')
@@ -157,7 +157,6 @@ export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
         consultationDuration: average(consultTimes),
         labTurnaround: average(labTimes),
         prescriptionFill: average(fillTimes),
-        invoiceGeneration: 5, // Mock - implement when billing timestamps added
         patientThroughput,
         noShowRate,
         timedRecords: {
@@ -177,20 +176,15 @@ export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
 export function useWorkflowStages() {
   const { data: metrics } = useWorkflowMetrics();
 
+  // Nurse to doctor is left out: a consultation is created when the doctor starts it, so that time
+  // is always close to 0 and says nothing about waiting.
   const stages: WorkflowStageTime[] = [
     {
-      stage: 'Check-in to Nurse',
+      stage: 'Check-in to being seen',
       avgTime: metrics?.checkInToNurse || 0,
       target: 10,
       status: getStatus(metrics?.checkInToNurse || 0, 10),
       timedRecords: metrics?.timedRecords.checkInToNurse ?? 0,
-    },
-    {
-      stage: 'Nurse to Doctor',
-      avgTime: metrics?.nurseToDoctor || 0,
-      target: 20,
-      status: getStatus(metrics?.nurseToDoctor || 0, 20),
-      timedRecords: metrics?.timedRecords.nurseToDoctor ?? 0,
     },
     {
       stage: 'Consultation',

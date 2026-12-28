@@ -229,16 +229,16 @@ const { data: patients } = useQuery({
 
 ### Key Hooks (Data Access Layer)
 
-| Feature           | Hooks                                                                              |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| **Patients**      | `usePatients()`, `usePatientDetails()`, `usePatientMedicalHistory()`               |
-| **Appointments**  | `useAppointments()`, `useAvailableSlots()`, `useQueueManagement()`                 |
-| **Prescriptions** | `usePrescriptions()`, `usePrescriptionApprovalWorkflow()`, `useDrugInteractions()` |
-| **Lab**           | `useLaboratory()`, `useLabOrder()`, `useCriticalValues()`, `useLabResults()`       |
-| **Pharmacy**      | `usePharmacyInventory()`, `useDispensing()`, `useDrugInteractionChecker()`         |
-| **Billing**       | `useBilling()`, `useInsuranceClaims()`, `usePaymentPlans()`                        |
-| **Workflow**      | `useWorkflowOrchestrator()`, `useDischargeWorkflow()`, `useApprovalChains()`       |
-| **Analytics**     | `useClinicalMetrics()`, `useDashboardMetrics()`, `useAdvancedAnalytics()`          |
+| Feature           | Hooks                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| **Patients**      | `usePatients()`, `usePatientDetails()`, `usePatientMedicalHistory()`                    |
+| **Appointments**  | `useAppointments()`, `useAvailableSlots()`, `useQueueManagement()`                      |
+| **Prescriptions** | `usePrescriptions()`, `usePrescriptionApprovalWorkflow()`, `useDrugInteractions()`      |
+| **Lab**           | `useLaboratory()`, `useLabOrder()`, `useCriticalValues()`, `useLabResults()`            |
+| **Pharmacy**      | `usePharmacyInventory()`, `useDispensing()`, `useDrugInteractionChecker()`              |
+| **Billing**       | `useBilling()`, `useInsuranceClaims()`, `usePaymentPlans()`                             |
+| **Workflow**      | `useWorkflowOrchestrator()`, `useMyTasks()`, `useDischarges()`, `useDischargeActions()` |
+| **Analytics**     | `useClinicalMetrics()`, `useDashboardMetrics()`, `useAdvancedAnalytics()`               |
 
 ---
 
@@ -590,10 +590,9 @@ tests/e2e/
 │   └── patient/        # 50+ tests: portal, self-service
 │
 ├── workflows/          # Cross-role workflows
-│   ├── prescription-workflow.spec.ts       # Dr → Pharmacy → Patient
-│   ├── lab-order-workflow.spec.ts          # Dr → Lab → Results
-│   ├── appointment-workflow.spec.ts        # Reception → Appointment
-│   └── discharge-workflow.spec.ts          # Multi-step discharge
+│   ├── clinical-chain.spec.ts              # Reception → Nurse → Dr → Lab → Pharmacy → Portal
+│   ├── critical-path.spec.ts               # Hand-offs, role limits, session expiry
+│   └── cross-role-data.spec.ts             # What each role sees of another role's work
 │
 └── critical/           # Patient-safety critical paths
     ├── medication-safety.spec.ts           # No drug interactions

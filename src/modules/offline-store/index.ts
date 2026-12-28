@@ -41,6 +41,7 @@ export {
 } from './lib/syncStore';
 export { OFFLINE_DB_NAME, createIndexedDbOfflineAdapter } from './adapters/indexedDb';
 export { createMemoryOfflineAdapter } from './adapters/memory';
+export { toLiveVitalsRow } from './lib/liveVitals';
 export { ALL_LEGACY_KEYS as LEGACY_OFFLINE_STORAGE_KEYS } from './lib/legacy';
 export {
   OFFLINE_QUEUE_ALLOWED_TABLES,

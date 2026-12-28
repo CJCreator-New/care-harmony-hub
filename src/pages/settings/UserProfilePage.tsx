@@ -1,9 +1,19 @@
 import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMfaAssurance } from '@/lib/hooks/auth/useMfaAssurance';
 import { removeTotpFactor } from '@/lib/auth/mfa';
+import { BackupCodes } from '@/components/auth/BackupCodes';
+import { countBackupCodes } from '@/components/auth/backupCodes';
 import { TwoFactorSetupModal } from '@/components/auth/TwoFactorSetupModal';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
@@ -17,10 +27,22 @@ export function UserProfilePage() {
   const { profile, hospital, primaryRole } = useAuth();
   const { assurance, mandatory, refresh } = useMfaAssurance();
   const [showTwoFactorSetup, setShowTwoFactorSetup] = useState(false);
+  const [showBackupCodes, setShowBackupCodes] = useState(false);
   const [isDisabling, setIsDisabling] = useState(false);
+  const queryClient = useQueryClient();
   // Status comes from Supabase Auth MFA, not the legacy profiles.two_factor_enabled flag.
   const totpFactorId = assurance.status === 'ready' ? assurance.verifiedTotpFactorId : null;
   const twoFactorEnabled = totpFactorId !== null;
+  const codesKey = ['backup-codes-left', profile?.user_id];
+  const { data: codesLeft } = useQuery({
+    queryKey: codesKey,
+    queryFn: countBackupCodes,
+    enabled: twoFactorEnabled,
+  });
+  const closeBackupCodes = () => {
+    setShowBackupCodes(false);
+    void queryClient.invalidateQueries({ queryKey: codesKey });
+  };
 
   const handleDisable2FA = async () => {
     if (!totpFactorId || mandatory) return;
@@ -130,6 +152,28 @@ export function UserProfilePage() {
             )}
           </div>
 
+          {twoFactorEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="min-w-0 flex-1 basis-60 space-y-1">
+                <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  Backup codes
+                  {typeof codesLeft === 'number' && (
+                    <Badge variant={codesLeft > 2 ? 'secondary' : 'warning'}>
+                      {codesLeft === 0 ? 'None left' : `${codesLeft} left`}
+                    </Badge>
+                  )}
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  They let you sign in if you lose your phone. When you make new codes, the old ones
+                  stop working.
+                </p>
+              </div>
+              <Button variant="outline" onClick={() => setShowBackupCodes(true)}>
+                Make new codes
+              </Button>
+            </div>
+          )}
+
           <div className="space-y-1 p-4">
             <h3 className="text-sm font-medium">Password</h3>
             <p className="text-sm text-muted-foreground">
@@ -137,6 +181,22 @@ export function UserProfilePage() {
             </p>
           </div>
         </section>
+
+        <Dialog open={showBackupCodes} onOpenChange={(open) => !open && closeBackupCodes()}>
+          <DialogContent
+            className="max-w-md"
+            onInteractOutside={(event) => event.preventDefault()}
+            onEscapeKeyDown={(event) => event.preventDefault()}
+          >
+            <DialogHeader>
+              <DialogTitle>New backup codes</DialogTitle>
+              <DialogDescription>
+                Once the new codes appear, the old ones no longer work.
+              </DialogDescription>
+            </DialogHeader>
+            {showBackupCodes && <BackupCodes onDone={closeBackupCodes} />}
+          </DialogContent>
+        </Dialog>
 
         <TwoFactorSetupModal
           open={showTwoFactorSetup}

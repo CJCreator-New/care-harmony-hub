@@ -82,22 +82,22 @@ const safetyPanel = (page: Page) =>
   page.getByRole('region', { name: 'Medication safety checks' }).first();
 /** The open step. The stepper writes "Step 4 of 5" only on narrow screens. */
 const treatmentStep = (page: Page) =>
-  page.getByRole('region', { name: 'Treatment Plan', exact: true });
+  page.getByRole('region', { name: 'Treatment plan', exact: true });
 const blockToast = (page: Page) =>
   page.locator('[data-sonner-toast]').filter({ hasText: /Cannot continue:/ });
 
 async function openTreatmentPlan(page: Page, e: StagingEnv): Promise<void> {
   await page.goto(`/consultations/${e.consultationId}`);
-  await expect(page.getByRole('heading', { name: 'Consultation Workflow' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Consultation', exact: true })).toBeVisible({
     timeout: 45_000,
   });
   await expect(
-    page.getByText('Finalized Record'),
+    page.getByText('Finalized record'),
     'E2E_STAGING_CONSULTATION_ID must be an in-progress (not completed) consultation'
   ).toHaveCount(0);
 
   if (!(await treatmentStep(page).isVisible())) {
-    const stepButton = page.getByRole('button', { name: /^Treatment Plan/ });
+    const stepButton = page.getByRole('button', { name: /Treatment plan/ });
     await expect(
       stepButton,
       'E2E_STAGING_CONSULTATION_ID must have reached step 4 (Treatment Plan) or later'
@@ -105,7 +105,7 @@ async function openTreatmentPlan(page: Page, e: StagingEnv): Promise<void> {
     await stepButton.click();
   }
   await expect(treatmentStep(page)).toBeVisible();
-  await expect(page.getByText('Define prescriptions, lab orders, and referrals')).toBeVisible();
+  await expect(page.getByText('Your advice, medicines, lab tests and referrals.')).toBeVisible();
 
   // Next is gated on a non-empty plan before the safety gate runs.
   const plan = page.locator('#treatment_plan');
@@ -484,7 +484,7 @@ test.describe('S0-07 NEWS2 parity nurse -> doctor @staging @clinical @s0-07', ()
       doctor.net.assertNoProductionTraffic();
       const dp = doctor.page;
       await dp.goto(`/consultations/${env.consultationId}`);
-      await expect(dp.getByRole('heading', { name: 'Consultation Workflow' })).toBeVisible({
+      await expect(dp.getByRole('heading', { name: 'Consultation', exact: true })).toBeVisible({
         timeout: 45_000,
       });
       expect(doctor.net.hits('inject-nurse-vitals').length).toBeGreaterThan(0);

@@ -17,6 +17,7 @@ import { biometricAuthManager } from '@/utils/biometricAuth';
 import { useSessionTimeout } from '@/lib/hooks/auth';
 import { setUser as setSentryUser, clearUser as clearSentryUser } from '@/lib/monitoring/sentry';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
+import { sendUnsentWork } from '@/lib/session/unsentWork';
 import { purgeClientState } from '@/lib/security/purgeClientState';
 import { getEdgeFunctionErrorMessage } from '@/lib/onboarding/edgeFunctionError';
 
@@ -328,6 +329,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const userId = user?.id ?? null;
+
+    // The purge below deletes readings that are only on this device. Sending them needs the session.
+    await sendUnsentWork();
 
     // Hide PHI immediately; the network calls below can take a while offline.
     resetAuthState();

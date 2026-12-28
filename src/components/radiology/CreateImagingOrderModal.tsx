@@ -1,31 +1,20 @@
-/**
- * CreateImagingOrderModal.tsx
- * Diagnostic Imaging Order Entry Modal
- *
- * Implements:
- * - Modality routing (X-Ray, CT, MRI, Ultrasound, Mammography)
- * - Anatomical region and laterality specification
- * - Contrast protocol assignment
- * - Clinical indication with diagnostic suggestions
- */
-
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Field } from '@/components/inventory/Field';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { ChoiceGroup } from '@/components/lab/ChoiceGroup';
+import { NotSaved } from '@/components/lab/OrderDialog';
+import { PatientFacts, PatientSearch } from '@/components/patients/PatientSearch';
+import { fullName } from '@/components/patients/patientFormat';
 import { Button } from '@/components/ui/button';
-import { Combobox } from '@/components/ui/combobox';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from '@/components/ui/dialog';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -34,259 +23,199 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { usePatients } from '@/lib/hooks/patients';
-import { useRadiologyOrders } from '@/hooks/useRadiologyOrders';
-import {
-  ImagingModality,
-  ContrastProtocol,
+import { useCreateImagingOrder } from '@/hooks/useRadiologyOrders';
+import type { Patient } from '@/lib/hooks/patients';
+import type {
   AnatomicalRegion,
-  MODALITY_CONFIGS,
+  ContrastProtocol,
+  ImagingModality,
 } from '@/lib/clinical/radiologyWorkflowRules';
+import {
+  CONTRAST_LABEL,
+  MODALITY_LABEL,
+  needsSide,
+  optionsOf,
+  REGION_LABEL,
+  SIDES,
+  usesContrast,
+  type Side,
+} from './imaging';
 
-interface CreateImagingOrderModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  preselectedPatientId?: string;
-}
+const PRIORITIES = [
+  { value: 'normal', label: 'Routine' },
+  { value: 'urgent', label: 'Urgent' },
+] as const;
 
-const COMMON_INDICATIONS = [
-  'Rule out acute pulmonary infiltrate / consolidation',
-  'Suspected acute intracranial hemorrhage / stroke protocol',
-  'RLQ acute abdominal pain / rule out appendicitis',
-  'Trauma workup / acute spinal injury',
-  'Severe pleuritic chest pain / rule out pulmonary embolism',
-  'Suspected bone fracture following fall',
-];
-
-export function CreateImagingOrderModal({
-  open,
-  onOpenChange,
-  preselectedPatientId,
-}: CreateImagingOrderModalProps) {
-  const { data: patientsData, isLoading: patientsLoading, isError: patientsError } = usePatients();
-  const patientsList = patientsData?.patients || [];
-  const { createImagingOrder } = useRadiologyOrders();
-
-  const [patientId, setPatientId] = useState<string>(preselectedPatientId || '');
-  const [modality, setModality] = useState<ImagingModality>('xray');
-  const [region, setRegion] = useState<AnatomicalRegion>('chest');
-  const [laterality, setLaterality] = useState<string>('Axial / Bilateral');
-  const [contrastProtocol, setContrastProtocol] = useState<ContrastProtocol>('none');
+function OrderForm({ onClose }: { onClose: () => void }) {
+  const createOrder = useCreateImagingOrder();
+  const [term, setTerm] = useState('');
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [modality, setModality] = useState<ImagingModality | ''>('');
+  const [region, setRegion] = useState<AnatomicalRegion | ''>('');
+  const [side, setSide] = useState<Side | ''>('');
+  const [contrast, setContrast] = useState<ContrastProtocol | ''>('');
   const [priority, setPriority] = useState<'normal' | 'urgent'>('normal');
-  const [clinicalIndication, setClinicalIndication] = useState<string>('');
+  const [reason, setReason] = useState('');
 
-  useEffect(() => {
-    if (preselectedPatientId) {
-      setPatientId(preselectedPatientId);
-    }
-  }, [preselectedPatientId]);
+  const asksRegion = !!modality && modality !== 'mammography';
+  const asksSide = needsSide(modality, region);
+  const asksContrast = usesContrast(modality);
+  const open = [
+    !patient && 'patient',
+    !modality && 'type of scan',
+    asksRegion && !region && 'part of the body',
+    asksSide && !side && 'side',
+    asksContrast && !contrast && 'contrast',
+    !reason.trim() && 'reason',
+  ].filter((question): question is string => !!question);
 
-  const config = MODALITY_CONFIGS[modality];
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!patientId) {
-      toast.error('Choose a patient');
-      return;
-    }
-    if (!clinicalIndication.trim()) {
-      toast.error('Clinical indication / reason for study is required');
-      return;
-    }
-
-    createImagingOrder.mutate(
+  const send = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (open.length > 0 || !patient || !modality) return;
+    createOrder.mutate(
       {
-        patientId,
+        patientId: patient.id,
         modality,
-        anatomicalRegion: region,
-        laterality,
-        contrastProtocol,
-        clinicalIndication: clinicalIndication.trim(),
+        anatomicalRegion: (asksRegion && region) || null,
+        laterality: (asksSide && side) || null,
+        contrastProtocol: (asksContrast && contrast) || 'none',
+        clinicalIndication: reason,
         priority,
       },
       {
-        onSuccess: () => {
-          onOpenChange(false);
-          setClinicalIndication('');
-          setContrastProtocol('none');
+        onSuccess: (order) => {
+          toast.success(`${order.test_name} ordered for ${fullName(patient)}.`, {
+            description: 'It is on the radiology worklist now.',
+          });
+          onClose();
         },
       }
     );
   };
 
   return (
+    <form onSubmit={send} className="contents">
+      <section aria-label="Patient" className="space-y-2">
+        <p className="text-sm font-medium">Patient *</p>
+        {patient ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+            <div className="min-w-0">
+              <p className="break-words font-medium">{fullName(patient)}</p>
+              <PatientFacts patient={patient} />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              aria-label="Change patient"
+              onClick={() => setPatient(null)}
+            >
+              Change
+            </Button>
+          </div>
+        ) : (
+          <PatientSearch term={term} onTermChange={setTerm} onChoose={setPatient} />
+        )}
+      </section>
+
+      <ChoiceGroup
+        label="Type of scan *"
+        columns={3}
+        value={modality}
+        onValueChange={setModality}
+        options={optionsOf(MODALITY_LABEL)}
+      />
+      {asksRegion && (
+        <Field id="img-region" label="Part of the body *">
+          <Select value={region} onValueChange={(value) => setRegion(value as AnatomicalRegion)}>
+            <SelectTrigger id="img-region">
+              <SelectValue placeholder="Choose the part of the body" />
+            </SelectTrigger>
+            <SelectContent>
+              {optionsOf(REGION_LABEL).map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {asksSide && (
+        <ChoiceGroup
+          label="Side *"
+          columns={3}
+          value={side}
+          onValueChange={setSide}
+          options={SIDES.map((value) => ({ value, label: value }))}
+        />
+      )}
+      {asksContrast && (
+        <ChoiceGroup
+          label="Contrast *"
+          columns={2}
+          value={contrast}
+          onValueChange={setContrast}
+          options={optionsOf(CONTRAST_LABEL)}
+        />
+      )}
+      <Field id="img-reason" label="Reason for the scan *">
+        <Textarea
+          id="img-reason"
+          rows={3}
+          placeholder="What you want to know, and what you have found so far"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </Field>
+      <ChoiceGroup
+        label="How soon?"
+        columns={2}
+        value={priority}
+        onValueChange={setPriority}
+        options={PRIORITIES}
+      />
+
+      <NotSaved error={createOrder.error} />
+      <DialogFooter className="sm:items-center">
+        {open.length > 0 && (
+          <p id="img-open" className="text-sm text-muted-foreground sm:mr-auto">
+            Still to fill in: {open.join(', ')}.
+          </p>
+        )}
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={open.length > 0}
+          aria-describedby={open.length > 0 ? 'img-open' : undefined}
+          loading={createOrder.isPending}
+        >
+          Order scan
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+interface CreateImagingOrderModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+/** The form is made anew each time it opens, so no patient or region is left from the last order. */
+export function CreateImagingOrderModal({ open, onOpenChange }: CreateImagingOrderModalProps) {
+  return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Order imaging study</DialogTitle>
-          <DialogDescription>The study goes to the radiology worklist.</DialogDescription>
+          <DialogTitle>Order a scan</DialogTitle>
+          <DialogDescription>
+            Radiology sees it at once and checks the patient before the scan.
+          </DialogDescription>
         </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Field
-            id="img-patient"
-            label="Patient *"
-            error={
-              patientsError ? 'Patients could not be loaded. Close this and try again.' : undefined
-            }
-          >
-            <Combobox
-              id="img-patient"
-              value={patientId}
-              onValueChange={setPatientId}
-              options={patientsList.map((p) => ({
-                value: p.id,
-                label: `${p.first_name} ${p.last_name}`,
-                detail: p.mrn,
-              }))}
-              placeholder={patientsLoading ? 'Loading patients' : 'Choose a patient'}
-              searchPlaceholder="Name or MRN"
-              aria-required
-              aria-busy={patientsLoading}
-              aria-invalid={patientsError}
-              aria-describedby={patientsError ? 'img-patient-error' : undefined}
-            />
-          </Field>
-
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Imaging modality *</legend>
-            <RadioGroup
-              value={modality}
-              onValueChange={(value) => setModality(value as ImagingModality)}
-              className="grid gap-2 sm:grid-cols-2"
-            >
-              {(Object.keys(MODALITY_CONFIGS) as ImagingModality[]).map((key) => {
-                const mod = MODALITY_CONFIGS[key];
-                return (
-                  <label
-                    key={key}
-                    htmlFor={`img-modality-${key}`}
-                    className="flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm hover:bg-accent has-[[data-state=checked]]:border-primary"
-                  >
-                    <RadioGroupItem id={`img-modality-${key}`} value={key} className="mt-0.5" />
-                    <span className="min-w-0">
-                      <span className="font-medium">{mod.name}</span>
-                      {mod.isIonizing && (
-                        <span className="block">
-                          <Badge variant="warning">Ionizing</Badge>
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                );
-              })}
-            </RadioGroup>
-          </fieldset>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="img-region" label="Anatomical region *">
-              <Select value={region} onValueChange={(v) => setRegion(v as AnatomicalRegion)}>
-                <SelectTrigger id="img-region">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="chest">Chest / Thorax</SelectItem>
-                  <SelectItem value="abdomen_pelvis">Abdomen & Pelvis</SelectItem>
-                  <SelectItem value="brain_head">Brain / Head</SelectItem>
-                  <SelectItem value="spine_cervical">Cervical Spine</SelectItem>
-                  <SelectItem value="spine_lumbar">Lumbar Spine</SelectItem>
-                  <SelectItem value="extremity_upper">Upper Extremity</SelectItem>
-                  <SelectItem value="extremity_lower">Lower Extremity</SelectItem>
-                  <SelectItem value="neck">Neck Soft Tissues</SelectItem>
-                  <SelectItem value="cardiac">Cardiac</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="img-laterality" label="Laterality">
-              <Select value={laterality} onValueChange={setLaterality}>
-                <SelectTrigger id="img-laterality">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Axial / Bilateral">Axial / Bilateral</SelectItem>
-                  <SelectItem value="Left">Left</SelectItem>
-                  <SelectItem value="Right">Right</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="img-contrast" label="Contrast protocol">
-              <Select
-                value={contrastProtocol}
-                onValueChange={(v) => setContrastProtocol(v as ContrastProtocol)}
-              >
-                <SelectTrigger id="img-contrast">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Non-Contrast (Plain)</SelectItem>
-                  <SelectItem value="iv_contrast">IV Contrast Only</SelectItem>
-                  <SelectItem value="oral_contrast">Oral Contrast Only</SelectItem>
-                  <SelectItem value="iv_oral">IV + Oral Contrast</SelectItem>
-                  <SelectItem value="triple_phase">Triple-Phase / Angiogram</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id="img-priority" label="Priority">
-              <Select value={priority} onValueChange={(v) => setPriority(v as 'normal' | 'urgent')}>
-                <SelectTrigger id="img-priority">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="normal">Routine / Normal</SelectItem>
-                  <SelectItem value="urgent">Urgent / Stat</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-
-          {contrastProtocol !== 'none' && config.requiresRenalScreeningForContrast && (
-            <Alert variant="info">
-              <AlertDescription>
-                Technician will verify recent renal function (eGFR/Creatinine) during pre-scan
-                safety gate to prevent CIN.
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <Field id="img-indication" label="Clinical indication / reason for study *">
-            <Textarea
-              id="img-indication"
-              placeholder="e.g. 54yo M with sudden onset severe pleuritic chest pain and dyspnea, D-dimer elevated..."
-              value={clinicalIndication}
-              onChange={(e) => setClinicalIndication(e.target.value)}
-              rows={3}
-              required
-            />
-            <div role="group" aria-label="Indication templates" className="flex flex-wrap gap-2">
-              {COMMON_INDICATIONS.slice(0, 3).map((template) => (
-                <Button
-                  key={template}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-auto min-h-9 whitespace-normal text-left"
-                  onClick={() => setClinicalIndication(template)}
-                >
-                  {template}
-                </Button>
-              ))}
-            </div>
-          </Field>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={!patientId || !clinicalIndication.trim()}
-              loading={createImagingOrder.isPending}
-            >
-              Send imaging order
-            </Button>
-          </DialogFooter>
-        </form>
+        <OrderForm onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );

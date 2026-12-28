@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { liveSchema, schemaProblems } from './schema';
+import { liveSchema, schemaProblems, selectProblems } from './schema';
 
 export interface Drift {
   /** Repo-relative file, with no line number, so that a list of known cases stays stable. */
@@ -56,27 +56,6 @@ function unwrap(node: ts.Node): ts.Node {
     ts.isSatisfiesExpression(node)
     ? unwrap(node.expression)
     : node;
-}
-
-/** Columns of a PostgREST select, leaving out embedded tables, `*` and casts. */
-function selectedColumns(select: string): string[] {
-  let depth = 0;
-  let top = '';
-  for (const char of select) {
-    if (char === '(') depth += 1;
-    if (depth === 0) top += char;
-    if (char === ')') {
-      depth -= 1;
-      top += '()';
-    }
-  }
-  return top
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part && part !== '*' && !part.includes('()') && !part.includes('!'))
-    .map((part) => part.split('::')[0].split('->')[0])
-    .map((part) => (part.includes(':') ? part.slice(part.indexOf(':') + 1) : part).trim())
-    .filter((part) => /^[a-z_0-9]+$/.test(part));
 }
 
 export function scanForDrift(root: string, dirs: string[]): Drift[] {
@@ -150,9 +129,8 @@ export function scanForDrift(root: string, dirs: string[]): Drift[] {
           if (table && shape) {
             const isMissing = (column: string) => !shape.columns.has(column);
             if (method === 'select') {
-              for (const column of selectedColumns(text(argument) ?? '').filter(isMissing)) {
-                report(node.expression.name, `${table}.${column}: no such column`);
-              }
+              for (const problem of selectProblems(table, text(argument) ?? '*'))
+                report(node.expression.name, problem);
             } else if (FILTERS.has(method)) {
               const column = text(argument);
               if (column && /^[a-z_0-9]+$/.test(column) && isMissing(column)) {

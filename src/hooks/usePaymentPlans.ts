@@ -1,190 +1,145 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
-import { toast } from 'sonner';
-import { addWeeks, addMonths } from 'date-fns';
+import { addMonths, addWeeks, differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-interface PaymentPlan {
+import { useAuth } from '@/contexts/AuthContext';
+import { balanceOf, NOW_OR_NEVER, requireConnection, type Invoice } from '@/hooks/useBilling';
+import { supabase } from '@/integrations/supabase/client';
+import { toMoney } from '@/lib/clinical/billingMath';
+import { hasPermission } from '@/lib/permissions';
+
+export type Frequency = 'weekly' | 'bi_weekly' | 'monthly';
+
+export const FREQUENCIES: { value: Frequency; label: string }[] = [
+  { value: 'weekly', label: 'Every week' },
+  { value: 'bi_weekly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Every month' },
+];
+
+export interface PaymentPlan {
   id: string;
-  hospital_id: string;
   patient_id: string;
   invoice_id: string | null;
   total_amount: number;
-  down_payment: number | null;
   remaining_balance: number;
   installment_amount: number;
   installment_frequency: string;
   total_installments: number;
-  paid_installments: number | null;
-  next_due_date: string | null;
   status: string;
-  notes: string | null;
-  created_by: string | null;
   created_at: string;
-  updated_at: string;
-  patient?: {
-    first_name: string;
-    last_name: string;
-    mrn: string;
+  patient: { first_name: string; last_name: string; mrn: string } | null;
+  invoice: Pick<Invoice, 'id' | 'invoice_number' | 'total' | 'paid_amount' | 'status'> | null;
+}
+
+/** Rounded up to a paisa, so that the instalments never add up to less than the balance. */
+export const instalmentOf = (balance: number, count: number) =>
+  Math.ceil(toMoney(balance * 100) / count - 1e-6) / 100;
+
+export const dueDateOf = (start: Date, frequency: string, instalment: number) =>
+  frequency === 'monthly'
+    ? addMonths(start, instalment)
+    : addWeeks(start, instalment * (frequency === 'bi_weekly' ? 2 : 1));
+
+/**
+ * Where a plan stands. The payments on its invoice decide that, so money taken at any desk counts
+ * and nothing has to be entered twice.
+ */
+export function planProgress(plan: PaymentPlan, today = new Date()) {
+  // Older plans kept their own count of what was collected. That money is not in `payments`.
+  const collectedInPlan = toMoney(plan.total_amount - plan.remaining_balance);
+  if (!plan.invoice)
+    return {
+      remaining: plan.remaining_balance,
+      paidInstalments: null,
+      nextDue: null,
+      daysOverdue: 0,
+      isOver: plan.status !== 'active' || plan.remaining_balance <= 0,
+      notOnInvoice: Math.max(0, collectedInPlan),
+    };
+
+  const remaining = Math.min(balanceOf(plan.invoice), plan.total_amount);
+  const paid = toMoney(plan.total_amount - remaining);
+  const isOver = remaining === 0 || plan.status === 'cancelled';
+  const paidInstalments =
+    remaining === 0
+      ? plan.total_installments
+      : Math.min(plan.total_installments - 1, Math.floor(paid / plan.installment_amount + 1e-6));
+  const nextDue = isOver
+    ? null
+    : dueDateOf(parseISO(plan.created_at), plan.installment_frequency, paidInstalments + 1);
+  return {
+    remaining,
+    paidInstalments,
+    nextDue,
+    daysOverdue: nextDue ? Math.max(0, differenceInCalendarDays(today, nextDue)) : 0,
+    isOver,
+    notOnInvoice: Math.max(0, toMoney(collectedInPlan - paid)),
   };
 }
 
-export const usePaymentPlans = () => {
-  const { profile } = useAuth();
-  const hospitalId = profile?.hospital_id;
-  const queryClient = useQueryClient();
+export function usePaymentPlans() {
+  const { hospital } = useAuth();
 
-  const { data: paymentPlans, isLoading, isError: plansError, refetch: refetchPlans } = useQuery({
-    queryKey: ['payment-plans', hospitalId],
+  return useQuery({
+    queryKey: ['payment-plans', hospital?.id],
     queryFn: async () => {
-      if (!hospitalId) return [];
-      
       const { data, error } = await supabase
         .from('payment_plans')
-        .select(`
-          *,
-          patient:patients(first_name, last_name, mrn)
-        `)
-        .eq('hospital_id', hospitalId)
+        .select(
+          '*, patient:patients(first_name, last_name, mrn), invoice:invoices(id, invoice_number, total, paid_amount, status)'
+        )
+        .eq('hospital_id', hospital!.id)
         .order('created_at', { ascending: false });
-
       if (error) throw error;
       return data as PaymentPlan[];
     },
-    enabled: !!hospitalId,
+    enabled: !!hospital?.id,
   });
+}
 
-  const createPaymentPlan = useMutation({
+export function useCreatePaymentPlan() {
+  const { hospital, profile, primaryRole } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    ...NOW_OR_NEVER,
     mutationFn: async (plan: {
-      patient_id: string;
-      invoice_id?: string;
-      total_amount: number;
-      down_payment?: number;
-      installment_amount: number;
-      installment_frequency: 'weekly' | 'bi_weekly' | 'monthly';
-      total_installments: number;
+      patientId: string;
+      invoice: Pick<Invoice, 'id' | 'total' | 'paid_amount' | 'status'>;
+      frequency: Frequency;
+      count: number;
       notes?: string;
     }) => {
-      if (!hospitalId || !profile) throw new Error('No hospital or profile');
-      
-      const downPayment = plan.down_payment || 0;
-      const remainingBalance = plan.total_amount - downPayment;
-      
-      // Calculate next due date based on frequency
-      const now = new Date();
-      let nextDueDate: Date;
-      switch (plan.installment_frequency) {
-        case 'weekly':
-          nextDueDate = addWeeks(now, 1);
-          break;
-        case 'bi_weekly':
-          nextDueDate = addWeeks(now, 2);
-          break;
-        case 'monthly':
-        default:
-          nextDueDate = addMonths(now, 1);
-          break;
-      }
+      if (!hasPermission(primaryRole ?? undefined, 'billing:write'))
+        throw new Error('You do not have permission to set up a payment plan.');
+      requireConnection();
+      if (!hospital?.id) throw new Error('No hospital context');
 
-      const { data, error } = await supabase
+      const { data: existing, error: readError } = await supabase
         .from('payment_plans')
-        .insert({
-          ...plan,
-          hospital_id: hospitalId,
-          remaining_balance: remainingBalance,
-          next_due_date: nextDueDate.toISOString().split('T')[0],
-          created_by: profile.id,
-          paid_installments: downPayment > 0 ? 1 : 0,
-        })
-        .select()
-        .single();
+        .select('id')
+        .eq('invoice_id', plan.invoice.id)
+        .eq('status', 'active')
+        .limit(1);
+      if (readError) throw readError;
+      if (existing.length > 0) throw new Error('This invoice already has a payment plan.');
 
+      const balance = balanceOf(plan.invoice);
+      const { error } = await supabase.from('payment_plans').insert({
+        hospital_id: hospital.id,
+        patient_id: plan.patientId,
+        invoice_id: plan.invoice.id,
+        total_amount: balance,
+        remaining_balance: balance,
+        installment_amount: instalmentOf(balance, plan.count),
+        installment_frequency: plan.frequency,
+        total_installments: plan.count,
+        paid_installments: 0,
+        next_due_date: format(dueDateOf(new Date(), plan.frequency, 1), 'yyyy-MM-dd'),
+        notes: plan.notes,
+        created_by: profile?.id,
+      });
       if (error) throw error;
-      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payment-plans'] });
-      toast.success('Payment plan created');
-    },
-    onError: (error) => {
-      toast.error('Failed to create payment plan: ' + error.message);
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['payment-plans'] }),
   });
-
-  const recordPayment = useMutation({
-    mutationFn: async ({ planId, amount }: { planId: string; amount: number }) => {
-      // Get current plan
-      const { data: plan, error: fetchError } = await supabase
-        .from('payment_plans')
-        .select('*')
-        .eq('id', planId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      const newRemainingBalance = plan.remaining_balance - amount;
-      const newPaidInstallments = (plan.paid_installments || 0) + 1;
-      const isCompleted = newRemainingBalance <= 0 || newPaidInstallments >= plan.total_installments;
-
-      // Calculate next due date
-      let nextDueDate: Date | null = null;
-      if (!isCompleted && plan.next_due_date) {
-        const currentDueDate = new Date(plan.next_due_date);
-        switch (plan.installment_frequency) {
-          case 'weekly':
-            nextDueDate = addWeeks(currentDueDate, 1);
-            break;
-          case 'bi_weekly':
-            nextDueDate = addWeeks(currentDueDate, 2);
-            break;
-          case 'monthly':
-          default:
-            nextDueDate = addMonths(currentDueDate, 1);
-            break;
-        }
-      }
-
-      const { data, error } = await supabase
-        .from('payment_plans')
-        .update({
-          remaining_balance: Math.max(0, newRemainingBalance),
-          paid_installments: newPaidInstallments,
-          next_due_date: nextDueDate ? nextDueDate.toISOString().split('T')[0] : null,
-          status: isCompleted ? 'completed' : 'active',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', planId)
-        .select()
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payment-plans'] });
-      toast.success('Payment recorded');
-    },
-    onError: (error) => {
-      toast.error('Failed to record payment: ' + error.message);
-    },
-  });
-
-  const activePlans = paymentPlans?.filter(p => p.status === 'active') || [];
-  const completedPlans = paymentPlans?.filter(p => p.status === 'completed') || [];
-  const defaultedPlans = paymentPlans?.filter(p => p.status === 'defaulted') || [];
-
-  const totalOutstanding = activePlans.reduce((sum, p) => sum + p.remaining_balance, 0);
-
-  return {
-    paymentPlans,
-    activePlans,
-    completedPlans,
-    defaultedPlans,
-    totalOutstanding,
-    isLoading,
-    plansError,
-    refetchPlans,
-    createPaymentPlan,
-    recordPayment,
-  };
-};
+}

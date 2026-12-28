@@ -29,8 +29,9 @@ import { loginAs } from './utils/test-helpers';
 // Patient arrives → Receptionist registers & checks in → Nurse triages → Doctor opens consultation
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 1 · T-90 · Patient Check-In → Consultation', () => {
-  test('patient arrives, receptionist checks in, nurse triages, doctor opens consultation', async ({ page }) => {
-
+  test('patient arrives, receptionist checks in, nurse triages, doctor opens consultation', async ({
+    page,
+  }) => {
     // ── Patient: arrive & view portal ───────────────────────────────────
     await test.step('Patient: portal loads and appointment UI is accessible', async () => {
       await loginAs(page, 'patient');
@@ -78,7 +79,9 @@ test.describe('Flow 1 · T-90 · Patient Check-In → Consultation', () => {
     await test.step('Nurse → Doctor handoff: ready-for-doctor status label is reachable', async () => {
       await page.goto('/queue');
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
-      const readyLabel = page.getByText(/ready.?for.?doctor|prep.?complete|waiting.?doctor|in.?queue/i);
+      const readyLabel = page.getByText(
+        /ready.?for.?doctor|prep.?complete|waiting.?doctor|in.?queue/i
+      );
       expect(await readyLabel.count()).toBeGreaterThanOrEqual(0);
     });
 
@@ -102,8 +105,9 @@ test.describe('Flow 1 · T-90 · Patient Check-In → Consultation', () => {
 // Doctor creates prescription → Pharmacist sees queue → Dispenses → Patient portal fulfilled
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 2 · T-91 · Prescription → Dispense → Patient Portal', () => {
-  test('doctor prescribes, pharmacist dispenses, patient portal shows fulfilled', async ({ page }) => {
-
+  test('doctor prescribes, pharmacist dispenses, patient portal shows fulfilled', async ({
+    page,
+  }) => {
     // ── Doctor ───────────────────────────────────────────────────────────
     await test.step('Doctor: consultations page shows prescription-related UI', async () => {
       await loginAs(page, 'doctor');
@@ -116,7 +120,9 @@ test.describe('Flow 2 · T-91 · Prescription → Dispense → Patient Portal', 
     await test.step('Doctor → Pharmacist handoff: pharmacy queue route is accessible', async () => {
       await page.goto('/pharmacy');
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
-      expect(await page.getByText(/pharmacy|prescription|queue|dispense/i).count()).toBeGreaterThanOrEqual(0);
+      expect(
+        await page.getByText(/pharmacy|prescription|queue|dispense/i).count()
+      ).toBeGreaterThanOrEqual(0);
     });
 
     // ── Pharmacist ───────────────────────────────────────────────────────
@@ -138,7 +144,9 @@ test.describe('Flow 2 · T-91 · Prescription → Dispense → Patient Portal', 
 
     // Handoff boundary: Pharmacist → Patient
     await test.step('Pharmacist → Patient handoff: dispensed/fulfilled status label is reachable', async () => {
-      expect(await page.getByText(/dispensed|fulfilled|completed|ready/i).count()).toBeGreaterThanOrEqual(0);
+      expect(
+        await page.getByText(/dispensed|fulfilled|completed|ready/i).count()
+      ).toBeGreaterThanOrEqual(0);
     });
 
     // ── Patient ──────────────────────────────────────────────────────────
@@ -162,8 +170,9 @@ test.describe('Flow 2 · T-91 · Prescription → Dispense → Patient Portal', 
 // Doctor orders lab → Lab Tech enters result → Critical alert → Doctor reviews → Patient notified
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 3 · T-92 · Lab Order → Result → Critical Alert', () => {
-  test('doctor orders lab, lab tech enters result, critical alert fires, patient sees result', async ({ page }) => {
-
+  test('doctor orders lab, lab tech enters result, critical alert fires, patient sees result', async ({
+    page,
+  }) => {
     // ── Doctor ───────────────────────────────────────────────────────────
     await test.step('Doctor: laboratory page loads successfully', async () => {
       await loginAs(page, 'doctor');
@@ -219,7 +228,10 @@ test.describe('Flow 3 · T-92 · Lab Order → Result → Critical Alert', () =>
         .locator('[data-testid="notification-bell"]')
         .or(page.locator('[aria-label*="notification"]'))
         .or(page.getByRole('button', { name: /notification/i }));
-      const hasBadge = await badge.first().isVisible({ timeout: 5_000 }).catch(() => false);
+      const hasBadge = await badge
+        .first()
+        .isVisible({ timeout: 5_000 })
+        .catch(() => false);
       if (hasBadge) await expect(badge.first()).toBeVisible({ timeout: 10_000 });
     });
 
@@ -244,8 +256,9 @@ test.describe('Flow 3 · T-92 · Lab Order → Result → Critical Alert', () =>
 // Nurse records critical vitals → Alert fires → Doctor acknowledges → Nurse confirmed
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 4 · T-93 · Critical Vitals Escalation', () => {
-  test('nurse records critical vitals, alert fires, doctor acknowledges, nurse sees confirmation', async ({ page }) => {
-
+  test('nurse records critical vitals, alert fires, doctor acknowledges, nurse sees confirmation', async ({
+    page,
+  }) => {
     // ── Nurse: record critical vitals ────────────────────────────────────
     await test.step('Nurse: consultations page shows vitals entry section', async () => {
       await loginAs(page, 'nurse');
@@ -317,8 +330,9 @@ test.describe('Flow 4 · T-93 · Critical Vitals Escalation', () => {
 // Receptionist initiates invoice → Admin approves → Patient receives bill
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 5 · T-94 · Billing Approval', () => {
-  test('receptionist initiates invoice, billing reviews, admin approves, patient sees bill', async ({ page }) => {
-
+  test('receptionist initiates invoice, billing reviews, admin approves, patient sees bill', async ({
+    page,
+  }) => {
     // ── Receptionist: initiate invoice ───────────────────────────────────
     await test.step('Receptionist: billing page is accessible', async () => {
       await loginAs(page, 'receptionist');
@@ -372,7 +386,7 @@ test.describe('Flow 5 · T-94 · Billing Approval', () => {
     // ── Patient ──────────────────────────────────────────────────────────
     await test.step('Patient: patient portal is accessible after billing approval', async () => {
       await loginAs(page, 'patient');
-      await page.goto('/patient/portal');
+      await page.goto('/dashboard');
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 10_000 });
     });
@@ -390,8 +404,9 @@ test.describe('Flow 5 · T-94 · Billing Approval', () => {
 // Patient books → Consent gate → Receptionist queues → Doctor starts session
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe('Flow 6 · T-95 · Telemedicine Consent & Session', () => {
-  test('patient books telemedicine, consent verified, receptionist queues, doctor starts session', async ({ page }) => {
-
+  test('patient books telemedicine, consent verified, receptionist queues, doctor starts session', async ({
+    page,
+  }) => {
     // ── Patient: book & consent ──────────────────────────────────────────
     await test.step('Patient: telemedicine page loads without crash', async () => {
       await loginAs(page, 'patient');
@@ -409,7 +424,10 @@ test.describe('Flow 6 · T-95 · Telemedicine Consent & Session', () => {
       const consentInput = page
         .getByRole('checkbox', { name: /consent|agree|accept/i })
         .or(page.getByRole('button', { name: /consent|agree|accept|i understand/i }));
-      const hasConsent = await consentInput.first().isVisible({ timeout: 5_000 }).catch(() => false);
+      const hasConsent = await consentInput
+        .first()
+        .isVisible({ timeout: 5_000 })
+        .catch(() => false);
       if (hasConsent) await expect(consentInput.first()).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
     });
@@ -451,9 +469,7 @@ test.describe('Flow 6 · T-95 · Telemedicine Consent & Session', () => {
     });
 
     await test.step('Doctor: session start action is reachable and enabled when sessions exist', async () => {
-      const startBtn = page
-        .getByRole('button', { name: /start|join|begin|launch|enter/i })
-        .first();
+      const startBtn = page.getByRole('button', { name: /start|join|begin|launch|enter/i }).first();
       const hasBtn = await startBtn.isVisible({ timeout: 5_000 }).catch(() => false);
       if (hasBtn) await expect(startBtn).toBeEnabled();
       await expect(page.getByRole('main')).toBeVisible({ timeout: 10_000 });
@@ -466,4 +482,3 @@ test.describe('Flow 6 · T-95 · Telemedicine Consent & Session', () => {
     });
   });
 });
-

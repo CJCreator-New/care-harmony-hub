@@ -30,25 +30,32 @@ import {
 } from '@/components/ui/table';
 import { Search, SearchX, Video } from 'lucide-react';
 import { VideoCallModal } from '@/components/telemedicine/VideoCallModal';
-import { useAppointments } from '@/lib/hooks/appointments';
-import { usePatients } from '@/lib/hooks/patients';
-import { format, parseISO, isToday } from 'date-fns';
+import { isVideoVisit } from '@/components/telemedicine/videoVisit';
+import { formatClock, formatDay, fullName } from '@/components/patients/patientFormat';
+import { localDay, useAppointments, type Appointment } from '@/lib/hooks/appointments';
+import { addDays } from 'date-fns';
+import { Link } from 'react-router-dom';
 
-type Appointment = NonNullable<ReturnType<typeof useAppointments>['data']>[number];
+/** A visit whose patient could be read: somebody to call. */
+type Visit = Appointment & { patient: NonNullable<Appointment['patient']> };
+
+const DAYS_AHEAD = 30;
 
 const STATUS: Record<
   string,
   { label: string; variant: 'success' | 'info' | 'secondary' | 'outline' }
 > = {
   scheduled: { label: 'Scheduled', variant: 'secondary' },
+  pending_confirmation: { label: 'Not confirmed', variant: 'secondary' },
   checked_in: { label: 'Ready', variant: 'success' },
-  in_progress: { label: 'In Progress', variant: 'info' },
+  in_progress: { label: 'In progress', variant: 'info' },
   completed: { label: 'Completed', variant: 'outline' },
   cancelled: { label: 'Cancelled', variant: 'outline' },
+  no_show: { label: 'Did not come', variant: 'outline' },
 };
 
-const isOver = (appointment: Appointment) =>
-  appointment.status === 'completed' || appointment.status === 'cancelled';
+const isOver = ({ status }: Appointment) => ['completed', 'cancelled', 'no_show'].includes(status);
+const isVideo = ({ appointment_type }: Appointment) => isVideoVisit(appointment_type);
 
 /** Who can be joined now, then what comes next, then what is over (latest first). */
 function byUrgency(a: Appointment, b: Appointment) {
@@ -61,98 +68,76 @@ function byUrgency(a: Appointment, b: Appointment) {
 
 export default function TelemedicinePage() {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedPatient, setSelectedPatient] = useState<any>(null);
-  const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
-  const [isPatientPickerOpen, setIsPatientPickerOpen] = useState(false);
-  const [pickerPatientId, setPickerPatientId] = useState<string>('');
+  const [calling, setCalling] = useState<Visit | null>(null);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [pickedId, setPickedId] = useState('');
   const [pickerError, setPickerError] = useState(false);
 
-  const { data: appointments, isLoading, isError, refetch } = useAppointments();
-  const {
-    data: patientsData,
-    isLoading: patientsLoading,
-    isError: patientsFailed,
-    refetch: refetchPatients,
-  } = usePatients();
-  const patients = Array.isArray(patientsData)
-    ? patientsData
-    : (patientsData as any)?.patients || [];
+  const today = localDay();
+  const { data, isLoading, isError, refetch } = useAppointments({
+    from: today,
+    to: localDay(addDays(new Date(), DAYS_AHEAD)),
+  });
+  const visits = (data ?? []).filter((visit): visit is Visit => !!visit.patient);
+  const sessions = visits.filter(isVideo);
+  const todaysSessions = sessions.filter((visit) => visit.scheduled_date === today);
+  // The patient's page listens for a call on every visit from today on, whatever its kind.
+  const otherVisits = visits.filter((visit) => !isVideo(visit) && !isOver(visit));
 
-  // Filter for telemedicine appointments
-  const telemedicineAppointments =
-    appointments?.filter(
-      (apt) =>
-        apt.appointment_type?.toLowerCase().includes('telemedicine') ||
-        apt.appointment_type?.toLowerCase().includes('video') ||
-        apt.appointment_type?.toLowerCase().includes('virtual')
-    ) || [];
-
-  const todayAppointments = telemedicineAppointments.filter((apt) =>
-    isToday(parseISO(apt.scheduled_date))
-  );
-
-  const filteredAppointments = telemedicineAppointments
-    .filter((apt) => {
-      const patientName = `${apt.patient?.first_name} ${apt.patient?.last_name}`.toLowerCase();
-      return (
-        patientName.includes(searchTerm.toLowerCase()) ||
-        apt.patient?.mrn?.toLowerCase().includes(searchTerm.toLowerCase())
-      );
+  const words = searchTerm.toLowerCase().split(' ').filter(Boolean);
+  const shown = sessions
+    .filter(({ patient }) => {
+      const text = `${fullName(patient)} ${patient.mrn}`.toLowerCase();
+      return words.every((word) => text.includes(word));
     })
     .sort(byUrgency);
 
-  const handleStartCall = (appointment: any) => {
-    setSelectedPatient(appointment.patient);
-    setIsVideoModalOpen(true);
-  };
-
-  const handleStartNewCall = () => {
-    setPickerPatientId('');
+  const openPicker = () => {
+    setPickedId('');
     setPickerError(false);
-    setIsPatientPickerOpen(true);
+    setIsPickerOpen(true);
   };
 
-  const handleConfirmPatientPick = () => {
-    const patient = patients.find((p: any) => p.id === pickerPatientId);
-    if (!patient) {
+  const callPicked = () => {
+    const visit = otherVisits.find(({ id }) => id === pickedId);
+    if (!visit) {
       setPickerError(true);
       return;
     }
-    setSelectedPatient(patient);
-    setIsPatientPickerOpen(false);
-    setIsVideoModalOpen(true);
+    setIsPickerOpen(false);
+    setCalling(visit);
   };
 
-  const countByStatus = (list: Appointment[], status: string) =>
-    list.filter((apt) => apt.status === status).length;
-  const readyCount = countByStatus(telemedicineAppointments, 'checked_in');
+  const countOf = (list: Visit[], status: string) =>
+    list.filter((visit) => visit.status === status).length;
+  const readyCount = countOf(todaysSessions, 'checked_in');
   const figures = [
-    { label: 'Ready to join', value: readyCount, hint: 'patients waiting' },
-    { label: "Today's sessions", value: todayAppointments.length },
-    { label: 'Upcoming', value: countByStatus(telemedicineAppointments, 'scheduled') },
-    { label: 'Completed today', value: countByStatus(todayAppointments, 'completed') },
+    { label: 'Ready now', value: readyCount },
+    { label: 'Today', value: todaysSessions.length },
+    { label: 'Completed today', value: countOf(todaysSessions, 'completed') },
+    {
+      label: `Next ${DAYS_AHEAD} days`,
+      value: sessions.filter((visit) => visit.scheduled_date > today && !isOver(visit)).length,
+    },
   ];
 
-  const patientName = (appointment: Appointment) =>
-    `${appointment.patient?.first_name ?? ''} ${appointment.patient?.last_name ?? ''}`.trim() ||
-    'Unknown Patient';
-  const when = (appointment: Appointment) =>
-    `${format(parseISO(appointment.scheduled_date), 'd MMM yyyy')}, ${appointment.scheduled_time?.slice(0, 5)}`;
-  const statusBadge = (appointment: Appointment) => {
-    const status = STATUS[appointment.status || 'scheduled'];
-    return (
-      <Badge variant={status?.variant ?? 'secondary'}>{status?.label ?? appointment.status}</Badge>
-    );
+  const when = (visit: Visit) =>
+    `${formatDay(visit.scheduled_date)}, ${formatClock(visit.scheduled_time)}`;
+  const doctorOf = (visit: Visit) =>
+    visit.doctor ? `Dr. ${fullName(visit.doctor)}` : 'Any doctor';
+  const statusBadge = (visit: Visit) => {
+    const status = STATUS[visit.status];
+    return <Badge variant={status?.variant ?? 'secondary'}>{status?.label ?? visit.status}</Badge>;
   };
-  const joinButton = (appointment: Appointment) =>
-    !isOver(appointment) && (
+  const callButton = (visit: Visit) =>
+    !isOver(visit) && (
       <Button
         size="sm"
-        variant={appointment.status === 'checked_in' ? 'default' : 'outline'}
-        onClick={() => handleStartCall(appointment)}
+        variant={visit.status === 'checked_in' ? 'default' : 'outline'}
+        onClick={() => setCalling(visit)}
       >
-        Join Call
-        <span className="sr-only"> for {patientName(appointment)}</span>
+        Call
+        <span className="sr-only"> {fullName(visit.patient)}</span>
       </Button>
     );
 
@@ -166,9 +151,13 @@ export default function TelemedicinePage() {
               ? 'Loading sessions'
               : isError
                 ? undefined
-                : `${todayAppointments.length} today, ${readyCount} ready to join`
+                : `${todaysSessions.length} today, ${readyCount} ready now`
           }
-          actions={<Button onClick={handleStartNewCall}>Start New Call</Button>}
+          actions={
+            <Button variant="outline" onClick={openPicker}>
+              Call another patient
+            </Button>
+          }
         />
 
         <section aria-label="Telemedicine sessions" className="space-y-4">
@@ -193,7 +182,7 @@ export default function TelemedicinePage() {
             <div role="status" aria-label="Loading telemedicine sessions">
               <SkeletonTable rows={5} columns={5} />
             </div>
-          ) : filteredAppointments.length === 0 ? (
+          ) : shown.length === 0 ? (
             searchTerm ? (
               <EmptyState
                 className="surface"
@@ -210,11 +199,11 @@ export default function TelemedicinePage() {
               <EmptyState
                 className="surface"
                 icon={Video}
-                title="No telemedicine appointments"
-                description="Video appointments appear here once they are booked. You can also call a patient now."
+                title="No video visits booked"
+                description={`Video visits of today and the next ${DAYS_AHEAD} days appear here. You can also call a patient who has any other visit booked.`}
                 action={
-                  <Button variant="outline" size="sm" onClick={handleStartNewCall}>
-                    Call a patient
+                  <Button variant="outline" size="sm" onClick={openPicker}>
+                    Call another patient
                   </Button>
                 }
               />
@@ -227,38 +216,36 @@ export default function TelemedicinePage() {
                     <TableRow>
                       <TableHead>Patient</TableHead>
                       <TableHead>Date and time</TableHead>
-                      <TableHead>Type</TableHead>
+                      <TableHead>Doctor</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredAppointments.map((appointment) => (
+                    {shown.map((appointment) => (
                       <TableRow key={appointment.id}>
                         <TableCell>
-                          <span className="font-medium">{patientName(appointment)}</span>
+                          <span className="font-medium">{fullName(appointment.patient)}</span>
                           <span className="identifier block text-muted-foreground">
-                            {appointment.patient?.mrn || 'No MRN'}
+                            {appointment.patient.mrn}
                           </span>
                         </TableCell>
                         <TableCell className="whitespace-nowrap">{when(appointment)}</TableCell>
-                        <TableCell className="first-letter:uppercase">
-                          {appointment.appointment_type}
-                        </TableCell>
+                        <TableCell>{doctorOf(appointment)}</TableCell>
                         <TableCell>{statusBadge(appointment)}</TableCell>
-                        <TableCell className="text-right">{joinButton(appointment)}</TableCell>
+                        <TableCell className="text-right">{callButton(appointment)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
               <TableCardList>
-                {filteredAppointments.map((appointment) => (
+                {shown.map((appointment) => (
                   <TableCard
                     key={appointment.id}
                     title={
                       <span className="flex flex-wrap items-center justify-between gap-2">
-                        {patientName(appointment)}
+                        {fullName(appointment.patient)}
                         {statusBadge(appointment)}
                       </span>
                     }
@@ -266,20 +253,11 @@ export default function TelemedicinePage() {
                       { label: 'Date and time', value: when(appointment) },
                       {
                         label: 'MRN',
-                        value: (
-                          <span className="identifier">{appointment.patient?.mrn || 'No MRN'}</span>
-                        ),
+                        value: <span className="identifier">{appointment.patient.mrn}</span>,
                       },
-                      {
-                        label: 'Type',
-                        value: (
-                          <span className="block first-letter:uppercase">
-                            {appointment.appointment_type}
-                          </span>
-                        ),
-                      },
+                      { label: 'Doctor', value: doctorOf(appointment) },
                     ]}
-                    actions={joinButton(appointment)}
+                    actions={callButton(appointment)}
                   />
                 ))}
               </TableCardList>
@@ -292,7 +270,6 @@ export default function TelemedicinePage() {
             <Stat
               key={figure.label}
               label={figure.label}
-              hint={isLoading || isError ? undefined : figure.hint}
               value={
                 <StatValue
                   isLoading={isLoading}
@@ -306,61 +283,67 @@ export default function TelemedicinePage() {
         </StatGroup>
       </div>
 
-      <VideoCallModal
-        open={isVideoModalOpen}
-        onOpenChange={setIsVideoModalOpen}
-        patient={selectedPatient}
-      />
+      {calling && <VideoCallModal appointment={calling} onClose={() => setCalling(null)} />}
 
-      {/* Patient picker for ad-hoc calls */}
-      <Dialog open={isPatientPickerOpen} onOpenChange={setIsPatientPickerOpen}>
+      <Dialog open={isPickerOpen} onOpenChange={setIsPickerOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Select a Patient</DialogTitle>
-            <DialogDescription>Start a video call without an appointment.</DialogDescription>
+            <DialogTitle>Call another patient</DialogTitle>
+            <DialogDescription>
+              A patient can take a call when they have a visit booked for today or later, of any
+              kind.
+            </DialogDescription>
           </DialogHeader>
-          {patientsFailed ? (
-            <DataError resource="patients" onRetry={() => refetchPatients()} />
+          {isError ? (
+            <DataError resource="visits" onRetry={() => refetch()} />
           ) : (
             <div className="space-y-2">
-              <Label htmlFor="call-patient">Patient</Label>
-              {patientsLoading ? (
-                <Skeleton role="status" aria-label="Loading patients" className="h-9 w-full" />
+              <Label htmlFor="call-visit">Patient and visit</Label>
+              {isLoading ? (
+                <Skeleton role="status" aria-label="Loading visits" className="h-9 w-full" />
               ) : (
                 <Combobox
-                  id="call-patient"
-                  options={patients.map((p: any) => ({
-                    value: p.id,
-                    label: `${p.first_name} ${p.last_name}`,
-                    detail: p.mrn,
+                  id="call-visit"
+                  options={otherVisits.map((visit) => ({
+                    value: visit.id,
+                    label: fullName(visit.patient),
+                    detail: `${visit.patient.mrn}, ${when(visit)}`,
                   }))}
-                  value={pickerPatientId}
+                  value={pickedId}
                   onValueChange={(value) => {
-                    setPickerPatientId(value);
+                    setPickedId(value);
                     setPickerError(false);
                   }}
                   placeholder="Choose a patient"
                   searchPlaceholder="Name or MRN"
+                  emptyMessage="No visit found."
                   aria-invalid={pickerError}
-                  aria-describedby={pickerError ? 'call-patient-error' : undefined}
+                  aria-describedby={pickerError ? 'call-visit-error' : undefined}
                 />
               )}
               {pickerError && (
                 <p
-                  id="call-patient-error"
+                  id="call-visit-error"
                   role="alert"
                   className="text-sm font-medium text-destructive"
                 >
-                  Choose a patient to start the call.
+                  Choose a patient to call.
                 </p>
               )}
+              <p className="text-sm text-muted-foreground">
+                Not in the list?{' '}
+                <Link to="/appointments" className="underline underline-offset-4">
+                  Book a visit first
+                </Link>
+                .
+              </p>
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsPatientPickerOpen(false)}>
+            <Button variant="outline" onClick={() => setIsPickerOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleConfirmPatientPick}>Start Call</Button>
+            <Button onClick={callPicked}>Continue</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -1,5 +1,9 @@
-import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import {
+  missingDirections,
+  plainDirections,
+  type DirectionParts,
+} from '@/lib/clinical/plainDirections';
 import { formatClock, formatDay, patientStatus } from '@/components/patient/patientFormat';
 
 export function PatientStatusBadge({
@@ -58,36 +62,21 @@ export function VisitSummary({ visit }: VisitSummaryProps) {
 }
 
 interface MedicineProps {
-  item: {
-    medication_name: string;
-    dosage?: string | null;
-    frequency?: string | null;
-    duration?: string | null;
-    instructions?: string | null;
-  };
+  item: DirectionParts & { medication_name: string };
+  /** For example "Given on 17 Mar 2026". */
+  note?: string;
 }
 
-/** One medicine as a patient needs it: how much, when, for how long, how. Values are shown as prescribed. */
-export function MedicineDirections({ item }: MedicineProps) {
-  const rows: [string, ReactNode][] = [
-    ['How much', item.dosage],
-    ['When', item.frequency],
-    ['For how long', item.duration],
-    ['How to take it', item.instructions],
-  ];
+/** One medicine and how to take it, in plain words. What is not written is said, never guessed. */
+export function MedicineDirections({ item, note }: MedicineProps) {
+  const directions = plainDirections(item);
+  const missing = missingDirections(item);
   return (
     <div className="min-w-0">
       <p className="break-words font-semibold">{item.medication_name}</p>
-      <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5">
-        {rows
-          .filter(([, value]) => value)
-          .map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value}</dd>
-            </div>
-          ))}
-      </dl>
+      {directions && <p className="break-words">{directions}</p>}
+      {missing && <p className="font-medium text-warning">{missing}</p>}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
     </div>
   );
 }

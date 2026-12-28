@@ -36,7 +36,6 @@ vi.mock('@/modules/order-safety/adapters/SupabaseAdapters', async (importOrigina
   loadPatientClinicalRecord: mocks.loadPatientClinicalRecord,
 }));
 vi.mock('@/hooks/useVitalSigns', () => ({ useLatestVitals: () => mocks.latestVitals }));
-vi.mock('@/components/consultations/HPITemplateSelector', () => ({ HPITemplateSelector: () => null }));
 
 import { ChiefComplaintStep } from '@/components/consultations/steps/ChiefComplaintStep';
 

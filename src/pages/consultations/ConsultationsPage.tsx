@@ -106,10 +106,10 @@ export default function ConsultationsPage() {
     : 0;
   const totalLabel =
     todaysTotal > 0
-      ? "Today's Total"
+      ? "Today's total"
       : latestConsultationDate
-        ? `Latest Activity (${format(latestConsultationDate, 'd MMM')})`
-        : "Today's Total";
+        ? `Latest activity (${format(latestConsultationDate, 'd MMM')})`
+        : "Today's total";
 
   const open = consultations?.filter((c) => c.status !== 'completed') ?? [];
   const overdueCount = open.filter(isStaleConsultation).length;
@@ -186,7 +186,7 @@ export default function ConsultationsPage() {
           }
           actions={
             canStartConsultation && (
-              <Button onClick={() => setIsStartModalOpen(true)}>Start Consultation</Button>
+              <Button onClick={() => setIsStartModalOpen(true)}>Start consultation</Button>
             )
           }
         />
@@ -208,7 +208,7 @@ export default function ConsultationsPage() {
               <Input
                 type="search"
                 aria-label="Search by patient name or MRN"
-                placeholder="Search by patient name or MRN..."
+                placeholder="Search by patient name or MRN"
                 className="pl-9"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}

@@ -1,7 +1,7 @@
 /**
- * WF-03 / WF-04 — Queue degradation compensating writes
+ * WF-03 — Queue degradation compensating writes
  *
- * When lab_queue or prescription_queue is unavailable (schema missing / column
+ * When lab_queue is unavailable (schema missing / column
  * mismatch), the hooks must insert a fallback workflow_tasks record so the order
  * is never silently lost. These tests verify that compensating write behaviour.
  */
@@ -11,7 +11,6 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { supabase } from '@/integrations/supabase/client';
 import { useCreateLabOrder } from '@/hooks/useLabOrders';
-import { useCreatePrescription } from '@/lib/hooks/pharmacy';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -53,13 +52,6 @@ vi.mock('@/hooks/use-toast', () => ({
 
 const LAB_QUEUE_MISSING_ERROR = {
   message: "relation \"public.lab_queue\" does not exist",
-  code: '42P01',
-  details: null,
-  hint: null,
-};
-
-const PRESCRIPTION_QUEUE_MISSING_ERROR = {
-  message: "relation \"public.prescription_queue\" does not exist",
   code: '42P01',
   details: null,
   hint: null,
@@ -169,115 +161,5 @@ describe('WF-03 — lab_queue degradation compensating write', () => {
         });
       })
     ).rejects.toMatchObject({ message: 'RLS violation' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// WF-04 — prescription_queue miss → compensating workflow_tasks insert
-// ---------------------------------------------------------------------------
-
-describe('WF-04 — prescription_queue degradation compensating write', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('inserts a workflow_tasks record when prescription_queue is missing', async () => {
-    const prescriptionData = { id: 'rx-1', patient_id: 'pat-1' };
-    const prescriptionItemData = [{ id: 'rxi-1' }];
-
-    const workflowTasksInsert = vi.fn().mockResolvedValue({ error: null });
-
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'prescriptions') {
-        return {
-          insert: vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({ data: prescriptionData, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === 'prescription_items') {
-        return {
-          insert: vi.fn().mockReturnValue({
-            select: vi.fn().mockResolvedValue({ data: prescriptionItemData, error: null }),
-          }),
-        };
-      }
-      if (table === 'prescription_queue') {
-        return {
-          insert: vi.fn().mockResolvedValue({ error: PRESCRIPTION_QUEUE_MISSING_ERROR }),
-        };
-      }
-      if (table === 'workflow_tasks') return { insert: workflowTasksInsert };
-      return { insert: vi.fn(), select: vi.fn(), update: vi.fn() };
-    });
-
-    const { result } = renderHook(() => useCreatePrescription(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.mutateAsync({
-        patientId: 'pat-1',
-        consultationId: 'cons-1',
-        items: [
-          {
-            medication_name: 'Amoxicillin',
-            dosage: '500mg',
-            frequency: 'TID',
-            duration: '7 days',
-          },
-        ],
-      });
-    });
-
-    expect(workflowTasksInsert).toHaveBeenCalledOnce();
-    const insertedTask = workflowTasksInsert.mock.calls[0][0];
-    expect(insertedTask).toMatchObject({
-      hospital_id: 'hosp-1',
-      patient_id: 'pat-1',
-      workflow_type: 'medication',
-      priority: 'high',
-      status: 'pending',
-    });
-    expect(insertedTask.metadata?.degraded_queue).toBe('prescription_queue');
-    expect(insertedTask.metadata?.prescription_id).toBe('rx-1');
-  });
-
-  it('throws when prescription_queue fails with a non-schema error', async () => {
-    const prescriptionData = { id: 'rx-2', patient_id: 'pat-1' };
-    const prescriptionItemData = [{ id: 'rxi-2' }];
-    const fatalError = { message: 'Connection refused', code: 'PGRST500', details: null, hint: null };
-
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'prescriptions') {
-        return {
-          insert: vi.fn().mockReturnValue({
-            select: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({ data: prescriptionData, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === 'prescription_items') {
-        return {
-          insert: vi.fn().mockReturnValue({
-            select: vi.fn().mockResolvedValue({ data: prescriptionItemData, error: null }),
-          }),
-        };
-      }
-      if (table === 'prescription_queue') {
-        return { insert: vi.fn().mockResolvedValue({ error: fatalError }) };
-      }
-      return { insert: vi.fn(), select: vi.fn(), update: vi.fn() };
-    });
-
-    const { result } = renderHook(() => useCreatePrescription(), { wrapper: createWrapper() });
-
-    await expect(
-      act(async () => {
-        await result.current.mutateAsync({
-          patientId: 'pat-1',
-          items: [{ medication_name: 'Ibuprofen', dosage: '400mg', frequency: 'BID', duration: '5 days' }],
-        });
-      })
-    ).rejects.toMatchObject({ message: 'Connection refused' });
   });
 });

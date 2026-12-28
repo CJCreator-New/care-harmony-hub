@@ -28,7 +28,7 @@ vi.mock('@/components/layout/GroupedSidebar', () => ({
 }));
 vi.mock('@/components/navigation/Breadcrumb', () => ({ Breadcrumb: () => null }));
 vi.mock('@/components/auth/RoleSwitcher', () => ({ RoleSwitcher: () => null }));
-vi.mock('@/components/admin/ConnectionStatusBanner', () => ({ ConnectionStatusBanner: () => null }));
+vi.mock('@/components/layout/LiveUpdatesBanner', () => ({ LiveUpdatesBanner: () => null }));
 vi.mock('@/components/labs/CriticalLabAlertBanner', () => ({ CriticalLabAlertBanner: () => null }));
 vi.mock('@/components/safety/CriticalResultSafeguardBanner', () => ({
   CriticalResultSafeguardBanner: () => null,
@@ -68,7 +68,7 @@ function renderLayout() {
       <DashboardLayout>
         <p>Page body</p>
       </DashboardLayout>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -99,7 +99,7 @@ describe('DashboardLayout accessibility semantics (A11Y-04, A11Y-12)', () => {
     expect(getSidebar(container)).not.toHaveAttribute('inert');
     expect(screen.getByRole('button', { name: 'Open navigation menu' })).toHaveAttribute(
       'aria-expanded',
-      'true',
+      'true'
     );
     expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveFocus();
   });

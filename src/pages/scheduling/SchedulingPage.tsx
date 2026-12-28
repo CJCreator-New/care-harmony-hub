@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { format, isValid, parseISO } from 'date-fns';
 import { CalendarClock, Plus, Trash2, UserRound, Video } from 'lucide-react';
 
 import { DataError } from '@/components/common/DataStatus';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { formatClock } from '@/components/patients/patientFormat';
+import { formatClock, fullName } from '@/components/patients/patientFormat';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -30,15 +29,23 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
 import {
-  useDoctorAvailability,
+  EDITS_HOURS,
+  EDITS_SLOTS,
+  REPLACES_SLOTS,
+  getDayName,
+  localDay,
   useCreateAvailability,
   useDeleteAvailability,
-  useTimeSlots,
+  useDoctorAvailability,
+  useDoctors,
+  useFreeTimes,
   useGenerateTimeSlots,
-  getDayName,
+  useSetSlotsClosed,
+  useTimeSlots,
+  type TimeSlot,
 } from '@/lib/hooks/appointments';
+import { hasAnyAllowedRole } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 const DAYS_OF_WEEK = [
@@ -63,41 +70,19 @@ export default function SchedulingPage() {
     is_telemedicine: false,
   });
 
-  const { hospital, roles, profile } = useAuth();
+  const { roles, profile } = useAuth();
   const isDoctor = roles.includes('doctor');
-  const canManageScheduling =
-    roles.includes('admin') || roles.includes('doctor') || roles.includes('receptionist');
+  const canEditHours = hasAnyAllowedRole(roles, EDITS_HOURS);
+  const canEditSlots = hasAnyAllowedRole(roles, EDITS_SLOTS);
+  const canReplaceSlots = hasAnyAllowedRole(roles, REPLACES_SLOTS);
   const doctorId = isDoctor ? profile?.id : selectedDoctorId;
 
-  const doctorsQuery = useQuery({
-    queryKey: ['doctors', hospital?.id],
-    queryFn: async () => {
-      if (!hospital?.id) return [];
-      const { data: roles, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('user_id')
-        .eq('hospital_id', hospital.id)
-        .eq('role', 'doctor');
-      if (rolesError) throw rolesError;
-
-      if (!roles || roles.length === 0) return [];
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name')
-        .eq('hospital_id', hospital.id)
-        .in(
-          'user_id',
-          roles.map((r) => r.user_id)
-        );
-      if (error) throw error;
-      return (data || []) as Array<{ id: string; first_name: string; last_name: string }>;
-    },
-    enabled: !!hospital?.id,
-  });
-
+  const doctorsQuery = useDoctors();
   const availabilityQuery = useDoctorAvailability(doctorId || undefined);
-  const slotsQuery = useTimeSlots(format(selectedDate, 'yyyy-MM-dd'), doctorId || undefined);
+  const day = localDay(selectedDate);
+  const slotsQuery = useTimeSlots(day, doctorId || undefined);
+  const freeQuery = useFreeTimes(doctorId || '', day);
+  const setClosed = useSetSlotsClosed();
   const createAvailability = useCreateAvailability();
   const deleteAvailability = useDeleteAvailability();
   const generateSlots = useGenerateTimeSlots();
@@ -126,16 +111,26 @@ export default function SchedulingPage() {
 
   const handleGenerateSlots = () => {
     if (!doctorId) return;
-    generateSlots.mutate({
-      doctorId,
-      date: format(selectedDate, 'yyyy-MM-dd'),
-    });
+    generateSlots.mutate({ doctorId, date: day });
   };
 
   const doctors = doctorsQuery.data;
   const availability = availabilityQuery.data;
   const timeSlots = slotsQuery.data;
-  const bookedSlots = timeSlots?.filter((s) => s.is_booked).length || 0;
+  const freeStarts = new Set(freeQuery.data?.times.map(({ start }) => start));
+  const isPast = (slot: TimeSlot) =>
+    day < localDay() || (day === localDay() && slot.start_time < format(new Date(), 'HH:mm'));
+  const slotState = (slot: TimeSlot) => {
+    if (slot.appointment_id) return 'Booked';
+    if (slot.is_booked) return 'Closed';
+    if (isPast(slot)) return 'Past';
+    // An appointment can hold this time without being tied to the slot.
+    return !freeQuery.data || freeStarts.has(formatClock(slot.start_time)) ? 'Free' : 'Booked';
+  };
+  const slotsThatAre = (state: string) =>
+    timeSlots?.filter((slot) => slotState(slot) === state) ?? [];
+  const freeSlots = slotsThatAre('Free');
+  const closedSlots = slotsThatAre('Closed');
 
   const listSkeleton = (label: string) => (
     <div role="status" aria-label={label} className="surface divide-y">
@@ -184,8 +179,8 @@ export default function SchedulingPage() {
                 </p>
                 <p className="break-words text-muted-foreground">
                   {[
-                    hours.doctor && `Dr. ${hours.doctor.first_name} ${hours.doctor.last_name}`,
-                    `${hours.slot_duration_minutes} min slots`,
+                    hours.doctor && `Dr ${fullName(hours.doctor)}`,
+                    `${hours.slot_duration_minutes ?? 30} min a visit`,
                     hours.is_telemedicine ? 'telemedicine' : 'in person',
                   ]
                     .filter(Boolean)
@@ -196,7 +191,7 @@ export default function SchedulingPage() {
                 size="icon"
                 variant="ghost"
                 aria-label={`Remove ${getDayName(hours.day_of_week)} ${time}`}
-                disabled={!canManageScheduling}
+                disabled={!canEditHours}
                 onClick={() => deleteAvailability.mutate(hours.id)}
               >
                 <Trash2 />
@@ -218,32 +213,50 @@ export default function SchedulingPage() {
         <EmptyState
           icon={CalendarClock}
           className="surface"
-          title="No slots on this day"
-          description="Create slots makes them from the weekly hours."
+          title="This day follows the weekly hours"
+          description="Patients can be booked at those times. Lay out the slots to close single ones, for leave or a meeting."
         />
       );
     return (
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(7rem,100%),1fr))] gap-2">
-        {timeSlots.map((slot) => (
-          <li
-            key={slot.id}
-            className={cn(
-              'rounded-lg border px-3 py-2 text-sm',
-              slot.is_booked ? 'bg-muted text-muted-foreground' : 'bg-card'
-            )}
-          >
-            <p className="flex items-center gap-1.5 font-semibold tabular-nums">
-              {formatClock(slot.start_time)}
-              {slot.is_telemedicine && (
-                <>
-                  <Video className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                  <span className="sr-only">telemedicine</span>
-                </>
+        {timeSlots.map((slot) => {
+          const state = slotState(slot);
+          const time = formatClock(slot.start_time);
+          const canToggle =
+            canEditSlots && !isPast(slot) && (state === 'Free' || state === 'Closed');
+          return (
+            <li
+              key={slot.id}
+              className={cn(
+                'rounded-lg border px-3 py-2 text-sm',
+                state === 'Free' ? 'bg-card' : 'bg-muted text-muted-foreground'
               )}
-            </p>
-            <p>{slot.is_booked ? 'Booked' : 'Free'}</p>
-          </li>
-        ))}
+            >
+              <p className="flex items-center gap-1.5 font-semibold tabular-nums">
+                {time}
+                {slot.is_telemedicine && (
+                  <>
+                    <Video className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    <span className="sr-only">telemedicine</span>
+                  </>
+                )}
+              </p>
+              <p>{state}</p>
+              {canToggle && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="-ml-3 mt-1"
+                  disabled={setClosed.isPending}
+                  onClick={() => setClosed.mutate({ slotIds: [slot.id], closed: state === 'Free' })}
+                >
+                  {state === 'Free' ? 'Close' : 'Open'}
+                  <span className="sr-only"> {time}</span>
+                </Button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   };
@@ -252,16 +265,15 @@ export default function SchedulingPage() {
     <DashboardLayout>
       <div className="space-y-6">
         <PageHeader
-          title="Scheduling"
-          description="The hours each doctor works, and the slots patients can book."
+          title="Doctor schedules"
+          description="The hours each doctor sees patients. Booking offers these times."
           actions={
-            <Button
-              disabled={!doctorId || !canManageScheduling}
-              onClick={() => setIsAddAvailabilityOpen(true)}
-            >
-              <Plus />
-              Add hours
-            </Button>
+            canEditHours && (
+              <Button disabled={!doctorId} onClick={() => setIsAddAvailabilityOpen(true)}>
+                <Plus />
+                Add hours
+              </Button>
+            )
           }
         />
 
@@ -287,7 +299,7 @@ export default function SchedulingPage() {
               <SelectContent>
                 {doctors?.map((doctor) => (
                   <SelectItem key={doctor.id} value={doctor.id}>
-                    Dr. {doctor.first_name} {doctor.last_name}
+                    Dr {fullName(doctor)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -301,7 +313,7 @@ export default function SchedulingPage() {
         <Tabs defaultValue="availability" className="space-y-4">
           <TabsList>
             <TabsTrigger value="availability">Weekly hours</TabsTrigger>
-            <TabsTrigger value="slots">Time slots</TabsTrigger>
+            <TabsTrigger value="slots">One day</TabsTrigger>
           </TabsList>
 
           <TabsContent value="availability">{renderHours()}</TabsContent>
@@ -314,27 +326,46 @@ export default function SchedulingPage() {
                   id="slots-date"
                   type="date"
                   className="w-44"
-                  value={format(selectedDate, 'yyyy-MM-dd')}
+                  value={day}
                   onChange={(event) => {
                     const date = parseISO(event.target.value);
                     if (isValid(date)) setSelectedDate(date);
                   }}
                 />
               </div>
-              <Button
-                variant="outline"
-                onClick={handleGenerateSlots}
-                disabled={!doctorId || !canManageScheduling}
-                loading={generateSlots.isPending}
-              >
-                Create slots
-              </Button>
+              {(canReplaceSlots || !timeSlots?.length) && (
+                <Button
+                  variant="outline"
+                  onClick={handleGenerateSlots}
+                  disabled={!doctorId || !canEditSlots || day < localDay()}
+                  loading={generateSlots.isPending}
+                >
+                  {timeSlots?.length ? 'Lay out again' : 'Lay out slots'}
+                </Button>
+              )}
+              {canEditSlots && freeSlots.length > 0 && (
+                <Button
+                  variant="ghost"
+                  loading={setClosed.isPending}
+                  onClick={() =>
+                    setClosed.mutate({ slotIds: freeSlots.map(({ id }) => id), closed: true })
+                  }
+                >
+                  Close the rest of the day
+                </Button>
+              )}
               {!!timeSlots?.length && doctorId && !slotsQuery.isError && (
                 <p className="py-2 text-sm tabular-nums text-muted-foreground">
-                  {timeSlots.length - bookedSlots} free, {bookedSlots} booked
+                  {freeSlots.length} free, {slotsThatAre('Booked').length} booked,{' '}
+                  {closedSlots.length} closed
                 </p>
               )}
             </div>
+            {canEditSlots && !canReplaceSlots && !!timeSlots?.length && (
+              <p className="text-sm text-muted-foreground">
+                The front desk or an administrator can lay this day out again.
+              </p>
+            )}
             {renderSlots()}
           </TabsContent>
         </Tabs>
@@ -374,7 +405,7 @@ export default function SchedulingPage() {
                   id="hours-start"
                   type="time"
                   value={newAvailability.start_time}
-                  disabled={!canManageScheduling}
+                  disabled={!canEditHours}
                   onChange={(e) =>
                     setNewAvailability({ ...newAvailability, start_time: e.target.value })
                   }
@@ -386,7 +417,7 @@ export default function SchedulingPage() {
                   id="hours-end"
                   type="time"
                   value={newAvailability.end_time}
-                  disabled={!canManageScheduling}
+                  disabled={!canEditHours}
                   onChange={(e) =>
                     setNewAvailability({ ...newAvailability, end_time: e.target.value })
                   }
@@ -396,7 +427,7 @@ export default function SchedulingPage() {
             <div className="space-y-2">
               <Label htmlFor="hours-slot">Slot length</Label>
               <Select
-                disabled={!canManageScheduling}
+                disabled={!canEditHours}
                 value={String(newAvailability.slot_duration_minutes)}
                 onValueChange={(v) =>
                   setNewAvailability({ ...newAvailability, slot_duration_minutes: parseInt(v) })
@@ -406,7 +437,7 @@ export default function SchedulingPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[15, 30, 45, 60].map((minutes) => (
+                  {[10, 15, 20, 30, 45, 60].map((minutes) => (
                     <SelectItem key={minutes} value={String(minutes)}>
                       {minutes} minutes
                     </SelectItem>
@@ -418,7 +449,7 @@ export default function SchedulingPage() {
               <Switch
                 id="hours-telemedicine"
                 checked={newAvailability.is_telemedicine}
-                disabled={!canManageScheduling}
+                disabled={!canEditHours}
                 onCheckedChange={(checked) =>
                   setNewAvailability({ ...newAvailability, is_telemedicine: checked })
                 }
@@ -432,7 +463,7 @@ export default function SchedulingPage() {
             </Button>
             <Button
               onClick={handleAddAvailability}
-              disabled={!canManageScheduling}
+              disabled={!canEditHours}
               loading={createAvailability.isPending}
             >
               Add hours

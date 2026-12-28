@@ -1,25 +1,18 @@
-// @ts-nocheck
-import { useState, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { UserPlus, UserSearch } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { PatientRegistrationModal } from '@/components/patients/PatientRegistrationModal';
+import { ScheduleAppointmentModal } from '@/components/appointments/ScheduleAppointmentModal';
+import { DataError } from '@/components/common/DataStatus';
 import { SearchField } from '@/components/patients/SearchField';
-import { ageAndSex, formatDay } from '@/components/patients/patientFormat';
-import { DataError, StatValue } from '@/components/common/DataStatus';
-import { useAuth } from '@/contexts/AuthContext';
-import { usePermissions } from '@/hooks/usePermissions';
-import { useActivityLog } from '@/hooks/useActivityLog';
-import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { ageAndSex, fullName } from '@/components/patients/patientFormat';
+import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pagination } from '@/components/ui/pagination';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Stat, StatGroup } from '@/components/ui/stat-group';
 import {
   Table,
   TableBody,
@@ -28,29 +21,27 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { UserPlus, UserSearch } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useActivityLog } from '@/hooks/useActivityLog';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { usePermissions } from '@/hooks/usePermissions';
+import { usePatients, type Patient } from '@/lib/hooks/patients';
 
-const SEX_LABELS: Record<string, string> = {
-  male: 'male',
-  female: 'female',
-  other: 'other',
-  prefer_not_to_say: 'sex not specified',
-};
+const PAGE_SIZE = 25;
 
 export default function PatientsPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
-  const { profile, primaryRole } = useAuth();
+  const { primaryRole } = useAuth();
   const { canCreatePatients } = usePermissions();
   const { logActivity } = useActivityLog();
 
-  const logPatientView = (patient: any) =>
+  const logPatientView = (patient: Patient) =>
     logActivity({
       actionType: 'patient_view',
       entityType: 'patient',
       entityId: patient.id,
-      details: { mrn: patient.mrn, name: `${patient.first_name} ${patient.last_name}` },
+      details: { mrn: patient.mrn, name: fullName(patient) },
     });
 
   // Deep-link: /patients?id=<uuid> -> navigate directly to patient profile
@@ -62,86 +53,29 @@ export default function PatientsPage() {
   }, [searchParams, navigate]);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [genderFilter, setGenderFilter] = useState<string>('all');
-  const [registrationModalOpen, setRegistrationModalOpen] = useState(false);
+  const [genderFilter, setGenderFilter] = useState<'all' | Patient['gender']>('all');
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [checkingIn, setCheckingIn] = useState<Patient | null>(null);
+  const [booking, setBooking] = useState<Patient | null>(null);
 
   // Debounce search query for server-side filtering
   const debouncedSearch = useDebouncedValue(searchQuery, 300);
 
-  // Build filters for the query
-  const filters = {
-    hospital_id: profile?.hospital_id,
-    is_active: true,
-    ...(genderFilter !== 'all' && { gender: genderFilter }),
+  const [page, setPage] = useState(1);
+  const changeFilter = (change: () => void) => {
+    change();
+    // Page 3 of the old list may not exist in the new one.
+    setPage(1);
   };
-
-  const {
-    data: patients,
-    count,
-    totalPages,
-    currentPage,
-    pageSize,
-    isLoading,
-    error,
-    nextPage,
-    prevPage,
-    goToPage,
-  } = usePaginatedQuery({
-    table: 'patients',
-    select:
-      'id, mrn, first_name, last_name, date_of_birth, gender, phone, email, blood_type, is_active, created_at',
-    filters,
-    searchQuery: debouncedSearch,
-    searchColumn: 'first_name,last_name,mrn,phone,email',
-    orderBy: { column: 'last_name', ascending: true },
-    pageSize: 25,
+  const list = usePatients({
+    page,
+    limit: PAGE_SIZE,
+    search: debouncedSearch,
+    gender: genderFilter === 'all' ? undefined : genderFilter,
   });
-
-  // Hospital-wide patient gender statistics (independent of pagination)
-  const {
-    data: genderStats,
-    isError: statsFailed,
-    refetch: retryStats,
-  } = useQuery({
-    queryKey: ['patient-gender-stats', profile?.hospital_id],
-    queryFn: async () => {
-      const hospitalId = profile?.hospital_id;
-      if (!hospitalId) return { male: 0, female: 0, today: 0 };
-
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const tomorrowStart = new Date(todayStart);
-      tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-
-      const [male, female, today] = await Promise.all([
-        supabase
-          .from('patients')
-          .select('*', { count: 'exact', head: true })
-          .eq('hospital_id', hospitalId)
-          .eq('is_active', true)
-          .eq('gender', 'male'),
-        supabase
-          .from('patients')
-          .select('*', { count: 'exact', head: true })
-          .eq('hospital_id', hospitalId)
-          .eq('is_active', true)
-          .eq('gender', 'female'),
-        supabase
-          .from('patients')
-          .select('*', { count: 'exact', head: true })
-          .eq('hospital_id', hospitalId)
-          .gte('created_at', todayStart.toISOString())
-          .lt('created_at', tomorrowStart.toISOString()),
-      ]);
-
-      // A failed count is an error, not a zero.
-      const failed = male.error ?? female.error ?? today.error;
-      if (failed) throw failed;
-      return { male: male.count ?? 0, female: female.count ?? 0, today: today.count ?? 0 };
-    },
-    enabled: !!profile?.hospital_id,
-    staleTime: 5 * 60 * 1000,
-  });
+  const patients = list.data?.patients;
+  const count = list.data?.total ?? 0;
+  const totalPages = Math.ceil(count / PAGE_SIZE);
 
   const showRegisterPatient =
     canCreatePatients && primaryRole !== 'doctor' && primaryRole !== 'nurse';
@@ -151,13 +85,13 @@ export default function PatientsPage() {
   const people = `${count} ${count === 1 ? 'patient' : 'patients'}`;
 
   const registerButton = (
-    <Button onClick={() => setRegistrationModalOpen(true)}>
+    <Button onClick={() => setIsRegistering(true)}>
       <UserPlus />
       Register patient
     </Button>
   );
 
-  const nameLink = (patient: any) => (
+  const nameLink = (patient: Patient) => (
     <Link
       to={`/patients/${patient.id}`}
       className="break-words font-medium hover:underline"
@@ -166,39 +100,41 @@ export default function PatientsPage() {
         logPatientView(patient);
       }}
     >
-      {patient.first_name} {patient.last_name}
+      {fullName(patient)}
     </Link>
   );
 
-  const bookButton = (patient: any) =>
-    canBookAppointment && (
+  /** The patient goes along: neither dialog asks who it is for. */
+  const deskButtons = (patient: Patient) => (
+    <div className="flex flex-wrap gap-2 md:flex-nowrap md:justify-end">
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Book appointment for ${fullName(patient)}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setBooking(patient);
+        }}
+      >
+        Book
+      </Button>
       <Button
         variant="outline"
         size="sm"
-        aria-label={`Book appointment for ${patient.first_name} ${patient.last_name}`}
+        aria-label={`Check in ${fullName(patient)}`}
         onClick={(event) => {
           event.stopPropagation();
-          navigate('/appointments', {
-            state: {
-              patientId: patient.id,
-              patientName: `${patient.first_name} ${patient.last_name}`,
-            },
-          });
+          setCheckingIn(patient);
         }}
       >
-        Book appointment
+        Check in
       </Button>
-    );
+    </div>
+  );
 
   const renderList = () => {
-    if (error)
-      return (
-        <DataError
-          resource="patients"
-          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['patients'] })}
-        />
-      );
-    if (isLoading)
+    if (list.isError) return <DataError resource="patients" onRetry={() => void list.refetch()} />;
+    if (!patients)
       return (
         <div role="status" aria-label="Loading patients" className="surface divide-y">
           {Array.from({ length: 8 }, (_, index) => (
@@ -223,10 +159,12 @@ export default function PatientsPage() {
           action={
             <Button
               variant="outline"
-              onClick={() => {
-                setSearchQuery('');
-                setGenderFilter('all');
-              }}
+              onClick={() =>
+                changeFilter(() => {
+                  setSearchQuery('');
+                  setGenderFilter('all');
+                })
+              }
             >
               Clear search and filters
             </Button>
@@ -244,19 +182,19 @@ export default function PatientsPage() {
     return (
       <div className="space-y-4">
         <ul className="surface divide-y md:hidden">
-          {(patients as any[]).map((patient) => (
+          {patients.map((patient) => (
             <li key={patient.id} className="space-y-2 px-4 py-3 text-sm">
               <div>
                 {nameLink(patient)}
                 <p className="text-muted-foreground">
                   <span className="identifier">{patient.mrn}</span>
-                  {`, ${ageAndSex(patient.date_of_birth, SEX_LABELS[patient.gender] ?? patient.gender)}`}
+                  {`, ${ageAndSex(patient.date_of_birth, patient.gender)}`}
                 </p>
                 <p className="break-words tabular-nums">
                   {patient.phone || patient.email || 'No contact details'}
                 </p>
               </div>
-              {bookButton(patient)}
+              {canBookAppointment && deskButtons(patient)}
             </li>
           ))}
         </ul>
@@ -270,7 +208,6 @@ export default function PatientsPage() {
                 <TableHead>Age and sex</TableHead>
                 <TableHead>Contact</TableHead>
                 <TableHead>Blood group</TableHead>
-                <TableHead>Registered</TableHead>
                 {canBookAppointment && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -279,7 +216,7 @@ export default function PatientsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(patients as any[]).map((patient) => (
+              {patients.map((patient) => (
                 <TableRow
                   key={patient.id}
                   className="cursor-pointer"
@@ -291,7 +228,7 @@ export default function PatientsPage() {
                   <TableCell className="min-w-40">{nameLink(patient)}</TableCell>
                   <TableCell className="identifier whitespace-nowrap">{patient.mrn}</TableCell>
                   <TableCell className="whitespace-nowrap">
-                    {ageAndSex(patient.date_of_birth, SEX_LABELS[patient.gender] ?? patient.gender)}
+                    {ageAndSex(patient.date_of_birth, patient.gender)}
                   </TableCell>
                   <TableCell>
                     <p className="whitespace-nowrap tabular-nums">{patient.phone || 'No phone'}</p>
@@ -302,12 +239,7 @@ export default function PatientsPage() {
                     )}
                   </TableCell>
                   <TableCell>{patient.blood_type || '—'}</TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {formatDay(patient.created_at)}
-                  </TableCell>
-                  {canBookAppointment && (
-                    <TableCell className="text-right">{bookButton(patient)}</TableCell>
-                  )}
+                  {canBookAppointment && <TableCell>{deskButtons(patient)}</TableCell>}
                 </TableRow>
               ))}
             </TableBody>
@@ -316,12 +248,12 @@ export default function PatientsPage() {
 
         {totalPages > 1 && (
           <Pagination
-            currentPage={currentPage}
+            currentPage={page - 1}
             totalPages={totalPages}
-            onPageChange={goToPage}
-            onPrevious={prevPage}
-            onNext={nextPage}
-            pageSize={pageSize}
+            onPageChange={(index) => setPage(index + 1)}
+            onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+            onNext={() => setPage((current) => Math.min(totalPages, current + 1))}
+            pageSize={PAGE_SIZE}
             totalCount={count}
           />
         )}
@@ -334,23 +266,25 @@ export default function PatientsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Patients"
-          description={error ? undefined : isFiltered ? `${people} found` : `${people} on record`}
-          descriptionPending={isLoading}
+          description={
+            list.isError ? undefined : isFiltered ? `${people} found` : `${people} on record`
+          }
+          descriptionPending={!patients}
           actions={showRegisterPatient && registerButton}
         />
 
         <div className="flex flex-wrap items-center gap-3">
           <SearchField
-            label="Search patients by name, MRN, phone or email"
-            placeholder="Search by name, MRN, phone or email"
+            label="Search patients by name, MRN or phone"
+            placeholder="Search by name, MRN or phone"
             className="min-w-0 flex-1 basis-72"
             value={searchQuery}
-            onChange={setSearchQuery}
+            onChange={(term) => changeFilter(() => setSearchQuery(term))}
           />
           <SegmentedControl
             label="Sex"
             value={genderFilter}
-            onValueChange={setGenderFilter}
+            onValueChange={(sex) => changeFilter(() => setGenderFilter(sex))}
             options={[
               { value: 'all', label: 'All' },
               { value: 'female', label: 'Female' },
@@ -361,47 +295,26 @@ export default function PatientsPage() {
         </div>
 
         {renderList()}
-
-        {/* Waits for the list above it. Otherwise it would jump when the rows arrive. */}
-        {!isLoading && (
-          <section aria-labelledby="patient-figures" className="space-y-3">
-            <h2 id="patient-figures" className="text-base font-semibold">
-              Whole hospital
-            </h2>
-            <StatGroup>
-              {[
-                { label: 'Registered today', value: genderStats?.today },
-                { label: 'Female patients', value: genderStats?.female },
-                { label: 'Male patients', value: genderStats?.male },
-              ].map(({ label, value }) => (
-                <Stat
-                  key={label}
-                  label={label}
-                  value={
-                    <StatValue
-                      resource={label}
-                      isLoading={!genderStats && !statsFailed}
-                      isError={statsFailed}
-                      value={value}
-                    />
-                  }
-                />
-              ))}
-            </StatGroup>
-            {statsFailed && (
-              <DataError resource="the patient totals" onRetry={() => void retryStats()} />
-            )}
-          </section>
-        )}
       </div>
 
-      <PatientRegistrationModal
-        open={registrationModalOpen}
-        onOpenChange={setRegistrationModalOpen}
-        onSuccess={() => {
-          setRegistrationModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ['patients'] });
+      <PatientCheckInModal
+        open={isRegistering}
+        onOpenChange={setIsRegistering}
+        start="register"
+        onBook={(patient) => {
+          setIsRegistering(false);
+          setBooking(patient);
         }}
+      />
+      <PatientCheckInModal
+        open={!!checkingIn}
+        onOpenChange={(open) => !open && setCheckingIn(null)}
+        patientId={checkingIn?.id}
+      />
+      <ScheduleAppointmentModal
+        open={!!booking}
+        onOpenChange={(open) => !open && setBooking(null)}
+        patient={booking ?? undefined}
       />
     </DashboardLayout>
   );

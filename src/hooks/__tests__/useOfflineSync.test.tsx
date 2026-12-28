@@ -14,19 +14,18 @@ vi.mock('@/contexts/AuthContext', () => ({
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn(), useToast: () => ({ toast: vi.fn() }) }));
 
-// Reconnect now performs a real Supabase replay; the network is mocked as healthy.
-vi.mock('@/integrations/supabase/client', () => {
-  const eq = vi.fn().mockResolvedValue({ error: null });
-  return {
-    supabase: {
-      from: () => ({
-        insert: vi.fn().mockResolvedValue({ error: null }),
-        update: vi.fn(() => ({ eq })),
-        delete: vi.fn(() => ({ eq })),
-      }),
-    },
-  };
+const PATIENT = '11111111-1111-4111-8111-111111111111';
+
+// Reconnect performs a real replay against this stand-in, which records what was sent.
+const db = vi.hoisted(() => ({ fake: null as unknown }));
+vi.mock('@/integrations/supabase/client', async () => {
+  const { recordingSupabase } = await import('@/test/nurse/recordingSupabase');
+  const fake = recordingSupabase();
+  db.fake = fake;
+  return { supabase: fake.client };
 });
+type Fake = ReturnType<typeof import('@/test/nurse/recordingSupabase').recordingSupabase>;
+const backend = () => db.fake as Fake;
 
 vi.mock('@/modules/offline-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/offline-store')>();
@@ -54,6 +53,7 @@ import { useOfflineSync } from '@/hooks/useOfflineSync';
 const PHI_FIELD_NAMES = [
   'patient_id',
   'systolic_bp',
+  'blood_pressure_systolic',
   'chief_complaint',
   'clinical_notes',
   'first_name',
@@ -69,9 +69,18 @@ describe('useOfflineSync (SECF-06)', () => {
       'care-harmony-offline-cache',
       JSON.stringify({
         pendingActions: [
-          { type: 'create', table: 'vitals', data: { first_name: 'Legacy' }, timestamp: 1 },
+          {
+            type: 'create',
+            table: 'vitals',
+            data: { patient_id: 'mrn-7', systolic_bp: 0, heart_rate: 91, spo2: 0 },
+            timestamp: 1,
+          },
         ],
       })
+    );
+
+    backend().setReply((call) =>
+      call.table === 'patients' ? { data: [{ id: PATIENT }] } : undefined
     );
 
     const a = renderHook(() => useOfflineSync());
@@ -81,9 +90,9 @@ describe('useOfflineSync (SECF-06)', () => {
 
     act(() => {
       a.result.current.queueAction('create', 'vital_signs', {
-        patient_id: 'pt-1',
-        systolic_bp: 120,
-        chief_complaint: 'headache',
+        patient_id: PATIENT,
+        blood_pressure_systolic: 120,
+        notes: 'headache',
       });
       a.result.current.queueAction('update', 'consultations', { id: 'c1', clinical_notes: 'x' });
     });
@@ -108,6 +117,63 @@ describe('useOfflineSync (SECF-06)', () => {
     expect(shared.executor).toHaveBeenCalledTimes(3);
     expect(a.result.current.isOnline).toBe(true);
     expect(a.result.current.cache.syncStatus).toBe('synced');
+
+    // The entry from an old version: found by MRN, live columns, and no 0 for "not measured".
+    const [old, current] = backend().written('vital_signs');
+    expect(old).toMatchObject({
+      patient_id: PATIENT,
+      heart_rate: 91,
+      blood_pressure_systolic: null,
+      oxygen_saturation: null,
+    });
+    expect(current).toMatchObject({ patient_id: PATIENT, blood_pressure_systolic: 120 });
+    expect(backend().refusedWrites()).toEqual([]);
+  });
+
+  it('keeps a reading whose patient cannot be found, and does not save one twice', async () => {
+    backend().setReply(() => ({ data: [] }));
+    const { result } = renderHook(() => useOfflineSync());
+    act(() => {
+      result.current.queueAction('create', 'vital_signs', { patient_id: 'typo', heart_rate: 80 });
+    });
+    await waitFor(() => expect(result.current.cache.syncStatus).toBe('error'));
+    expect(result.current.pendingActionCount).toBe(1);
+    act(() => result.current.removePendingAction(result.current.cache.pendingActions[0].id));
+    expect(result.current.pendingActionCount).toBe(0);
+
+    // The first attempt arrived but its answer was lost, so the server reports a duplicate.
+    backend().setReply(() => ({ error: { code: '23505', message: 'duplicate key' } }));
+    act(() => {
+      result.current.queueAction('create', 'vital_signs', { patient_id: PATIENT, heart_rate: 80 });
+    });
+    await waitFor(() => expect(result.current.pendingActionCount).toBe(0));
+  });
+
+  it('keeps the time of the reading, with or without the device-time column', async () => {
+    const taken = '2026-12-28T03:00:00.000Z';
+    backend().calls.length = 0;
+    backend().setReply((call) =>
+      'client_recorded_at' in (call.payload as object)
+        ? {
+            error: {
+              code: 'PGRST204',
+              message: "Could not find the 'client_recorded_at' column of 'vital_signs'",
+            },
+          }
+        : undefined
+    );
+    const { result } = renderHook(() => useOfflineSync());
+    act(() => {
+      result.current.queueAction('create', 'vital_signs', {
+        patient_id: PATIENT,
+        heart_rate: 80,
+        client_recorded_at: taken,
+      });
+    });
+    await waitFor(() => expect(result.current.pendingActionCount).toBe(0));
+    const sent = backend().written('vital_signs').at(-1);
+    expect(sent).toMatchObject({ heart_rate: 80, recorded_at: taken });
+    expect(sent).not.toHaveProperty('client_recorded_at');
   });
 
   it('wipes the encrypted store when the user signs out', async () => {

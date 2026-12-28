@@ -25,6 +25,9 @@ export interface Medication {
   updated_at: string;
 }
 
+const PAGE_SIZE = 1000;
+
+/** Every stock item that is in use, one row for each batch. */
 export function useMedications() {
   const { hospital } = useAuth();
 
@@ -33,18 +36,24 @@ export function useMedications() {
     queryFn: async () => {
       if (!hospital?.id) return [];
 
-      const { data, error } = await supabase
-        .from('medications')
-        .select(MEDICATION_COLUMNS.list)
-        .eq('hospital_id', hospital.id)
-        .eq('is_active', true)
-        .order('name');
-
-      if (error) throw error;
-      return data as unknown as Medication[];
+      // The database returns at most 1000 rows. A medicine that is cut off would look "not found".
+      const all: Medication[] = [];
+      for (;;) {
+        const { data, error } = await supabase
+          .from('medications')
+          .select(MEDICATION_COLUMNS.list)
+          .eq('hospital_id', hospital.id)
+          .eq('is_active', true)
+          .order('name')
+          .order('id')
+          .range(all.length, all.length + PAGE_SIZE - 1);
+        if (error) throw error;
+        all.push(...(data as unknown as Medication[]));
+        if (data.length < PAGE_SIZE) return all;
+      }
     },
     enabled: !!hospital?.id,
-    staleTime: 5 * 60 * 1000, // 5 minutes - reference data
+    staleTime: 30_000,
   });
 }
 

@@ -6,7 +6,8 @@
  *    so confirming threw and nothing was charted. It now links to the eMAR page,
  *    where a due dose is selected first.
  * 2. The eMAR page (NurseMedicationsPage) called `.map`/`.find` on the paginated
- *    `usePatients()` result and crashed on render once patients loaded.
+ *    `usePatients()` result and crashed on render once patients loaded. It now takes each
+ *    patient from the order itself, so no patient is missing from the list.
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -26,64 +27,56 @@ vi.mock('@/contexts/AuthContext', () => ({
   }),
 }));
 
+const { ada } = vi.hoisted(() => ({
+  ada: { id: 'p-1', first_name: 'Ada', last_name: 'Lovelace', mrn: 'MRN-001', allergies: null },
+}));
 vi.mock('@/integrations/supabase/client', () => {
-  const chain: Record<string, unknown> = {};
-  for (const m of ['select', 'order', 'eq', 'insert', 'update']) chain[m] = () => chain;
-  chain.limit = () => Promise.resolve({ data: [], error: null });
-  return { supabase: { from: () => chain } };
+  const reply: Record<string, unknown[]> = {
+    prescriptions: [
+      {
+        id: 'rx-1',
+        patient: ada,
+        prescriber: null,
+        items: [{ id: 'i-1', medication_name: 'Cefixime', dosage: '200 mg', frequency: 'BD' }],
+      },
+    ],
+  };
+  const from = (table: string) => {
+    const chain: Record<string, unknown> = {
+      then: (done: (value: unknown) => unknown) =>
+        Promise.resolve({ data: reply[table] ?? [], error: null }).then(done),
+    };
+    for (const method of ['select', 'order', 'eq', 'in', 'gte', 'limit'])
+      chain[method] = () => chain;
+    return chain;
+  };
+  return { supabase: { from } };
 });
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 // Dashboard: data hooks and heavy children.
-vi.mock('@/hooks/useVitalSigns', () => ({ useTodayVitalsCount: () => ({ data: 0 }) }));
-vi.mock('@/hooks/useQueue', () => ({ useActiveQueue: () => ({ data: [] }) }));
-vi.mock('@/hooks/useNurseWorkflow', () => ({
-  usePendingHandovers: () => ({ handovers: [] }),
-  usePatientChecklists: () => ({ checklists: [] }),
+vi.mock('@/hooks/useQueue', async (original) => ({
+  ...(await original<typeof import('@/hooks/useQueue')>()),
+  useActiveQueue: () => ({ data: [] }),
 }));
 const { Null } = vi.hoisted(() => ({ Null: () => null }));
 vi.mock('@/components/nurse/RecordVitalsModal', () => ({ RecordVitalsModal: Null }));
-vi.mock('@/components/nurse/ShiftHandoverModal', () => ({ ShiftHandoverModal: Null }));
-vi.mock('@/components/nurse/OfflineIndicator', () => ({ OfflineIndicator: Null }));
-vi.mock('@/components/nurse/OfflineVitalsCaptureModal', () => ({ OfflineVitalsCaptureModal: Null }));
-vi.mock('@/components/nurse/OfflineVitalsHistory', () => ({ OfflineVitalsHistory: Null }));
-vi.mock('@/components/nurse/SyncProgressPanel', () => ({ SyncProgressPanel: Null }));
-vi.mock('@/components/nurse/MobileLandscapeVitalsForm', () => ({ MobileLandscapeVitalsForm: Null }));
+vi.mock('@/components/nurse/PatientPrepModal', () => ({ PatientPrepModal: Null }));
+vi.mock('@/components/nurse/HandoversForMe', () => ({ HandoversForMe: Null }));
 vi.mock('@/components/nurse/NursePatientQueue', () => ({ NursePatientQueue: Null }));
-vi.mock('@/components/nurse/PatientPrepStation', () => ({ PatientPrepStation: Null }));
+vi.mock('@/components/nurse/WaitingToSend', () => ({ WaitingToSend: Null }));
 vi.mock('@/components/nurse/NurseTaskPanel', () => ({ NurseTaskPanel: Null }));
 vi.mock('@/components/dashboard/DashboardPageTransition', () => ({
   DashboardPageTransition: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DashboardSection: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-// eMAR page: data hooks, layout and modals.
+// eMAR page: layout and the selected patient.
 vi.mock('@/components/layout/DashboardLayout', () => ({
   DashboardLayout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('@/lib/hooks/pharmacy/usePrescriptions', () => ({
-  usePrescriptions: () => ({ data: [], isLoading: false }),
-}));
-vi.mock('@/lib/hooks/patients', () => ({
-  usePatient: () => ({ data: null }),
-  usePatients: () => ({
-    data: {
-      patients: [{ id: 'p-1', first_name: 'Ada', last_name: 'Lovelace', mrn: 'MRN-001' }],
-      total: 1,
-      page: 1,
-      limit: 50,
-      totalPages: 1,
-    },
-  }),
-}));
-vi.mock('@/components/nurse/BarcodeVerificationModal', () => ({ BarcodeVerificationModal: Null }));
-vi.mock('@/components/nurse/MedicationAdministrationModal', () => ({
-  MedicationAdministrationModal: Null,
-}));
-vi.mock('@/components/nurse/DoseWithholdingModal', () => ({ DoseWithholdingModal: Null }));
-vi.mock('@/components/nurse/PRNAdministrationModal', () => ({ PRNAdministrationModal: Null }));
-vi.mock('@/components/nurse/PRNEffectivenessModal', () => ({ PRNEffectivenessModal: Null }));
+vi.mock('@/lib/hooks/patients', () => ({ usePatient: () => ({ data: null }) }));
 
 function renderWithProviders(ui: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -101,8 +94,9 @@ describe('Nurse medication administration entry points (CLIN-29)', () => {
     expect(shortcut).toHaveAttribute('href', '/hospital/nurse/medications');
   });
 
-  it('the eMAR page renders with a paginated usePatients result and lists the patient', () => {
+  it('the eMAR page takes patients from the orders, not from one page of the patient list', async () => {
     renderWithProviders(<NurseMedicationsPage />);
-    expect(screen.getByRole('option', { name: /Ada Lovelace/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ada Lovelace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Give: Cefixime/ })).toBeInTheDocument();
   });
 });

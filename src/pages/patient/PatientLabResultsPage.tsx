@@ -8,8 +8,9 @@ import { DataError } from '@/components/common/DataStatus';
 import { FlaskConical } from 'lucide-react';
 import { usePatientLabResults } from '@/lib/hooks/patients';
 import { PatientStatusBadge } from '@/components/patient/PatientRecordRows';
-import { formatDate, isUnlinked } from '@/components/patient/patientFormat';
-import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
+import { formatDate } from '@/components/patient/patientFormat';
+import { NoAccess } from '@/components/patient/NoAccess';
+import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
 import { evaluateLabPanel, matchLabPanel } from '@/modules/critical-lab-escalation';
 
 type LabResult = ReturnType<typeof usePatientLabResults>['labResults'][0];
@@ -29,10 +30,9 @@ function RangeBadge({ within }: { within: boolean }) {
 function LabResultItem({ result }: { result: LabResult }) {
   const isCompleted = result.status === 'completed';
   const panel = isCompleted && result.test_name ? matchLabPanel(result.test_name) : null;
-  const values =
-    panel && result.results?.rawValues
-      ? evaluateLabPanel(panel, result.results.rawValues).results
-      : [];
+  const entered = (result.results as { rawValues?: Parameters<typeof evaluateLabPanel>[1] } | null)
+    ?.rawValues;
+  const values = panel && entered ? evaluateLabPanel(panel, entered).results : [];
 
   return (
     <li className="space-y-3 p-4">
@@ -137,8 +137,8 @@ export default function PatientLabResultsPage() {
           description="The reference range is the usual range for this test. Ask your doctor what a result means for you."
         />
 
-        {isUnlinked(error) ? (
-          <UnlinkedSignIn />
+        {hasNoAccess(error) ? (
+          <NoAccess error={error} />
         ) : error ? (
           <DataError resource="your lab results" onRetry={() => void refetch()} />
         ) : isLoading ? (

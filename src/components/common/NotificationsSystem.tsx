@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Calendar,
@@ -15,22 +15,16 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  isUrgent,
+  linkOf,
+  useInAppNotifications,
+  type Notification,
+} from '@/hooks/useInAppNotifications';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-
-export interface Notification {
-  id: string;
-  recipient_id: string;
-  title: string;
-  message: string;
-  type: string;
-  is_read: boolean;
-  priority: 'low' | 'normal' | 'high' | 'urgent';
-  metadata?: any;
-  created_at: string;
-}
 
 const TYPE_ICON: Record<string, LucideIcon> = {
   emergency: OctagonAlert,
@@ -40,72 +34,60 @@ const TYPE_ICON: Record<string, LucideIcon> = {
   appointment_reminder: Calendar,
 };
 
+/** When the newest notice was made that this person has been shown. Survives a change of page. */
+const shownUntil = new Map<string, string>();
+
+/** Shows a message for each notice that arrived since the last look, not for those from before. */
+function useAnnounceNew(notifications: Notification[], isLoaded: boolean) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user || !isLoaded) return;
+    const until = shownUntil.get(user.id);
+    shownUntil.set(user.id, notifications[0]?.created_at ?? until ?? '');
+    if (until === undefined) return;
+
+    const fresh = notifications.filter((notice) => !notice.is_read && notice.created_at > until);
+    for (const notice of fresh.slice(0, 3)) {
+      const link = linkOf(notice);
+      const show =
+        notice.priority === 'urgent'
+          ? toast.error
+          : notice.priority === 'high'
+            ? toast.warning
+            : toast.info;
+      show(notice.title, {
+        id: notice.id,
+        description: notice.message,
+        // Urgent ones stay until someone closes them.
+        duration: notice.priority === 'urgent' ? Infinity : isUrgent(notice) ? 10_000 : undefined,
+        closeButton: true,
+        action: link ? { label: 'Open', onClick: () => navigate(link) } : undefined,
+      });
+    }
+  }, [notifications, isLoaded, user, navigate]);
+}
+
 export function NotificationsSystem() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-
   const {
-    data: notifications = [],
+    notifications,
+    unreadCount,
     isLoading,
     isError,
     refetch,
-  } = useQuery({
-    queryKey: ['notifications', user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      const { data, error } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('recipient_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(20);
-
-      if (error) {
-        console.error('Error fetching notifications:', error);
-        throw error;
-      }
-      return data as Notification[];
-    },
-    enabled: !!user,
-  });
-
-  const markAsReadMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('notifications')
-        .update({ is_read: true, read_at: new Date().toISOString() })
-        .eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    },
-  });
-
-  const markAllAsReadMutation = useMutation({
-    mutationFn: async () => {
-      if (!user) return;
-      const { error } = await supabase
-        .from('notifications')
-        .update({ is_read: true, read_at: new Date().toISOString() })
-        .eq('recipient_id', user.id)
-        .eq('is_read', false);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
-      toast.success('All notifications marked as read');
-    },
-  });
-
-  // Derive unreadCount directly from notifications to ensure immediate render on data load
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+    markAsRead,
+    markAllAsRead,
+    isMarkingRead,
+  } = useInAppNotifications();
+  useAnnounceNew(notifications, !isLoading && !isError);
 
   useEffect(() => {
     if (!user) return;
-
     const channel = supabase
       .channel(`notifications-${user.id}`)
       .on(
@@ -116,27 +98,10 @@ export function NotificationsSystem() {
           table: 'notifications',
           filter: `recipient_id=eq.${user.id}`,
         },
-        (payload) => {
-          const newNotification = payload.new as Notification;
-          queryClient.invalidateQueries({ queryKey: ['notifications'] });
-
-          if (newNotification.priority === 'urgent' || newNotification.priority === 'high') {
-            toast.error(newNotification.title, {
-              description: newNotification.message,
-              duration: 10000,
-            });
-          } else {
-            toast.info(newNotification.title, {
-              description: newNotification.message,
-            });
-          }
-        }
+        () => void queryClient.invalidateQueries({ queryKey: ['notifications', user.id] })
       )
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => void supabase.removeChannel(channel);
   }, [user, queryClient]);
 
   useEffect(() => {
@@ -179,8 +144,8 @@ export function NotificationsSystem() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => markAllAsReadMutation.mutate()}
-              loading={markAllAsReadMutation.isPending}
+              onClick={markAllAsRead}
+              loading={isMarkingRead}
               className="-mr-2"
             >
               Mark all read
@@ -201,7 +166,7 @@ export function NotificationsSystem() {
           ) : isError ? (
             <div className="space-y-3 p-6 text-center text-sm">
               <p className="font-medium">Notifications did not load</p>
-              <Button variant="outline" size="sm" onClick={() => refetch()}>
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
                 Try again
               </Button>
             </div>
@@ -216,6 +181,7 @@ export function NotificationsSystem() {
             <ul className="divide-y">
               {notifications.map((notification) => {
                 const Icon = TYPE_ICON[notification.type] ?? Bell;
+                const link = linkOf(notification);
                 const body = (
                   <>
                     <Icon
@@ -229,8 +195,7 @@ export function NotificationsSystem() {
                         >
                           {notification.title}
                         </span>
-                        {(notification.priority === 'urgent' ||
-                          notification.priority === 'high') && (
+                        {isUrgent(notification) && (
                           <span className="shrink-0">
                             <PriorityBadge priority={notification.priority} />
                           </span>
@@ -250,16 +215,24 @@ export function NotificationsSystem() {
                     </span>
                   </>
                 );
-                // A11Y-08: an unread notification is a button that marks it read. Read items do nothing, so they expose no control.
+                // A11Y-08: a notice that leads nowhere and is read already has nothing to press.
                 return (
                   <li key={notification.id} className="text-sm">
-                    {notification.is_read ? (
+                    {notification.is_read && !link ? (
                       <div className="flex gap-3 px-4 py-3">{body}</div>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => markAsReadMutation.mutate(notification.id)}
-                        className="flex w-full gap-3 bg-primary-subtle px-4 py-3 text-left transition-colors duration-press hover:bg-accent focus-visible:-outline-offset-2"
+                        onClick={() => {
+                          if (!notification.is_read) markAsRead(notification.id);
+                          if (!link) return;
+                          setOpen(false);
+                          navigate(link);
+                        }}
+                        className={cn(
+                          'flex w-full gap-3 px-4 py-3 text-left transition-colors duration-press hover:bg-accent focus-visible:-outline-offset-2',
+                          !notification.is_read && 'bg-primary-subtle'
+                        )}
                       >
                         {body}
                       </button>

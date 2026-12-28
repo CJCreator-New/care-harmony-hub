@@ -1,262 +1,197 @@
-import { describe, it, expect } from 'vitest';
+/**
+ * The rules of a discharge (ADR-0014), tested on the file the server runs. They used to be tested on a
+ * second copy in src/modules/discharge-pipeline that no screen and no server used.
+ */
+import { describe, expect, it } from 'vitest';
 import {
-  validateStepTransition,
-  STEP_ROLE_MAP,
-  NEXT_STEP,
-  PREVIOUS_STEP,
-  getRoleStep,
-  isActorAuthorizedForStep,
-} from '@/modules/discharge-pipeline/core/stateMachine';
-import type { DischargeActor, DischargeWorkflow } from '@/modules/discharge-pipeline/types';
+  canCancel,
+  canStart,
+  clearanceFor,
+  noticesFor,
+  openClearances,
+  refusalFor,
+  returnDecision,
+  type DischargeState,
+} from '../../supabase/functions/discharge-workflow/rules';
 
-describe('Workflow 5: Inpatient & Discharge Pipeline, Multi-Disciplinary Clearance, Billing & Follow-Up', () => {
-  const hospitalId = 'hosp-123';
+const staging: DischargeState = {
+  status: 'staging',
+  current_step: 'pharmacist',
+  pharmacy_cleared: false,
+  billing_cleared: false,
+  initiated_by: 'profile-doctor',
+};
+const atBilling: DischargeState = { ...staging, current_step: 'billing', pharmacy_cleared: true };
+const atNurse: DischargeState = {
+  ...staging,
+  status: 'in_progress',
+  current_step: 'nurse',
+  pharmacy_cleared: true,
+  billing_cleared: true,
+};
+const returned: DischargeState = { ...staging, status: 'in_progress', current_step: 'doctor' };
+const finished: DischargeState = { ...atNurse, status: 'completed', current_step: 'completed' };
 
-  const mockDoctor: DischargeActor = {
-    id: 'doc-1',
-    role: 'doctor',
-    hospitalId,
-    name: 'Dr. Gregory House',
-  };
+describe('Workflow 5: discharge rules (ADR-0014)', () => {
+  describe('who may start', () => {
+    it.each([
+      ['doctor', true],
+      ['admin', true],
+      ['nurse', false],
+      ['pharmacist', false],
+      ['receptionist', false],
+    ])('%s: %s', (role, allowed) => expect(canStart([role])).toBe(allowed));
+  });
 
-  const mockPharmacist: DischargeActor = {
-    id: 'pharm-1',
-    role: 'pharmacist',
-    hospitalId,
-    name: 'Dr. Lisa Cuddy, PharmD',
-  };
-
-  const mockBilling: DischargeActor = {
-    id: 'bill-1',
-    role: 'receptionist',
-    hospitalId,
-    name: 'Billing Officer Bob',
-  };
-
-  const mockNurse: DischargeActor = {
-    id: 'nurse-1',
-    role: 'nurse',
-    hospitalId,
-    name: 'Nurse Jackie',
-  };
-
-  const baseWorkflow: DischargeWorkflow = {
-    id: 'wf-100',
-    hospital_id: hospitalId,
-    patient_id: 'patient-abc',
-    consultation_id: 'cons-1',
-    initiated_by: mockDoctor.id,
-    current_step: 'doctor',
-    status: 'draft',
-    last_action_by: null,
-    last_action_at: null,
-    rejection_reason: null,
-    metadata: {},
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-
-  describe('A1: Clinical Discharge Initiation & Role Authorization', () => {
-    it('should allow attending physician to initiate discharge to pharmacy', () => {
-      const result = validateStepTransition(baseWorkflow, mockDoctor, 'initiate');
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('pharmacist');
-      expect(result.nextStatus).toBe('in_progress');
+  describe('clearing', () => {
+    it('waits for pharmacy and billing at the same time once the doctor has signed', () => {
+      expect(openClearances(staging)).toEqual(['pharmacy', 'billing']);
     });
 
-    it('should reject initiation by unauthorized role (e.g. nurse)', () => {
-      const result = validateStepTransition(baseWorkflow, mockNurse, 'initiate');
-      expect(result.valid).toBe(false);
-      expect(result.error).toContain('Only doctors or hospital administrators can initiate');
+    it('takes the clearance from the role, so billing may clear while the row stands at pharmacy', () => {
+      expect(clearanceFor(staging, ['receptionist'])).toEqual({ ok: true, value: 'billing' });
+      expect(clearanceFor(staging, ['admin'])).toEqual({ ok: true, value: 'billing' });
+      expect(clearanceFor(staging, ['pharmacist'])).toEqual({ ok: true, value: 'pharmacy' });
     });
 
-    it('should map roles to expected pipeline steps', () => {
-      expect(getRoleStep('doctor')).toBe('doctor');
-      expect(getRoleStep('pharmacist')).toBe('pharmacist');
-      expect(getRoleStep('receptionist')).toBe('billing');
-      expect(getRoleStep('admin')).toBe('billing');
-      expect(getRoleStep('nurse')).toBe('nurse');
-      expect(getRoleStep('unknown_role')).toBeNull();
+    it('lets pharmacy clear while the row stands at billing', () => {
+      const billingStep: DischargeState = { ...staging, current_step: 'billing' };
+      expect(clearanceFor(billingStep, ['pharmacist'])).toEqual({ ok: true, value: 'pharmacy' });
+    });
+
+    it('does not let one discipline clear for another', () => {
+      expect(clearanceFor(staging, ['receptionist'], 'pharmacy')).toMatchObject({ status: 403 });
+      expect(clearanceFor(staging, ['pharmacist'], 'billing')).toMatchObject({ status: 403 });
+      expect(clearanceFor(staging, ['doctor'])).toMatchObject({ status: 409 });
+      expect(clearanceFor(staging, ['lab_technician'])).toMatchObject({ status: 403 });
+    });
+
+    it('uses the queue someone worked from when they hold two of the roles', () => {
+      const both = ['pharmacist', 'admin'];
+      expect(clearanceFor(staging, both, 'billing')).toEqual({ ok: true, value: 'billing' });
+      expect(clearanceFor(staging, both, 'pharmacy')).toEqual({ ok: true, value: 'pharmacy' });
+    });
+
+    it('refuses a second clearance by the same discipline', () => {
+      expect(clearanceFor(atBilling, ['pharmacist'])).toMatchObject({ ok: false, status: 409 });
+    });
+
+    it('lets the doctor sign again after it was sent back', () => {
+      expect(clearanceFor(returned, ['doctor'])).toEqual({ ok: true, value: 'doctor' });
+    });
+
+    it('keeps the nurse from releasing until both have cleared', () => {
+      expect(clearanceFor(staging, ['nurse'])).toMatchObject({ ok: false, status: 409 });
+      expect(clearanceFor(atBilling, ['nurse'])).toMatchObject({
+        error: expect.stringContaining('Discharge release locked'),
+      });
+      expect(clearanceFor(atNurse, ['nurse'])).toEqual({ ok: true, value: 'nurse' });
+    });
+
+    it('changes nothing on a finished discharge', () => {
+      expect(clearanceFor(finished, ['nurse'])).toMatchObject({ status: 409 });
+      expect(returnDecision(finished, ['nurse'], 'doctor')).toMatchObject({ status: 409 });
     });
   });
 
-  describe('A2: Pharmacist Medication Reconciliation & Step Advancement', () => {
-    const pharmacyWorkflow: DischargeWorkflow = {
-      ...baseWorkflow,
-      current_step: 'pharmacist',
-      status: 'in_progress',
-    };
-
-    it('should allow pharmacist to approve medication reconciliation to billing', () => {
-      const result = validateStepTransition(pharmacyWorkflow, mockPharmacist, 'approve');
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('billing');
-      expect(result.nextStatus).toBe('in_progress');
+  describe('sending back', () => {
+    it('lets every discipline return it to the doctor', () => {
+      expect(returnDecision(staging, ['pharmacist'], 'doctor').ok).toBe(true);
+      expect(returnDecision(staging, ['receptionist'], 'doctor').ok).toBe(true);
+      expect(returnDecision(atNurse, ['nurse'], 'doctor').ok).toBe(true);
     });
 
-    it('should block non-pharmacist roles from approving medication reconciliation', () => {
-      const result = validateStepTransition(pharmacyWorkflow, mockBilling, 'approve');
-      expect(result.valid).toBe(false);
-      expect(result.error).toContain('not authorized to approve step "pharmacist"');
+    it('lets billing return it to pharmacy only after pharmacy has cleared', () => {
+      expect(returnDecision(atBilling, ['receptionist'], 'pharmacist').ok).toBe(true);
+      expect(returnDecision(staging, ['receptionist'], 'pharmacist')).toMatchObject({
+        status: 409,
+      });
     });
 
-    it('should validate structured medication reconciliation payload', () => {
-      const medRecMetadata = {
-        inpatientMeds: [
-          {
-            id: 'm1',
-            name: 'Furosemide',
-            action: 'discontinue',
-            notes: 'Switched to oral Torsemide',
-          },
-        ],
-        dischargePrescriptions: [{ id: 'rx1', name: 'Torsemide 20mg', fulfillment: 'in_house' }],
-        inFlightOrders: [
-          { orderId: 'ord-1', orderType: 'lab', action: 'await', notes: 'Pending repeat K+' },
-        ],
-      };
-
-      expect(medRecMetadata.inpatientMeds[0].action).toBe('discontinue');
-      expect(medRecMetadata.dischargePrescriptions[0].fulfillment).toBe('in_house');
-      expect(medRecMetadata.inFlightOrders[0].action).toBe('await');
+    it('refuses other roles', () => {
+      expect(returnDecision(atNurse, ['pharmacist'], 'doctor')).toMatchObject({ status: 403 });
+      expect(returnDecision(atBilling, ['pharmacist'], 'pharmacist')).toMatchObject({
+        status: 403,
+      });
+      expect(returnDecision(staging, ['nurse'], 'doctor')).toMatchObject({ status: 403 });
     });
   });
 
-  describe('A3: Financial Clearance & Billing Finalization', () => {
-    const billingWorkflow: DischargeWorkflow = {
-      ...baseWorkflow,
-      current_step: 'billing',
-      status: 'in_progress',
-    };
-
-    it('should allow billing officer (receptionist/admin) to approve financial clearance to nurse', () => {
-      const result = validateStepTransition(billingWorkflow, mockBilling, 'approve');
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('nurse');
-      expect(result.nextStatus).toBe('in_progress');
-    });
-
-    it('should accurately calculate gross charges and patient out-of-pocket balance', () => {
-      const bedDays = 4;
-      const dailyRate = 350;
-      const roomTotal = bedDays * dailyRate; // 1400
-      const pharmacyTotal = 300;
-      const labTotal = 250;
-      const consultationTotal = 400;
-      const grossTotal = roomTotal + pharmacyTotal + labTotal + consultationTotal; // 2350
-
-      const insurancePercent = 80;
-      const insuranceCovered = (grossTotal * insurancePercent) / 100; // 1880
-      const patientBalance = grossTotal - insuranceCovered; // 470
-
-      expect(grossTotal).toBe(2350);
-      expect(insuranceCovered).toBe(1880);
-      expect(patientBalance).toBe(470);
+  describe('cancelling', () => {
+    it('is for the doctor who started it and for administrators', () => {
+      expect(canCancel(staging, ['doctor'], 'profile-doctor')).toBe(true);
+      expect(canCancel(staging, ['doctor'], 'profile-other')).toBe(false);
+      expect(canCancel(staging, ['admin'], 'profile-other')).toBe(true);
+      expect(canCancel(staging, ['nurse'], 'profile-doctor')).toBe(false);
     });
   });
 
-  describe('A4: Nursing Safety Checklist & Physical Discharge Execution', () => {
-    const nurseWorkflow: DischargeWorkflow = {
-      ...baseWorkflow,
-      current_step: 'nurse',
-      status: 'in_progress',
-    };
-
-    it('should allow nurse to approve final physical discharge into completed state', () => {
-      const result = validateStepTransition(nurseWorkflow, mockNurse, 'approve');
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('completed');
-      expect(result.nextStatus).toBe('completed');
+  describe('what a database refusal means', () => {
+    it('reads the amount that is still owed', () => {
+      expect(refusalFor({ code: '23514', message: 'BALANCE_DUE: 1200.00' })).toMatchObject({
+        status: 409,
+        code: 'BALANCE_DUE',
+        due: 1200,
+      });
     });
 
-    it('should validate all 6 mandatory nursing safety checklist gates', () => {
-      const validChecklist = {
-        linesRemoved: true,
-        foleyRemoved: true,
-        vitalsStable: true,
-        dischargeNEWS2: 1,
-        educationCompleted: true,
-        paperworkHandedOver: true,
-        transportArranged: true,
-        bedMarkedCleaning: true,
-      };
+    it.each(['PGRST202', 'PGRST204', '42703', '42804', '22P02'])(
+      'says that the database update is missing on %s',
+      (code) => {
+        expect(refusalFor({ code, message: 'x' })).toMatchObject({
+          status: 503,
+          code: 'SETUP_MISSING',
+          error: expect.stringContaining('20261228_discharge.sql'),
+        });
+      }
+    );
 
-      const allGatesPassed =
-        validChecklist.linesRemoved &&
-        validChecklist.foleyRemoved &&
-        validChecklist.vitalsStable &&
-        validChecklist.dischargeNEWS2 <= 2 &&
-        validChecklist.educationCompleted &&
-        validChecklist.paperworkHandedOver &&
-        validChecklist.transportArranged;
-
-      expect(allGatesPassed).toBe(true);
-      expect(validChecklist.bedMarkedCleaning).toBe(true);
+    it('calls a lost race a conflict, and an open discharge what it is', () => {
+      expect(refusalFor({ code: '23514', message: 'STEP_MISMATCH: x' }).status).toBe(409);
+      expect(
+        refusalFor({
+          code: '23505',
+          message:
+            'duplicate key value violates unique constraint "discharge_workflows_one_open_per_patient"',
+        }).error
+      ).toBe('This patient already has a discharge in progress.');
     });
   });
 
-  describe('A5: Two-Tier Rollback Rejections & Fast-Track AMA Protocol', () => {
-    it('should rollback administrative rejection to immediately preceding step (N - 1)', () => {
-      const billingWorkflow: DischargeWorkflow = {
-        ...baseWorkflow,
-        current_step: 'billing',
-        status: 'in_progress',
-      };
+  describe('who hears about it', () => {
+    const roles = (...args: Parameters<typeof noticesFor>) =>
+      noticesFor(...args).map((n) => n.role);
 
-      const result = validateStepTransition(billingWorkflow, mockBilling, 'reject', {
-        reason: 'Insurance denied brand medication, needs generic switch.',
-        rejectionType: 'administrative',
-      });
-
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('pharmacist');
+    it('tells pharmacy and billing together when the doctor signs', () => {
+      expect(roles('started', staging, 'Meena Rao', null)).toEqual(['pharmacist', 'receptionist']);
     });
 
-    it('should abort clinical deterioration rejection directly to doctor from nursing', () => {
-      const nurseWorkflow: DischargeWorkflow = {
-        ...baseWorkflow,
-        current_step: 'nurse',
-        status: 'in_progress',
-      };
-
-      const result = validateStepTransition(nurseWorkflow, mockNurse, 'reject', {
-        reason: 'Patient became hypotensive (BP 80/50) and febrile (38.8C). Discharge aborted.',
-        rejectionType: 'clinical',
-      });
-
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('doctor');
+    it('tells the nurse only when both have cleared', () => {
+      expect(roles('cleared', atBilling, 'Meena Rao', null, staging)).toEqual([]);
+      expect(roles('cleared', atNurse, 'Meena Rao', null, atBilling)).toEqual(['nurse']);
     });
 
-    it('should enforce minimum 5 character reason for any rejection', () => {
-      const pharmacyWorkflow: DischargeWorkflow = {
-        ...baseWorkflow,
-        current_step: 'pharmacist',
-        status: 'in_progress',
-      };
-
-      const result = validateStepTransition(pharmacyWorkflow, mockPharmacist, 'reject', {
-        reason: 'bad',
+    it('tells the person it goes back to, with the reason', () => {
+      const [notice] = noticesFor('sent_back', returned, 'Meena Rao', 'BP 85/50', atNurse);
+      expect(notice).toMatchObject({
+        role: 'doctor',
+        message: expect.stringContaining('BP 85/50'),
       });
-
-      expect(result.valid).toBe(false);
-      expect(result.error).toContain('at least 5 characters is required');
+      expect(roles('sent_back', staging, 'Meena Rao', 'Not covered', atBilling)).toEqual([
+        'pharmacist',
+      ]);
     });
 
-    it('should allow physician to execute Against Medical Advice (AMA) fast-track discharge', () => {
-      const activeWorkflow: DischargeWorkflow = {
-        ...baseWorkflow,
-        current_step: 'pharmacist',
-        status: 'in_progress',
+    it('tells those who were preparing it that it is cancelled', () => {
+      const cancelled: DischargeState = {
+        ...staging,
+        status: 'cancelled',
+        current_step: 'cancelled',
       };
-
-      const result = validateStepTransition(activeWorkflow, mockDoctor, 'discharge_ama', {
-        reason: 'Patient oriented x4, refusing treatment due to urgent personal obligations.',
-      });
-
-      expect(result.valid).toBe(true);
-      expect(result.nextStep).toBe('completed_ama');
-      expect(result.nextStatus).toBe('completed_ama');
+      expect(roles('cancelled', cancelled, 'Meena Rao', 'Staying', staging)).toEqual([
+        'pharmacist',
+        'receptionist',
+      ]);
     });
   });
 });

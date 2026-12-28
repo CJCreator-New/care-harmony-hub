@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
-import { useInAppNotifications, Notification } from '@/hooks/useInAppNotifications';
-import { useAuth } from '@/contexts/AuthContext';
+import {
+  isUrgent,
+  linkOf,
+  useInAppNotifications,
+  type Notification,
+} from '@/hooks/useInAppNotifications';
 import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -48,9 +51,6 @@ const OTHER_TYPE = { icon: Bell, label: null };
 
 type Filter = 'all' | 'unread' | 'urgent';
 
-const isUrgent = (notification: Notification) =>
-  notification.priority === 'urgent' || notification.priority === 'high';
-
 function NotificationBody({ notification }: { notification: Notification }) {
   const { icon: Icon, label } = TYPE[notification.type] ?? OTHER_TYPE;
   const createdAt = new Date(notification.created_at);
@@ -83,25 +83,18 @@ function NotificationBody({ notification }: { notification: Notification }) {
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const {
     notifications,
     unreadCount,
     isLoading,
+    isError,
     refetch,
     markAsRead,
     markAllAsRead,
     isMarkingRead,
   } = useInAppNotifications();
-
-  // The hook does not pass its error on, so it is read from the same query. Without this a failed
-  // read looks like an empty list.
-  const queryKey = ['notifications', user?.id];
-  const isFetching = useIsFetching({ queryKey, exact: true }) > 0;
-  const isError = !isFetching && queryClient.getQueryState(queryKey)?.status === 'error';
 
   const search = searchQuery.trim().toLowerCase();
   const visible = notifications.filter(
@@ -114,7 +107,8 @@ export default function NotificationsPage() {
 
   const handleNotificationClick = (notification: Notification) => {
     if (!notification.is_read) markAsRead(notification.id);
-    if (notification.action_url) navigate(notification.action_url);
+    const link = linkOf(notification);
+    if (link) navigate(link);
   };
 
   return (
@@ -128,7 +122,7 @@ export default function NotificationsPage() {
           descriptionPending={isLoading}
           actions={
             unreadCount > 0 && (
-              <Button variant="outline" onClick={() => markAllAsRead()} loading={isMarkingRead}>
+              <Button variant="outline" onClick={markAllAsRead} loading={isMarkingRead}>
                 Mark all as read
               </Button>
             )
@@ -209,7 +203,7 @@ export default function NotificationsPage() {
             {visible.map((notification) => (
               <li key={notification.id}>
                 {/* A read notification without a link has nothing to do, so it is not a button. */}
-                {notification.is_read && !notification.action_url ? (
+                {notification.is_read && !linkOf(notification) ? (
                   <div className="flex gap-3 p-4">
                     <NotificationBody notification={notification} />
                   </div>
@@ -221,9 +215,9 @@ export default function NotificationsPage() {
                   >
                     <NotificationBody notification={notification} />
                     <span className="sr-only">
-                      {notification.action_url ? 'Open details' : 'Mark as read'}
+                      {linkOf(notification) ? 'Open details' : 'Mark as read'}
                     </span>
-                    {notification.action_url && (
+                    {linkOf(notification) && (
                       <ChevronRight
                         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"

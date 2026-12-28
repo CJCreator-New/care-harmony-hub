@@ -1,20 +1,9 @@
 import { useState } from 'react';
-import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { useAudit } from '@/hooks/useAudit';
-import { UserRole } from '@/types/auth';
+import { useToast } from '@/hooks/use-toast';
 import { getRoleLabel } from '@/types/rbac';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
-
-interface StaffMember {
-  id: string;
-  user_id: string;
-  first_name: string;
-  last_name: string;
-  email: string;
-  roles: UserRole[];
-}
+import { changeStaffRoles, StaffChangeError, type StaffMember } from './staffRoles';
 
 interface DeactivateStaffDialogProps {
   open: boolean;
@@ -29,65 +18,38 @@ export function DeactivateStaffDialog({
   staff,
   onSuccess,
 }: DeactivateStaffDialogProps) {
+  const { user, profile } = useAuth();
   const { toast } = useToast();
-  const { profile } = useAuth();
-  const { logActivity } = useAudit();
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const name = staff ? `${staff.first_name} ${staff.last_name}` : 'this person';
 
   // Throws on failure so the confirmation stays open and the reason is kept.
-  const handleDeactivate = async (reason: string) => {
-    if (!staff || !profile?.hospital_id) return;
-
-    setIsLoading(true);
+  const removeAccess = async (reason: string) => {
+    if (!staff || !user?.id || !profile?.hospital_id) return;
+    setIsSaving(true);
     try {
-      // Prevent removing the last admin for this hospital.
-      if (staff.roles.includes('admin')) {
-        const { count, error: countError } = await supabase
-          .from('user_roles')
-          .select('*', { count: 'exact', head: true })
-          .eq('hospital_id', profile.hospital_id)
-          .eq('role', 'admin');
-
-        if (countError) throw countError;
-        if ((count ?? 0) <= 1) {
-          throw new Error('Cannot deactivate the last active admin for this hospital');
-        }
-      }
-
-      // Remove roles only for the current hospital context.
-      const { error: roleError } = await supabase
-        .from('user_roles')
-        .delete()
-        .eq('user_id', staff.user_id)
-        .eq('hospital_id', profile.hospital_id);
-
-      if (roleError) throw roleError;
-
-      void logActivity({
-        actionType: 'staff_deactivate',
-        entityType: 'user_roles',
-        entityId: staff.user_id,
-        details: { reason, roles_removed: staff.roles },
-        severity: 'warning',
+      await changeStaffRoles({
+        hospitalId: profile.hospital_id,
+        actorId: user.id,
+        userId: staff.user_id,
+        wanted: [],
+        action: 'staff_deactivate',
+        reason,
       });
-
-      toast({
-        title: `${staff.first_name} ${staff.last_name} deactivated`,
-        description: 'Their roles in this hospital were removed.',
-      });
-
+      toast({ title: `${name} no longer has access` });
       onSuccess();
       onOpenChange(false);
     } catch (error) {
-      console.error('Error deactivating staff:', error);
       toast({
-        title: 'Could not deactivate this person',
-        description: error instanceof Error ? error.message : 'Nothing was changed. Try again.',
+        title: `Could not remove the access of ${name}`,
+        description:
+          error instanceof StaffChangeError ? error.message : 'Check the connection and try again.',
         variant: 'destructive',
       });
+      onSuccess();
       throw error;
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
@@ -95,31 +57,25 @@ export function DeactivateStaffDialog({
     <ConfirmDestructiveAction
       open={open}
       onOpenChange={onOpenChange}
-      title={
-        staff ? `Deactivate ${staff.first_name} ${staff.last_name}?` : 'Deactivate staff member?'
-      }
+      title={`Remove the access of ${name}?`}
       description={
         <div className="space-y-3">
           {staff && (
             <p className="[overflow-wrap:anywhere]">
-              {staff.email}, {staff.roles.map((role) => getRoleLabel(role)).join(', ')}
+              {staff.email}, {staff.roles.map(getRoleLabel).join(', ')}
             </p>
           )}
-          <ul className="list-disc space-y-1 pl-5">
-            <li>Remove all their roles and permissions</li>
-            <li>Remove their access to the hospital</li>
-            <li>Stop them logging in to this hospital</li>
-          </ul>
-          <p className="font-medium text-foreground">
-            The user will need to be re-invited to regain access.
+          <p>
+            They lose all their roles and can no longer open this hospital&apos;s records. What they
+            wrote stays. To give access again, invite the same email address.
           </p>
         </div>
       }
-      confirmLabel="Deactivate"
-      reasonLabel="Reason for deactivation (recorded in the audit log)"
-      reasonPlaceholder="e.g. Left the hospital; contract ended on 31 October."
-      isPending={isLoading}
-      onConfirm={handleDeactivate}
+      confirmLabel="Remove access"
+      reasonLabel="Reason (saved in the audit log)"
+      reasonPlaceholder="For example: left the hospital on 31 October"
+      isPending={isSaving}
+      onConfirm={removeAccess}
     />
   );
 }

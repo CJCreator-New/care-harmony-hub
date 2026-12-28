@@ -17,7 +17,7 @@ export class PatientPortalPage extends BasePage {
   }
 
   get url(): string {
-    return '/patient/portal';
+    return '/dashboard';
   }
 
   // ── Portal Navigation ─────────────────────────────────────────────────────
@@ -98,9 +98,9 @@ export class PatientPortalPage extends BasePage {
   }
 
   get cancelAppointmentButton(): Locator {
-    return this.page.locator(
-      '[data-testid="cancel-appointment"], button:has-text("Cancel Appointment")'
-    ).first();
+    return this.page
+      .locator('[data-testid="cancel-appointment"], button:has-text("Cancel Appointment")')
+      .first();
   }
 
   // ── Prescriptions ─────────────────────────────────────────────────────────
@@ -112,9 +112,9 @@ export class PatientPortalPage extends BasePage {
   }
 
   get refillRequestButton(): Locator {
-    return this.page.locator(
-      '[data-testid="request-refill"], button:has-text("Request Refill")'
-    ).first();
+    return this.page
+      .locator('[data-testid="request-refill"], button:has-text("Request Refill")')
+      .first();
   }
 
   // ── Lab Results ───────────────────────────────────────────────────────────

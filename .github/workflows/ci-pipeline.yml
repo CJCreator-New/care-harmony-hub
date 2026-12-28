@@ -135,6 +135,20 @@ jobs:
       # No DROP COLUMN, DROP TABLE, DROP CONSTRAINT, TRUNCATE or unscoped DELETE in migrations.
       - run: npm run validate:migrations
 
+  # Each pending migration with a run.sh is applied twice to a throwaway PostgreSQL and checked there.
+  pending-migrations:
+    name: Pending migrations (PostgreSQL 16)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply and check
+        run: |
+          set -euo pipefail
+          tests=$(find supabase/pending-migrations/tests -name run.sh | sort)
+          test -n "$tests"
+          for t in $tests; do echo "== $t"; bash "$t"; done
+
   client-secrets:
     name: Client secret source scan
     runs-on: ubuntu-latest
@@ -344,6 +358,7 @@ jobs:
       - architecture-boundaries
       - unit-tests
       - migration-reversibility
+      - pending-migrations
       - client-secrets
       - dependency-audit
       - security-tests
