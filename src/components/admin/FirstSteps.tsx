@@ -90,19 +90,19 @@ export function FirstSteps({ onOpenDepartments }: { onOpenDepartments: () => voi
         {steps.map(({ title, text, isDone, action }, index) => (
           <li
             key={title}
-            className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+            className="grid min-h-14 grid-cols-[1.25rem_1fr] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[1.25rem_1fr_auto]"
           >
-            <span aria-hidden="true" className="w-5 text-center tabular-nums text-muted-foreground">
+            <span aria-hidden="true" className="text-center tabular-nums text-muted-foreground">
               {isDone ? <Check className="size-5 text-success" /> : index + 1}
             </span>
-            <span className="min-w-0 flex-1 basis-48">
+            <span className="min-w-0">
               <span className="block font-medium">
                 {title}
                 {isDone && <span className="font-normal text-muted-foreground">, done</span>}
               </span>
               {!isDone && <span className="block text-sm text-muted-foreground">{text}</span>}
             </span>
-            {!isDone && action}
+            {!isDone && <span className="col-start-2 sm:col-start-3">{action}</span>}
           </li>
         ))}
       </ol>

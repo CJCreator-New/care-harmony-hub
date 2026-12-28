@@ -1,5 +1,4 @@
 import { useId, useState } from 'react';
-import { differenceInDays, isValid, parseISO } from 'date-fns';
 
 import { Field } from '@/components/inventory/Field';
 import { ChoiceGroup } from '@/components/lab/ChoiceGroup';
@@ -18,12 +17,13 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   useSaveLabResult,
   type LabOrderWithPatient,
-  type OrderPatient,
   type ResultOutcome,
 } from '@/hooks/useLabOrders';
 import { cn } from '@/lib/utils';
 import {
+  ADULT_AGE,
   evaluateLabPanel,
+  labPatientContext,
   matchLabPanel,
   resolveParameterForPatient,
   type LabPanelDefinition,
@@ -31,17 +31,6 @@ import {
   type PanelEvaluationResult,
   type ParameterEvaluationResult,
 } from '@/modules/critical-lab-escalation';
-
-const ADULT_AGE = 18;
-
-/** What decides which normal range applies. */
-function rangeContext(patient: OrderPatient | null): LabPatientContext {
-  const born = patient?.date_of_birth ? parseISO(patient.date_of_birth) : null;
-  return {
-    ageYears: born && isValid(born) ? differenceInDays(new Date(), born) / 365.25 : null,
-    sex: patient?.gender,
-  };
-}
 
 interface EnterResultDialogProps {
   order: LabOrderWithPatient | null;
@@ -68,7 +57,7 @@ function ResultForm({
   const id = useId();
   const save = useSaveLabResult();
   const panel = matchLabPanel(order.test_name);
-  const patient = rangeContext(order.patient);
+  const patient = labPatientContext(order.patient);
   const note = orderNoteOf(order);
   const { accession } = labResults(order);
 

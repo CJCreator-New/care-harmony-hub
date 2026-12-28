@@ -37,13 +37,6 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
     licenseNumber: 'MD-12345',
   };
 
-  const mockPharmacist: ClinicalActor = {
-    userId: 'pharmacist-uuid-1',
-    hospitalId: 'hospital-alpha',
-    role: 'pharmacist',
-    licenseNumber: 'PH-98765',
-  };
-
   const safeAdultPatient: PatientClinicalContext = {
     patientId: 'patient-uuid-1',
     hospitalId: 'hospital-alpha',
@@ -234,14 +227,6 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
   // 4. AAP Pediatric Dosing & Adult Ceiling Invariants
   // ============================================================================
   describe('AAP Pediatric Dosing Engine', () => {
-    const pediatricPatient: PatientClinicalContext = {
-      patientId: 'pediatric-child-1',
-      hospitalId: 'hospital-alpha',
-      ageYears: 5,
-      weightKg: 20, // 20kg child
-      allergies: [],
-    };
-
     it('caps pediatric dose at standard adult maximum single dose', async () => {
       // 40kg adolescent calculated at 45 mg/kg for Amoxicillin would be 1800mg/dose, but adult cap is 1000mg
       const adolescent: PatientClinicalContext = {

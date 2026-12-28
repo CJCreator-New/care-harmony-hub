@@ -48,7 +48,7 @@ You see patients, write the visit note, and order medicines, tests and referrals
 | **Part of this note could not be read**                 | Some stored text did not open.                                       | Press **Load again** before you write there. New text would replace the stored text.                                                 |
 | **The front desk was not told.**                        | The visit is complete, but nobody has a notice about the bill.       | Send the patient to the front desk.                                                                                                  |
 | **Could not load**, then a name                         | That list could not be read. It does not mean that it is empty.      | Press **Retry**. If it is about results, phone the laboratory.                                                                       |
-| A red bar at the bottom, **Critical result**            | A dangerous result has had no confirmed answer.                      | See the patient, and phone the laboratory to read the result back. **I have reviewed this result** records only that you saw it.     |
+| A red bar at the bottom that starts with **Critical:**  | A dangerous result has had no confirmed answer.                      | See the patient, and phone the laboratory to read the result back. **I have reviewed this result** records only that you saw it.     |
 | **The browser is blocking the camera and microphone.**  | The video call cannot start.                                         | Allow both for this site and call again. If it still fails, phone the patient and tell your administrator.                           |
 
 ## What you cannot do here, and who can

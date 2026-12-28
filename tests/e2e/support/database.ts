@@ -75,7 +75,7 @@ function readDefaults(): Map<string, Map<string, Default>> {
 
 const DEFAULTS = readDefaults();
 
-/** Columns a migration that is not live would add. The live database has no value for them. */
+/** Columns a migration that is not live would add. The live database does not have them. */
 const isPending = (table: string, column: string) =>
   table !== 'discharge_workflows' && !!NEEDS_MIGRATION[table]?.includes(column);
 
@@ -365,7 +365,8 @@ export class Database {
   private store(table: string, values: Row): Row {
     const now = this.now().toISOString();
     const row: Row = {};
-    for (const column of liveSchema.tables.get(table)!.columns) row[column] = null;
+    for (const column of liveSchema.tables.get(table)!.columns)
+      if (!isPending(table, column)) row[column] = null;
     for (const [column, value] of DEFAULTS.get(table) ?? [])
       if (!isPending(table, column)) row[column] = value(now);
     if ('id' in row) row.id = randomUUID();
@@ -441,6 +442,11 @@ export class Database {
     ].filter((problem) => !problem.startsWith(OPTIONAL_AFTER_20261228));
     if (problems.length)
       return this.refuse(400, 'PGRST204', [...new Set(problems)].join('; '));
+    const missing = writes && [body].flat().flatMap((row) => Object.keys(row ?? {}));
+    const absent = missing && missing.find((column) => isPending(table, column));
+    // Not live yet, and the code knows it. It has to cope, so the refusal is no failure by itself.
+    if (absent)
+      return { status: 400, body: { code: 'PGRST204', message: `No column ${absent} in ${table}` } };
     if (caller !== 'service' && !TABLES_WITH_RULES.has(table))
       return this.refuse(403, '42501', `${table}: the suite has no access rule for this table`);
 

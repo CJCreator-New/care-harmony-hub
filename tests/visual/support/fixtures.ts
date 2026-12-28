@@ -257,7 +257,11 @@ const imaging_orders: Row[] = imagingSeed.map(
         },
       }),
     },
-    result_notes: null,
+    // As the radiology page writes it when a report is signed.
+    result_notes:
+      status === 'completed'
+        ? 'Impression: Normal chest X-ray.\n\nFindings: Both lungs are clear. The heart is of normal size.\n\nReported by Dr Ananya Krishnan'
+        : null,
     ordered_at: minutesAgo(90 - index * 20),
     completed_at: status === 'completed' ? minutesAgo(25) : null,
     created_at: minutesAgo(90 - index * 20),

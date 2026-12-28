@@ -176,11 +176,10 @@ describe('Error Message Sanitization - Real-World Scenarios', () => {
 
 describe('Logging Compliance - HIPAA Standards', () => {
   let consoleErrorSpy: any;
-  let consoleLogSpy: any;
 
   beforeEach(() => {
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation();
-    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation();
+    vi.spyOn(console, 'log').mockImplementation();
   });
 
   afterEach(() => {

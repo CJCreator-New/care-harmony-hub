@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { DataError, displayStat } from '@/components/common/DataStatus';
 import { labCounts } from '@/components/lab/labCounts';
-import { needsReadBack, OPEN_STATUSES, READ_BACK_MINUTES } from '@/components/lab/labOrder';
+import { needsReadBack, OPEN_STATUSES } from '@/components/lab/labOrder';
 import { LabWorklist } from '@/components/lab/LabWorklist';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -81,7 +81,7 @@ export function LabTechDashboard() {
             isError: worklist.isError,
             value: unread,
           })}
-          hint={`A doctor should hear it within ${READ_BACK_MINUTES} min`}
+          hint="Phone the doctor now"
           tone={unread ? 'critical' : 'neutral'}
         />
         <Stat label="To collect" value={figure(stats.data?.pending)} />

@@ -4,6 +4,7 @@ import { startOfDay } from 'date-fns';
 import {
   COLLECTED_STATUSES,
   IMAGING_CATEGORY,
+  NOT_IMAGING,
   OPEN_STATUSES,
   byWhatToDoFirst,
   categoryFor,
@@ -51,7 +52,6 @@ export interface OrderPatient {
 export type LabOrderWithPatient = LabOrder & { patient: OrderPatient | null };
 
 const WITH_PATIENT = '*, patient:patients(id, first_name, last_name, mrn, date_of_birth, gender)';
-const NOT_IMAGING = `test_category.is.null,test_category.neq.${IMAGING_CATEGORY}`;
 /** Far above what one hospital has open. If it is ever reached, the page says so. */
 const OPEN_LIMIT = 500;
 export const FINISHED_LIMIT = 50;

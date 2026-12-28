@@ -8,6 +8,8 @@ export type LabPriority = 'normal' | 'high' | 'urgent';
 
 /** Imaging orders are in the same table and have a page of their own. */
 export const IMAGING_CATEGORY = 'Radiology';
+/** The database filter for blood tests and other samples. */
+export const NOT_IMAGING = `test_category.is.null,test_category.neq.${IMAGING_CATEGORY}`;
 
 /** "BT/CT" is a clotting test, so CT counts only with a part of the body or the word scan. */
 const IMAGING_TEST =

@@ -82,7 +82,8 @@ beforeEach(() => {
       };
     }
     if (call.table === 'lab_orders') {
-      return { data: [{ created_at: new Date().toISOString() }], count: 4 };
+      const isScan = filter(call, 'test_category') === 'Radiology';
+      return { data: [{ created_at: new Date().toISOString() }], count: isScan ? 2 : 4 };
     }
     return { data: [], count: 0 };
   });
@@ -134,6 +135,7 @@ describe('where work is waiting', () => {
     expect(row('Patients to prepare')).toHaveTextContent('longest wait 45 minutes');
     expect(row('Patients ready for a doctor')).toHaveTextContent('1');
     await waitFor(() => expect(row('Samples to collect')).toHaveTextContent('4'));
+    expect(row('Scans to finish')).toHaveTextContent('2');
   });
 
   it.each([

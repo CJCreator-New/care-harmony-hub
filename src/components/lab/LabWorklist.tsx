@@ -74,7 +74,9 @@ interface LabWorklistProps {
 
 /** Lab orders with their next step, and the dialogs for every step. */
 export function LabWorklist({ orders, limit, opensReadBack }: LabWorklistProps) {
-  const canWork = usePermissions().can('lab:write');
+  const { actingRole, can } = usePermissions();
+  // A doctor orders and reads. The laboratory handles the sample and its result.
+  const canWork = actingRole === 'lab_technician' && can('lab:write');
   const [task, setTask] = useState<{ step: Step; order: LabOrderWithPatient } | null>(() =>
     opensReadBack && canWork && needsReadBack(orders[0])
       ? { step: 'read-back', order: orders[0] }

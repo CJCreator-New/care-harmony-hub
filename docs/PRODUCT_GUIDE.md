@@ -8,15 +8,15 @@ This page says what the app is and what it is not. The role guides say which but
 
 There are seven roles ([ADR-0002](adr/0002-seven-canonical-roles-and-billing-boundary.md)). A person sees only the pages of their role.
 
-| Role           | What they do                                                         | Guide                                                     |
-| -------------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
-| Receptionist   | Register patients, book visits, check people in, take payments       | [receptionist](workflows/receptionist.md)                 |
-| Nurse          | Vital signs, preparing patients, giving medicines, shift handover    | [nurse](workflows/nurse.md)                               |
-| Doctor         | Visits, prescriptions, tests, scans, video visits, signing discharge | [doctor](workflows/doctor.md)                             |
-| Lab Technician | Samples, results, scans, telling a doctor about a critical result    | [lab technician](workflows/lab_technician.md)             |
-| Pharmacist     | Checking and dispensing prescriptions, stock, suppliers              | [pharmacist](workflows/pharmacist.md)                     |
-| Admin          | Hospital settings, staff, reports, bills, audit log                  | [admin](workflows/admin.md)                               |
-| Patient        | Own visits, medicines, results and messages in the portal            | [patient](workflows/patient.md)                           |
+| Role           | What they do                                                         | Guide                                         |
+| -------------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| Receptionist   | Register patients, book visits, check people in, take payments       | [receptionist](workflows/receptionist.md)     |
+| Nurse          | Vital signs, preparing patients, giving medicines, shift handover    | [nurse](workflows/nurse.md)                   |
+| Doctor         | Visits, prescriptions, tests, scans, video visits, signing discharge | [doctor](workflows/doctor.md)                 |
+| Lab Technician | Samples, results, scans, telling a doctor about a critical result    | [lab technician](workflows/lab_technician.md) |
+| Pharmacist     | Checking and dispensing prescriptions, stock, suppliers              | [pharmacist](workflows/pharmacist.md)         |
+| Admin          | Hospital settings, staff, reports, bills, audit log                  | [admin](workflows/admin.md)                   |
+| Patient        | Own visits, medicines, results and messages in the portal            | [patient](workflows/patient.md)               |
 
 Two pages are shared by more than one role: [billing](workflows/billing.md) and [radiology](workflows/radiology.md). Doctors and nurses do not see invoices. Who may open what is in [RBAC_PERMISSIONS.md](RBAC_PERMISSIONS.md).
 
@@ -26,7 +26,7 @@ Two pages are shared by more than one role: [billing](workflows/billing.md) and 
 2. **Arrival.** The front desk checks the patient in, and the patient joins the queue.
 3. **Preparation.** A nurse takes the vital signs and marks the patient ready.
 4. **Visit.** The doctor writes the note and orders medicines, tests and scans.
-5. **Tests and scans.** The laboratory enters the result, or the scan is reported. The doctor who ordered it gets a notice for a test result.
+5. **Tests and scans.** The laboratory enters the result, or the scan is reported. The doctor who ordered it gets a notice and a task.
 6. **Medicines.** A pharmacist checks the prescription, then dispenses it. The state is on the prescription itself: waiting, a question to the doctor, checked, partly dispensed, dispensed ([ADR-0004](adr/0004-strict-pharmacist-gated-prescription-dispensing.md)).
 7. **Bill.** The front desk makes the invoice and writes down the payment.
 8. **Discharge, if there is one.** The doctor signs. Pharmacy and billing clear it in any order. The nurse releases the patient ([ADR-0014](adr/0014-concurrent-staging-with-sequential-sign-off-gate-for-discharge.md)). Ending a visit does not start a discharge.
@@ -46,7 +46,7 @@ Two pages are shared by more than one role: [billing](workflows/billing.md) and 
 
 Sign-up has two steps: the hospital, then the account of the first administrator. The administrator sets up an authenticator app. After that the dashboard lists **First steps**: add departments, invite the staff, list the medicines. The [admin guide](workflows/admin.md) goes through them in order.
 
-The app has no emails for join links. The administrator copies the link and sends it.
+The app does not send join links by itself. The administrator copies the link and sends it.
 
 ## AI help is optional
 

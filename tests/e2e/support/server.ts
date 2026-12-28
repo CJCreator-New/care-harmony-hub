@@ -3,10 +3,9 @@
  * It answers only what it knows. An unknown name is refused and fails the test.
  */
 import { randomUUID } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
-import { handleDischarge, type Payload } from '../../../supabase/functions/discharge-workflow/service';
 import { liveSchema, requestProblems } from '../../support/schema';
 import type { Caller, Change, Database, Reply, Row } from './database';
+import { loadFunction, SERVICE_KEY } from './edge';
 
 /** Every account signs in with this. It is checked by the fake server only. */
 export const PASSWORD = 'Ward-7-window!';
@@ -21,6 +20,12 @@ const refusal = (status: number, code: string, message: string): Reply => ({
   status,
   body: { code, error_code: code, message, msg: message },
 });
+
+const response = ({ status, body, headers }: Reply) =>
+  new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
 
 export class Server {
   constructor(readonly db: Database) {}
@@ -76,7 +81,8 @@ export class Server {
     };
   }
 
-  caller(authorization: string): { userId: string | null } {
+  caller(authorization: string): Caller {
+    if (authorization === `Bearer ${SERVICE_KEY}`) return 'service';
     try {
       const claims = JSON.parse(
         Buffer.from(authorization.split('.')[1], 'base64url').toString('utf8')
@@ -134,6 +140,17 @@ export class Server {
           status: 200,
           body: `MRN-26${String(20_000 + this.db.rows('patients').length).padStart(6, '0')}`,
         };
+      case 'generate_invoice_number':
+      case 'generate_claim_number':
+      case 'generate_po_number': {
+        const [prefix, table] = {
+          generate_invoice_number: ['INV', 'invoices'],
+          generate_claim_number: ['CLM', 'insurance_claims'],
+          generate_po_number: ['PO', 'purchase_orders'],
+        }[name];
+        const number = this.db.rows(table).length + 1;
+        return { status: 200, body: `${prefix}-202603-${String(number).padStart(4, '0')}` };
+      }
       case 'get_next_queue_number': {
         const today = this.db.now().toDateString();
         const numbers = this.db
@@ -262,94 +279,58 @@ export class Server {
 
   // ------------------------------------------------------------------------------ edge functions
 
-  /** A client with the service role, as the edge functions have: it ignores the access rules. */
-  private readonly serviceClient = createClient('http://db', 'service-role', {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input, init) => {
-        const headers = new Headers(init?.headers);
-        const url = new URL(String(input));
-        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-        const reply = url.pathname.startsWith('/rest/v1/rpc/')
-          ? this.rpc(url.pathname.split('/').pop()!, url, body ?? {}, 'service')
-          : this.db.rest(
-              init?.method ?? 'GET',
-              url,
-              (name) => headers.get(name) ?? '',
-              body,
-              'service'
-            );
-        return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-          status: reply.status,
-          headers: { 'content-type': 'application/json', ...reply.headers },
-        });
-      },
-    },
-  });
+  private readonly functions = new Map<string, ReturnType<typeof loadFunction>>();
 
-  private async edge(name: string, body: Row, userId: string | null): Promise<Reply> {
-    if (!userId) return refusal(401, 'unauthorized', 'Unauthorized');
-    switch (name) {
-      case 'phi-crypto':
-        return this.crypt(body, userId);
-      case 'discharge-workflow': {
-        const profile = this.db.find('profiles', { user_id: userId })[0];
-        return handleDischarge(
-          this.serviceClient,
-          {
-            userId,
-            profileId: String(profile.id),
-            hospitalId: String(profile.hospital_id),
-            roles: [this.roleOf(userId)],
-          },
-          body as unknown as Payload,
-          (stage, error) => this.db.refused.push(`discharge-workflow ${stage}: ${JSON.stringify(error)}`)
-        );
-      }
-      case 'health-check':
-        return {
-          status: 200,
-          body: {
-            status: 'healthy',
-            timestamp: this.db.now().toISOString(),
-            uptime: 1,
-            services: { database: 'healthy', auth: 'healthy', storage: 'healthy' },
-            external_apis: { email_service: 'healthy' },
-            metrics: { response_time_ms: 5, memory_usage_mb: 100 },
-          },
-        };
-      default:
-        return this.unknown(`edge function ${name}`);
+  /** The network of the edge functions: this server, and nothing else. */
+  private readonly fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.hostname !== 'db') {
+      this.db.refused.push(`An edge function asked ${url.hostname}`);
+      throw new TypeError('fetch failed');
     }
+    const text = await request.text();
+    return response(
+      await this.answer(
+        request.method,
+        url,
+        (name) => request.headers.get(name) ?? '',
+        text ? JSON.parse(text) : undefined
+      )
+    );
+  };
+
+  /** Runs the function that is deployed under this name. */
+  async edge(name: string, authorization: string, body: Row): Promise<Reply> {
+    if (!this.functions.has(name))
+      this.functions.set(
+        name,
+        loadFunction(name, {
+          now: () => this.db.now(),
+          fetch: this.fetch,
+          complain: (line) => this.db.refused.push(`${name}: ${line}`),
+        })
+      );
+    const run = await this.functions.get(name);
+    if (!run) return this.unknown(`edge function ${name}`);
+    const answer = await run(
+      new Request(`http://db/functions/v1/${name}`, {
+        method: 'POST',
+        headers: { authorization, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    );
+    const text = await answer.text();
+    // The screen should not offer what the function then forbids, and no request may crash it.
+    if ([400, 401, 403].includes(answer.status) || answer.status >= 500)
+      this.db.refused.push(`${name} answered ${answer.status}: ${text}`);
+    return { status: answer.status, body: text ? JSON.parse(text) : undefined };
   }
 
-  /** phi-crypto: like the real one, it opens a text only for someone who may read its row. */
-  private crypt(body: Row, userId: string): Reply {
-    if (body.action === 'encrypt')
-      return {
-        status: 200,
-        body: {
-          results: (body.values as string[]).map((value) => ({
-            encrypted: value ? Buffer.from(value).toString('base64') : '',
-            iv: 'aXY=',
-            keyVersion: 'v1',
-          })),
-        },
-      };
-    const table = String(body.resourceType ?? '').replace(/s?$/, 's');
-    const row = liveSchema.tables.has(table) && this.db.find(table, { id: body.resourceId })[0];
-    if (!row || !this.db.canRead(table, row, { userId })) {
-      this.db.refused.push(`phi-crypto: ${this.roleOf(userId)} may not open a text of ${table}`);
-      return refusal(403, 'forbidden', 'Forbidden');
-    }
-    return {
-      status: 200,
-      body: {
-        results: (body.items as { encrypted: string }[]).map((item) =>
-          Buffer.from(item.encrypted, 'base64').toString('utf8')
-        ),
-      },
-    };
+  /** The job that the database runs every minute: it calls the next doctor about a critical result. */
+  async everyMinute() {
+    if (this.db.find('lab_alert_escalations', { status: 'pending' }).length)
+      await this.edge('critical-lab-check', `Bearer ${SERVICE_KEY}`, { action: 'process_escalations' });
   }
 
   private unknown(what: string): Reply {
@@ -366,12 +347,14 @@ export class Server {
     body: unknown
   ): Promise<Reply> {
     const caller = this.caller(header('authorization'));
+    const userId = caller === 'service' ? null : caller.userId;
     const values = (body ?? {}) as Row;
     const name = url.pathname.split('/').pop()!;
-    if (url.pathname.startsWith('/auth/v1/')) return this.auth(method, url, values, caller.userId);
+    if (url.pathname.startsWith('/auth/v1/')) return this.auth(method, url, values, userId);
     if (url.pathname.startsWith('/rest/v1/rpc/')) return this.rpc(name, url, values, caller);
     if (url.pathname.startsWith('/rest/v1/')) return this.db.rest(method, url, header, body, caller);
-    if (url.pathname.startsWith('/functions/v1/')) return this.edge(name, values, caller.userId);
+    if (url.pathname.startsWith('/functions/v1/'))
+      return this.edge(name, header('authorization'), values);
     return this.unknown(`address ${url.pathname}`);
   }
 

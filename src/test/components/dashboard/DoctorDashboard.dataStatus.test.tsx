@@ -93,7 +93,7 @@ describe('DoctorDashboard data states', () => {
     for (const title of [
       'Appointments today',
       'Visits completed today',
-      'Tests at the laboratory',
+      'Results to come',
     ]) {
       expect(statValue(title)).toHaveTextContent('—');
     }

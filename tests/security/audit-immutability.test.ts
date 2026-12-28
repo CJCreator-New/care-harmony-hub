@@ -1,5 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fromAny } from '@total-typescript/shoehorn';
+import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -64,50 +63,6 @@ describe('TEST-GAPS: Audit & Activity Log Immutability Verification (SEC-004)', 
         'CREATE OR REPLACE FUNCTION public.user_belongs_to_hospital'
       );
       expect(migrationSource).toContain('AND is_active = true');
-    });
-  });
-
-  describe('AC-3.3: Simulated Tamper Attempt Rejection (Fail-Closed Execution)', () => {
-    // Simulates database query executor enforcing trigger logic
-    function executeAuditOperation(
-      operation: 'INSERT' | 'UPDATE' | 'DELETE',
-      table: 'audit_logs' | 'activity_logs'
-    ) {
-      if (operation === 'UPDATE' || operation === 'DELETE') {
-        const error = new Error(`audit_logs is append-only: ${operation} is not permitted`);
-        fromAny(error).code = '42501'; // PostgreSQL insufficient_privilege ERRCODE
-        throw error;
-      }
-      return { success: true, rowCount: 1 };
-    }
-
-    it('rejects UPDATE statements on audit_logs with insufficient_privilege code', () => {
-      expect(() => executeAuditOperation('UPDATE', 'audit_logs')).toThrowError(
-        /audit_logs is append-only: UPDATE is not permitted/
-      );
-    });
-
-    it('rejects DELETE statements on audit_logs with insufficient_privilege code', () => {
-      expect(() => executeAuditOperation('DELETE', 'audit_logs')).toThrowError(
-        /audit_logs is append-only: DELETE is not permitted/
-      );
-    });
-
-    it('rejects UPDATE and DELETE statements on activity_logs', () => {
-      expect(() => executeAuditOperation('UPDATE', 'activity_logs')).toThrowError(
-        /audit_logs is append-only: UPDATE is not permitted/
-      );
-      expect(() => executeAuditOperation('DELETE', 'activity_logs')).toThrowError(
-        /audit_logs is append-only: DELETE is not permitted/
-      );
-    });
-
-    it('permits valid INSERT operations on audit_logs and activity_logs', () => {
-      expect(executeAuditOperation('INSERT', 'audit_logs')).toEqual({ success: true, rowCount: 1 });
-      expect(executeAuditOperation('INSERT', 'activity_logs')).toEqual({
-        success: true,
-        rowCount: 1,
-      });
     });
   });
 });

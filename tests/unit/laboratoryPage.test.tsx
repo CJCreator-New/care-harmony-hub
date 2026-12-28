@@ -389,7 +389,7 @@ describe('who sees what', () => {
     expect(await screen.findByRole('button', { name: 'New lab order' })).toBeInTheDocument();
   });
 
-  it.each(['nurse', 'admin'])('shows a %s the orders without the steps', async (viewer) => {
+  it.each(['doctor', 'nurse', 'admin'])('shows a %s the orders without the steps', async (viewer) => {
     role.current = viewer;
     stored = [order('order-1')];
     render(<LaboratoryPage />);

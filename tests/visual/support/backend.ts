@@ -124,8 +124,20 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams) 
       result = result.filter((row) => !has(row) || values.includes(String(row[column])));
     }
   }
-  const limit = Number(params.get('limit'));
-  return limit > 0 ? result.slice(0, limit) : result;
+  return result;
+}
+
+/** Sorts by the `order` parameter, such as `check_in_time.asc,id.desc`, on top-level columns only. */
+function applyOrder(rows: Record<string, unknown>[], order: string | null) {
+  const keys = (order ?? '').split(',').map((key) => key.split('.'));
+  return [...rows].sort((a, b) => {
+    for (const [column, direction] of keys) {
+      const [left, right] = [a[column], b[column]];
+      if (left === right || left == null || right == null) continue;
+      return (left < right ? -1 : 1) * (direction === 'desc' ? -1 : 1);
+    }
+    return 0;
+  });
 }
 
 export async function stubBackend(page: Page, scenario: Scenario = 'data', latencyMs = 0) {
@@ -161,8 +173,12 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
       const ownRecord = table === 'patients' && url.searchParams.has('user_id');
       const kept = ownRecord || table === 'hospitals';
       const source = scenario === 'empty' && !kept ? [] : (tables[table] ?? []);
-      const filtered = applyFilters(source, url.searchParams);
-      const rows = ownRecord ? filtered.slice(0, 1) : filtered;
+      const matching = applyOrder(
+        applyFilters(source, url.searchParams),
+        url.searchParams.get('order')
+      );
+      const limit = ownRecord ? 1 : Number(url.searchParams.get('limit')) || matching.length;
+      const rows = matching.slice(0, limit);
       const wantsObject = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       if (wantsObject) {
         return rows.length > 0
@@ -173,7 +189,7 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
               message: 'No rows',
             });
       }
-      const range = rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0';
+      const range = rows.length ? `0-${rows.length - 1}/${matching.length}` : '*/0';
       return json(route, 200, rows, { 'content-range': range });
     }
     if (url.pathname.startsWith('/functions/v1/')) {

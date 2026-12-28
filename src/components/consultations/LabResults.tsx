@@ -142,7 +142,7 @@ function ResultBody({ result }: { result: LabResult }) {
             : 'whitespace-pre-line break-words'
         }
       >
-        {text || 'The laboratory wrote no text. Open the patient to see the order.'}
+        {text || 'No text was written with this result. Open the patient to see the order.'}
       </p>
       {result.normal_range && (
         <p className="text-muted-foreground">Normal: {result.normal_range}</p>

@@ -322,6 +322,21 @@ export function matchLabPanel(testName: string): LabPanelDefinition | null {
 }
 
 /** Patient records hold "male" and "female", the ranges "M" and "F". */
+/** Most ranges below are for adults: from this age on. */
+export const ADULT_AGE = 18;
+
+/** What decides which range applies: sex, and the age on the day of the test. */
+export function labPatientContext(
+  patient: { date_of_birth?: string | null; gender?: string | null } | null | undefined,
+  on: Date = new Date()
+): LabPatientContext {
+  const born = Date.parse(patient?.date_of_birth ?? '');
+  return {
+    ageYears: Number.isNaN(born) ? null : (on.getTime() - born) / (365.25 * 24 * 60 * 60 * 1000),
+    sex: patient?.gender,
+  };
+}
+
 const sexCode = (sex: string | null | undefined) =>
   ({ m: 'M', male: 'M', f: 'F', female: 'F' })[sex?.trim().toLowerCase() ?? ''];
 

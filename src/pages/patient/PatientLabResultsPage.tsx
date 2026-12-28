@@ -6,13 +6,19 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DataError } from '@/components/common/DataStatus';
 import { FlaskConical } from 'lucide-react';
-import { usePatientLabResults } from '@/lib/hooks/patients';
+import { usePatientLabResults, usePatientProfile } from '@/lib/hooks/patients';
 import { PatientStatusBadge } from '@/components/patient/PatientRecordRows';
 import { formatDate } from '@/components/patient/patientFormat';
 import { NoAccess } from '@/components/patient/NoAccess';
 import { hasNoAccess } from '@/lib/hooks/patients/portalAccess';
-import { evaluateLabPanel, matchLabPanel } from '@/modules/critical-lab-escalation';
+import {
+  ADULT_AGE,
+  evaluateLabPanel,
+  labPatientContext,
+  matchLabPanel,
+} from '@/modules/critical-lab-escalation';
 
+type OwnRecord = ReturnType<typeof usePatientProfile>['profile'];
 type LabResult = ReturnType<typeof usePatientLabResults>['labResults'][0];
 
 function RangeBadge({ within }: { within: boolean }) {
@@ -27,12 +33,15 @@ function RangeBadge({ within }: { within: boolean }) {
  * Values and ranges come from the same panel evaluation the laboratory uses when it enters the
  * result. Tests without a known panel show the range and notes the laboratory typed, nothing more.
  */
-function LabResultItem({ result }: { result: LabResult }) {
+function LabResultItem({ result, patient }: { result: LabResult; patient: OwnRecord }) {
   const isCompleted = result.status === 'completed';
   const panel = isCompleted && result.test_name ? matchLabPanel(result.test_name) : null;
   const entered = (result.results as { rawValues?: Parameters<typeof evaluateLabPanel>[1] } | null)
     ?.rawValues;
-  const values = panel && entered ? evaluateLabPanel(panel, entered).results : [];
+  const context = labPatientContext(patient, new Date(result.completed_at ?? result.ordered_at));
+  const values = panel && entered ? evaluateLabPanel(panel, entered, context).results : [];
+  // Most ranges are for adults. A child's value is shown without a verdict that could be wrong.
+  const isAdult = (context.ageYears ?? 0) >= ADULT_AGE;
 
   return (
     <li className="space-y-3 p-4">
@@ -68,11 +77,13 @@ function LabResultItem({ result }: { result: LabResult }) {
                     {value.value} {value.unit}
                   </span>
                 </p>
-                <p className="text-sm tabular-nums text-muted-foreground">
-                  Reference range: {value.referenceRange}
-                </p>
+                {isAdult && (
+                  <p className="text-sm tabular-nums text-muted-foreground">
+                    Reference range: {value.referenceRange}
+                  </p>
+                )}
               </div>
-              <RangeBadge within={value.status === 'normal'} />
+              {isAdult && <RangeBadge within={value.status === 'normal'} />}
             </li>
           ))}
         </ul>
@@ -107,6 +118,8 @@ function LabResultList({
   emptyTitle: string;
   emptyDescription: string;
 }) {
+  // Already loaded: the results are read with the id of this record.
+  const { profile } = usePatientProfile();
   if (results.length === 0) {
     return (
       <div className="surface">
@@ -117,7 +130,7 @@ function LabResultList({
   return (
     <ul className="surface divide-y">
       {results.map((result) => (
-        <LabResultItem key={result.id} result={result} />
+        <LabResultItem key={result.id} result={result} patient={profile} />
       ))}
     </ul>
   );

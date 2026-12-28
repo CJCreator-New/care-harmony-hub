@@ -46,7 +46,7 @@ This page is for doctors and Lab Technicians. Nurses do not do these steps here.
 | **Could not load scans**                                   | The list did not load. It is not empty.                                               | Press **Retry**. Until it loads, ask the wards by phone.                                                         |
 | **Could not load uploaded images**                         | The app does not know if there are files for this patient.                            | Press **Retry**.                                                                                                 |
 | **You are offline**                                        | Nothing on this page can be saved, and no doctor gets a notice.                       | Write the safety check and the report on paper. Phone critical findings. Enter them when the connection is back. |
-| A red bar at the bottom, **Critical result**               | A dangerous lab result or scan has no confirmed read-back.                            | If it is your scan, press **Record read-back** in the list. If it is a lab result, phone the laboratory.         |
+| A red bar at the bottom that starts with **Critical:**     | A dangerous lab result or scan has no confirmed read-back.                            | If it is your scan, press **Record read-back** in the list. If it is a lab result, phone the laboratory.         |
 
 ## What you cannot do here, and who can
 

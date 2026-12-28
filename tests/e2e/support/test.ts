@@ -8,6 +8,7 @@ import {
   test as base,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
   type TestInfo,
 } from '@playwright/test';
@@ -36,6 +37,7 @@ export class Hospital {
   private readonly contexts: BrowserContext[] = [];
   private readonly faults: string[] = [];
   private isClosing = false;
+  private lost?: { method: string; address: RegExp; happened: boolean };
 
   readonly db = new Database(() => this.now());
   readonly server = new Server(this.db);
@@ -84,10 +86,20 @@ export class Hospital {
     return page;
   }
 
-  /** Time passes for everybody: the clocks, the timers in every browser, and the database. */
+  /** Time passes for everybody: the clocks, the timers in every browser, and what the server sends. */
   async pass(minutes: number) {
     this.skipped += minutes * 60_000;
+    await this.server.everyMinute();
     await Promise.all(this.contexts.map((context) => context.clock.runFor(minutes * 60_000)));
+  }
+
+  /**
+   * The next request to this address is carried out, but its answer never arrives: what happens on a
+   * bad line. The app must not do the work twice when somebody presses the button again.
+   */
+  loseAnswer(method: string, address: RegExp) {
+    this.lost = { method, address, happened: false };
+    return this.lost;
   }
 
   private async connect(context: BrowserContext) {
@@ -107,6 +119,11 @@ export class Hospital {
           this.faults.push(error.message);
           return { status: 500, body: { message: error.message }, headers: undefined };
         });
+      const { lost } = this;
+      if (lost && !lost.happened && lost.method === request.method() && lost.address.test(request.url())) {
+        lost.happened = true;
+        return route.abort('connectionreset');
+      }
       const isEmpty = reply.body === undefined || request.method() === 'HEAD';
       await route
         .fulfill({
@@ -150,6 +167,13 @@ export class Hospital {
       }
     await Promise.all(this.contexts.map((context) => context.close()));
   }
+}
+
+/** Chooses from a drop-down list. */
+export async function choose(place: Page | Locator, label: string | RegExp, option: string | RegExp) {
+  await place.getByRole('combobox', { name: label }).click();
+  const page = 'page' in place ? place.page() : place;
+  await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
 }
 
 export const test = base.extend<{ hospital: Hospital }>({

@@ -16,7 +16,7 @@ You take the samples, run the tests, enter the results and make sure that a doct
 ## A critical result
 
 1. The app asks you to repeat the test or check the sample first. Tick the box that you did, then press **Save and record read-back**. The doctor gets an urgent notice at once.
-2. Phone the doctor. The window **Record the read-back** shows the name and number of the doctor who ordered the test, and the minutes since the result. The aim is to reach a doctor within 30 minutes.
+2. Phone the doctor. The window **Record the read-back** shows the name and number of the doctor who ordered the test, and the minutes since the result.
 3. Read out the patient, the test and the result, and ask the doctor to say them back to you.
 4. Choose who read it back and how you reached them, tick the last box and press **Save read-back**. The red bar goes away for everybody, and the notices that are still waiting are stopped.
 5. If nobody answers, press **Not yet**. The red bar at the bottom of every page tells you whom to phone next: the on-call doctor after 5 minutes, the Emergency Department lead after 10, the Medical Director or the administrator on duty after 15. Write each call on paper with the time, and copy it into **Notes (optional)** when you record the read-back.

@@ -12,8 +12,6 @@ import {
   ServiceUnavailableError,
   EdgeFunctionErrorHandler,
   errorHandler,
-  ErrorResponse,
-  SuccessResponse,
   createErrorResponse,
   createSuccessResponse,
   withErrorHandling,
@@ -37,7 +35,6 @@ import {
 // ============================================================================
 
 describe('Error Classes - Basic Functionality', () => {
-
   it('creates AppError with default parameters', () => {
     const error = new AppError('Test error');
     expect(error.message).toBe('Test error');
@@ -107,7 +104,6 @@ describe('Error Classes - Basic Functionality', () => {
     expect(error.statusCode).toBe(503);
     expect(error.code).toBe('SERVICE_UNAVAILABLE');
   });
-
 });
 
 // ============================================================================
@@ -115,7 +111,6 @@ describe('Error Classes - Basic Functionality', () => {
 // ============================================================================
 
 describe('EdgeFunctionErrorHandler - Success Responses', () => {
-
   let handler: EdgeFunctionErrorHandler;
 
   beforeEach(() => {
@@ -125,7 +120,7 @@ describe('EdgeFunctionErrorHandler - Success Responses', () => {
   it('formats success response without request ID', () => {
     const data = { id: '123', name: 'Test' };
     const response = handler.success(data);
-    
+
     expect(response.success).toBe(true);
     expect(response.data).toEqual(data);
     expect(response.requestId).toBeUndefined();
@@ -135,7 +130,7 @@ describe('EdgeFunctionErrorHandler - Success Responses', () => {
     const data = { id: '123' };
     const requestId = 'req-12345';
     const response = handler.success(data, requestId);
-    
+
     expect(response.success).toBe(true);
     expect(response.data).toEqual(data);
     expect(response.requestId).toBe('req-12345');
@@ -153,7 +148,6 @@ describe('EdgeFunctionErrorHandler - Success Responses', () => {
     expect(response.success).toBe(true);
     expect(response.data).toEqual(data);
   });
-
 });
 
 // ============================================================================
@@ -161,7 +155,6 @@ describe('EdgeFunctionErrorHandler - Success Responses', () => {
 // ============================================================================
 
 describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
-
   let handler: EdgeFunctionErrorHandler;
 
   beforeEach(() => {
@@ -171,7 +164,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
   it('formats AppError without exposing PHI', () => {
     const error = new BadRequestError('Invalid patient SSN 123-45-6789');
     const response = handler.error(error);
-    
+
     expect(response.success).toBe(false);
     expect(response.error.code).toBe('BAD_REQUEST');
     expect(response.error.message).not.toContain('123-45-6789');
@@ -180,7 +173,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
   it('uses public message in production mode', () => {
     const error = new InternalServerError('Database connection to 192.168.1.5 failed');
     const response = handler.error(error);
-    
+
     expect(response.error.message).toBe('An error occurred. Please contact support.');
     expect(response.error.message).not.toContain('192.168.1.5');
   });
@@ -188,21 +181,21 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
   it('includes request ID in error response', () => {
     const error = new NotFoundError('Patient not found');
     const response = handler.error(error, 'req-xyz123');
-    
+
     expect(response.requestId).toBe('req-xyz123');
   });
 
   it('does not include details in production mode', () => {
     const error = new InternalServerError('Test error');
     const response = handler.error(error);
-    
+
     expect(response.error.details).toBeUndefined();
   });
 
   it('normalizes Error object to AppError', () => {
     const error = new Error('Unexpected patient email: test@hospital.com');
     const response = handler.error(error);
-    
+
     expect(response.success).toBe(false);
     expect(response.error.code).toBe('INTERNAL_ERROR');
     expect(response.error.message).not.toContain('test@hospital.com');
@@ -210,7 +203,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
 
   it('normalizes string to AppError', () => {
     const response = handler.error('Payment card 4532-1234-5678-9010 invalid');
-    
+
     expect(response.success).toBe(false);
     expect(response.error.code).toBe('INTERNAL_ERROR');
     expect(response.error.message).not.toContain('4532-1234-5678-9010');
@@ -218,7 +211,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
 
   it('normalizes unknown type to AppError', () => {
     const response = handler.error({ unknownError: true });
-    
+
     expect(response.success).toBe(false);
     expect(response.error.code).toBe('INTERNAL_ERROR');
   });
@@ -240,7 +233,6 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
       expect(response.error.message.toLowerCase()).toContain(expectedText.toLowerCase());
     });
   });
-
 });
 
 // ============================================================================
@@ -248,7 +240,6 @@ describe('EdgeFunctionErrorHandler - Error Responses (Production)', () => {
 // ============================================================================
 
 describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
-
   let handler: EdgeFunctionErrorHandler;
 
   beforeEach(() => {
@@ -258,7 +249,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
   it('includes details in development mode', () => {
     const error = new BadRequestError('Invalid input');
     const response = handler.error(error);
-    
+
     expect(response.error.details).toBeDefined();
     expect(response.error.details?.code).toBe('BAD_REQUEST');
     expect(response.error.details?.message).toBe('Invalid input');
@@ -267,7 +258,7 @@ describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
   it('includes timestamp in development details', () => {
     const error = new InternalServerError('Test error');
     const response = handler.error(error);
-    
+
     expect(response.error.details?.timestamp).toBeDefined();
   });
 
@@ -275,14 +266,14 @@ describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
     const fields = { email: ['Invalid format'], phone: ['Too short'] };
     const error = new ValidationError('Validation failed', fields);
     const response = handler.error(error);
-    
+
     expect(response.error.details?.fields).toEqual(fields);
   });
 
   it('includes stack trace in development details', () => {
     const error = new Error('Test error');
     const response = handler.error(error);
-    
+
     expect(response.error.details?.stack).toBeDefined();
     expect(Array.isArray(response.error.details?.stack)).toBe(true);
   });
@@ -290,11 +281,10 @@ describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
   it('sanitizes PHI in development messages too', () => {
     const error = new InternalServerError('Patient SSN 123-45-6789 lookup failed');
     const response = handler.error(error);
-    
+
     expect(response.error.message).not.toContain('123-45-6789');
     expect(response.error.message).toContain('[SSN]');
   });
-
 });
 
 // ============================================================================
@@ -302,7 +292,6 @@ describe('EdgeFunctionErrorHandler - Error Responses (Development)', () => {
 // ============================================================================
 
 describe('Singleton Error Handler Instance', () => {
-
   it('errorHandler is EdgeFunctionErrorHandler instance', () => {
     expect(errorHandler).toBeInstanceOf(EdgeFunctionErrorHandler);
   });
@@ -317,7 +306,6 @@ describe('Singleton Error Handler Instance', () => {
     const response = errorHandler.error(error);
     expect(response.error.message).not.toContain('test@hospital.com');
   });
-
 });
 
 // ============================================================================
@@ -325,37 +313,29 @@ describe('Singleton Error Handler Instance', () => {
 // ============================================================================
 
 describe('Response Factory Functions', () => {
-
   it('createErrorResponse returns Response object', async () => {
-    const response = createErrorResponse(
-      new BadRequestError('Invalid'),
-      'req-123',
-      400
-    );
-    
+    const response = createErrorResponse(new BadRequestError('Invalid'), 'req-123', 400);
+
     expect(response).toBeInstanceOf(Response);
     expect(response.status).toBe(400);
   });
 
   it('createErrorResponse includes correlation ID header', async () => {
-    const response = createErrorResponse(
-      new NotFoundError('Not found'),
-      'req-abc123'
-    );
-    
+    const response = createErrorResponse(new NotFoundError('Not found'), 'req-abc123');
+
     expect(response.headers.get('X-Request-ID')).toBe('req-abc123');
   });
 
   it('createSuccessResponse returns Response object', async () => {
     const response = createSuccessResponse({ id: '1' }, 'req-123', 200);
-    
+
     expect(response).toBeInstanceOf(Response);
     expect(response.status).toBe(200);
   });
 
   it('createSuccessResponse includes correlation ID header', async () => {
     const response = createSuccessResponse({ data: true }, 'req-xyz');
-    
+
     expect(response.headers.get('X-Request-ID')).toBe('req-xyz');
   });
 
@@ -366,7 +346,7 @@ describe('Response Factory Functions', () => {
     };
 
     const wrappedHandler = withErrorHandling(originalHandler);
-    
+
     // Success case
     const result1 = await wrappedHandler({ fail: false });
     expect(result1.success).toBe(true);
@@ -375,5 +355,4 @@ describe('Response Factory Functions', () => {
     const result2 = await wrappedHandler({ fail: true });
     expect(result2).toBeInstanceOf(Response);
   });
-
 });

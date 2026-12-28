@@ -73,7 +73,7 @@ export function DoctorDashboard() {
     },
     { label: 'Appointments today', value: stats.data?.appointmentsToday, from: stats },
     { label: 'Visits completed today', value: stats.data?.completedToday, from: stats },
-    { label: 'Tests at the laboratory', value: stats.data?.testsAtLab, from: stats },
+    { label: 'Results to come', value: stats.data?.testsAtLab, from: stats },
   ];
 
   return (
@@ -91,6 +91,13 @@ export function DoctorDashboard() {
         }
         actions={
           <>
+            {/* The next patient carries the primary action; this one only leads when nobody is ready. */}
+            <Button
+              variant={nextPatient ? 'outline' : 'default'}
+              onClick={() => setShowConsultationModal(true)}
+            >
+              Start consultation
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="More actions">
@@ -111,13 +118,6 @@ export function DoctorDashboard() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* The next patient carries the primary action; this one only leads when nobody is ready. */}
-            <Button
-              variant={nextPatient ? 'outline' : 'default'}
-              onClick={() => setShowConsultationModal(true)}
-            >
-              Start consultation
-            </Button>
           </>
         }
       />
