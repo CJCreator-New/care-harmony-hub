@@ -6,12 +6,14 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -31,10 +33,10 @@ import { useActivityLog } from '@/hooks/useActivityLog';
 import { useToast } from '@/hooks/use-toast';
 import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
-import { Loader2, Mail, UserPlus, Copy, Check, ExternalLink } from 'lucide-react';
+import { Copy, Check, ExternalLink } from 'lucide-react';
 
 const inviteSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
+  email: z.string().email('Enter an email address, for example name@hospital.org'),
   role: z.enum(['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'] as const),
 });
 
@@ -76,12 +78,12 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
     try {
       await navigator.clipboard.writeText(getJoinLink(token));
       setCopied(true);
-      toast({ title: 'Link copied!', description: 'Share this link with the staff member.' });
+      toast({ title: 'Link copied', description: 'Share it with the person you invited.' });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       toast({
-        title: 'Failed to copy',
-        description: 'Please copy the link manually.',
+        title: 'Could not copy the link',
+        description: 'Select the link and copy it.',
         variant: 'destructive',
       });
     }
@@ -95,7 +97,7 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
 
     if (result.error) {
       toast({
-        title: 'Failed to send invitation',
+        title: 'Could not create the invitation',
         description: result.error,
         variant: 'destructive',
       });
@@ -135,62 +137,52 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
         {inviteSuccess ? (
           <>
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Check className="h-5 w-5 text-success" />
-                Invitation Created
-              </DialogTitle>
-              <DialogDescription>
+              <DialogTitle>Invitation Created</DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">
                 No email is sent yet. Share this link with <strong>{inviteSuccess.email}</strong> to
                 join your hospital.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4 py-4">
-              <div className="flex items-center gap-2">
-                <Input
-                  readOnly
-                  value={getJoinLink(inviteSuccess.token)}
-                  className="font-mono text-sm"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => copyToClipboard(inviteSuccess.token)}
-                >
-                  {copied ? (
-                    <Check className="h-4 w-4 text-success" />
-                  ) : (
-                    <Copy className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-
+            <div className="flex items-center gap-2">
+              <Input
+                readOnly
+                aria-label="Join link"
+                value={getJoinLink(inviteSuccess.token)}
+                onFocus={(event) => event.target.select()}
+                className="identifier"
+              />
               <Button
                 variant="outline"
-                className="w-full"
-                onClick={() => window.open(getJoinLink(inviteSuccess.token), '_blank')}
+                onClick={() => copyToClipboard(inviteSuccess.token)}
+                className="shrink-0"
               >
-                <ExternalLink className="h-4 w-4" />
-                Open Join Page
+                {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {copied ? 'Copied' : 'Copy link'}
               </Button>
             </div>
+            <Button
+              variant="link"
+              className="w-fit px-0"
+              onClick={() => window.open(getJoinLink(inviteSuccess.token), '_blank')}
+            >
+              <ExternalLink aria-hidden="true" />
+              Open the join page
+            </Button>
 
-            <div className="flex justify-end gap-3">
+            <DialogFooter>
               <Button variant="outline" onClick={handleInviteAnother}>
-                Invite Another
+                Invite another
               </Button>
               <Button onClick={handleClose}>Done</Button>
-            </div>
+            </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <UserPlus className="h-5 w-5 text-primary" />
-                Invite Staff Member
-              </DialogTitle>
+              <DialogTitle>Invite staff member</DialogTitle>
               <DialogDescription>
-                Send an invitation to add a new staff member to your hospital.
+                You get a join link to share. The person sets their own password.
               </DialogDescription>
             </DialogHeader>
 
@@ -201,17 +193,14 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                   name="email"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Email Address</FormLabel>
+                      <FormLabel>Email address</FormLabel>
                       <FormControl>
-                        <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            {...field}
-                            type="email"
-                            placeholder="staff@example.com"
-                            className="pl-10"
-                          />
-                        </div>
+                        <Input
+                          {...field}
+                          type="email"
+                          autoComplete="off"
+                          placeholder="staff@example.com"
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -233,7 +222,7 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                       >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select a role" />
+                            <SelectValue placeholder="Choose a role" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -248,26 +237,22 @@ export function StaffInviteModal({ open, onOpenChange, onSuccess }: StaffInviteM
                           </SelectItem>
                         </SelectContent>
                       </Select>
+                      {selectedRole && (
+                        <FormDescription>{roleDescriptions[selectedRole]}</FormDescription>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
                 />
 
-                {selectedRole && (
-                  <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-                    {roleDescriptions[selectedRole]}
-                  </div>
-                )}
-
-                <div className="flex justify-end gap-3 pt-4">
+                <DialogFooter>
                   <Button type="button" variant="outline" onClick={handleClose}>
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={isLoading}>
-                    {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Send Invitation
+                  <Button type="submit" loading={isLoading}>
+                    Send invitation
                   </Button>
-                </div>
+                </DialogFooter>
               </form>
             </Form>
           </>

@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -19,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { TestTube2, QrCode, CheckCircle2, AlertTriangle, User, Loader2 } from 'lucide-react';
+import { LabOrderSummary } from './LabOrderSummary';
 import { toast } from 'sonner';
 
 export interface SpecimenCollectionModalProps {
@@ -83,7 +82,7 @@ export function SpecimenCollectionModal({
   const handleSubmit = () => {
     if (!order?.id || !canSubmit) {
       toast.error(
-        'Please complete all specimen integrity and barcode checks before confirming collection.'
+        'Complete all specimen integrity and barcode checks before confirming collection.'
       );
       return;
     }
@@ -102,63 +101,41 @@ export function SpecimenCollectionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary">
-            <TestTube2 className="h-5 w-5 text-info" />
-            Specimen Accessioning & Collection
-          </DialogTitle>
+          <DialogTitle>Collect sample</DialogTitle>
           <DialogDescription>
-            Record tube container color, accession barcode, and pre-analytical integrity checks
-            prior to laboratory processing.
+            Record the container, the barcode and the integrity checks before the sample goes to
+            analysis.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Order info summary */}
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1">
-            <div className="flex justify-between items-center">
-              <span className="font-semibold text-foreground">{order.test_name}</span>
-              <Badge variant="outline" className="capitalize">
-                {order.priority || 'Normal'}
-              </Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground pt-1">
-              <div>
-                Patient:{' '}
-                <strong>
-                  {order.patient?.first_name} {order.patient?.last_name}
-                </strong>
-              </div>
-              <div>
-                MRN: <span className="font-mono">{order.patient?.mrn || 'N/A'}</span>
-              </div>
-            </div>
-          </div>
+        <div className="space-y-4">
+          <LabOrderSummary order={order} />
 
-          {/* Accession Barcode */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="specimen-barcode"
-              className="text-xs font-semibold flex items-center gap-1.5"
-            >
-              <QrCode className="h-3.5 w-3.5 text-primary" />
-              Accession / Specimen Barcode *
-            </Label>
+          <div className="space-y-2">
+            <Label htmlFor="specimen-barcode">Accession or specimen barcode *</Label>
             <Input
               id="specimen-barcode"
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
-              className="h-8 text-xs font-mono font-medium"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={barcode.trim().length < 4}
+              aria-describedby="specimen-barcode-hint"
+              className="font-mono"
             />
+            <p id="specimen-barcode-hint" className="text-xs text-muted-foreground">
+              Generated for this order. Scan over it to use a pre-printed label. At least 4
+              characters.
+            </p>
           </div>
 
-          {/* Specimen & Container Types */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Specimen Matrix *</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="specimen-type">Specimen type *</Label>
               <Select value={specimenType} onValueChange={setSpecimenType}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="specimen-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -174,10 +151,10 @@ export function SpecimenCollectionModal({
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Tube / Container Color *</Label>
+            <div className="space-y-2">
+              <Label htmlFor="container-type">Tube or container colour *</Label>
               <Select value={containerType} onValueChange={setContainerType}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="container-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -195,64 +172,52 @@ export function SpecimenCollectionModal({
             </div>
           </div>
 
-          {/* Collection Site */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Collection Anatomical Site</Label>
+          <div className="space-y-2">
+            <Label htmlFor="collection-site">Collection site on the body</Label>
             <Input
+              id="collection-site"
               value={collectionSite}
               onChange={(e) => setCollectionSite(e.target.value)}
-              className="h-8 text-xs"
-              placeholder="e.g., Left antecubital fossa, dorsal hand vein, central catheter..."
+              placeholder="Left antecubital fossa, dorsal hand vein, central catheter"
             />
           </div>
 
-          {/* Mandatory Integrity Verification (A3) */}
-          <div className="rounded-lg border border-info-border bg-info-subtle p-3 space-y-2  ">
-            <span className="font-semibold text-xs text-info flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Pre-Analytical Quality & Integrity Gate
-            </span>
-            <div className="space-y-2 pt-1 text-xs">
-              <div className="flex items-center gap-2.5">
-                <Checkbox
-                  id="volumeCheck"
-                  checked={volumeVerified}
-                  onCheckedChange={(checked) => setVolumeVerified(checked === true)}
-                />
-                <label htmlFor="volumeCheck" className="text-xs cursor-pointer text-info ">
-                  Specimen volume meets minimum analytical filling threshold (No QNS)
-                </label>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Checkbox
-                  id="integrityCheck"
-                  checked={integrityVerified}
-                  onCheckedChange={(checked) => setIntegrityVerified(checked === true)}
-                />
-                <label htmlFor="integrityCheck" className="text-xs cursor-pointer text-info ">
-                  Visual inspection confirmed: No visible clotting, excessive hemolysis, or labeling
-                  discrepancy
-                </label>
-              </div>
+          <fieldset className="space-y-3 border-t pt-4">
+            <legend className="float-left mb-3 w-full text-sm font-semibold">
+              Quality and integrity checks *
+            </legend>
+            <div className="flex clear-both items-start gap-3">
+              <Checkbox
+                id="volumeCheck"
+                checked={volumeVerified}
+                onCheckedChange={(checked) => setVolumeVerified(checked === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="volumeCheck" className="font-normal">
+                Specimen volume meets minimum analytical filling threshold (No QNS)
+              </Label>
             </div>
-          </div>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="integrityCheck"
+                checked={integrityVerified}
+                onCheckedChange={(checked) => setIntegrityVerified(checked === true)}
+                className="mt-0.5"
+              />
+              <Label htmlFor="integrityCheck" className="font-normal">
+                Visual inspection confirmed: No visible clotting, excessive hemolysis, or labeling
+                discrepancy
+              </Label>
+            </div>
+          </fieldset>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
             Cancel
           </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isLoading || !canSubmit}
-            className="bg-info hover:bg-info/90 text-info-foreground"
-          >
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
-            )}
-            Confirm Specimen Intake
+          <Button onClick={handleSubmit} disabled={!canSubmit} loading={isLoading}>
+            Confirm collection
           </Button>
         </DialogFooter>
       </DialogContent>

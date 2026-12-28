@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNurseTasks, NurseTask } from '@/hooks/useNurseTasks';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -11,45 +11,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Filter,
-  Search,
-  User,
-  Calendar,
-  Play,
-  Trash2,
-  Plus,
-  Pill,
-  Activity,
-  FileText,
-  RefreshCw,
-  ArrowUpDown,
-} from 'lucide-react';
-import { formatDistanceToNow, format } from 'date-fns';
+import { CircleAlert, ListChecks, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { DataStatus } from '@/components/common/DataStatus';
 import { toast } from 'sonner';
+
+/** Search and filters appear once the list is too long to read at a glance. */
+const FILTER_THRESHOLD = 5;
 
 interface NurseTaskPanelProps {
   patientId?: string;
-  compact?: boolean;
 }
 
-export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelProps) {
+export function NurseTaskPanel({ patientId }: NurseTaskPanelProps) {
   const {
     tasks,
     loading,
+    error,
     createTask,
     updateTaskStatus,
     deleteTask,
@@ -60,9 +49,11 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
 
   const [statusFilter, setStatusFilter] = useState<NurseTask['status'] | 'all'>('all');
   const [priorityFilter, setPriorityFilter] = useState<NurseTask['priority'] | 'all'>('all');
-  const [typeFilter, setTypeFilter] = useState<NurseTask['task_type'] | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [titleError, setTitleError] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [newTask, setNewTask] = useState({
     title: '',
     description: '',
@@ -75,53 +66,18 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
   const filteredTasks = filterTasks({
     status: statusFilter,
     priority: priorityFilter,
-    taskType: typeFilter,
+    taskType: 'all',
     searchTerm,
   });
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return 'destructive';
-      case 'high':
-        return 'warning';
-      case 'medium':
-        return 'default';
-      default:
-        return 'secondary';
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <CheckCircle2 className="h-4 w-4 text-success" />;
-      case 'in_progress':
-        return <Play className="h-4 w-4 text-info" />;
-      default:
-        return <Clock className="h-4 w-4 text-warning" />;
-    }
-  };
-
-  const getTaskTypeIcon = (type?: string) => {
-    switch (type) {
-      case 'medication':
-        return <Pill className="h-4 w-4" />;
-      case 'vital_check':
-        return <Activity className="h-4 w-4" />;
-      case 'documentation':
-        return <FileText className="h-4 w-4" />;
-      default:
-        return <CheckCircle2 className="h-4 w-4" />;
-    }
-  };
-
   const handleCreateTask = async () => {
     if (!newTask.title.trim()) {
+      setTitleError(true);
       toast.error('Task title is required');
       return;
     }
 
+    setIsCreating(true);
     try {
       await createTask({
         ...newTask,
@@ -141,6 +97,19 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
       toast.error(
         error?.message ? `Failed to create task: ${error.message}` : 'Failed to create task'
       );
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const runOnTask = async (task: NurseTask, action: () => Promise<unknown>, failure: string) => {
+    setBusyTaskId(task.id);
+    try {
+      await action();
+    } catch (error) {
+      toast.error(error instanceof Error ? `${failure}: ${error.message}` : failure);
+    } finally {
+      setBusyTaskId(null);
     }
   };
 
@@ -149,325 +118,301 @@ export function NurseTaskPanel({ patientId, compact = false }: NurseTaskPanelPro
     return new Date(dueDate) < new Date();
   };
 
-  if (compact) {
-    return (
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-primary" />
-              My Tasks
-            </span>
-            <div className="flex gap-2">
-              {stats.urgent > 0 && <Badge variant="destructive">{stats.urgent} urgent</Badge>}
-              {stats.overdue > 0 && <Badge variant="warning">{stats.overdue} overdue</Badge>}
-            </div>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-2">
-            {loading ? (
-              <div className="text-center py-4 text-muted-foreground">Loading...</div>
-            ) : filteredTasks.length === 0 ? (
-              <div className="text-center py-4 text-muted-foreground">
-                <CheckCircle2 className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">No tasks found</p>
-              </div>
-            ) : (
-              filteredTasks.slice(0, 5).map((task) => (
-                <div
-                  key={task.id}
-                  className={`flex items-center gap-3 p-2 rounded-lg border ${
-                    task.status !== 'completed' && isOverdue(task.due_date)
-                      ? 'border-destructive/50 bg-destructive/5'
-                      : 'border-border'
-                  }`}
-                >
-                  {getStatusIcon(task.status)}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{task.title}</p>
-                    {task.patient_name && (
-                      <p className="text-xs text-muted-foreground truncate">{task.patient_name}</p>
-                    )}
-                  </div>
-                  <Badge variant={getPriorityColor(task.priority)} className="text-xs">
-                    {task.priority}
-                  </Badge>
-                </div>
-              ))
-            )}
-          </div>
-          {filteredTasks.length > 5 && (
-            <p className="text-xs text-center text-muted-foreground mt-2">
-              +{filteredTasks.length - 5} more tasks
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
+  const isLate = (task: NurseTask) => task.status !== 'completed' && isOverdue(task.due_date);
+  // Overdue first, finished last; the order within each group is the hook's.
+  const rank = (task: NurseTask) => (task.status === 'completed' ? 2 : isLate(task) ? 0 : 1);
+  const sortedTasks = [...filteredTasks].sort((a, b) => rank(a) - rank(b));
+  const isFiltered = statusFilter !== 'all' || priorityFilter !== 'all' || searchTerm !== '';
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setPriorityFilter('all');
+    setSearchTerm('');
+  };
 
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-primary" />
-            Task Management
-          </span>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm">
-                  <Plus className="h-4 w-4" />
-                  New Task
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Create New Task</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-4 pt-4">
-                  <div>
-                    <Label>Title *</Label>
-                    <Input
-                      value={newTask.title}
-                      onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-                      placeholder="Task title"
-                    />
-                  </div>
-                  <div>
-                    <Label>Description</Label>
-                    <Textarea
-                      value={newTask.description}
-                      onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-                      placeholder="Task description"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label>Priority</Label>
-                      <Select
-                        value={newTask.priority}
-                        onValueChange={(v) =>
-                          setNewTask({ ...newTask, priority: v as NurseTask['priority'] })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="low">Low</SelectItem>
-                          <SelectItem value="medium">Medium</SelectItem>
-                          <SelectItem value="high">High</SelectItem>
-                          <SelectItem value="urgent">Urgent</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div>
-                      <Label>Type</Label>
-                      <Select
-                        value={newTask.task_type}
-                        onValueChange={(v) =>
-                          setNewTask({ ...newTask, task_type: v as NurseTask['task_type'] })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="medication">Medication</SelectItem>
-                          <SelectItem value="vital_check">Vital Check</SelectItem>
-                          <SelectItem value="patient_prep">Patient Prep</SelectItem>
-                          <SelectItem value="documentation">Documentation</SelectItem>
-                          <SelectItem value="follow_up">Follow-up</SelectItem>
-                          <SelectItem value="other">Other</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div>
-                    <Label>Due Date</Label>
-                    <Input
-                      type="datetime-local"
-                      value={newTask.due_date}
-                      onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })}
-                    />
-                  </div>
-                  <Button onClick={handleCreateTask} className="w-full">
-                    Create Task
-                  </Button>
+    <section aria-labelledby="nurse-tasks-title">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="nurse-tasks-title" className="text-base font-semibold">
+          My tasks
+          {stats.overdue > 0 && (
+            <span className="ml-2 text-sm font-medium text-destructive">
+              {stats.overdue} overdue
+            </span>
+          )}
+        </h2>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => refetch()}
+            aria-label="Refresh my tasks"
+          >
+            <RefreshCw />
+          </Button>
+          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" variant="outline">
+                <Plus aria-hidden="true" />
+                New task
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>New task</DialogTitle>
+                <DialogDescription>It is added to your own task list.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="nurse-task-title">Title *</Label>
+                  <Input
+                    id="nurse-task-title"
+                    value={newTask.title}
+                    onChange={(e) => {
+                      setNewTask({ ...newTask, title: e.target.value });
+                      setTitleError(false);
+                    }}
+                    aria-required="true"
+                    aria-invalid={titleError || undefined}
+                    aria-describedby={titleError ? 'nurse-task-title-error' : undefined}
+                  />
+                  {titleError && (
+                    <p id="nurse-task-title-error" className="text-sm text-destructive">
+                      Enter a title for the task.
+                    </p>
+                  )}
                 </div>
-              </DialogContent>
-            </Dialog>
-          </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-2">
-          <div className="text-center p-2 bg-muted rounded">
-            <p className="text-lg font-bold">{stats.pending}</p>
-            <p className="text-xs text-muted-foreground">Pending</p>
-          </div>
-          <div className="text-center p-2 bg-muted rounded">
-            <p className="text-lg font-bold">{stats.inProgress}</p>
-            <p className="text-xs text-muted-foreground">In Progress</p>
-          </div>
-          <div className="text-center p-2 bg-muted rounded">
-            <p className="text-lg font-bold">{stats.completed}</p>
-            <p className="text-xs text-muted-foreground">Completed</p>
-          </div>
-          <div className="text-center p-2 bg-muted rounded">
-            <p
-              className={`text-lg font-bold ${stats.overdue > 0 ? 'text-destructive' : 'text-foreground'}`}
-            >
-              {stats.overdue}
-            </p>
-            <p className="text-xs text-muted-foreground">Overdue</p>
-          </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="nurse-task-description">Description</Label>
+                  <Textarea
+                    id="nurse-task-description"
+                    value={newTask.description}
+                    onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nurse-task-priority">Priority</Label>
+                    <Select
+                      value={newTask.priority}
+                      onValueChange={(v) =>
+                        setNewTask({ ...newTask, priority: v as NurseTask['priority'] })
+                      }
+                    >
+                      <SelectTrigger id="nurse-task-priority">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="urgent">Urgent</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="nurse-task-type">Type</Label>
+                    <Select
+                      value={newTask.task_type}
+                      onValueChange={(v) =>
+                        setNewTask({ ...newTask, task_type: v as NurseTask['task_type'] })
+                      }
+                    >
+                      <SelectTrigger id="nurse-task-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="medication">Medication</SelectItem>
+                        <SelectItem value="vital_check">Vital check</SelectItem>
+                        <SelectItem value="patient_prep">Patient prep</SelectItem>
+                        <SelectItem value="documentation">Documentation</SelectItem>
+                        <SelectItem value="follow_up">Follow-up</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="nurse-task-due">Due date and time</Label>
+                  <Input
+                    id="nurse-task-due"
+                    type="datetime-local"
+                    value={newTask.due_date}
+                    onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleCreateTask} loading={isCreating}>
+                  Create task
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
+      </div>
 
-        {/* Filters */}
-        <div className="flex flex-wrap gap-2">
-          <div className="relative flex-1 min-w-[150px]">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+      <DataStatus
+        isLoading={loading && tasks.length === 0}
+        isError={!!error}
+        resource="your tasks"
+        onRetry={() => refetch()}
+        loadingClassName="h-96 rounded-xl"
+      >
+        {(tasks.length > FILTER_THRESHOLD || isFiltered) && (
+          <div className="mb-3 grid grid-cols-2 gap-2">
             <Input
-              placeholder="Search tasks..."
+              type="search"
+              aria-label="Search my tasks"
+              placeholder="Search my tasks"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8"
+              className="col-span-2"
             />
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+              <SelectTrigger aria-label="Status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="in_progress">In progress</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter(v as any)}>
+              <SelectTrigger aria-label="Priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All priorities</SelectItem>
+                <SelectItem value="urgent">Urgent</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
-            <SelectTrigger className="w-[130px]">
-              <Filter className="h-4 w-4 mr-1" />
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="in_progress">In Progress</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter(v as any)}>
-            <SelectTrigger className="w-[130px]">
-              <ArrowUpDown className="h-4 w-4 mr-1" />
-              <SelectValue placeholder="Priority" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Priorities</SelectItem>
-              <SelectItem value="urgent">Urgent</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="low">Low</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        )}
 
-        {/* Task List */}
-        <ScrollArea className="h-[400px]">
-          <div className="space-y-2">
-            {loading ? (
-              <div className="text-center py-8">Loading tasks...</div>
-            ) : filteredTasks.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <CheckCircle2 className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No tasks found</p>
-              </div>
+        {sortedTasks.length === 0 ? (
+          <div className="surface">
+            {isFiltered ? (
+              <EmptyState
+                icon={ListChecks}
+                size="sm"
+                title="No task matches these filters"
+                action={
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                }
+              />
             ) : (
-              filteredTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className={`p-3 border rounded-lg space-y-2 ${
-                    task.status !== 'completed' && isOverdue(task.due_date)
-                      ? 'border-destructive/50 bg-destructive/5'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {getStatusIcon(task.status)}
-                      <span className="font-medium">{task.title}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Badge variant={getPriorityColor(task.priority)} className="text-xs">
-                        {task.priority}
-                      </Badge>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 w-6 p-0"
-                        onClick={() => deleteTask(task.id)}
-                      >
-                        <Trash2 className="h-3 w-3 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {task.description && (
-                    <p className="text-sm text-muted-foreground">{task.description}</p>
-                  )}
-
-                  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-                    {task.patient_name && (
-                      <span className="flex items-center gap-1">
-                        <User className="h-3 w-3" />
-                        {task.patient_name}
-                        {task.patient_mrn && ` (${task.patient_mrn})`}
-                      </span>
-                    )}
-                    {task.task_type && (
-                      <span className="flex items-center gap-1">
-                        {getTaskTypeIcon(task.task_type)}
-                        {task.task_type.replace('_', ' ')}
-                      </span>
-                    )}
-                    {task.due_date && (
-                      <span
-                        className={`flex items-center gap-1 ${isOverdue(task.due_date) && task.status !== 'completed' ? 'text-destructive font-medium' : ''}`}
-                      >
-                        <Calendar className="h-3 w-3" />
-                        Due {formatDistanceToNow(new Date(task.due_date), { addSuffix: true })}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex gap-2 pt-1">
-                    {task.status === 'pending' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => updateTaskStatus(task.id, 'in_progress')}
-                      >
-                        <Play className="h-3 w-3" />
-                        Start
-                      </Button>
-                    )}
-                    {task.status === 'in_progress' && (
-                      <Button size="sm" onClick={() => updateTaskStatus(task.id, 'completed')}>
-                        <CheckCircle2 className="h-3 w-3" />
-                        Complete
-                      </Button>
-                    )}
-                    {task.status === 'completed' && (
-                      <Badge variant="success" className="flex items-center gap-1">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Completed
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))
+              <EmptyState
+                icon={ListChecks}
+                size="sm"
+                title="No tasks assigned to you"
+                description="Tasks from doctors and your own reminders appear here."
+              />
             )}
           </div>
-        </ScrollArea>
-      </CardContent>
-    </Card>
+        ) : (
+          <ul className="surface divide-y">
+            {sortedTasks.map((task) => (
+              <li key={task.id} className="space-y-1.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-sm font-medium">{task.title}</p>
+                  {(task.priority === 'urgent' || task.priority === 'high') && (
+                    <Badge variant={task.priority === 'urgent' ? 'urgent' : 'outline'}>
+                      {task.priority === 'urgent' ? 'Urgent' : 'High'}
+                    </Badge>
+                  )}
+                </div>
+                {task.description && (
+                  <p className="break-words text-sm text-muted-foreground">{task.description}</p>
+                )}
+                {task.patient_name && (
+                  <p className="break-words text-sm">
+                    {task.patient_name}
+                    {task.patient_mrn && (
+                      <span className="identifier ml-2 text-muted-foreground">
+                        {task.patient_mrn}
+                      </span>
+                    )}
+                  </p>
+                )}
+                {task.due_date && task.status !== 'completed' && (
+                  <p
+                    className={
+                      isLate(task)
+                        ? 'flex items-center gap-1 text-sm font-medium text-destructive'
+                        : 'text-sm text-muted-foreground'
+                    }
+                  >
+                    {isLate(task) && <CircleAlert className="size-4" aria-hidden="true" />}
+                    {isLate(task) ? 'Overdue, was due' : 'Due'}{' '}
+                    {formatDistanceToNow(new Date(task.due_date), { addSuffix: true })}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {task.status === 'pending' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={busyTaskId === task.id}
+                      aria-label={`Start ${task.title}`}
+                      onClick={() =>
+                        runOnTask(
+                          task,
+                          () => updateTaskStatus(task.id, 'in_progress'),
+                          'Task not started'
+                        )
+                      }
+                    >
+                      Start
+                    </Button>
+                  )}
+                  {task.status === 'in_progress' && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={busyTaskId === task.id}
+                      aria-label={`Complete ${task.title}`}
+                      onClick={() =>
+                        runOnTask(
+                          task,
+                          () => updateTaskStatus(task.id, 'completed'),
+                          'Task not completed'
+                        )
+                      }
+                    >
+                      Complete
+                    </Button>
+                  )}
+                  {task.status !== 'pending' && (
+                    <span className="text-sm text-muted-foreground">
+                      {task.status === 'completed' ? 'Completed' : 'In progress'}
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="ml-auto"
+                    aria-label={`Delete ${task.title}`}
+                    disabled={busyTaskId === task.id}
+                    onClick={() => runOnTask(task, () => deleteTask(task.id), 'Task not deleted')}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataStatus>
+    </section>
   );
 }

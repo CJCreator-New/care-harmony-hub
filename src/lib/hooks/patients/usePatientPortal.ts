@@ -78,19 +78,19 @@ export const usePatientProfile = (patientId?: string) => {
 // Hook for patient appointments
 export const usePatientAppointments = (patientId?: string) => {
   const [appointments, setAppointments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchAppointments = async () => {
-    const patientRecordId = await resolveEffectivePatientId(patientId);
-
-    if (!patientRecordId) {
-      setError('Failed to find patient record');
-      return;
-    }
-
     setLoading(true);
+    setError(null);
     try {
+      const patientRecordId = await resolveEffectivePatientId(patientId);
+      if (!patientRecordId) {
+        setError('Failed to find patient record');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('appointments')
         .select(
@@ -147,19 +147,19 @@ async function decryptPrescriptionItems(prescription: any): Promise<any> {
 // Hook for patient prescriptions
 export const usePatientPrescriptions = (patientId?: string) => {
   const [prescriptions, setPrescriptions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchPrescriptions = async () => {
-    const patientRecordId = await resolveEffectivePatientId(patientId);
-
-    if (!patientRecordId) {
-      setError('Failed to find patient record');
-      return;
-    }
-
     setLoading(true);
+    setError(null);
     try {
+      const patientRecordId = await resolveEffectivePatientId(patientId);
+      if (!patientRecordId) {
+        setError('Failed to find patient record');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('prescriptions')
         .select(
@@ -193,18 +193,19 @@ export const usePatientPrescriptions = (patientId?: string) => {
 // Hook for patient vitals
 export const usePatientVitals = (patientId?: string) => {
   const [vitals, setVitals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchVitals = async () => {
-    const patientRecordId = await resolveEffectivePatientId(patientId);
-    if (!patientRecordId) {
-      setError('Failed to find patient record');
-      return;
-    }
-
     setLoading(true);
+    setError(null);
     try {
+      const patientRecordId = await resolveEffectivePatientId(patientId);
+      if (!patientRecordId) {
+        setError('Failed to find patient record');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('vital_signs')
         .select('*')
@@ -230,19 +231,19 @@ export const usePatientVitals = (patientId?: string) => {
 // Hook for patient lab results
 export const usePatientLabResults = (patientId?: string) => {
   const [labResults, setLabResults] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const fetchLabResults = async () => {
-    const patientRecordId = await resolveEffectivePatientId(patientId);
-
-    if (!patientRecordId) {
-      setError('Failed to find patient record');
-      return;
-    }
-
     setLoading(true);
+    setError(null);
     try {
+      const patientRecordId = await resolveEffectivePatientId(patientId);
+      if (!patientRecordId) {
+        setError('Failed to find patient record');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('lab_orders')
         .select(

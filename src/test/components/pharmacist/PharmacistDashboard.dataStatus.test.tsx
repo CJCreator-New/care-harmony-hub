@@ -24,7 +24,8 @@ const consultationsRefetch = vi.fn();
 const alertsRefetch = vi.fn();
 
 function setQueries({
-  stats = { pending: 0, dispensed: 0, today: 0 } as { pending: number; dispensed: number; today: number } | undefined,
+  stats = { pending: 0, dispensed: 0, today: 0 } as
+    { pending: number; dispensed: number; today: number } | undefined,
   statsLoading = false,
   statsError = false,
   consultations = [] as { status: string }[] | undefined,
@@ -52,9 +53,9 @@ function setQueries({
   } as unknown as ReturnType<typeof useInventoryAutomation>);
 }
 
-/** The value element sits right after the metric title in each stat card. */
+/** The value is the definition that follows the metric's term. */
 function metricValue(title: string) {
-  const el = screen.getByText(title).nextElementSibling;
+  const el = screen.getByText(title).closest('dt')?.nextElementSibling;
   if (!el) throw new Error(`no value for ${title}`);
   return el as HTMLElement;
 }
@@ -94,7 +95,9 @@ describe('PharmacistDashboard data states', () => {
     setQueries({ statsLoading: true, stats: undefined });
     render(<PharmacistDashboard />);
 
-    expect(screen.getByRole('status', { name: 'Loading pending prescriptions' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Loading pending prescriptions' })
+    ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText('Up to date')).not.toBeInTheDocument();
   });

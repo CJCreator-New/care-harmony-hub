@@ -1,13 +1,35 @@
+import type { ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { FileText, Calendar, Send, Pill, FlaskConical, Stethoscope } from 'lucide-react';
 import { Consultation } from '@/hooks/useConsultations';
 import { VitalsTrendChart } from '@/components/consultations/VitalsTrendChart';
+import { StepHeading, StepSection } from './StepSection';
+
+const SOAP_FIELDS = [
+  {
+    key: 'soap_subjective',
+    label: "S - Subjective (Patient's Report)",
+    placeholder:
+      "Patient's chief complaint, history of present illness, relevant medical history...",
+  },
+  {
+    key: 'soap_objective',
+    label: 'O - Objective (Clinical Findings)',
+    placeholder: 'Physical examination findings, vital signs, lab results, imaging...',
+  },
+  {
+    key: 'soap_assessment',
+    label: 'A - Assessment (Diagnosis)',
+    placeholder: 'Clinical impression, differential diagnosis, diagnostic reasoning...',
+  },
+  {
+    key: 'soap_plan',
+    label: 'P - Plan (Management)',
+    placeholder: 'Treatment plan, medications, follow-up, patient education...',
+  },
+];
 
 interface SummaryStepProps {
   data: Record<string, any>;
@@ -24,99 +46,72 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
   const hasPrescriptions = (data.prescriptions?.length || 0) > 0;
   const hasLabOrders = (data.lab_orders?.length || 0) > 0;
 
+  const notifications = [
+    {
+      key: 'pharmacy_notified',
+      label: 'Notify Pharmacy (for prescriptions)',
+      hint: hasPrescriptions ? null : 'Add a prescription to enable this.',
+    },
+    {
+      key: 'lab_notified',
+      label: 'Notify Laboratory (for lab orders)',
+      hint: hasLabOrders ? null : 'Add a lab order to enable this.',
+    },
+    { key: 'billing_notified', label: 'Notify Billing Department', hint: null },
+  ];
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold mb-1">Summary & Handoff</h2>
-        <p className="text-sm text-muted-foreground">
-          Review the consultation and prepare for handoff
-        </p>
-      </div>
+      <StepHeading
+        title="Summary & Handoff"
+        description="Review the consultation and prepare for handoff"
+      />
 
-      {/* Consultation Summary */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            Consultation Summary
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Chief Complaint */}
-          <div>
-            <h4 className="text-sm font-medium mb-1">Chief Complaint</h4>
-            <p className="text-sm text-muted-foreground">
-              {sanitizeClinicalText(data.chief_complaint) || 'Not documented'}
-            </p>
-          </div>
+      <dl aria-label="Consultation summary" className="divide-y border-y text-sm">
+        <SummaryRow label="Chief Complaint">
+          {sanitizeClinicalText(data.chief_complaint) || 'Not documented'}
+        </SummaryRow>
+        <SummaryRow label="Final Diagnosis">
+          {data.final_diagnosis?.length > 0 ? (
+            <ul className="space-y-1">
+              {data.final_diagnosis.map((dx: string) => (
+                <li key={dx}>{dx}</li>
+              ))}
+            </ul>
+          ) : (
+            'No diagnoses confirmed'
+          )}
+        </SummaryRow>
+        <SummaryRow label={`Prescriptions (${data.prescriptions?.length || 0})`}>
+          {hasPrescriptions ? (
+            <ul className="space-y-1">
+              {data.prescriptions.map((rx: any) => (
+                <li key={`${rx.medication_name}-${rx.dosage}-${rx.frequency}`}>
+                  {[rx.medication_name, rx.dosage, rx.frequency].filter(Boolean).join(', ')}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            'No prescriptions'
+          )}
+        </SummaryRow>
+        <SummaryRow label={`Lab Orders (${data.lab_orders?.length || 0})`}>
+          {hasLabOrders ? (
+            <ul className="space-y-1">
+              {data.lab_orders.map((order: any) => (
+                <li key={`${order.test}-${order.priority}`}>
+                  {order.test} ({order.priority})
+                </li>
+              ))}
+            </ul>
+          ) : (
+            'No lab orders'
+          )}
+        </SummaryRow>
+      </dl>
 
-          <Separator />
-
-          <div>
-            <h4 className="text-sm font-medium mb-2">Final Diagnosis</h4>
-            {data.final_diagnosis?.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {data.final_diagnosis.map((dx: string) => (
-                  <Badge key={dx} variant="default">
-                    {dx}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">No diagnoses confirmed</p>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Prescriptions Summary */}
-          <div>
-            <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
-              <Pill className="h-4 w-4" />
-              Prescriptions ({data.prescriptions?.length || 0})
-            </h4>
-            {data.prescriptions?.length > 0 ? (
-              <ul className="text-sm text-muted-foreground space-y-1">
-                {data.prescriptions.map((rx: any) => (
-                  <li key={`${rx.medication_name}-${rx.dosage}-${rx.frequency}`}>
-                    {rx.medication_name} - {rx.dosage}, {rx.frequency}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No prescriptions</p>
-            )}
-          </div>
-
-          <Separator />
-
-          {/* Lab Orders Summary */}
-          <div>
-            <h4 className="text-sm font-medium mb-2 flex items-center gap-2">
-              <FlaskConical className="h-4 w-4" />
-              Lab Orders ({data.lab_orders?.length || 0})
-            </h4>
-            {data.lab_orders?.length > 0 ? (
-              <ul className="text-sm text-muted-foreground space-y-1">
-                {data.lab_orders.map((order: any) => (
-                  <li key={`${order.test}-${order.priority}`}>
-                    {order.test} ({order.priority})
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">No lab orders</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Clinical Notes */}
       <div className="space-y-2">
-        <Label htmlFor="clinical_notes" className="flex items-center gap-2">
-          <Stethoscope className="h-4 w-4" />
-          Clinical Notes
-        </Label>
+        <Label htmlFor="clinical_notes">Clinical Notes</Label>
         <Textarea
           id="clinical_notes"
           placeholder="Additional clinical notes and observations..."
@@ -126,188 +121,97 @@ export function SummaryStep({ data, onUpdate, consultation }: SummaryStepProps) 
         />
       </div>
 
-      {/* SOAP Notes */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            SOAP Notes
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Subjective */}
-          <div className="space-y-2">
-            <Label htmlFor="soap_subjective" className="text-sm font-medium text-info">
-              S - Subjective (Patient's Report)
-            </Label>
+      <StepSection title="SOAP Notes">
+        {SOAP_FIELDS.map((field) => (
+          <div key={field.key} className="space-y-2">
+            <Label htmlFor={field.key}>{field.label}</Label>
             <Textarea
-              id="soap_subjective"
-              placeholder="Patient's chief complaint, history of present illness, relevant medical history..."
+              id={field.key}
+              placeholder={field.placeholder}
               className="min-h-20"
               value={
-                sanitizeClinicalText(data.soap_subjective) ||
-                sanitizeClinicalText(data.chief_complaint) ||
-                ''
+                sanitizeClinicalText(data[field.key]) ||
+                (field.key === 'soap_subjective' ? sanitizeClinicalText(data.chief_complaint) : '')
               }
-              onChange={(e) => onUpdate('soap_subjective', e.target.value)}
+              onChange={(e) => onUpdate(field.key, e.target.value)}
             />
           </div>
+        ))}
+      </StepSection>
 
-          <Separator />
+      <StepSection
+        title="Vitals trends"
+        description="Historical tracking of physiological indicators."
+      >
+        <VitalsTrendChart />
+      </StepSection>
 
-          {/* Objective */}
-          <div className="space-y-2">
-            <Label htmlFor="soap_objective" className="text-sm font-medium text-success">
-              O - Objective (Clinical Findings)
-            </Label>
-            <Textarea
-              id="soap_objective"
-              placeholder="Physical examination findings, vital signs, lab results, imaging..."
-              className="min-h-20"
-              value={sanitizeClinicalText(data.soap_objective)}
-              onChange={(e) => onUpdate('soap_objective', e.target.value)}
-            />
-          </div>
+      <StepSection title="Follow-up">
+        <div className="space-y-2">
+          <Label htmlFor="follow_up_date">Follow-up Date</Label>
+          <Input
+            id="follow_up_date"
+            type="date"
+            className="sm:w-56"
+            value={data.follow_up_date || ''}
+            onChange={(e) => onUpdate('follow_up_date', e.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="follow_up_notes">Follow-up Instructions</Label>
+          <Textarea
+            id="follow_up_notes"
+            placeholder="Instructions for follow-up..."
+            value={data.follow_up_notes || ''}
+            onChange={(e) => onUpdate('follow_up_notes', e.target.value)}
+          />
+        </div>
+      </StepSection>
 
-          <Separator />
-
-          {/* Assessment */}
-          <div className="space-y-2">
-            <Label htmlFor="soap_assessment" className="text-sm font-medium text-warning">
-              A - Assessment (Diagnosis)
-            </Label>
-            <Textarea
-              id="soap_assessment"
-              placeholder="Clinical impression, differential diagnosis, diagnostic reasoning..."
-              className="min-h-20"
-              value={sanitizeClinicalText(data.soap_assessment)}
-              onChange={(e) => onUpdate('soap_assessment', e.target.value)}
-            />
-          </div>
-
-          <Separator />
-
-          {/* Plan */}
-          <div className="space-y-2">
-            <Label htmlFor="soap_plan" className="text-sm font-medium text-primary">
-              P - Plan (Management)
-            </Label>
-            <Textarea
-              id="soap_plan"
-              placeholder="Treatment plan, medications, follow-up, patient education..."
-              className="min-h-20"
-              value={sanitizeClinicalText(data.soap_plan)}
-              onChange={(e) => onUpdate('soap_plan', e.target.value)}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Vitals Clinical Trends */}
-      <VitalsTrendChart />
-
-      {/* Follow-up */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
-            Follow-up
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="follow_up_date">Follow-up Date</Label>
-              <Input
-                id="follow_up_date"
-                type="date"
-                value={data.follow_up_date || ''}
-                onChange={(e) => onUpdate('follow_up_date', e.target.value)}
+      <StepSection title="Handoff & Notifications">
+        <div className="space-y-2">
+          <Label htmlFor="handoff_notes">Handoff Notes</Label>
+          <Textarea
+            id="handoff_notes"
+            placeholder="Notes for pharmacy, lab, or billing..."
+            value={data.handoff_notes || ''}
+            onChange={(e) => onUpdate('handoff_notes', e.target.value)}
+          />
+        </div>
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">Notify Departments</legend>
+          {notifications.map((item) => (
+            <div key={item.key} className="flex items-start gap-3">
+              <Checkbox
+                id={item.key}
+                checked={data[item.key] || false}
+                disabled={Boolean(item.hint)}
+                aria-describedby={item.hint ? `${item.key}-hint` : undefined}
+                onCheckedChange={(checked) => onUpdate(item.key, checked)}
               />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="follow_up_notes">Follow-up Instructions</Label>
-            <Textarea
-              id="follow_up_notes"
-              placeholder="Instructions for follow-up..."
-              value={data.follow_up_notes || ''}
-              onChange={(e) => onUpdate('follow_up_notes', e.target.value)}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Handoff */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Send className="h-4 w-4" />
-            Handoff & Notifications
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="handoff_notes">Handoff Notes</Label>
-            <Textarea
-              id="handoff_notes"
-              placeholder="Notes for pharmacy, lab, or billing..."
-              value={data.handoff_notes || ''}
-              onChange={(e) => onUpdate('handoff_notes', e.target.value)}
-            />
-          </div>
-
-          <Separator />
-
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium">Notify Departments</h4>
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="pharmacy_notified"
-                  checked={data.pharmacy_notified || false}
-                  disabled={!hasPrescriptions}
-                  onCheckedChange={(checked) => onUpdate('pharmacy_notified', checked)}
-                />
-                <label htmlFor="pharmacy_notified" className="text-sm cursor-pointer">
-                  Notify Pharmacy (for prescriptions)
+              <div className="text-sm">
+                <label htmlFor={item.key} className="cursor-pointer">
+                  {item.label}
                 </label>
-                {!hasPrescriptions && (
-                  <span className="text-xs text-muted-foreground">
-                    Add a prescription to enable this.
-                  </span>
+                {item.hint && (
+                  <p id={`${item.key}-hint`} className="text-muted-foreground">
+                    {item.hint}
+                  </p>
                 )}
               </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="lab_notified"
-                  checked={data.lab_notified || false}
-                  disabled={!hasLabOrders}
-                  onCheckedChange={(checked) => onUpdate('lab_notified', checked)}
-                />
-                <label htmlFor="lab_notified" className="text-sm cursor-pointer">
-                  Notify Laboratory (for lab orders)
-                </label>
-                {!hasLabOrders && (
-                  <span className="text-xs text-muted-foreground">
-                    Add a lab order to enable this.
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="billing_notified"
-                  checked={data.billing_notified || false}
-                  onCheckedChange={(checked) => onUpdate('billing_notified', checked)}
-                />
-                <label htmlFor="billing_notified" className="text-sm cursor-pointer">
-                  Notify Billing Department
-                </label>
-              </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          ))}
+        </fieldset>
+      </StepSection>
+    </div>
+  );
+}
+
+function SummaryRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
 }

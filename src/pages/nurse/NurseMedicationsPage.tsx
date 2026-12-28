@@ -5,35 +5,28 @@ import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Pill,
-  Search,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-  ShieldAlert,
-  Syringe,
-  XCircle,
-  Scan,
-  User,
-  HeartPulse,
-  RotateCcw,
-  Loader2,
-} from 'lucide-react';
+import { DataError, StatValue } from '@/components/common/DataStatus';
+import { ClipboardList, Pill, Scan, Search } from 'lucide-react';
 import { usePrescriptions } from '@/lib/hooks/pharmacy/usePrescriptions';
 import { usePatient, usePatients } from '@/lib/hooks/patients';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { format, formatDistanceToNow } from 'date-fns';
+import { format } from 'date-fns';
 import { toast } from 'sonner';
 
 import { BarcodeVerificationModal } from '@/components/nurse/BarcodeVerificationModal';
@@ -65,13 +58,23 @@ export default function NurseMedicationsPage() {
   const [selectedAdminRecord, setSelectedAdminRecord] = useState<any>(null);
 
   // Data fetching
-  const { data: prescriptions, isLoading: isLoadingPrescriptions } = usePrescriptions();
+  const {
+    data: prescriptions,
+    isLoading: isLoadingPrescriptions,
+    isError: prescriptionsError,
+    refetch: refetchPrescriptions,
+  } = usePrescriptions();
   const { data: patientsData } = usePatients();
   // usePatients returns a paginated result ({ patients, total, ... }), not an array.
   const patientsList = patientsData?.patients ?? [];
 
   // Fetch real medication administrations log
-  const { data: administrations, isLoading: isLoadingAdmins } = useQuery({
+  const {
+    data: administrations,
+    isLoading: isLoadingAdmins,
+    isError: administrationsError,
+    refetch: refetchAdministrations,
+  } = useQuery({
     queryKey: ['medication-administrations', hospital?.id],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -185,6 +188,7 @@ export default function NurseMedicationsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['medication-administrations'] });
     },
+    onError: (error) => toast.error(`Nothing was recorded. ${error.message}`),
   });
 
   // Update Administration Outcome Mutation
@@ -206,9 +210,10 @@ export default function NurseMedicationsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['medication-administrations'] });
-      toast.success('PRN outcome reassessment recorded.');
+      toast.success('PRN outcome reassessment recorded');
       setPrnOutcomeModalOpen(false);
     },
+    onError: (error) => toast.error(`Reassessment not saved. ${error.message}`),
   });
 
   // CLIN-13: whether a scheduled line may be given now, from the administration log.
@@ -321,8 +326,7 @@ export default function NurseMedicationsPage() {
     setPrnOutcomeModalOpen(true);
   };
 
-  // Stats calculation ("today" is the local calendar day, not the UTC date; CLIN-13)
-  const totalScheduledCount = filteredScheduled.length;
+  // "Today" is the local calendar day, not the UTC date (CLIN-13).
   const today = new Date();
   const administeredTodayCount = (administrations || []).filter(
     (a) =>
@@ -337,424 +341,420 @@ export default function NurseMedicationsPage() {
     isHighAlertMedication(i.medication_name)
   ).length;
 
+  const dueItems = filteredScheduled.filter((item) => !doseBlockFor(item).blocked);
+  const givenItems = filteredScheduled.filter((item) => doseBlockFor(item).blocked);
+  const isLoadingOrders = isLoadingPrescriptions || isLoadingAdmins;
+  const isFiltered = searchTerm.trim() !== '' || selectedPatientFilter !== 'all';
+  const nameOf = (patient: any) =>
+    patient ? `${patient.first_name} ${patient.last_name}` : 'Inpatient';
+
+  /** One list per patient, in the order the orders came in, so a round goes bed by bed. */
+  const renderByPatient = (items: any[], renderActions: (item: any) => React.ReactNode) => {
+    const byPatient = new Map<string, any[]>();
+    for (const item of items) {
+      byPatient.set(item.patient_id, [...(byPatient.get(item.patient_id) ?? []), item]);
+    }
+    return [...byPatient].map(([patientId, patientItems]) => (
+      <article key={patientId} className="surface">
+        <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b px-4 py-3">
+          <h3 className="min-w-0 break-words text-base font-semibold">
+            {nameOf(patientItems[0].patient)}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            MRN{' '}
+            <span className="identifier text-foreground">
+              {patientItems[0].patient?.mrn || 'N/A'}
+            </span>
+          </p>
+        </header>
+        <ul className="divide-y">
+          {patientItems.map((item) => {
+            const block = doseBlockFor(item);
+            return (
+              <li
+                key={item.id}
+                className="grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="min-w-0 break-words text-base font-semibold">
+                      {item.medication_name}
+                    </span>
+                    {isHighAlertMedication(item.medication_name) && (
+                      <Badge variant="emergency">High Alert</Badge>
+                    )}
+                  </p>
+                  <p className="break-words">
+                    <span className="identifier text-lg font-semibold">{item.dosage}</span>
+                    <span className="ml-3 text-sm text-muted-foreground">{item.frequency}</span>
+                  </p>
+                  {item.instructions && <p className="break-words text-sm">{item.instructions}</p>}
+                  {block.lastGivenAt && (
+                    <p className="text-sm font-medium tabular-nums">
+                      Given {format(block.lastGivenAt, 'd MMM, HH:mm')}
+                      {block.blocked &&
+                        block.nextDueAt &&
+                        `; next dose due ${format(block.nextDueAt, 'd MMM, HH:mm')}`}
+                    </p>
+                  )}
+                </div>
+                <div className="flex gap-2">{renderActions(item)}</div>
+              </li>
+            );
+          })}
+        </ul>
+      </article>
+    ));
+  };
+
+  const renderHold = (item: any) => (
+    <Button
+      variant="ghost"
+      aria-label={`Hold ${item.medication_name} for ${nameOf(item.patient)}`}
+      onClick={() => handleOpenWithholdingModal(item)}
+    >
+      Hold
+    </Button>
+  );
+
+  const renderScheduledActions = (item: any) => (
+    <>
+      <Button
+        variant="outline"
+        className="flex-1 sm:flex-none"
+        aria-label={`Scan and give ${item.medication_name} to ${nameOf(item.patient)}`}
+        onClick={() => handleStartAdministrationFlow(item)}
+      >
+        <Scan aria-hidden="true" />
+        Scan and give
+      </Button>
+      {renderHold(item)}
+    </>
+  );
+
+  /** Shared by the scheduled and as-needed tabs: loading, failed, filtered-empty and empty. */
+  const renderOrders = (count: number, emptyTitle: string, list: React.ReactNode) => {
+    if (prescriptionsError) {
+      return (
+        <DataError resource="the medication orders" onRetry={() => void refetchPrescriptions()} />
+      );
+    }
+    if (isLoadingOrders) {
+      return (
+        <div role="status" aria-label="Loading medication orders" className="space-y-4">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="surface space-y-3 p-4">
+              <Skeleton className="h-5 w-48 max-w-full" />
+              <Skeleton className="h-5 w-40 max-w-full" />
+              <Skeleton className="h-6 w-28" />
+              <Skeleton className="h-9 w-full sm:w-36" />
+            </div>
+          ))}
+        </div>
+      );
+    }
+    if (count > 0) return list;
+    return (
+      <div className="surface">
+        {isFiltered ? (
+          <EmptyState
+            icon={Search}
+            title="No order matches this search"
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedPatientFilter('all');
+                }}
+              >
+                Clear search
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={Pill}
+            title={emptyTitle}
+            description="Orders appear here once the pharmacist approves or dispenses them."
+          />
+        )}
+      </div>
+    );
+  };
+
+  const historyRows = (administrations || []).map((admin) => {
+    const isPRN = (admin.notes || '').toLowerCase().includes('prn');
+    const hasOutcome = (admin.notes || '').toLowerCase().includes('reassessment:');
+    const patient = patientsList.find((p) => p.id === admin.patient_id);
+    return {
+      id: admin.id,
+      time: format(new Date(admin.administered_at), 'd MMM yyyy, HH:mm'),
+      patient: patient ? nameOf(patient) : 'Name not loaded',
+      medication: admin.medication_name,
+      dose: admin.dosage || 'Dose not recorded',
+      route: admin.route || 'Route not recorded',
+      notes: admin.notes || 'None',
+      status: (
+        <Badge
+          variant={admin.status === 'administered' ? 'outline' : 'warning'}
+          className="capitalize"
+        >
+          {admin.status}
+        </Badge>
+      ),
+      followUp: isPRN ? (
+        hasOutcome ? (
+          <span className="text-sm text-muted-foreground">Reassessed</span>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Reassess ${admin.medication_name}`}
+            onClick={() => handleOpenOutcomeModal(admin)}
+          >
+            Reassess
+          </Button>
+        )
+      ) : null,
+    };
+  });
+
+  const filters = (
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="space-y-2">
+        <Label htmlFor="emar-search">Search</Label>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            id="emar-search"
+            type="search"
+            placeholder="Medication or patient"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="emar-patient">Patient</Label>
+        <select
+          id="emar-patient"
+          value={selectedPatientFilter}
+          onChange={(e) => setSelectedPatientFilter(e.target.value)}
+          className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm touch:h-11 touch:text-base"
+        >
+          <option value="all">All inpatients</option>
+          {patientsList.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.first_name} {p.last_name} ({p.mrn || 'N/A'})
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold">Inpatient eMAR & BCMA</h1>
-            <p className="text-muted-foreground">
-              Electronic Medication Administration Record with barcode verification, 5 Rights, and
-              high-alert double-check
-            </p>
-          </div>
-        </div>
+        <PageHeader
+          title="Medication administration"
+          description={
+            prescriptionsError
+              ? 'Orders unavailable'
+              : isLoadingOrders
+                ? 'Loading medication orders'
+                : `${dueItems.length} scheduled ${dueItems.length === 1 ? 'dose' : 'doses'} to give, ${givenItems.length} given and not due yet`
+          }
+        />
 
-        {/* Clinical Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-info/10 text-info">
-                  <Clock className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{totalScheduledCount}</p>
-                  <p className="text-xs text-muted-foreground">Scheduled Doses Due</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        {administrationsError && (
+          <DataError
+            resource="the administration log, so doses already given are not marked. Check the chart before you give a dose"
+            onRetry={() => void refetchAdministrations()}
+          />
+        )}
 
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-success/10 text-success">
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{administeredTodayCount}</p>
-                  <p className="text-xs text-muted-foreground">Administered Today</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-warning/10 text-warning">
-                  <XCircle className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{withheldCount}</p>
-                  <p className="text-xs text-muted-foreground">Withheld / Refused</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-destructive/10 text-destructive">
-                  <ShieldAlert className="h-6 w-6" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{highAlertCount}</p>
-                  <p className="text-xs text-muted-foreground">High-Alert Drugs</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filter Bar */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search medication, dosage, or patient..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10 text-xs h-9"
-                />
-              </div>
-              <div className="w-full md:w-64">
-                <select
-                  value={selectedPatientFilter}
-                  onChange={(e) => setSelectedPatientFilter(e.target.value)}
-                  className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm "
-                >
-                  <option value="all">All Inpatients</option>
-                  {patientsList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.first_name} {p.last_name} ({p.mrn || 'N/A'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3 max-w-md">
-            <TabsTrigger value="scheduled" className="text-xs">
-              Scheduled eMAR ({filteredScheduled.length})
+          <TabsList>
+            <TabsTrigger value="scheduled">
+              Scheduled
+              <span className="min-w-[1ch] text-xs tabular-nums text-muted-foreground">
+                {!isLoadingOrders && !prescriptionsError && filteredScheduled.length}
+              </span>
             </TabsTrigger>
-            <TabsTrigger value="prn" className="text-xs">
-              PRN As-Needed ({filteredPRN.length})
+            <TabsTrigger value="prn">
+              PRN
+              <span className="min-w-[1ch] text-xs tabular-nums text-muted-foreground">
+                {!isLoadingOrders && !prescriptionsError && filteredPRN.length}
+              </span>
             </TabsTrigger>
-            <TabsTrigger value="history" className="text-xs">
-              Administration History
-            </TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
 
-          {/* Tab 1: Scheduled Maintenance Doses */}
-          <TabsContent value="scheduled" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-primary" />
-                  Scheduled Administration Rounding Manifest
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isLoadingPrescriptions ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" />
-                    Loading active inpatient eMAR...
-                  </div>
-                ) : filteredScheduled.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-lg">
-                    No scheduled medications pending administration.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-muted/40 text-xs">
-                          <TableHead>Patient</TableHead>
-                          <TableHead>Medication & Dose</TableHead>
-                          <TableHead>Frequency / Route</TableHead>
-                          <TableHead>Instructions / Warnings</TableHead>
-                          <TableHead className="text-right">Administration Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {filteredScheduled.map((item) => {
-                          const isHigh = isHighAlertMedication(item.medication_name);
-                          const block = doseBlockFor(item);
-                          const patientName = item.patient
-                            ? `${item.patient.first_name} ${item.patient.last_name}`
-                            : 'Inpatient';
-
-                          return (
-                            <TableRow
-                              key={item.id}
-                              className={isHigh ? 'bg-destructive/5' : undefined}
-                            >
-                              <TableCell className="font-medium text-xs">
-                                <div>{patientName}</div>
-                                <span className="text-xs text-muted-foreground font-mono">
-                                  MRN: {item.patient?.mrn || 'N/A'}
-                                </span>
-                              </TableCell>
-                              <TableCell className="text-xs">
-                                <div className="font-bold flex items-center gap-1.5">
-                                  {item.medication_name}
-                                  {isHigh && (
-                                    <Badge
-                                      variant="destructive"
-                                      className="text-xs px-1 py-0 uppercase"
-                                    >
-                                      High Alert
-                                    </Badge>
-                                  )}
-                                </div>
-                                <span className="text-xs text-muted-foreground">{item.dosage}</span>
-                              </TableCell>
-                              <TableCell className="text-xs">
-                                <div>{item.frequency}</div>
-                              </TableCell>
-                              <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
-                                {item.instructions || '--'}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <div className="flex justify-end gap-1.5">
-                                  <Button
-                                    size="sm"
-                                    disabled={block.blocked}
-                                    title={
-                                      block.blocked && block.nextDueAt
-                                        ? `Given ${format(block.lastGivenAt!, 'HH:mm')}; next dose due ${format(block.nextDueAt, 'HH:mm')}`
-                                        : undefined
-                                    }
-                                    onClick={() => handleStartAdministrationFlow(item)}
-                                    className="h-8 text-xs font-semibold gap-1 bg-info hover:bg-info/90 text-info-foreground"
-                                  >
-                                    <Scan className="h-3.5 w-3.5" />
-                                    Scan & Give
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => handleOpenWithholdingModal(item)}
-                                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                                  >
-                                    <XCircle className="h-3.5 w-3.5" />
-                                    Hold
-                                  </Button>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
+          <TabsContent value="scheduled" className="space-y-6">
+            {filters}
+            {renderOrders(
+              filteredScheduled.length,
+              'No scheduled medications to give',
+              <>
+                {dueItems.length > 0 && (
+                  <section aria-labelledby="emar-due" className="space-y-3">
+                    <h2 id="emar-due" className="text-base font-semibold">
+                      To give
+                    </h2>
+                    {renderByPatient(dueItems, renderScheduledActions)}
+                  </section>
                 )}
-              </CardContent>
-            </Card>
+                {givenItems.length > 0 && (
+                  <section aria-labelledby="emar-given" className="space-y-3">
+                    <h2 id="emar-given" className="text-base font-semibold">
+                      Given, not due yet
+                    </h2>
+                    {renderByPatient(givenItems, renderHold)}
+                  </section>
+                )}
+              </>
+            )}
           </TabsContent>
 
-          {/* Tab 2: PRN Medications */}
-          <TabsContent value="prn" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Pill className="h-4 w-4 text-info" />
-                  Active Inpatient PRN (As-Needed) Orders
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isLoadingPrescriptions ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" />
-                    Loading PRN orders...
-                  </div>
-                ) : filteredPRN.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-lg">
-                    No active PRN medication orders for current inpatients.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-muted/40 text-xs">
-                          <TableHead>Patient</TableHead>
-                          <TableHead>PRN Drug & Dose</TableHead>
-                          <TableHead>Indication & Criteria</TableHead>
-                          <TableHead className="text-right">Action</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {filteredPRN.map((item) => {
-                          const isHigh = isHighAlertMedication(item.medication_name);
-                          const patientName = item.patient
-                            ? `${item.patient.first_name} ${item.patient.last_name}`
-                            : 'Inpatient';
-
-                          return (
-                            <TableRow
-                              key={item.id}
-                              className={isHigh ? 'bg-destructive/5' : undefined}
-                            >
-                              <TableCell className="font-medium text-xs">
-                                <div>{patientName}</div>
-                                <span className="text-xs text-muted-foreground font-mono">
-                                  MRN: {item.patient?.mrn || 'N/A'}
-                                </span>
-                              </TableCell>
-                              <TableCell className="text-xs">
-                                <div className="font-bold flex items-center gap-1.5">
-                                  {item.medication_name}
-                                  {isHigh && (
-                                    <Badge
-                                      variant="destructive"
-                                      className="text-xs px-1 py-0 uppercase"
-                                    >
-                                      High Alert
-                                    </Badge>
-                                  )}
-                                </div>
-                                <span className="text-xs text-muted-foreground">{item.dosage}</span>
-                              </TableCell>
-                              <TableCell className="text-xs text-muted-foreground">
-                                {item.instructions || item.frequency}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <Button
-                                  size="sm"
-                                  onClick={() => handleOpenPRNModal(item)}
-                                  className="h-8 text-xs font-semibold gap-1 bg-info hover:bg-info/90 text-info-foreground"
-                                >
-                                  <Syringe className="h-3.5 w-3.5" />
-                                  Give PRN Dose
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+          <TabsContent value="prn" className="space-y-6">
+            {filters}
+            {renderOrders(
+              filteredPRN.length,
+              'No PRN (as-needed) orders',
+              <div className="space-y-3">
+                {renderByPatient(filteredPRN, (item) => (
+                  <Button
+                    variant="outline"
+                    className="flex-1 sm:flex-none"
+                    aria-label={`Give PRN dose of ${item.medication_name} to ${nameOf(item.patient)}`}
+                    onClick={() => handleOpenPRNModal(item)}
+                  >
+                    Give PRN dose
+                  </Button>
+                ))}
+              </div>
+            )}
           </TabsContent>
 
-          {/* Tab 3: History & Closed-Loop Outcomes */}
-          <TabsContent value="history" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-success" />
-                  eMAR Administration Audit Trail & Closed-Loop Outcomes
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {isLoadingAdmins ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" />
-                    Loading administration records...
-                  </div>
-                ) : (administrations || []).length === 0 ? (
-                  <div className="py-12 text-center text-xs text-muted-foreground border border-dashed rounded-lg">
-                    No medication administration events recorded yet.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-muted/40 text-xs">
-                          <TableHead>Time</TableHead>
-                          <TableHead>Medication</TableHead>
-                          <TableHead>Dose / Route</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Clinical Notes / Outcome</TableHead>
-                          <TableHead className="text-right">PRN Follow-up</TableHead>
+          <TabsContent value="history">
+            {administrationsError ? null : isLoadingAdmins ? (
+              <Skeleton className="h-64 rounded-xl" />
+            ) : historyRows.length === 0 ? (
+              <div className="surface">
+                <EmptyState
+                  icon={ClipboardList}
+                  title="No doses recorded yet"
+                  description="Given, held and refused doses are listed here, newest first."
+                />
+              </div>
+            ) : (
+              <>
+                <div className="hidden md:block">
+                  <Table scrollLabel="Administration history">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Time</TableHead>
+                        <TableHead>Patient</TableHead>
+                        <TableHead>Medication and dose</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Notes and outcome</TableHead>
+                        <TableHead>
+                          <span className="sr-only">PRN follow-up</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {historyRows.map((row) => (
+                        <TableRow key={row.id}>
+                          <TableCell className="whitespace-nowrap align-top tabular-nums">
+                            {row.time}
+                          </TableCell>
+                          <TableCell className="align-top">{row.patient}</TableCell>
+                          <TableCell className="align-top">
+                            <span className="block font-medium">{row.medication}</span>
+                            <span className="identifier">{row.dose}</span>, {row.route}
+                          </TableCell>
+                          <TableCell className="align-top">{row.status}</TableCell>
+                          <TableCell className="min-w-64 whitespace-normal align-top">
+                            {row.notes}
+                          </TableCell>
+                          <TableCell className="text-right align-top">{row.followUp}</TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {(administrations || []).map((admin) => {
-                          const isPRN = (admin.notes || '').toLowerCase().includes('prn');
-                          const hasOutcome = (admin.notes || '')
-                            .toLowerCase()
-                            .includes('reassessment:');
-
-                          return (
-                            <TableRow key={admin.id}>
-                              <TableCell className="text-xs font-mono text-muted-foreground">
-                                {format(new Date(admin.administered_at), 'MMM d, h:mm a')}
-                              </TableCell>
-                              <TableCell className="font-bold text-xs">
-                                {admin.medication_name}
-                              </TableCell>
-                              <TableCell className="text-xs">
-                                {admin.dosage} ({admin.route || 'Oral'})
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  variant={
-                                    admin.status === 'administered'
-                                      ? 'outline'
-                                      : admin.status === 'withheld'
-                                        ? 'secondary'
-                                        : 'destructive'
-                                  }
-                                  className={
-                                    admin.status === 'administered'
-                                      ? 'text-success bg-success-subtle border-success-border capitalize'
-                                      : 'capitalize'
-                                  }
-                                >
-                                  {admin.status}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="text-xs text-muted-foreground max-w-sm truncate">
-                                {admin.notes || '--'}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                {isPRN && !hasOutcome && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => handleOpenOutcomeModal(admin)}
-                                    className="h-7 text-xs text-info border-info-border hover:bg-info-subtle"
-                                  >
-                                    <HeartPulse className="h-3 w-3 text-info" />
-                                    Reassess
-                                  </Button>
-                                )}
-                                {isPRN && hasOutcome && (
-                                  <Badge
-                                    variant="outline"
-                                    className="text-xs text-success bg-success-subtle"
-                                  >
-                                    Reassessed
-                                  </Badge>
-                                )}
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+                <TableCardList>
+                  {historyRows.map((row) => (
+                    <TableCard
+                      key={row.id}
+                      title={
+                        <span className="flex flex-wrap items-center gap-2">
+                          {row.medication}
+                          {row.status}
+                        </span>
+                      }
+                      fields={[
+                        {
+                          label: 'Dose',
+                          value: <span className="identifier">{row.dose}</span>,
+                        },
+                        { label: 'Route', value: row.route },
+                        { label: 'Patient', value: row.patient },
+                        { label: 'Time', value: row.time },
+                        { label: 'Notes', value: row.notes },
+                      ]}
+                      actions={row.followUp}
+                    />
+                  ))}
+                </TableCardList>
+              </>
+            )}
           </TabsContent>
         </Tabs>
+
+        <StatGroup aria-label="Medication figures">
+          <Stat
+            label="Given today"
+            value={
+              <StatValue
+                isLoading={isLoadingAdmins}
+                isError={administrationsError}
+                value={administeredTodayCount}
+              />
+            }
+          />
+          <Stat
+            label="Held or refused"
+            hint="In the last 100 records"
+            value={
+              <StatValue
+                isLoading={isLoadingAdmins}
+                isError={administrationsError}
+                value={withheldCount}
+              />
+            }
+          />
+          <Stat
+            label="High-alert orders"
+            hint="Need a witness"
+            value={
+              <StatValue
+                isLoading={isLoadingPrescriptions}
+                isError={prescriptionsError}
+                value={highAlertCount}
+              />
+            }
+          />
+        </StatGroup>
       </div>
 
-      {/* BCMA Patient Barcode Modal */}
       <BarcodeVerificationModal
         open={bcmaModalOpen}
         onOpenChange={setBcmaModalOpen}
@@ -762,7 +762,6 @@ export default function NurseMedicationsPage() {
         onVerified={handleBcmaVerified}
       />
 
-      {/* 5 Rights & High-Alert Witness Administration Modal */}
       <MedicationAdministrationModal
         open={administerModalOpen}
         onOpenChange={setAdministerModalOpen}
@@ -772,7 +771,6 @@ export default function NurseMedicationsPage() {
         isLoading={recordAdminMutation.isPending}
       />
 
-      {/* Dose Withholding & Clinical Hold Modal */}
       <DoseWithholdingModal
         open={withholdingModalOpen}
         onOpenChange={setWithholdingModalOpen}
@@ -782,7 +780,6 @@ export default function NurseMedicationsPage() {
         isLoading={recordAdminMutation.isPending}
       />
 
-      {/* PRN Administration Modal */}
       <PRNAdministrationModal
         open={prnAdminModalOpen}
         onOpenChange={setPrnAdminModalOpen}
@@ -792,7 +789,6 @@ export default function NurseMedicationsPage() {
         isLoading={recordAdminMutation.isPending}
       />
 
-      {/* PRN Effectiveness Closed-Loop Modal */}
       <PRNEffectivenessModal
         open={prnOutcomeModalOpen}
         onOpenChange={setPrnOutcomeModalOpen}

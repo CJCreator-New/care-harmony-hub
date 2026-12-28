@@ -1,35 +1,47 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
-  format,
-  startOfMonth,
-  endOfMonth,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
   addDays,
-  startOfWeek,
+  addMonths,
+  addWeeks,
+  eachDayOfInterval,
+  endOfMonth,
   endOfWeek,
+  format,
+  isSameDay,
+  isSameMonth,
+  isToday,
+  parseISO,
+  startOfMonth,
+  startOfWeek,
 } from 'date-fns';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CalendarClock, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+
+import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
+import { DataError } from '@/components/common/DataStatus';
+import { formatClock, formatDay } from '@/components/patients/patientFormat';
+import { PriorityBadge } from '@/components/queue/PriorityBadge';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Calendar, Clock, Users, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAppointments, useUpdateAppointment } from '@/lib/hooks/appointments';
-import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
+import { cn } from '@/lib/utils';
 
 interface Appointment {
   id: string;
@@ -56,14 +68,35 @@ interface AppointmentCalendarViewProps {
   onAppointmentClick?: (appointment: Appointment) => void;
 }
 
+type View = 'month' | 'week' | 'day';
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'month', label: 'Month' },
+  { value: 'week', label: 'Week' },
+  { value: 'day', label: 'Day' },
+];
+
+const STEP = { month: addMonths, week: addWeeks, day: addDays };
+
+const patientName = (appointment: Appointment) =>
+  appointment.patient
+    ? `${appointment.patient.first_name} ${appointment.patient.last_name}`
+    : 'Patient name not available';
+
+const doctorName = (appointment: Appointment) =>
+  appointment.doctor
+    ? `Dr. ${appointment.doctor.first_name} ${appointment.doctor.last_name}`
+    : 'No doctor yet';
+
+const isRaised = (priority?: string) => !!priority && !['normal', 'routine'].includes(priority);
+
 export function AppointmentCalendarView({
   onNewAppointment,
   onAppointmentClick,
 }: AppointmentCalendarViewProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [view, setView] = useState<'month' | 'week' | 'day'>('month');
+  const [view, setView] = useState<View>('month');
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
-  const [draggedAppointment, setDraggedAppointment] = useState<Appointment | null>(null);
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const updateAppointment = useUpdateAppointment();
@@ -81,292 +114,303 @@ export function AppointmentCalendarView({
     setSelectedAppointment(null);
   };
 
-  const { data: appointments = [] } = useAppointments();
+  const { data: appointments, isError, refetch } = useAppointments();
+  const booked = (appointments ?? []).filter((apt) => apt.status === 'scheduled') as Appointment[];
 
-  // Extract unique doctors from appointments
-  const doctors = Array.from(
-    new Map(
-      appointments.filter((apt) => apt.doctor).map((apt) => [apt.doctor!.id, apt.doctor!])
-    ).values()
-  );
+  const range = {
+    month: { start: startOfMonth(currentDate), end: endOfMonth(currentDate) },
+    week: { start: startOfWeek(currentDate), end: endOfWeek(currentDate) },
+    day: { start: currentDate, end: currentDate },
+  }[view];
+  const rangeDays = eachDayOfInterval(range);
 
-  const monthStart = startOfMonth(currentDate);
-  const monthEnd = endOfMonth(currentDate);
-  const calendarStart = startOfWeek(monthStart);
-  const calendarEnd = endOfWeek(monthEnd);
+  const rangeTitle = {
+    month: format(currentDate, 'MMMM yyyy'),
+    week: `${format(range.start, 'd MMM')} to ${format(range.end, 'd MMM yyyy')}`,
+    day: format(currentDate, 'EEEE, d MMM yyyy'),
+  }[view];
 
-  const calendarDays = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
-
-  const getAppointmentsForDate = (date: Date) => {
-    return appointments.filter(
-      (apt) => isSameDay(new Date(apt.scheduled_date), date) && apt.status === 'scheduled'
-    );
-  };
-
-  const getAppointmentsForDoctor = (doctorId: string, date: Date) => {
-    return appointments.filter(
-      (apt) =>
-        apt.doctor_id === doctorId &&
-        isSameDay(new Date(apt.scheduled_date), date) &&
-        apt.status === 'scheduled'
-    );
-  };
+  const onDay = (date: Date, list = booked) =>
+    list.filter((apt) => isSameDay(parseISO(apt.scheduled_date), date));
 
   const handleAppointmentClick = (appointment: Appointment) => {
     setSelectedAppointment(appointment);
     onAppointmentClick?.(appointment);
   };
 
-  const handleDragStart = (appointment: Appointment) => {
-    setDraggedAppointment(appointment);
-  };
-
-  const handleDrop = (date: Date, doctorId?: string) => {
-    if (!draggedAppointment) return;
-
-    // Here you would implement the rescheduling logic
-    console.log(
-      'Rescheduling appointment:',
-      draggedAppointment.id,
-      'to:',
-      format(date, 'yyyy-MM-dd'),
-      'with doctor:',
-      doctorId
-    );
-    setDraggedAppointment(null);
-  };
-
-  const navigateMonth = (direction: 'prev' | 'next') => {
-    setCurrentDate((prev) => {
-      const newDate = new Date(prev);
-      newDate.setMonth(newDate.getMonth() + (direction === 'next' ? 1 : -1));
-      return newDate;
-    });
-  };
-
-  const AppointmentCard = ({
-    appointment,
-    compact = false,
-  }: {
-    appointment: Appointment;
-    compact?: boolean;
-  }) => (
-    <div
-      className={`p-2 bg-primary/10 border border-primary/20 rounded text-xs cursor-pointer hover:bg-primary/20 transition-colors ${
-        compact ? 'mb-1' : 'mb-2'
-      }`}
+  const renderEntry = (appointment: Appointment) => (
+    <button
+      key={appointment.id}
+      type="button"
+      className="block w-full rounded-md bg-accent px-2 py-1 text-left text-xs transition-colors duration-press hover:bg-primary-subtle"
       onClick={() => handleAppointmentClick(appointment)}
-      draggable
-      onDragStart={() => handleDragStart(appointment)}
     >
-      <div className="font-medium truncate">
-        {appointment.patient?.first_name} {appointment.patient?.last_name}
-      </div>
-      <div className="text-muted-foreground">
-        {appointment.scheduled_time} - {appointment.appointment_type}
-      </div>
-      {appointment.priority && appointment.priority !== 'normal' && (
-        <Badge variant="destructive" className="text-xs mt-1">
-          {appointment.priority}
-        </Badge>
+      <span className="font-semibold tabular-nums">{formatClock(appointment.scheduled_time)}</span>{' '}
+      <span className="break-words">{patientName(appointment)}</span>
+      {isRaised(appointment.priority) && (
+        <span className="mt-1 block">
+          <PriorityBadge priority={appointment.priority} />
+        </span>
       )}
-    </div>
+    </button>
   );
 
-  const renderMonthView = () => (
-    <div className="grid grid-cols-7 gap-1">
-      {/* Header */}
-      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-        <div key={day} className="p-2 text-center font-medium text-sm text-muted-foreground">
-          {day}
-        </div>
-      ))}
-
-      {/* Days */}
-      {calendarDays.map((day) => {
-        const dayAppointments = getAppointmentsForDate(day);
-        const isCurrentMonth = isSameMonth(day, currentDate);
-        const isToday = isSameDay(day, new Date());
-
-        return (
-          <div
-            key={day.toISOString()}
-            className={`min-h-[120px] p-2 border border-border/50 ${
-              isCurrentMonth ? 'bg-background' : 'bg-muted/20'
-            } ${isToday ? 'bg-primary/5 border-primary/30' : ''}`}
-            onDrop={(e) => {
-              e.preventDefault();
-              handleDrop(day);
-            }}
-            onDragOver={(e) => e.preventDefault()}
-          >
-            <div
-              className={`text-sm font-medium mb-1 ${isCurrentMonth ? '' : 'text-muted-foreground'}`}
-            >
-              {format(day, 'd')}
-            </div>
-            <div className="space-y-1">
-              {dayAppointments.slice(0, 3).map((apt) => (
-                <AppointmentCard key={apt.id} appointment={apt} compact />
-              ))}
-              {dayAppointments.length > 3 && (
-                <div className="text-xs text-muted-foreground">
-                  +{dayAppointments.length - 3} more
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-
-  const renderWeekView = () => {
-    const weekStart = startOfWeek(currentDate);
-    const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-
+  const renderAgenda = () => {
+    const days = rangeDays
+      .map((day) => ({ day, list: onDay(day) }))
+      .filter(({ list }) => list.length > 0);
+    if (days.length === 0)
+      return (
+        <EmptyState
+          icon={CalendarClock}
+          className="surface"
+          title={`Nothing booked this ${view}`}
+          description="Only visits that are still booked appear here."
+        />
+      );
     return (
       <div className="space-y-4">
-        {doctors.map((doctor) => (
-          <Card key={doctor.id}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Dr. {doctor.last_name}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-7 gap-2">
-                {weekDays.map((day) => {
-                  const dayAppointments = getAppointmentsForDoctor(doctor.id, day);
-                  const isToday = isSameDay(day, new Date());
-
-                  return (
-                    <div
-                      key={day.toISOString()}
-                      className={`min-h-[80px] p-2 border rounded ${
-                        isToday ? 'bg-primary/5 border-primary/30' : 'border-border/50'
-                      }`}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        handleDrop(day, doctor.id);
-                      }}
-                      onDragOver={(e) => e.preventDefault()}
-                    >
-                      <div className="text-xs font-medium mb-1">{format(day, 'EEE d')}</div>
-                      <div className="space-y-1">
-                        {dayAppointments.map((apt) => (
-                          <AppointmentCard key={apt.id} appointment={apt} compact />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+        {days.map(({ day, list }) => (
+          <section key={day.toISOString()} className="space-y-2">
+            <h3 className="text-sm font-semibold">
+              {isToday(day) && 'Today, '}
+              {format(day, 'EEE d MMM')}
+            </h3>
+            <ul className="surface divide-y">
+              {list.map((appointment) => (
+                <li key={appointment.id}>
+                  <button
+                    type="button"
+                    className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left text-sm transition-colors duration-press hover:bg-accent"
+                    onClick={() => handleAppointmentClick(appointment)}
+                  >
+                    <span className="font-semibold tabular-nums">
+                      {formatClock(appointment.scheduled_time)}
+                    </span>
+                    <span className="min-w-0 flex-1 basis-40">
+                      <span className="block break-words font-medium">
+                        {patientName(appointment)}
+                      </span>
+                      <span className="block break-words text-muted-foreground">
+                        {appointment.appointment_type}, {doctorName(appointment)}
+                      </span>
+                    </span>
+                    {isRaised(appointment.priority) && (
+                      <PriorityBadge priority={appointment.priority} />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
       </div>
     );
   };
 
+  const renderMonth = () => (
+    <div className="surface grid grid-cols-7 gap-px overflow-hidden bg-border">
+      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+        <p key={day} className="bg-card px-2 py-2 text-xs font-medium text-muted-foreground">
+          {day}
+        </p>
+      ))}
+      {eachDayOfInterval({ start: startOfWeek(range.start), end: endOfWeek(range.end) }).map(
+        (day) => {
+          const list = onDay(day);
+          return (
+            <div
+              key={day.toISOString()}
+              className={cn(
+                'min-h-24 min-w-0 space-y-1 p-1.5',
+                isSameMonth(day, currentDate) ? 'bg-card' : 'bg-muted text-muted-foreground'
+              )}
+            >
+              <p className="text-xs tabular-nums">
+                <span
+                  className={cn(
+                    'inline-flex size-6 items-center justify-center rounded-full',
+                    isToday(day) && 'bg-primary font-semibold text-primary-foreground'
+                  )}
+                >
+                  {format(day, 'd')}
+                </span>
+                {isToday(day) && <span className="sr-only"> (today)</span>}
+              </p>
+              {list.slice(0, 3).map(renderEntry)}
+              {list.length > 3 && (
+                <button
+                  type="button"
+                  className="rounded px-2 text-xs text-muted-foreground hover:underline"
+                  onClick={() => {
+                    setCurrentDate(day);
+                    setView('day');
+                  }}
+                >
+                  {list.length - 3} more
+                  <span className="sr-only"> on {format(day, 'd MMM')}</span>
+                </button>
+              )}
+            </div>
+          );
+        }
+      )}
+    </div>
+  );
+
+  const renderWeek = () => {
+    const inWeek = booked.filter((apt) =>
+      rangeDays.some((day) => isSameDay(parseISO(apt.scheduled_date), day))
+    );
+    const rows = Array.from(new Map(inWeek.map((apt) => [apt.doctor_id, doctorName(apt)])));
+    if (rows.length === 0) return renderAgenda();
+    return (
+      <div className="surface overflow-hidden">
+        <Table scrollLabel="Appointments this week, by doctor">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Doctor</TableHead>
+              {rangeDays.map((day) => (
+                <TableHead
+                  key={day.toISOString()}
+                  className={cn(isToday(day) && 'text-foreground')}
+                >
+                  {format(day, 'EEE d')}
+                  {isToday(day) && <span className="sr-only"> (today)</span>}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(([doctorId, name]) => (
+              <TableRow key={doctorId ?? 'none'}>
+                <TableCell className="align-top font-medium">{name}</TableCell>
+                {rangeDays.map((day) => (
+                  <TableCell key={day.toISOString()} className="min-w-28 space-y-1 align-top">
+                    {onDay(
+                      day,
+                      inWeek.filter((apt) => apt.doctor_id === doctorId)
+                    ).map(renderEntry)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  };
+
+  const renderCalendar = () => {
+    if (isError) return <DataError resource="appointments" onRetry={() => void refetch()} />;
+    if (!appointments)
+      return (
+        <Skeleton role="status" aria-label="Loading appointments" className="h-96 rounded-xl" />
+      );
+    if (view === 'day') return renderAgenda();
+    return (
+      <>
+        <div className="md:hidden">{renderAgenda()}</div>
+        <div className="hidden md:block">{view === 'month' ? renderMonth() : renderWeek()}</div>
+      </>
+    );
+  };
+
   return (
     <div className="space-y-4">
-      {/* Header Controls */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => navigateMonth('prev')}>
-            <ChevronLeft className="h-4 w-4" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={`Previous ${view}`}
+            onClick={() => setCurrentDate((date) => STEP[view](date, -1))}
+          >
+            <ChevronLeft />
           </Button>
-          <h2 className="text-xl font-semibold">{format(currentDate, 'MMMM yyyy')}</h2>
-          <Button variant="outline" size="icon" onClick={() => navigateMonth('next')}>
-            <ChevronRight className="h-4 w-4" />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={`Next ${view}`}
+            onClick={() => setCurrentDate((date) => STEP[view](date, 1))}
+          >
+            <ChevronRight />
           </Button>
+          <h2 aria-live="polite" className="text-base font-semibold">
+            {rangeTitle}
+          </h2>
         </div>
-
-        <div className="flex items-center gap-2">
-          <Select value={view} onValueChange={(v: any) => setView(v)}>
-            <SelectTrigger className="w-32">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="month">Month</SelectItem>
-              <SelectItem value="week">Week</SelectItem>
-              <SelectItem value="day">Day</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Button onClick={onNewAppointment}>
-            <Plus className="h-4 w-4" />
-            New Appointment
-          </Button>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <SegmentedControl
+            label="Calendar view"
+            value={view}
+            onValueChange={setView}
+            options={VIEWS}
+          />
+          {onNewAppointment && (
+            <Button variant="outline" onClick={onNewAppointment}>
+              <Plus />
+              New appointment
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Calendar View */}
-      {view === 'month' && renderMonthView()}
-      {view === 'week' && renderWeekView()}
+      {renderCalendar()}
 
-      {/* Appointment Details Dialog */}
       <Dialog open={!!selectedAppointment} onOpenChange={() => setSelectedAppointment(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Appointment Details</DialogTitle>
-          </DialogHeader>
           {selectedAppointment && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium">Patient</label>
-                  <p>
-                    {selectedAppointment.patient?.first_name}{' '}
-                    {selectedAppointment.patient?.last_name}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    MRN: {selectedAppointment.patient?.mrn}
-                  </p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Doctor</label>
-                  <p>Dr. {selectedAppointment.doctor?.last_name}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium">Date & Time</label>
-                  <p>{format(new Date(selectedAppointment.scheduled_date), 'PPP')}</p>
-                  <p>{selectedAppointment.scheduled_time}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Type</label>
-                  <p>{selectedAppointment.appointment_type}</p>
-                  {selectedAppointment.priority && (
-                    <Badge variant="destructive" className="mt-1">
-                      {selectedAppointment.priority}
-                    </Badge>
-                  )}
-                </div>
-              </div>
-              <div className="flex gap-2">
+            <>
+              <DialogHeader>
+                <DialogTitle>{patientName(selectedAppointment)}</DialogTitle>
+                <DialogDescription>
+                  MRN <span className="identifier">{selectedAppointment.patient?.mrn}</span>
+                </DialogDescription>
+              </DialogHeader>
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                {[
+                  { label: 'Date', value: formatDay(selectedAppointment.scheduled_date) },
+                  { label: 'Time', value: formatClock(selectedAppointment.scheduled_time) },
+                  { label: 'Doctor', value: doctorName(selectedAppointment) },
+                  { label: 'Appointment type', value: selectedAppointment.appointment_type },
+                ].map(({ label, value }) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="break-words font-medium">{value}</dd>
+                  </div>
+                ))}
+                {selectedAppointment.priority && (
+                  <div>
+                    <dt className="text-muted-foreground">Priority</dt>
+                    <dd>
+                      <PriorityBadge priority={selectedAppointment.priority} />
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              <DialogFooter>
                 <Button variant="outline" onClick={() => setCancelOpen(true)}>
                   Cancel appointment
                 </Button>
-              </div>
+              </DialogFooter>
               <ConfirmDestructiveAction
                 open={cancelOpen}
                 onOpenChange={setCancelOpen}
                 title="Cancel this appointment?"
                 description={
                   <p>
-                    {selectedAppointment.patient?.first_name}{' '}
-                    {selectedAppointment.patient?.last_name}'s appointment on{' '}
-                    {format(new Date(selectedAppointment.scheduled_date), 'PPP')} at{' '}
-                    {selectedAppointment.scheduled_time} will be cancelled. The reason is saved in
-                    the audit history.
+                    {patientName(selectedAppointment)}'s appointment on{' '}
+                    {formatDay(selectedAppointment.scheduled_date)} at{' '}
+                    {formatClock(selectedAppointment.scheduled_time)} will be cancelled. The reason
+                    is saved in the audit history.
                   </p>
                 }
                 confirmLabel="Cancel appointment"
                 isPending={updateAppointment.isPending}
                 onConfirm={confirmCancel}
               />
-            </div>
+            </>
           )}
         </DialogContent>
       </Dialog>

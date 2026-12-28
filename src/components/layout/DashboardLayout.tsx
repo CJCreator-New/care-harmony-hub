@@ -54,7 +54,8 @@ interface DashboardLayoutProps {
 const inertProps = (inert: boolean): Record<string, string> => (inert ? { inert: '' } : {});
 
 // Below Tailwind's `lg` breakpoint the sidebar is an off-canvas drawer (1024px).
-const NARROW_VIEWPORT_QUERY = '(max-width: 1023px)';
+/** Below Tailwind's `lg`, in rem for the same reason: large browser text needs the drawer sooner. */
+const NARROW_VIEWPORT_QUERY = '(max-width: 63.99rem)';
 
 function useIsNarrowViewport(): boolean {
   const [isNarrow, setIsNarrow] = useState(
@@ -330,7 +331,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             ref={menuButtonRef}
             variant="ghost"
             size="icon"
-            className="lg:hidden"
+            className="shrink-0 lg:hidden"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open navigation menu"
             aria-expanded={sidebarOpen}
@@ -346,7 +347,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             onClick={() => setSearchOpen(true)}
             aria-label="Search patients, orders and pages"
             aria-keyshortcuts="Control+K Meta+K"
-            className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors duration-press hover:bg-accent touch:min-w-11 touch:justify-center md:w-56 md:border md:border-input md:bg-card md:px-3 md:hover:border-foreground/60 md:hover:bg-card xl:w-72"
+            className="flex h-9 min-w-9 shrink items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors duration-press hover:bg-accent touch:min-w-11 touch:justify-center md:w-56 md:border md:border-input md:bg-card md:px-3 md:hover:border-foreground/60 md:hover:bg-card xl:w-72"
           >
             <Search className="size-5 shrink-0 md:size-4" aria-hidden="true" />
             <span className="hidden flex-1 truncate text-left md:inline">Search or jump to</span>
@@ -363,7 +364,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   variant="ghost"
                   size="icon"
                   onClick={handleLogout}
-                  className="hidden sm:inline-flex"
+                  className="hidden shrink-0 sm:inline-flex"
                   aria-label="Logout from application"
                 >
                   <LogOut />
@@ -378,7 +379,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="rounded-full"
+                className="shrink-0 rounded-full"
                 aria-label={`Account menu, ${fullName || 'signed in'}`}
               >
                 <Avatar className="size-8">

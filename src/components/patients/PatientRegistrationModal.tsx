@@ -12,6 +12,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -28,7 +29,55 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, UserPlus, User, Phone, Heart, Shield } from 'lucide-react';
+import { PhoneInput } from '@/components/ui/phone-input';
+
+const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
+];
+
+const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+const SECTIONS = [
+  { value: 'personal', label: 'Personal' },
+  { value: 'contact', label: 'Contact' },
+  { value: 'medical', label: 'Medical' },
+  { value: 'insurance', label: 'Insurance' },
+] as const;
 
 const patientSchema = z.object({
   first_name: z
@@ -128,8 +177,8 @@ export function PatientRegistrationModal({
       const isValid = await form.trigger(PERSONAL_REQUIRED_FIELDS);
       if (!isValid) {
         toast({
-          title: 'Required fields incomplete',
-          description: 'Please fill in all required Personal fields before continuing.',
+          title: 'Something is missing',
+          description: 'Fill in the required personal details before you continue.',
           variant: 'destructive',
         });
         return;
@@ -170,8 +219,8 @@ export function PatientRegistrationModal({
   const onSubmit = async (data: PatientFormData) => {
     if (!profile?.hospital_id) {
       toast({
-        title: 'Error',
-        description: 'No hospital associated with your account',
+        title: 'Patient not registered',
+        description: 'Your account is not linked to a hospital',
         variant: 'destructive',
       });
       return;
@@ -274,7 +323,7 @@ export function PatientRegistrationModal({
     } catch (error) {
       console.error('Error registering patient:', error);
       toast({
-        title: 'Registration failed',
+        title: 'Patient not registered',
         description: error instanceof Error ? error.message : 'Something went wrong',
         variant: 'destructive',
       });
@@ -285,20 +334,12 @@ export function PatientRegistrationModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className="max-w-2xl max-h-[90vh] overflow-y-auto"
-        onEscapeKeyDown={() => handleOpenChange(false)}
-      >
+      <DialogContent className="sm:max-w-2xl" onEscapeKeyDown={() => handleOpenChange(false)}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <UserPlus className="h-5 w-5 text-primary" />
-            Register New Patient
-          </DialogTitle>
+          <DialogTitle>Register a new patient</DialogTitle>
           <DialogDescription>
-            Enter patient information to create a new medical record.
-            <span className="ml-1 text-xs text-muted-foreground">
-              Fields marked <span className="text-destructive font-semibold">*</span> are required.
-            </span>
+            Only the personal details marked <span className="text-destructive">*</span> are needed
+            to register. Add the rest now or later.
           </DialogDescription>
         </DialogHeader>
 
@@ -328,65 +369,36 @@ export function PatientRegistrationModal({
             })}
             className="space-y-6"
           >
-            <Tabs value={activeTab} onValueChange={handleTabChange}>
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="personal" className="relative flex items-center gap-1">
-                  <User className="h-4 w-4" />
-                  <span>Personal</span>
-                  {tabHasError.personal && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-destructive rounded-full"
-                      aria-hidden="true"
-                    />
-                  )}
-                </TabsTrigger>
-                <TabsTrigger value="contact" className="relative flex items-center gap-1">
-                  <Phone className="h-4 w-4" />
-                  <span>Contact</span>
-                  {tabHasError.contact && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-destructive rounded-full"
-                      aria-hidden="true"
-                    />
-                  )}
-                </TabsTrigger>
-                <TabsTrigger value="medical" className="relative flex items-center gap-1">
-                  <Heart className="h-4 w-4" />
-                  <span>Medical</span>
-                  {tabHasError.medical && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-destructive rounded-full"
-                      aria-hidden="true"
-                    />
-                  )}
-                </TabsTrigger>
-                <TabsTrigger value="insurance" className="relative flex items-center gap-1">
-                  <Shield className="h-4 w-4" />
-                  <span>Insurance</span>
-                  {tabHasError.insurance && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-destructive rounded-full"
-                      aria-hidden="true"
-                    />
-                  )}
-                </TabsTrigger>
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
+              <TabsList>
+                {SECTIONS.map(({ value, label }) => (
+                  <TabsTrigger key={value} value={value}>
+                    {label}
+                    {tabHasError[value] && (
+                      <>
+                        <span
+                          className="ml-1.5 inline-block size-2 rounded-full bg-destructive"
+                          aria-hidden="true"
+                        />
+                        <span className="sr-only"> (has an error)</span>
+                      </>
+                    )}
+                  </TabsTrigger>
+                ))}
               </TabsList>
 
-              <TabsContent value="personal" className="space-y-4 mt-4">
-                <div className="grid grid-cols-2 gap-4">
+              <TabsContent value="personal" className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField control={form.control} name="first_name" label="First Name" required>
                     {(field, controlProps) => (
-                      <Input placeholder="John" {...field} {...controlProps} />
+                      <Input autoComplete="off" {...field} {...controlProps} />
                     )}
                   </FormField>
                   <FormField control={form.control} name="last_name" label="Last Name" required>
                     {(field, controlProps) => (
-                      <Input placeholder="Doe" {...field} {...controlProps} />
+                      <Input autoComplete="off" {...field} {...controlProps} />
                     )}
                   </FormField>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
                     name="date_of_birth"
@@ -395,11 +407,11 @@ export function PatientRegistrationModal({
                   >
                     {(field, controlProps) => <Input type="date" {...field} {...controlProps} />}
                   </FormField>
-                  <FormField control={form.control} name="gender" label="Gender" required>
+                  <FormField control={form.control} name="gender" label="Sex" required>
                     {(field, controlProps) => (
                       <Select onValueChange={field.onChange} value={field.value}>
                         <SelectTrigger {...controlProps}>
-                          <SelectValue placeholder="Select gender" />
+                          <SelectValue placeholder="Choose one" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="male">Male</SelectItem>
@@ -410,241 +422,168 @@ export function PatientRegistrationModal({
                       </Select>
                     )}
                   </FormField>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <FormField control={form.control} name="phone" label="Phone Number">
+                  <FormField control={form.control} name="phone" label="Phone">
                     {(field, controlProps) => (
-                      <Input
-                        type="tel"
-                        placeholder="+91 98765 43210"
-                        {...field}
-                        {...controlProps}
-                      />
+                      <PhoneInput {...field} {...controlProps} autoComplete="off" />
                     )}
                   </FormField>
                   <FormField control={form.control} name="email" label="Email">
                     {(field, controlProps) => (
-                      <Input
-                        type="email"
-                        placeholder="patient@email.com"
-                        {...field}
-                        {...controlProps}
-                      />
+                      <Input type="email" autoComplete="off" {...field} {...controlProps} />
                     )}
                   </FormField>
                 </div>
               </TabsContent>
 
-              <TabsContent value="contact" className="space-y-4 mt-4">
-                <FormField control={form.control} name="address" label="Street Address">
+              <TabsContent value="contact" className="space-y-4">
+                <FormField control={form.control} name="address" label="Address">
                   {(field, controlProps) => (
-                    <Input placeholder="123 Main Street" {...field} {...controlProps} />
+                    <Input autoComplete="off" {...field} {...controlProps} />
                   )}
                 </FormField>
-
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <FormField control={form.control} name="city" label="City">
                     {(field, controlProps) => (
-                      <Input placeholder="City" {...field} {...controlProps} />
+                      <Input autoComplete="off" {...field} {...controlProps} />
                     )}
                   </FormField>
                   <FormField control={form.control} name="state" label="State">
                     {(field, controlProps) => (
                       <Select onValueChange={field.onChange} value={field.value}>
                         <SelectTrigger {...controlProps}>
-                          <SelectValue placeholder="Select state" />
+                          <SelectValue placeholder="Choose a state" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Andhra Pradesh">Andhra Pradesh</SelectItem>
-                          <SelectItem value="Arunachal Pradesh">Arunachal Pradesh</SelectItem>
-                          <SelectItem value="Assam">Assam</SelectItem>
-                          <SelectItem value="Bihar">Bihar</SelectItem>
-                          <SelectItem value="Chhattisgarh">Chhattisgarh</SelectItem>
-                          <SelectItem value="Goa">Goa</SelectItem>
-                          <SelectItem value="Gujarat">Gujarat</SelectItem>
-                          <SelectItem value="Haryana">Haryana</SelectItem>
-                          <SelectItem value="Himachal Pradesh">Himachal Pradesh</SelectItem>
-                          <SelectItem value="Jharkhand">Jharkhand</SelectItem>
-                          <SelectItem value="Karnataka">Karnataka</SelectItem>
-                          <SelectItem value="Kerala">Kerala</SelectItem>
-                          <SelectItem value="Madhya Pradesh">Madhya Pradesh</SelectItem>
-                          <SelectItem value="Maharashtra">Maharashtra</SelectItem>
-                          <SelectItem value="Manipur">Manipur</SelectItem>
-                          <SelectItem value="Meghalaya">Meghalaya</SelectItem>
-                          <SelectItem value="Mizoram">Mizoram</SelectItem>
-                          <SelectItem value="Nagaland">Nagaland</SelectItem>
-                          <SelectItem value="Odisha">Odisha</SelectItem>
-                          <SelectItem value="Punjab">Punjab</SelectItem>
-                          <SelectItem value="Rajasthan">Rajasthan</SelectItem>
-                          <SelectItem value="Sikkim">Sikkim</SelectItem>
-                          <SelectItem value="Tamil Nadu">Tamil Nadu</SelectItem>
-                          <SelectItem value="Telangana">Telangana</SelectItem>
-                          <SelectItem value="Tripura">Tripura</SelectItem>
-                          <SelectItem value="Uttar Pradesh">Uttar Pradesh</SelectItem>
-                          <SelectItem value="Uttarakhand">Uttarakhand</SelectItem>
-                          <SelectItem value="West Bengal">West Bengal</SelectItem>
-                          <SelectItem value="Andaman and Nicobar Islands">
-                            Andaman and Nicobar Islands
-                          </SelectItem>
-                          <SelectItem value="Chandigarh">Chandigarh</SelectItem>
-                          <SelectItem value="Dadra and Nagar Haveli and Daman and Diu">
-                            Dadra and Nagar Haveli and Daman and Diu
-                          </SelectItem>
-                          <SelectItem value="Delhi">Delhi</SelectItem>
-                          <SelectItem value="Jammu and Kashmir">Jammu and Kashmir</SelectItem>
-                          <SelectItem value="Ladakh">Ladakh</SelectItem>
-                          <SelectItem value="Lakshadweep">Lakshadweep</SelectItem>
-                          <SelectItem value="Puducherry">Puducherry</SelectItem>
+                          {INDIAN_STATES.map((state) => (
+                            <SelectItem key={state} value={state}>
+                              {state}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     )}
                   </FormField>
-                  <FormField control={form.control} name="zip" label="PIN Code">
+                  <FormField control={form.control} name="zip" label="PIN code">
                     {(field, controlProps) => (
-                      <Input placeholder="110001" {...field} {...controlProps} />
+                      <Input inputMode="numeric" autoComplete="off" {...field} {...controlProps} />
                     )}
                   </FormField>
                 </div>
 
-                <div className="border-t pt-4">
-                  <h4 className="font-medium mb-4">Emergency Contact</h4>
-                  <div className="grid grid-cols-3 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="emergency_contact_name"
-                      label="Contact Name"
-                    >
+                <section aria-labelledby="emergency-contact" className="space-y-4 border-t pt-4">
+                  <h3 id="emergency-contact" className="text-sm font-semibold">
+                    Emergency contact
+                  </h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField control={form.control} name="emergency_contact_name" label="Name">
                       {(field, controlProps) => (
-                        <Input placeholder="Jane Doe" {...field} {...controlProps} />
-                      )}
-                    </FormField>
-                    <FormField
-                      control={form.control}
-                      name="emergency_contact_phone"
-                      label="Contact Phone"
-                    >
-                      {(field, controlProps) => (
-                        <Input
-                          type="tel"
-                          placeholder="+91 98765 43210"
-                          {...field}
-                          {...controlProps}
-                        />
+                        <Input autoComplete="off" {...field} {...controlProps} />
                       )}
                     </FormField>
                     <FormField
                       control={form.control}
                       name="emergency_contact_relationship"
                       label="Relationship"
+                      description="For example spouse or parent"
                     >
                       {(field, controlProps) => (
-                        <Input placeholder="Spouse, Parent, etc." {...field} {...controlProps} />
+                        <Input autoComplete="off" {...field} {...controlProps} />
+                      )}
+                    </FormField>
+                    <FormField control={form.control} name="emergency_contact_phone" label="Phone">
+                      {(field, controlProps) => (
+                        <PhoneInput {...field} {...controlProps} autoComplete="off" />
                       )}
                     </FormField>
                   </div>
-                </div>
+                </section>
               </TabsContent>
 
-              <TabsContent value="medical" className="space-y-4 mt-4">
-                <FormField control={form.control} name="blood_type" label="Blood Type">
+              <TabsContent value="medical" className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="allergies"
+                  label="Allergies"
+                  description="Separate them with commas, for example Penicillin, Peanuts."
+                >
+                  {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
+                </FormField>
+                <FormField
+                  control={form.control}
+                  name="chronic_conditions"
+                  label="Chronic conditions"
+                  description="Separate them with commas, for example Diabetes, Hypertension."
+                >
+                  {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
+                </FormField>
+                <FormField control={form.control} name="blood_type" label="Blood type">
                   {(field, controlProps) => (
                     <Select onValueChange={field.onChange} value={field.value}>
                       <SelectTrigger {...controlProps}>
-                        <SelectValue placeholder="Select blood type" />
+                        <SelectValue placeholder="Choose a blood type" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="A+">A+</SelectItem>
-                        <SelectItem value="A-">A-</SelectItem>
-                        <SelectItem value="B+">B+</SelectItem>
-                        <SelectItem value="B-">B-</SelectItem>
-                        <SelectItem value="AB+">AB+</SelectItem>
-                        <SelectItem value="AB-">AB-</SelectItem>
-                        <SelectItem value="O+">O+</SelectItem>
-                        <SelectItem value="O-">O-</SelectItem>
+                        {BLOOD_TYPES.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   )}
                 </FormField>
-
-                <FormField control={form.control} name="allergies" label="Allergies">
-                  {(field, controlProps) => (
-                    <Textarea
-                      placeholder="Enter allergies separated by commas (e.g., Penicillin, Peanuts)"
-                      {...field}
-                      {...controlProps}
-                    />
-                  )}
-                </FormField>
-
-                <FormField
-                  control={form.control}
-                  name="chronic_conditions"
-                  label="Chronic Conditions"
-                >
-                  {(field, controlProps) => (
-                    <Textarea
-                      placeholder="Enter conditions separated by commas (e.g., Diabetes, Hypertension)"
-                      {...field}
-                      {...controlProps}
-                    />
-                  )}
-                </FormField>
-
-                <FormField control={form.control} name="notes" label="Additional Notes">
-                  {(field, controlProps) => (
-                    <Textarea
-                      placeholder="Any additional medical notes..."
-                      {...field}
-                      {...controlProps}
-                    />
-                  )}
+                <FormField control={form.control} name="notes" label="Notes">
+                  {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
                 </FormField>
               </TabsContent>
 
-              <TabsContent value="insurance" className="space-y-4 mt-4">
-                <FormField
-                  control={form.control}
-                  name="insurance_provider"
-                  label="Insurance Provider"
-                >
+              <TabsContent value="insurance" className="space-y-4">
+                <FormField control={form.control} name="insurance_provider" label="Insurer">
                   {(field, controlProps) => (
-                    <Input placeholder="Insurance Company Name" {...field} {...controlProps} />
+                    <Input autoComplete="off" {...field} {...controlProps} />
                   )}
                 </FormField>
-
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="insurance_policy_number"
-                    label="Policy Number"
+                    label="Policy number"
                   >
                     {(field, controlProps) => (
-                      <Input placeholder="Policy #" {...field} {...controlProps} />
+                      <Input
+                        className="identifier"
+                        autoComplete="off"
+                        {...field}
+                        {...controlProps}
+                      />
                     )}
                   </FormField>
                   <FormField
                     control={form.control}
                     name="insurance_group_number"
-                    label="Group Number"
+                    label="Group number"
                   >
                     {(field, controlProps) => (
-                      <Input placeholder="Group #" {...field} {...controlProps} />
+                      <Input
+                        className="identifier"
+                        autoComplete="off"
+                        {...field}
+                        {...controlProps}
+                      />
                     )}
                   </FormField>
                 </div>
               </TabsContent>
             </Tabs>
 
-            <div className="flex justify-end gap-3 pt-4 border-t">
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                Register Patient
+              <Button type="submit" loading={isSubmitting}>
+                Register patient
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>

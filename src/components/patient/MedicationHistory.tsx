@@ -1,7 +1,6 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Pill, Clock, CheckCircle, XCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import { MedicineDirections } from '@/components/patient/PatientRecordRows';
+import { formatDate } from '@/components/patient/patientFormat';
 
 interface Medication {
   id: string;
@@ -20,128 +19,62 @@ interface MedicationHistoryProps {
   medications: Medication[];
 }
 
-const STATUS_CONFIG = {
-  active: { label: 'Active', variant: 'default' as const, icon: Clock },
-  completed: { label: 'Completed', variant: 'secondary' as const, icon: CheckCircle },
-  discontinued: { label: 'Discontinued', variant: 'destructive' as const, icon: XCircle },
-};
+const STATUS = {
+  active: { label: 'Active', variant: 'success' },
+  completed: { label: 'Completed', variant: 'secondary' },
+  discontinued: { label: 'Discontinued', variant: 'destructive' },
+} as const;
+
+function MedicationRow({ med }: { med: Medication }) {
+  return (
+    <li className="space-y-2 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <MedicineDirections item={med} />
+        <Badge variant={STATUS[med.status].variant}>{STATUS[med.status].label}</Badge>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {med.status === 'active'
+          ? `Started ${formatDate(med.start_date)}`
+          : `${formatDate(med.start_date)} to ${med.end_date ? formatDate(med.end_date) : 'present'}`}
+        , prescribed by {med.prescribed_by}
+      </p>
+      {med.refills_remaining !== undefined && (
+        <p className={med.refills_remaining === 0 ? 'font-medium text-warning' : undefined}>
+          Refills remaining: {med.refills_remaining}
+        </p>
+      )}
+    </li>
+  );
+}
 
 export function MedicationHistory({ medications }: MedicationHistoryProps) {
   const activeMeds = medications?.filter((m) => m.status === 'active') || [];
   const pastMeds = medications?.filter((m) => m.status !== 'active') || [];
 
   return (
-    <div className="space-y-6">
-      {/* Active Medications */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Pill className="h-5 w-5 text-primary" />
-            Current Medications
-          </CardTitle>
-          <CardDescription>
-            {activeMeds.length} active {activeMeds.length === 1 ? 'medication' : 'medications'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {activeMeds.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">No active medications</p>
-          ) : (
-            <div className="space-y-3">
-              {activeMeds.map((med) => {
-                const StatusIcon = STATUS_CONFIG[med.status].icon;
-                return (
-                  <div key={med.id} className="p-4 border rounded-lg bg-primary/5">
-                    <div className="flex items-start justify-between mb-2">
-                      <div>
-                        <h4 className="font-semibold text-lg">{med.medication_name}</h4>
-                        <p className="text-sm text-muted-foreground">{med.dosage}</p>
-                      </div>
-                      <Badge variant={STATUS_CONFIG[med.status].variant} className="gap-1">
-                        <StatusIcon className="h-3 w-3" />
-                        {STATUS_CONFIG[med.status].label}
-                      </Badge>
-                    </div>
+    <div className="space-y-4">
+      <section className="surface min-w-0">
+        <h2 className="border-b px-4 py-3 text-base font-semibold">Current medications</h2>
+        {activeMeds.length === 0 ? (
+          <p className="p-4 text-muted-foreground">No active medications</p>
+        ) : (
+          <ul className="divide-y">
+            {activeMeds.map((med) => (
+              <MedicationRow key={med.id} med={med} />
+            ))}
+          </ul>
+        )}
+      </section>
 
-                    <div className="space-y-1 text-sm">
-                      <p>
-                        <span className="font-medium">Frequency:</span> {med.frequency}
-                      </p>
-                      <p>
-                        <span className="font-medium">Started:</span>{' '}
-                        {format(new Date(med.start_date), 'MMM d, yyyy')}
-                      </p>
-                      <p>
-                        <span className="font-medium">Prescribed by:</span> {med.prescribed_by}
-                      </p>
-                      {med.refills_remaining !== undefined && (
-                        <p>
-                          <span className="font-medium">Refills remaining:</span>{' '}
-                          <span
-                            className={
-                              med.refills_remaining === 0 ? 'text-destructive font-semibold' : ''
-                            }
-                          >
-                            {med.refills_remaining}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-
-                    {med.instructions && (
-                      <div className="mt-3 p-2 bg-muted rounded text-sm">
-                        <p className="font-medium mb-1">Instructions:</p>
-                        <p className="text-muted-foreground">{med.instructions}</p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Past Medications */}
       {pastMeds.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Pill className="h-5 w-5" />
-              Medication History
-            </CardTitle>
-            <CardDescription>Previous medications</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {pastMeds.map((med) => {
-                const StatusIcon = STATUS_CONFIG[med.status].icon;
-                return (
-                  <div key={med.id} className="p-4 border rounded-lg">
-                    <div className="flex items-start justify-between mb-2">
-                      <div>
-                        <h4 className="font-semibold">{med.medication_name}</h4>
-                        <p className="text-sm text-muted-foreground">{med.dosage}</p>
-                      </div>
-                      <Badge variant={STATUS_CONFIG[med.status].variant} className="gap-1">
-                        <StatusIcon className="h-3 w-3" />
-                        {STATUS_CONFIG[med.status].label}
-                      </Badge>
-                    </div>
-
-                    <div className="space-y-1 text-sm text-muted-foreground">
-                      <p>
-                        {format(new Date(med.start_date), 'MMM d, yyyy')} -{' '}
-                        {med.end_date ? format(new Date(med.end_date), 'MMM d, yyyy') : 'Present'}
-                      </p>
-                      <p>Prescribed by: {med.prescribed_by}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+        <section className="surface min-w-0">
+          <h2 className="border-b px-4 py-3 text-base font-semibold">Medication history</h2>
+          <ul className="divide-y">
+            {pastMeds.map((med) => (
+              <MedicationRow key={med.id} med={med} />
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

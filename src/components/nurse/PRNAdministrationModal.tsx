@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -19,15 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Clock,
-  HeartPulse,
-  Pill,
-  CheckCircle2,
-  AlertCircle,
-  ShieldAlert,
-  Loader2,
-} from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Clock } from 'lucide-react';
+import { DoseSummary } from './DoseSummary';
 import { toast } from 'sonner';
 
 export interface PRNAdministrationModalProps {
@@ -94,7 +88,7 @@ export function PRNAdministrationModal({
 
   const handleSubmit = async () => {
     if (!baselineScore.trim()) {
-      toast.error('Please record the patient pre-administration baseline symptom score.');
+      toast.error('Record the patient pre-administration baseline symptom score.');
       return;
     }
 
@@ -112,124 +106,97 @@ export function PRNAdministrationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-primary">
-              <Clock className="h-5 w-5 text-info" />
-              <span>Administer PRN (As-Needed) Medication</span>
-            </DialogTitle>
-            <Badge variant="secondary" className="font-semibold">
-              PRN Dose
-            </Badge>
-          </div>
+          <DialogTitle>Give PRN (as-needed) dose</DialogTitle>
           <DialogDescription>
-            Document clinical indication and baseline severity score. Automatic follow-up
-            reassessment prompt will be scheduled in 45 minutes.
+            Record why it is needed and how severe the symptom is before the dose.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient Header */}
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1 text-xs">
-            <div className="flex justify-between items-center">
-              <strong className="text-foreground text-sm">{prescription.medication_name}</strong>
-              <Badge variant="outline">{prescription.dosage}</Badge>
-            </div>
-            <div className="text-muted-foreground">
-              Patient:{' '}
-              <strong>
-                {patient.first_name} {patient.last_name}
-              </strong>{' '}
-              (MRN: {patient.mrn || 'N/A'})
-            </div>
-          </div>
+        <DoseSummary
+          patient={patient}
+          medicationName={prescription.medication_name}
+          dosage={prescription.dosage}
+          frequency={prescription.frequency}
+          badge={<Badge variant="secondary">PRN dose</Badge>}
+        >
+          {prescription.instructions && (
+            <p className="break-words text-sm">{prescription.instructions}</p>
+          )}
+        </DoseSummary>
 
-          {/* Indication Selector */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Clinical Indication *</Label>
-            <Select value={indication} onValueChange={setIndication}>
-              <SelectTrigger className="text-xs h-8">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Acute Pain">Acute Pain (Breakthrough)</SelectItem>
-                <SelectItem value="Chronic Pain Flare">Chronic Pain Flare</SelectItem>
-                <SelectItem value="Nausea / Vomiting">Nausea / Emesis</SelectItem>
-                <SelectItem value="Fever / Hyperthermia">Fever / Temperature Spike</SelectItem>
-                <SelectItem value="Shortness of Breath / Wheezing">
-                  Dyspnea / Bronchospasm
-                </SelectItem>
-                <SelectItem value="Acute Anxiety / Agitation">Acute Anxiety / Agitation</SelectItem>
-                <SelectItem value="Insomnia">Insomnia / Sleep Disturbance</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Baseline Symptom Score */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="baseline-score"
-              className="text-xs font-semibold flex items-center justify-between"
-            >
-              <span>Baseline Symptom Score (Pre-Dose) *</span>
-              <span className="text-xs text-muted-foreground">
-                e.g. Pain 0-10 or Mild/Mod/Severe
-              </span>
-            </Label>
-            <Input
-              id="baseline-score"
-              value={baselineScore}
-              onChange={(e) => setBaselineScore(e.target.value)}
-              placeholder="e.g. Pain 8/10 (Severe), or Temp 38.5C"
-              className="h-8 text-xs font-medium"
-            />
-          </div>
-
-          {/* Route */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Route</Label>
-            <Select value={route} onValueChange={setRoute}>
-              <SelectTrigger className="text-xs h-8">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Oral">Oral (PO)</SelectItem>
-                <SelectItem value="Intravenous (IV Push)">Intravenous (IV Push)</SelectItem>
-                <SelectItem value="Subcutaneous (SubQ)">Subcutaneous (SubQ)</SelectItem>
-                <SelectItem value="Intramuscular (IM)">Intramuscular (IM)</SelectItem>
-                <SelectItem value="Sublingual">Sublingual</SelectItem>
-                <SelectItem value="Inhalation">Inhalation</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Reassessment Banner */}
-          <div className="rounded-lg border border-info bg-info/10 p-3 text-xs text-info flex items-start gap-2">
-            <Clock className="h-4 w-4 text-info mt-0.5 flex-shrink-0" />
-            <div>
-              <strong>Closed-Loop Reassessment Scheduled:</strong> An outcome evaluation reminder
-              will prompt you in 45 minutes to document post-dose pain/symptom relief.
-            </div>
-          </div>
-
-          {/* Notes */}
-          <div className="space-y-1">
-            <Label htmlFor="prn-notes" className="text-xs">
-              Clinical Remarks
-            </Label>
-            <Textarea
-              id="prn-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Patient requested dose after physical therapy. Non-pharmacological repositioning attempted."
-              rows={2}
-              className="text-xs"
-            />
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="prn-indication">Clinical indication *</Label>
+          <Select value={indication} onValueChange={setIndication}>
+            <SelectTrigger id="prn-indication">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Acute Pain">Acute Pain (Breakthrough)</SelectItem>
+              <SelectItem value="Chronic Pain Flare">Chronic Pain Flare</SelectItem>
+              {/* The default for paracetamol. Without this item the field looked empty. */}
+              <SelectItem value="Fever / Pain">Fever / Pain</SelectItem>
+              <SelectItem value="Nausea / Vomiting">Nausea / Emesis</SelectItem>
+              <SelectItem value="Fever / Hyperthermia">Fever / Temperature Spike</SelectItem>
+              <SelectItem value="Shortness of Breath / Wheezing">Dyspnea / Bronchospasm</SelectItem>
+              <SelectItem value="Acute Anxiety / Agitation">Acute Anxiety / Agitation</SelectItem>
+              <SelectItem value="Insomnia">Insomnia / Sleep Disturbance</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <div className="space-y-2">
+          <Label htmlFor="baseline-score">Symptom score before the dose *</Label>
+          <Input
+            id="baseline-score"
+            value={baselineScore}
+            onChange={(e) => setBaselineScore(e.target.value)}
+            aria-required="true"
+            aria-describedby="baseline-score-hint"
+          />
+          <p id="baseline-score-hint" className="text-sm text-muted-foreground">
+            Check the suggested score with the patient. For example: pain 8/10 (severe), or temp
+            38.5 °C.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="prn-route">Route</Label>
+          <Select value={route} onValueChange={setRoute}>
+            <SelectTrigger id="prn-route">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="Oral">Oral (PO)</SelectItem>
+              <SelectItem value="Intravenous (IV Push)">Intravenous (IV Push)</SelectItem>
+              <SelectItem value="Subcutaneous (SubQ)">Subcutaneous (SubQ)</SelectItem>
+              <SelectItem value="Intramuscular (IM)">Intramuscular (IM)</SelectItem>
+              <SelectItem value="Sublingual">Sublingual</SelectItem>
+              <SelectItem value="Inhalation">Inhalation</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="prn-notes">Clinical remarks</Label>
+          <Textarea
+            id="prn-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+          />
+        </div>
+
+        <Alert role="note">
+          <Clock className="text-muted-foreground" />
+          <AlertDescription>
+            <strong>Closed-loop reassessment scheduled:</strong> An outcome evaluation reminder will
+            prompt you in 45 minutes to document post-dose pain/symptom relief.
+          </AlertDescription>
+        </Alert>
+
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -240,21 +207,11 @@ export function PRNAdministrationModal({
           </Button>
           <Button
             type="button"
-            className="bg-info hover:bg-info/90 text-info-foreground"
             onClick={handleSubmit}
-            disabled={isLoading || !baselineScore.trim()}
+            loading={isLoading}
+            disabled={!baselineScore.trim()}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Administering...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Sign & Administer PRN
-              </>
-            )}
+            Sign and administer PRN dose
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -14,41 +14,41 @@ import { PrescriptionDispensingModal } from '@/components/pharmacy/PrescriptionD
 import { PrescriptionApprovalModal } from '@/components/pharmacy/PrescriptionApprovalModal';
 import { PrescriptionClarificationModal } from '@/components/pharmacy/PrescriptionClarificationModal';
 import { AmendmentModal } from '@/components/audit/AmendmentModal';
-import { Edit, ShieldCheck, HelpCircle } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  PrescriptionItemLines,
+  SafetyAlertBadges,
+} from '@/components/pharmacy/PrescriptionSummary';
+import { priorityOf, sortPrescriptionQueue } from '@/components/pharmacy/prescriptionOrder';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  Search,
-  Pill,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  MoreHorizontal,
-  Printer,
-  ExternalLink,
-} from 'lucide-react';
-import { format } from 'date-fns';
+import { SkeletonTable } from '@/components/ui/skeleton';
+import { CheckCircle2, Search } from 'lucide-react';
+import { format, formatDistanceToNowStrict } from 'date-fns';
 import { toast } from 'sonner';
 import { DataError } from '@/components/common/DataStatus';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+
+const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
+  pending: { label: 'Pending Review', variant: 'warning' },
+  verified: { label: 'Ready to dispense', variant: 'info' },
+  partially_dispensed: { label: 'Partly dispensed', variant: 'warning' },
+  dispensed: { label: 'Dispensed', variant: 'success' },
+  pending_clarification: { label: 'Waiting for prescriber', variant: 'secondary' },
+  cancelled: { label: 'Cancelled', variant: 'outline' },
+};
 
 export function PrescriptionQueue() {
   const { isEnabled } = useFeatureFlags();
@@ -191,207 +191,205 @@ export function PrescriptionQueue() {
     setSelectedPrescription(null);
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return (
-          <Badge
-            variant="secondary"
-            className="bg-warning-subtle text-warning border-warning-border"
+  const rows = sortPrescriptionQueue(filteredPrescriptions ?? []);
+
+  const statusBadge = (status: string) => {
+    const { label, variant } = STATUS[status] ?? { label: status, variant: 'outline' };
+    return <Badge variant={variant}>{label}</Badge>;
+  };
+  const patientName = (p: any) =>
+    p.patient ? `${p.patient.first_name} ${p.patient.last_name}` : 'Patient not recorded';
+  const prescriberName = (p: any) =>
+    p.prescriber?.last_name ? `Dr. ${p.prescriber.last_name}` : 'Not recorded';
+
+  const rowActions = (p: any) => {
+    const forPatient = (
+      <span className="sr-only">
+        {' '}
+        for {patientName(p)}, {p.items?.[0]?.medication_name}
+      </span>
+    );
+    return (
+      <>
+        {p.status === 'pending' && canManagePrescriptions && (
+          <Button
+            size="sm"
+            disabled={approveMutation.isPending}
+            onClick={() => {
+              setSelectedForApproval(p);
+              setApprovalModalOpen(true);
+            }}
           >
-            Pending Review
-          </Badge>
-        );
-      case 'verified':
-        return (
-          <Badge variant="secondary" className="bg-info-subtle text-info border-info-border">
-            Approved & Ready
-          </Badge>
-        );
-      case 'partially_dispensed':
-        return (
-          <Badge
-            variant="secondary"
-            className="bg-warning-subtle text-warning border-warning-border"
+            Review & Approve
+            {forPatient}
+          </Button>
+        )}
+        {(p.status === 'verified' || p.status === 'partially_dispensed') && (
+          <Button size="sm" onClick={() => setSelectedPrescription(p)}>
+            {p.status === 'partially_dispensed' ? 'Dispense remainder' : 'Dispense'}
+            {forPatient}
+          </Button>
+        )}
+        {p.status !== 'verified' &&
+          p.status !== 'pending' &&
+          p.status !== 'partially_dispensed' && (
+            <Button variant="outline" size="sm" onClick={() => setSelectedPrescription(p)}>
+              Details
+              {forPatient}
+            </Button>
+          )}
+        {(p.status === 'pending' || p.status === 'verified') && canManagePrescriptions && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSelectedForClarification(p);
+              setClarificationModalOpen(true);
+            }}
           >
-            Partially Dispensed
-          </Badge>
-        );
-      case 'dispensed':
-        return (
-          <Badge variant="default" className="bg-success-subtle text-success border-success-border">
-            Dispensed
-          </Badge>
-        );
-      case 'pending_clarification':
-        return (
-          <Badge
-            variant="destructive"
-            className="bg-primary-subtle text-primary border-primary-border"
+            Ask prescriber
+            {forPatient}
+          </Button>
+        )}
+        {permissions.can('consultations:write') && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelectedForAmendment(p);
+              setAmendmentModalOpen(true);
+            }}
           >
-            Awaiting Clarification
-          </Badge>
-        );
-      case 'cancelled':
-        return <Badge variant="destructive">Cancelled</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
+            Amend
+            {forPatient}
+          </Button>
+        )}
+      </>
+    );
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <div className="relative w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by patient or MRN..."
-            className="pl-9"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+    <section aria-label="Prescriptions" className="space-y-4">
+      <div className="relative sm:max-w-md">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          aria-label="Search prescriptions"
+          placeholder="Search by patient or MRN..."
+          className="pl-9"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Prescription Queue</CardTitle>
-          <CardDescription>Real-time list of prescriptions awaiting processing</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Patient</TableHead>
-                <TableHead>MRN</TableHead>
-                <TableHead>Medications</TableHead>
-                <TableHead>Prescribed By</TableHead>
-                <TableHead>Time</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {prescriptionsError ? (
+      {prescriptionsError ? (
+        <DataError resource="prescriptions" onRetry={() => refetchPrescriptions()} />
+      ) : isLoading ? (
+        <div role="status" aria-busy="true" aria-label="Loading prescriptions">
+          <SkeletonTable rows={6} columns={6} />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="surface">
+          {searchTerm ? (
+            <EmptyState
+              icon={Search}
+              title="No prescriptions match"
+              description={`Nothing found for "${searchTerm}". Search looks at patient names and MRNs.`}
+              action={
+                <Button variant="outline" onClick={() => setSearchTerm('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={CheckCircle2}
+              title="No prescriptions yet"
+              description="A prescription appears here as soon as a doctor signs it."
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="surface hidden md:block">
+            <Table scrollLabel="Prescriptions">
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7} className="py-4">
-                    <DataError resource="prescriptions" onRetry={() => refetchPrescriptions()} />
-                  </TableCell>
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Medication</TableHead>
+                  <TableHead>Prescribed</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Next step</TableHead>
                 </TableRow>
-              ) : isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    Loading prescriptions...
-                  </TableCell>
-                </TableRow>
-              ) : filteredPrescriptions?.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    No prescriptions found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredPrescriptions?.map((p) => (
+              </TableHeader>
+              <TableBody>
+                {rows.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">
-                      {p.patient?.first_name} {p.patient?.last_name}
+                    <TableCell className="align-top">
+                      <PriorityBadge priority={priorityOf(p)} />
                     </TableCell>
-                    <TableCell>{p.patient?.mrn}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1">
-                        {p.items?.slice(0, 2).map((item: any) => (
-                          <span key={`med-${item.id}`} className="text-xs">
-                            • {item.medication_name} ({item.dosage})
-                          </span>
-                        ))}
-                        {p.items && p.items.length > 2 && (
-                          <span className="text-xs text-muted-foreground">
-                            + {p.items.length - 2} more
-                          </span>
-                        )}
-                      </div>
+                    <TableCell className="align-top">
+                      <span className="block font-medium">{patientName(p)}</span>
+                      <span className="identifier text-muted-foreground">{p.patient?.mrn}</span>
                     </TableCell>
-                    <TableCell>Dr. {p.prescriber?.last_name}</TableCell>
-                    <TableCell className="text-sm">
-                      {format(new Date(p.created_at), 'HH:mm')}
+                    <TableCell className="space-y-1.5 align-top">
+                      <SafetyAlertBadges prescription={p} />
+                      <PrescriptionItemLines items={p.items} />
                     </TableCell>
-                    <TableCell>{getStatusBadge(p.status)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex gap-2 justify-end">
-                        {p.status === 'pending' && canManagePrescriptions && (
-                          <Button
-                            variant="default"
-                            size="sm"
-                            className="bg-info hover:bg-info/90 text-info-foreground"
-                            disabled={approveMutation.isPending}
-                            onClick={() => {
-                              setSelectedForApproval(p);
-                              setApprovalModalOpen(true);
-                            }}
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Review & Approve
-                          </Button>
-                        )}
-                        {(p.status === 'verified' || p.status === 'partially_dispensed') && (
-                          <Button
-                            variant="default"
-                            size="sm"
-                            className="bg-success hover:bg-success/90 text-success-foreground"
-                            onClick={() => setSelectedPrescription(p)}
-                          >
-                            <Pill className="h-3.5 w-3.5" />
-                            {p.status === 'partially_dispensed' ? 'Dispense More' : 'Dispense'}
-                          </Button>
-                        )}
-                        {(p.status === 'pending' || p.status === 'verified') &&
-                          canManagePrescriptions && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="text-primary border-primary-border hover:bg-primary-subtle "
-                              onClick={() => {
-                                setSelectedForClarification(p);
-                                setClarificationModalOpen(true);
-                              }}
-                            >
-                              <HelpCircle className="h-3.5 w-3.5" />
-                              Inquiry
-                            </Button>
-                          )}
-                        {p.status !== 'verified' &&
-                          p.status !== 'pending' &&
-                          p.status !== 'partially_dispensed' && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setSelectedPrescription(p)}
-                            >
-                              Details
-                            </Button>
-                          )}
-                        {permissions.can('consultations:write') && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedForAmendment(p);
-                              setAmendmentModalOpen(true);
-                            }}
-                          >
-                            <Edit className="h-3 w-3" />
-                            Amend
-                          </Button>
-                        )}
-                      </div>
+                    <TableCell className="whitespace-nowrap align-top">
+                      {formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}
+                      <span className="block text-xs text-muted-foreground">
+                        {format(new Date(p.created_at), 'd MMM yyyy, HH:mm')}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {prescriberName(p)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="align-top">{statusBadge(p.status)}</TableCell>
+                    <TableCell className="align-top">
+                      <div className="flex flex-wrap justify-end gap-2">{rowActions(p)}</div>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <TableCardList>
+            {rows.map((p) => (
+              <TableCard
+                key={p.id}
+                title={
+                  <span className="grid gap-2">
+                    <span className="flex flex-wrap items-start justify-between gap-2">
+                      <span className="min-w-0">
+                        <span className="block break-words">{patientName(p)}</span>
+                        <span className="identifier font-normal text-muted-foreground">
+                          {p.patient?.mrn}
+                        </span>
+                      </span>
+                      <PriorityBadge priority={priorityOf(p)} />
+                    </span>
+                    <SafetyAlertBadges prescription={p} />
+                  </span>
+                }
+                fields={[
+                  { label: 'Medication', value: <PrescriptionItemLines items={p.items} /> },
+                  { label: 'Status', value: statusBadge(p.status) },
+                  {
+                    label: 'Prescribed',
+                    value: `${formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}, ${prescriberName(p)}`,
+                  },
+                ]}
+                actions={rowActions(p)}
+              />
+            ))}
+          </TableCardList>
+        </>
+      )}
 
       {/* Pharmacist Approval & Inline DUR Safety Modal (A2) */}
       <PrescriptionApprovalModal
@@ -462,6 +460,10 @@ export function PrescriptionQueue() {
                   instructions: item.instructions ?? '',
                 })),
                 created_at: selectedPrescription.created_at,
+                safety_findings: [
+                  ...(selectedPrescription.allergy_alerts ?? []),
+                  ...(selectedPrescription.drug_interactions ?? []),
+                ],
               }
             : null
         }
@@ -489,6 +491,6 @@ export function PrescriptionQueue() {
           setSelectedForAmendment(null);
         }}
       />
-    </div>
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -13,15 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { AlertTriangle, CheckCircle2, TestTube2, FileText, Sparkles, Loader2 } from 'lucide-react';
+import { OctagonAlert } from 'lucide-react';
 import {
   matchLabPanel,
   evaluateLabPanel,
@@ -29,6 +21,8 @@ import {
   PanelEvaluationResult,
 } from '@/modules/critical-lab-escalation';
 import { AIResultInterpretation } from '@/components/lab/AIResultInterpretation';
+import { LabOrderSummary } from '@/components/lab/LabOrderSummary';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface StructuredResultEntryModalProps {
@@ -100,7 +94,7 @@ export function StructuredResultEntryModal({
   const handleAutoGenerateReport = () => {
     if (panelEvaluation) {
       setResultNotes(panelEvaluation.formattedReport);
-      toast.success('Generated structured report preview from panel parameters.');
+      toast.success('Report text filled in from the values');
     }
   };
 
@@ -117,18 +111,16 @@ export function StructuredResultEntryModal({
     if (matchedPanel) {
       const enteredCount = Object.values(paramValues).filter((v) => v.trim() !== '').length;
       if (enteredCount === 0) {
-        toast.error('Please enter at least one parameter result for this panel.');
+        toast.error('Enter at least one parameter result for this panel.');
         return;
       }
     } else if (!genericResult.trim() && !resultNotes.trim()) {
-      toast.error('Please enter result findings or notes before submitting.');
+      toast.error('Enter result findings or notes before submitting.');
       return;
     }
 
     if (isCritical && !verifiedOnRepeat) {
-      toast.error(
-        'Please acknowledge that critical panic values have been verified prior to submission.'
-      );
+      toast.error('Acknowledge that critical panic values have been verified prior to submission.');
       return;
     }
 
@@ -151,274 +143,213 @@ export function StructuredResultEntryModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2">
-              <TestTube2 className="h-5 w-5 text-primary" />
-              <span>Structured Lab Result Entry</span>
-            </DialogTitle>
-            <Badge variant="outline" className="capitalize">
-              {order.priority || 'Normal'} Priority
-            </Badge>
-          </div>
+          <DialogTitle>Enter results</DialogTitle>
           <DialogDescription>
-            Enter analytical test values. Reference ranges and critical panic thresholds will be
-            automatically evaluated per CAP / CLIA protocols.
+            Values are checked against reference ranges and critical thresholds as you type.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-2 text-sm">
-          {/* Order Details Banner */}
-          <div className="rounded-lg border bg-muted/40 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <span className="text-muted-foreground block">Patient</span>
-              <strong className="text-foreground">
-                {order.patient
-                  ? `${order.patient.first_name} ${order.patient.last_name}`
-                  : order.patient_id}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Test Name</span>
-              <strong className="text-foreground">{order.test_name}</strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Category</span>
-              <span>
-                {order.test_category || (matchedPanel ? matchedPanel.category : 'General')}
-              </span>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Container / Matrix</span>
-              <span className="text-primary font-medium">
-                {matchedPanel ? matchedPanel.tubeColor : 'Standard'}
-              </span>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <LabOrderSummary order={order}>
+            <p className="text-muted-foreground">
+              {order.test_category || (matchedPanel ? matchedPanel.category : 'General')},
+              container: {matchedPanel ? matchedPanel.tubeColor : 'Standard'}
+            </p>
+          </LabOrderSummary>
 
-          {/* Automated Panic Alert Banner if breached */}
+          {matchedPanel ? (
+            <section aria-labelledby="panel-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="panel-heading" className="text-sm font-semibold">
+                  {matchedPanel.panelName}
+                </h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAutoGenerateReport}
+                >
+                  Fill report text
+                </Button>
+              </div>
+
+              <ul className="mt-2 divide-y border-y">
+                {matchedPanel.parameters.map((param) => {
+                  const evalRes = panelEvaluation?.results.find((r) => r.parameterId === param.id);
+                  const inputId = `result-${param.id}`;
+                  const hasCriticalLimit =
+                    param.criticalLow !== undefined || param.criticalHigh !== undefined;
+
+                  return (
+                    <li
+                      key={param.id}
+                      className={cn(
+                        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_9.5rem_8rem]',
+                        evalRes?.isCritical && 'bg-destructive-subtle'
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <Label htmlFor={inputId}>{param.name}</Label>
+                        <p id={`${inputId}-range`} className="text-xs text-muted-foreground">
+                          <span className="block">
+                            Reference {param.normalMin} to {param.normalMax} {param.unit}
+                          </span>
+                          {hasCriticalLimit && (
+                            <span className="block">
+                              Critical{' '}
+                              {[
+                                param.criticalLow !== undefined && `below ${param.criticalLow}`,
+                                param.criticalHigh !== undefined && `above ${param.criticalHigh}`,
+                              ]
+                                .filter(Boolean)
+                                .join(' or ')}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="relative w-36 sm:w-auto">
+                        <Input
+                          id={inputId}
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          value={paramValues[param.id] || ''}
+                          onChange={(e) => handleParamChange(param.id, e.target.value)}
+                          aria-describedby={`${inputId}-range ${inputId}-status`}
+                          className={cn(
+                            'pr-20 font-mono',
+                            evalRes?.isCritical && 'border-destructive',
+                            evalRes &&
+                              !evalRes.isCritical &&
+                              evalRes.status !== 'normal' &&
+                              'border-warning'
+                          )}
+                        />
+                        <span
+                          className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground"
+                          aria-hidden="true"
+                        >
+                          {param.unit}
+                        </span>
+                      </div>
+                      <div
+                        id={`${inputId}-status`}
+                        role="status"
+                        className="col-span-2 empty:hidden sm:col-span-1 sm:justify-self-end sm:empty:block"
+                      >
+                        {evalRes &&
+                          (evalRes.isCritical ? (
+                            <Badge variant="emergency">
+                              Critical {evalRes.status === 'critical_high' ? 'high' : 'low'}
+                            </Badge>
+                          ) : evalRes.status === 'high' ? (
+                            <Badge variant="warning">High</Badge>
+                          ) : evalRes.status === 'low' ? (
+                            <Badge variant="warning">Low</Badge>
+                          ) : (
+                            <Badge variant="success">Normal</Badge>
+                          ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="generic-result">Result value *</Label>
+                <Input
+                  id="generic-result"
+                  value={genericResult}
+                  onChange={(e) => setGenericResult(e.target.value)}
+                  placeholder="142 mmol/L, Reactive, Negative, 1.025"
+                  aria-describedby="generic-result-hint"
+                />
+                <p id="generic-result-hint" className="text-xs text-muted-foreground">
+                  Include the unit. No reference range is stored for this test, so it is not checked
+                  automatically.
+                </p>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="manual-critical-check"
+                  checked={manualCritical}
+                  onCheckedChange={(c) => setManualCritical(Boolean(c))}
+                  className="mt-0.5"
+                />
+                <Label htmlFor="manual-critical-check">
+                  Mark this result as Critical Panic Value (Initiates rapid physician escalation)
+                </Label>
+              </div>
+            </div>
+          )}
+
           {isCritical && (
-            <div className="rounded-lg border-2 border-destructive bg-destructive/10 p-3.5 space-y-2 animate-pulse">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <h4 className="text-sm font-bold text-destructive flex items-center gap-2">
-                    CRITICAL LAB VALUE DETECTED — RAPID ESCALATION REQUIRED
-                  </h4>
-                  <p className="text-xs text-destructive/90">
+            <div className="space-y-3 rounded-lg border border-critical bg-destructive-subtle p-4 text-sm">
+              <div role="alert" className="flex items-start gap-3">
+                <OctagonAlert
+                  className="mt-0.5 size-5 shrink-0 text-destructive"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 space-y-1">
+                  <h3 className="text-base font-semibold text-destructive">
+                    Critical lab value detected: rapid escalation required
+                  </h3>
+                  <p className="font-medium">
                     {panelEvaluation?.criticalSummary ||
                       'One or more values breached clinical panic thresholds.'}
                   </p>
-                  <p className="text-xs font-semibold text-destructive">
+                  <p>
                     Submitting this result initiates the 15-minute closed-loop notification SLA and
                     alerts the attending clinician.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 pt-1 border-t border-destructive/20">
+              <div className="flex items-start gap-3 border-t border-destructive-border pt-3">
                 <Checkbox
                   id="panic-verify"
                   checked={verifiedOnRepeat}
                   onCheckedChange={(c) => setVerifiedOnRepeat(Boolean(c))}
+                  className="mt-0.5"
                 />
-                <label
-                  htmlFor="panic-verify"
-                  className="text-xs font-semibold text-destructive cursor-pointer"
-                >
+                <Label htmlFor="panic-verify">
                   I verify that critical values were re-checked / delta-checked against previous
                   patient specimens.
-                </label>
-              </div>
-            </div>
-          )}
-
-          {/* Structured Panel Parameters (if matched standard panel) */}
-          {matchedPanel ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  {matchedPanel.panelName} Parameter Matrix
-                </h4>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleAutoGenerateReport}
-                  className="h-7 text-xs"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  Generate Report Text
-                </Button>
-              </div>
-
-              <div className="rounded-md border overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/50 text-xs">
-                      <TableHead className="w-[30%]">Parameter</TableHead>
-                      <TableHead className="w-[20%]">Reference Range</TableHead>
-                      <TableHead className="w-[20%]">Panic Threshold</TableHead>
-                      <TableHead className="w-[18%]">Result Value</TableHead>
-                      <TableHead className="w-[12%] text-right">Status</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {matchedPanel.parameters.map((param) => {
-                      const evalRes = panelEvaluation?.results.find(
-                        (r) => r.parameterId === param.id
-                      );
-                      const currentVal = paramValues[param.id] || '';
-
-                      return (
-                        <TableRow
-                          key={param.id}
-                          className={evalRes?.isCritical ? 'bg-destructive/5' : undefined}
-                        >
-                          <TableCell className="font-medium py-2">
-                            <div>{param.name}</div>
-                            <span className="text-xs text-muted-foreground">
-                              Unit: {param.unit}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground py-2">
-                            {param.normalMin} - {param.normalMax} {param.unit}
-                          </TableCell>
-                          <TableCell className="text-xs text-destructive py-2">
-                            {param.criticalLow !== undefined && param.criticalHigh !== undefined
-                              ? `< ${param.criticalLow} or > ${param.criticalHigh}`
-                              : param.criticalLow !== undefined
-                                ? `< ${param.criticalLow}`
-                                : param.criticalHigh !== undefined
-                                  ? `> ${param.criticalHigh}`
-                                  : 'None'}
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <div className="flex items-center gap-1">
-                              <Input
-                                type="number"
-                                step="any"
-                                value={currentVal}
-                                onChange={(e) => handleParamChange(param.id, e.target.value)}
-                                placeholder="0.0"
-                                className={`h-8 text-xs font-mono font-medium ${
-                                  evalRes?.isCritical
-                                    ? 'border-destructive '
-                                    : evalRes && evalRes.status !== 'normal'
-                                      ? 'border-warning'
-                                      : ''
-                                }`}
-                              />
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right py-2">
-                            {!evalRes ? (
-                              <span className="text-xs text-muted-foreground">--</span>
-                            ) : evalRes.isCritical ? (
-                              <Badge
-                                variant="destructive"
-                                className="text-xs px-1.5 py-0 font-bold uppercase animate-pulse"
-                              >
-                                Panic {evalRes.status === 'critical_high' ? 'High' : 'Low'}
-                              </Badge>
-                            ) : evalRes.status === 'high' ? (
-                              <Badge
-                                variant="secondary"
-                                className="text-xs bg-warning-subtle text-warning border-warning-border"
-                              >
-                                High
-                              </Badge>
-                            ) : evalRes.status === 'low' ? (
-                              <Badge
-                                variant="secondary"
-                                className="text-xs bg-info-subtle text-info border-info-border"
-                              >
-                                Low
-                              </Badge>
-                            ) : (
-                              <Badge
-                                variant="outline"
-                                className="text-xs bg-success-subtle text-success border-success-border"
-                              >
-                                Normal
-                              </Badge>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-          ) : (
-            /* Non-panel / generic test entry */
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="generic-result" className="text-xs font-semibold">
-                  Analytical Result / Value *
                 </Label>
-                <Input
-                  id="generic-result"
-                  value={genericResult}
-                  onChange={(e) => setGenericResult(e.target.value)}
-                  placeholder="e.g. 142 mmol/L, Reactive, Negative, 1.025"
-                  className="h-8 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center space-x-2 p-3 rounded-lg border border-destructive/30 bg-destructive/5">
-                <Checkbox
-                  id="manual-critical-check"
-                  checked={manualCritical}
-                  onCheckedChange={(c) => setManualCritical(Boolean(c))}
-                />
-                <label
-                  htmlFor="manual-critical-check"
-                  className="text-xs font-semibold text-destructive cursor-pointer"
-                >
-                  Mark this result as Critical Panic Value (Initiates rapid physician escalation)
-                </label>
               </div>
             </div>
           )}
 
-          {/* Formatted Clinical Notes / Narrative Report */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="result-notes"
-              className="text-xs font-semibold flex items-center gap-1.5"
-            >
-              <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-              Clinical Lab Report & Diagnostic Remarks
-            </Label>
+          <div className="space-y-2">
+            <Label htmlFor="result-notes">Lab report and diagnostic remarks</Label>
             <Textarea
               id="result-notes"
               value={resultNotes}
               onChange={(e) => setResultNotes(e.target.value)}
-              placeholder="Detailed findings, method description, or specimen condition remarks..."
+              placeholder="Findings, method, or remarks about the specimen"
               rows={5}
-              className="text-xs font-mono"
+              className="font-mono"
             />
           </div>
 
-          {/* AI Clinical Interpretation Engine */}
           {(resultNotes.length > 10 || (panelEvaluation && panelEvaluation.results.length > 0)) && (
-            <div className="rounded-lg border bg-muted/20 p-2">
-              <AIResultInterpretation
-                results={[
-                  {
-                    test_name: order.test_name,
-                    value: resultNotes || panelEvaluation?.formattedReport || genericResult,
-                  },
-                ]}
-              />
-            </div>
+            <AIResultInterpretation
+              results={[
+                {
+                  test_name: order.test_name,
+                  value: resultNotes || panelEvaluation?.formattedReport || genericResult,
+                },
+              ]}
+            />
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -431,24 +362,10 @@ export function StructuredResultEntryModal({
             type="button"
             variant={isCritical ? 'destructive' : 'default'}
             onClick={handleSubmit}
-            disabled={isLoading || (isCritical && !verifiedOnRepeat)}
+            disabled={isCritical && !verifiedOnRepeat}
+            loading={isLoading}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Submitting...
-              </>
-            ) : isCritical ? (
-              <>
-                <AlertTriangle className="h-4 w-4" />
-                Submit Critical Panic Result
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Finalize & Complete Result
-              </>
-            )}
+            {isCritical ? 'Submit critical result' : 'Save and complete result'}
           </Button>
         </DialogFooter>
       </DialogContent>

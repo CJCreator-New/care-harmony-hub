@@ -55,7 +55,7 @@ export interface AppRouteManifestGroup {
 
 const manifestSource: ManifestGroupSource[] = [
   {
-    label: 'Core Operations',
+    label: 'Core operations',
     icon: Building,
     defaultExpanded: true,
     items: [
@@ -83,14 +83,14 @@ const manifestSource: ManifestGroupSource[] = [
       // Temporarily disabled: feature incomplete (BUG-005)
       // { label: 'Smart Scheduler', href: '/scheduler', icon: Clock, allowedRoles: ['admin', 'receptionist'], requiredPermission: 'appointments', releaseTier: 'tier2', testOwner: 'e2e' },
       {
-        label: 'Queue Management',
+        label: 'Queue management',
         href: '/queue',
         icon: ClipboardList,
         releaseTier: 'tier1',
         testOwner: 'integration',
       },
       {
-        label: 'Care Protocols',
+        label: 'Care protocols',
         href: '/nurse/protocols',
         icon: ClipboardList,
         releaseTier: 'tier2',
@@ -99,7 +99,7 @@ const manifestSource: ManifestGroupSource[] = [
     ],
   },
   {
-    label: 'Clinical Care',
+    label: 'Clinical care',
     icon: Heart,
     defaultExpanded: true,
     items: [
@@ -118,7 +118,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'e2e',
       },
       {
-        label: 'Voice Clinical Notes',
+        label: 'Voice clinical notes',
         href: '/voice-clinical-notes',
         icon: Mic,
         releaseTier: 'tier2',
@@ -127,7 +127,7 @@ const manifestSource: ManifestGroupSource[] = [
     ],
   },
   {
-    label: 'Pharmacy & Inventory',
+    label: 'Pharmacy & inventory',
     icon: Pill,
     items: [
       {
@@ -138,7 +138,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Clinical Pharmacy',
+        label: 'Clinical pharmacy',
         href: '/pharmacy/clinical',
         icon: Stethoscope,
         releaseTier: 'tier2',
@@ -158,7 +158,7 @@ const manifestSource: ManifestGroupSource[] = [
     icon: TestTube2,
     items: [
       {
-        label: 'Lab Orders',
+        label: 'Lab orders',
         href: '/laboratory',
         icon: TestTube2,
         releaseTier: 'tier1',
@@ -172,7 +172,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Lab Automation',
+        label: 'Lab automation',
         href: '/laboratory/automation',
         icon: Activity,
         releaseTier: 'tier2',
@@ -181,11 +181,11 @@ const manifestSource: ManifestGroupSource[] = [
     ],
   },
   {
-    label: 'AI & Analytics',
+    label: 'AI & analytics',
     icon: Brain,
     items: [
       {
-        label: 'AI Demo',
+        label: 'AI demo',
         href: '/ai-demo',
         icon: Brain,
         releaseTier: 'tier3',
@@ -193,7 +193,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Differential Diagnosis',
+        label: 'Differential diagnosis',
         href: '/differential-diagnosis',
         icon: Stethoscope,
         releaseTier: 'tier3',
@@ -201,7 +201,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Treatment Recommendations',
+        label: 'Treatment recommendations',
         href: '/treatment-recommendations',
         icon: Pill,
         releaseTier: 'tier3',
@@ -209,7 +209,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Treatment Plan Optimization',
+        label: 'Treatment plan optimization',
         href: '/treatment-plan-optimization',
         icon: Target,
         releaseTier: 'tier3',
@@ -217,7 +217,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Predictive Analytics',
+        label: 'Predictive analytics',
         href: '/predictive-analytics',
         icon: BarChart3,
         releaseTier: 'tier3',
@@ -225,7 +225,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Length of Stay Forecasting',
+        label: 'Length of stay forecasting',
         href: '/length-of-stay-forecasting',
         icon: Clock,
         releaseTier: 'tier3',
@@ -233,7 +233,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Resource Utilization',
+        label: 'Resource utilization',
         href: '/resource-utilization-optimization',
         icon: Target,
         releaseTier: 'tier3',
@@ -247,35 +247,35 @@ const manifestSource: ManifestGroupSource[] = [
     icon: Shield,
     items: [
       {
-        label: 'Staff Management',
+        label: 'Staff management',
         href: '/settings/staff',
         icon: Users,
         releaseTier: 'tier1',
         testOwner: 'api-security',
       },
       {
-        label: 'Staff Performance',
+        label: 'Staff performance',
         href: '/settings/performance',
         icon: Activity,
         releaseTier: 'tier1',
         testOwner: 'integration',
       },
       {
-        label: 'Activity Logs',
+        label: 'Activity logs',
         href: '/settings/activity',
         icon: ClipboardList,
         releaseTier: 'tier1',
         testOwner: 'api-security',
       },
       {
-        label: 'System Monitoring',
+        label: 'System monitoring',
         href: '/settings/monitoring',
         icon: Activity,
         releaseTier: 'tier1',
         testOwner: 'api-security',
       },
       {
-        label: 'System Health',
+        label: 'System health',
         href: '/settings/health',
         icon: Activity,
         releaseTier: 'tier3',
@@ -283,7 +283,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'observability',
       },
       {
-        label: 'Audit Logs',
+        label: 'Audit logs',
         href: '/settings/audit-logs',
         icon: FileText,
         releaseTier: 'tier3',
@@ -291,7 +291,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'e2e',
       },
       {
-        label: 'Hospital Settings',
+        label: 'Hospital settings',
         href: '/settings',
         icon: Settings,
         releaseTier: 'tier1',
@@ -300,7 +300,7 @@ const manifestSource: ManifestGroupSource[] = [
     ],
   },
   {
-    label: 'Business Operations',
+    label: 'Business operations',
     icon: BarChart3,
     items: [
       {
@@ -325,7 +325,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Workflow Dashboard',
+        label: 'Workflow dashboard',
         href: '/integration/workflow',
         icon: Zap,
         releaseTier: 'tier1',
@@ -334,40 +334,40 @@ const manifestSource: ManifestGroupSource[] = [
     ],
   },
   {
-    label: 'Patient Portal',
+    label: 'Patient portal',
     icon: Users,
     defaultExpanded: true,
     items: [
       {
-        label: 'My Health Portal',
+        label: 'My health portal',
         href: '/patient/portal',
         icon: Activity,
         releaseTier: 'tier2',
         testOwner: 'e2e',
       },
       {
-        label: 'My Appointments',
+        label: 'My appointments',
         href: '/patient/appointments',
         icon: Calendar,
         releaseTier: 'tier2',
         testOwner: 'e2e',
       },
       {
-        label: 'My Prescriptions',
+        label: 'My prescriptions',
         href: '/patient/prescriptions',
         icon: Pill,
         releaseTier: 'tier2',
         testOwner: 'e2e',
       },
       {
-        label: 'Lab Results',
+        label: 'Lab results',
         href: '/patient/lab-results',
         icon: TestTube2,
         releaseTier: 'tier2',
         testOwner: 'e2e',
       },
       {
-        label: 'Medical History',
+        label: 'Medical history',
         href: '/patient/medical-history',
         icon: FileText,
         releaseTier: 'tier2',

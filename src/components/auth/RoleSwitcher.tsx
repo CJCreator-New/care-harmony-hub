@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { isValidRoleTransition } from '@/utils/roleInterconnectionValidator';
-import { getRoleLabel, ROLE_INFO } from '@/types/rbac';
+import { getRoleLabel } from '@/types/rbac';
 import { UserRole } from '@/types/auth';
 import { Button } from '@/components/ui/button';
 import {
@@ -57,7 +57,7 @@ export function RoleSwitcher({
       if (error) throw error;
       toast.success(`Switched to ${getRoleLabel(targetRole)}`);
     } catch (error) {
-      toast.error('Failed to switch role');
+      toast.error('Role not switched. Try again.');
     } finally {
       setSwitching(false);
     }
@@ -77,27 +77,23 @@ export function RoleSwitcher({
         <Button
           variant="outline"
           disabled={switching || !activeRole}
-          className={isDev ? 'gap-2 shadow-lg border-2 bg-background' : undefined}
+          className={isDev ? 'shadow-float' : undefined}
         >
-          <Icon className={isDev ? 'h-4 w-4 text-warning' : 'h-4 w-4 mr-2'} />
-          {isDev && <span className="hidden sm:inline">Test Mode:</span>}
-          {getRoleLabel(activeRole) || 'Select Role'}
+          <Icon aria-hidden="true" />
+          {isDev && <span className="hidden sm:inline">Test role:</span>}
+          {getRoleLabel(activeRole)}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={menuAlign}>
         {isDev && (
           <>
-            <DropdownMenuLabel className="flex items-center gap-2">
-              <TestTube2 className="h-4 w-4 text-warning" />
-              Switch Role (Testing)
-            </DropdownMenuLabel>
+            <DropdownMenuLabel>Switch role (testing)</DropdownMenuLabel>
             <DropdownMenuSeparator />
           </>
         )}
         {availableRoles.map((role) => (
           <DropdownMenuItem key={role} onClick={() => handleRoleSwitch(role)}>
-            <span className={`mr-2 ${ROLE_INFO[role]?.color || 'text-muted-foreground'}`}>•</span>
-            {ROLE_INFO[role]?.label || role}
+            {getRoleLabel(role)}
           </DropdownMenuItem>
         ))}
         {availableRoles.length === 0 && (
@@ -106,9 +102,7 @@ export function RoleSwitcher({
         {isDev && onReset && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onReset} className="text-destructive focus:text-destructive">
-              Reset to Actual Role
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onReset}>Reset to actual role</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>

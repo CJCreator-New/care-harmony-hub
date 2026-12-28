@@ -1,9 +1,26 @@
 import { useState } from 'react';
+import { Package, Plus, Search } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { DataError } from '@/components/common/DataStatus';
+import { Field } from '@/components/inventory/Field';
+import { MedicationStockList } from '@/components/inventory/MedicationStockList';
+import { ReorderSystemCard } from '@/components/inventory/ReorderSystemCard';
+import { STOCK_FILTERS, type StockFilter } from '@/components/inventory/stock';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Select,
   SelectContent,
@@ -11,24 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Plus, Search, Package, AlertTriangle, TrendingDown, Pill } from 'lucide-react';
-import { format } from 'date-fns';
+import { SkeletonTable } from '@/components/ui/skeleton';
+import { usePermissions } from '@/hooks/usePermissions';
 import {
   useMedications,
   useMedicationStats,
@@ -37,9 +38,6 @@ import {
   useMedicationsRealtime,
   Medication,
 } from '@/lib/hooks/pharmacy';
-import { ReorderSystemCard } from '@/components/inventory/ReorderSystemCard';
-import { usePermissions } from '@/hooks/usePermissions';
-import { toast } from 'sonner';
 
 export default function InventoryPage() {
   useMedicationsRealtime();
@@ -47,15 +45,15 @@ export default function InventoryPage() {
   const canAddMedication = permissions.can('inventory:write');
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [stockFilter, setStockFilter] = useState<string>('all');
+  const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [adjustModal, setAdjustModal] = useState<{ open: boolean; medication: Medication | null }>({
     open: false,
     medication: null,
   });
 
-  const { data: medications, isLoading } = useMedications();
-  const { data: stats } = useMedicationStats();
+  const { data: medications, isLoading, isError, refetch } = useMedications();
+  const { data: stats, isError: statsError } = useMedicationStats();
 
   const filteredMedications = medications?.filter((med) => {
     const matchesSearch =
@@ -63,210 +61,120 @@ export default function InventoryPage() {
       med.generic_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       med.category?.toLowerCase().includes(searchTerm.toLowerCase());
 
-    if (stockFilter === 'low') {
-      return matchesSearch && med.current_stock <= med.minimum_stock;
-    } else if (stockFilter === 'out') {
-      return matchesSearch && med.current_stock === 0;
-    } else if (stockFilter === 'expiring') {
-      if (!med.expiry_date) return false;
-      const expiryDate = new Date(med.expiry_date);
-      const thirtyDays = new Date();
-      thirtyDays.setDate(thirtyDays.getDate() + 30);
-      return matchesSearch && expiryDate <= thirtyDays;
-    }
-
-    return matchesSearch;
+    return matchesSearch && STOCK_FILTERS[stockFilter](med);
   });
 
-  const getStockStatus = (med: Medication) => {
-    if (med.current_stock === 0) {
-      return { label: 'Out of Stock', variant: 'destructive' as const };
-    } else if (med.current_stock <= med.minimum_stock) {
-      return { label: 'Low Stock', variant: 'secondary' as const };
-    }
-    return { label: 'In Stock', variant: 'default' as const };
-  };
+  const count = (filter: StockFilter) => medications?.filter(STOCK_FILTERS[filter]).length;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Inventory Management</h1>
-            <p className="text-muted-foreground">
-              Track medication stock levels and manage inventory
-            </p>
-          </div>
-          {canAddMedication && (
-            <Button onClick={() => setIsAddModalOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Add Medication
-            </Button>
-          )}
-        </div>
+        <PageHeader
+          title="Inventory"
+          description={
+            statsError
+              ? 'Stock counts unavailable'
+              : stats
+                ? `${stats.outOfStock} out of stock, ${stats.lowStock} low, ${stats.expiringSoon} expiring within 30 days`
+                : 'Counting stock'
+          }
+          actions={
+            canAddMedication && (
+              <Button onClick={() => setIsAddModalOpen(true)}>
+                <Plus aria-hidden="true" />
+                Add medication
+              </Button>
+            )
+          }
+        />
 
-        {/* Reorder System Card */}
-        <ReorderSystemCard />
-
-        {/* Stats Cards */}
-        <div className="grid gap-4 md:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Items</CardTitle>
-              <Package className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats?.total || 0}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-destructive/50">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Low Stock</CardTitle>
-              <TrendingDown className="h-4 w-4 text-destructive" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-destructive">{stats?.lowStock || 0}</div>
-            </CardContent>
-          </Card>
-          <Card className="border-destructive/50">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Out of Stock</CardTitle>
-              <AlertTriangle className="h-4 w-4 text-destructive" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-destructive">{stats?.outOfStock || 0}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
-              <Pill className="h-4 w-4 text-warning" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats?.expiringSoon || 0}</div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by medication name, generic name, or category..."
-              className="pl-9"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+        <section aria-label="Medication stock" className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              label="Stock to show"
+              value={stockFilter}
+              onValueChange={setStockFilter}
+              options={[
+                { value: 'all', label: 'All', count: count('all') },
+                { value: 'low', label: 'Low', count: count('low') },
+                { value: 'out', label: 'Out of stock', count: count('out') },
+                { value: 'expiring', label: 'Expiring', count: count('expiring') },
+              ]}
             />
+            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search medications"
+                placeholder="Name, generic name or category"
+                className="pl-9"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
           </div>
-          <Select value={stockFilter} onValueChange={setStockFilter}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Filter by stock" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Items</SelectItem>
-              <SelectItem value="low">Low Stock</SelectItem>
-              <SelectItem value="out">Out of Stock</SelectItem>
-              <SelectItem value="expiring">Expiring Soon</SelectItem>
-            </SelectContent>
-          </Select>
+
+          {isError ? (
+            <DataError resource="inventory" onRetry={() => refetch()} />
+          ) : isLoading ? (
+            <div role="status" aria-label="Loading inventory">
+              <SkeletonTable rows={8} columns={6} />
+            </div>
+          ) : !filteredMedications?.length ? (
+            <div className="surface">
+              {medications?.length ? (
+                <EmptyState
+                  icon={Search}
+                  title="No medications match"
+                  description={`${medications.length} hidden by the search or filter.`}
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStockFilter('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Package}
+                  title="No medications yet"
+                  description="Add your first medication to start tracking inventory."
+                />
+              )}
+            </div>
+          ) : (
+            <MedicationStockList
+              medications={filteredMedications}
+              renderAction={(medication) => (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setAdjustModal({ open: true, medication })}
+                  disabled={!canAddMedication}
+                >
+                  Adjust stock
+                  <span className="sr-only">
+                    {' '}
+                    for {medication.name} {medication.strength}
+                  </span>
+                </Button>
+              )}
+            />
+          )}
+        </section>
+
+        {/* Below a list of unknown length: shown once the list has its height. */}
+        <div hidden={isLoading}>
+          <ReorderSystemCard />
         </div>
-
-        {/* Inventory Table */}
-        <Card>
-          <CardContent className="p-0 overflow-x-auto">
-            <Table className="min-w-[980px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Medication</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Form / Strength</TableHead>
-                  <TableHead>Current Stock</TableHead>
-                  <TableHead>Min. Stock</TableHead>
-                  <TableHead>Expiry Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
-                      <div className="flex justify-center">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : !filteredMedications || filteredMedications.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-12">
-                      <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-40" />
-                      <p className="font-medium text-muted-foreground">No medications found</p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        {searchTerm || stockFilter !== 'all'
-                          ? 'Try adjusting your search or filter criteria.'
-                          : 'Add your first medication to start tracking inventory.'}
-                      </p>
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredMedications?.map((medication) => {
-                    const stockStatus = getStockStatus(medication);
-                    const isExpiringSoon =
-                      medication.expiry_date &&
-                      new Date(medication.expiry_date) <=
-                        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-
-                    return (
-                      <TableRow key={medication.id}>
-                        <TableCell>
-                          <div>
-                            <p className="font-medium">{medication.name}</p>
-                            {medication.generic_name && (
-                              <p className="text-sm text-muted-foreground">
-                                {medication.generic_name}
-                              </p>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>{medication.category || '-'}</TableCell>
-                        <TableCell>
-                          {medication.form} {medication.strength}
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          {medication.current_stock} {medication.unit}
-                        </TableCell>
-                        <TableCell>{medication.minimum_stock}</TableCell>
-                        <TableCell>
-                          {medication.expiry_date ? (
-                            <span className={isExpiringSoon ? 'text-destructive font-medium' : ''}>
-                              {format(new Date(medication.expiry_date), 'MMM d, yyyy')}
-                            </span>
-                          ) : (
-                            '-'
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={stockStatus.variant}>{stockStatus.label}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setAdjustModal({ open: true, medication })}
-                            disabled={!canAddMedication}
-                          >
-                            Adjust Stock
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
       </div>
 
       <AddMedicationModal open={isAddModalOpen} onOpenChange={setIsAddModalOpen} />
@@ -353,179 +261,171 @@ function AddMedicationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add Medication</DialogTitle>
+          <DialogTitle>Add medication</DialogTitle>
+          <DialogDescription>
+            Only the name is required. The rest can be added later.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Medication Name *</Label>
-              <Input
-                value={formData.name}
-                onChange={(e) => {
-                  setFormData({ ...formData, name: e.target.value });
-                  if (errors.name) setErrors({});
-                }}
-                className={errors.name ? 'border-destructive' : ''}
-              />
-              {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label>Generic Name</Label>
-              <Input
-                value={formData.generic_name}
-                onChange={(e) => setFormData({ ...formData, generic_name: e.target.value })}
-              />
-            </div>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="med-name" label="Medication name *" error={errors.name}>
+            <Input
+              id="med-name"
+              value={formData.name}
+              onChange={(e) => {
+                setFormData({ ...formData, name: e.target.value });
+                if (errors.name) setErrors({});
+              }}
+              aria-required
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? 'med-name-error' : undefined}
+            />
+          </Field>
+          <Field id="med-generic" label="Generic name">
+            <Input
+              id="med-generic"
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Category</Label>
-              <Select
-                value={formData.category}
-                onValueChange={(value) => setFormData({ ...formData, category: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="antibiotic">Antibiotic</SelectItem>
-                  <SelectItem value="analgesic">Analgesic</SelectItem>
-                  <SelectItem value="antihypertensive">Antihypertensive</SelectItem>
-                  <SelectItem value="antidiabetic">Antidiabetic</SelectItem>
-                  <SelectItem value="antihistamine">Antihistamine</SelectItem>
-                  <SelectItem value="vitamin">Vitamin/Supplement</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Form</Label>
-              <Select
-                value={formData.form}
-                onValueChange={(value) => setFormData({ ...formData, form: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select form" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="tablet">Tablet</SelectItem>
-                  <SelectItem value="capsule">Capsule</SelectItem>
-                  <SelectItem value="syrup">Syrup</SelectItem>
-                  <SelectItem value="injection">Injection</SelectItem>
-                  <SelectItem value="cream">Cream/Ointment</SelectItem>
-                  <SelectItem value="drops">Drops</SelectItem>
-                  <SelectItem value="inhaler">Inhaler</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+              value={formData.generic_name}
+              onChange={(e) => setFormData({ ...formData, generic_name: e.target.value })}
+            />
+          </Field>
+          <Field id="med-category" label="Category">
+            <Select
+              value={formData.category}
+              onValueChange={(value) => setFormData({ ...formData, category: value })}
+            >
+              <SelectTrigger id="med-category">
+                <SelectValue placeholder="Choose a category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="antibiotic">Antibiotic</SelectItem>
+                <SelectItem value="analgesic">Analgesic</SelectItem>
+                <SelectItem value="antihypertensive">Antihypertensive</SelectItem>
+                <SelectItem value="antidiabetic">Antidiabetic</SelectItem>
+                <SelectItem value="antihistamine">Antihistamine</SelectItem>
+                <SelectItem value="vitamin">Vitamin/Supplement</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="med-form" label="Form">
+            <Select
+              value={formData.form}
+              onValueChange={(value) => setFormData({ ...formData, form: value })}
+            >
+              <SelectTrigger id="med-form">
+                <SelectValue placeholder="Choose a form" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="tablet">Tablet</SelectItem>
+                <SelectItem value="capsule">Capsule</SelectItem>
+                <SelectItem value="syrup">Syrup</SelectItem>
+                <SelectItem value="injection">Injection</SelectItem>
+                <SelectItem value="cream">Cream/Ointment</SelectItem>
+                <SelectItem value="drops">Drops</SelectItem>
+                <SelectItem value="inhaler">Inhaler</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="med-strength" label="Strength">
+            <Input
+              id="med-strength"
+              placeholder="e.g., 500mg"
+              className="font-mono"
+              value={formData.strength}
+              onChange={(e) => setFormData({ ...formData, strength: e.target.value })}
+            />
+          </Field>
+          <Field id="med-unit" label="Unit">
+            <Select
+              value={formData.unit}
+              onValueChange={(value) => setFormData({ ...formData, unit: value })}
+            >
+              <SelectTrigger id="med-unit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="units">Units</SelectItem>
+                <SelectItem value="tablets">Tablets</SelectItem>
+                <SelectItem value="capsules">Capsules</SelectItem>
+                <SelectItem value="ml">Milliliters (ml)</SelectItem>
+                <SelectItem value="bottles">Bottles</SelectItem>
+                <SelectItem value="vials">Vials</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="med-stock" label="Initial stock">
+            <Input
+              id="med-stock"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              value={formData.current_stock}
+              onChange={(e) =>
+                setFormData({ ...formData, current_stock: parseInt(e.target.value) || 0 })
+              }
+            />
+          </Field>
+          <Field id="med-minimum" label="Reorder when stock falls to">
+            <Input
+              id="med-minimum"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              value={formData.minimum_stock}
+              onChange={(e) =>
+                setFormData({ ...formData, minimum_stock: parseInt(e.target.value) || 10 })
+              }
+            />
+          </Field>
+          <Field id="med-expiry" label="Expiry date">
+            <Input
+              id="med-expiry"
+              type="date"
+              value={formData.expiry_date}
+              onChange={(e) => setFormData({ ...formData, expiry_date: e.target.value })}
+            />
+          </Field>
+          <Field id="med-batch" label="Batch number">
+            <Input
+              id="med-batch"
+              autoComplete="off"
+              className="font-mono"
+              value={formData.batch_number}
+              onChange={(e) => setFormData({ ...formData, batch_number: e.target.value })}
+            />
+          </Field>
+          <Field id="med-manufacturer" label="Manufacturer">
+            <Input
+              id="med-manufacturer"
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Strength</Label>
-              <Input
-                value={formData.strength}
-                onChange={(e) => setFormData({ ...formData, strength: e.target.value })}
-                placeholder="e.g., 500mg"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Unit</Label>
-              <Select
-                value={formData.unit}
-                onValueChange={(value) => setFormData({ ...formData, unit: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="units">Units</SelectItem>
-                  <SelectItem value="tablets">Tablets</SelectItem>
-                  <SelectItem value="capsules">Capsules</SelectItem>
-                  <SelectItem value="ml">Milliliters (ml)</SelectItem>
-                  <SelectItem value="bottles">Bottles</SelectItem>
-                  <SelectItem value="vials">Vials</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Initial Stock</Label>
-              <Input
-                type="number"
-                min="0"
-                value={formData.current_stock}
-                onChange={(e) =>
-                  setFormData({ ...formData, current_stock: parseInt(e.target.value) || 0 })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Minimum Stock Level</Label>
-              <Input
-                type="number"
-                min="1"
-                value={formData.minimum_stock}
-                onChange={(e) =>
-                  setFormData({ ...formData, minimum_stock: parseInt(e.target.value) || 10 })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Expiry Date</Label>
-              <Input
-                type="date"
-                value={formData.expiry_date}
-                onChange={(e) => setFormData({ ...formData, expiry_date: e.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Batch Number</Label>
-              <Input
-                value={formData.batch_number}
-                onChange={(e) => setFormData({ ...formData, batch_number: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Manufacturer</Label>
-              <Input
-                value={formData.manufacturer}
-                onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Unit Price (₹)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.unit_price || ''}
-                onChange={(e) =>
-                  setFormData({ ...formData, unit_price: parseFloat(e.target.value) || 0 })
-                }
-              />
-            </div>
-          </div>
+              value={formData.manufacturer}
+              onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
+            />
+          </Field>
+          <Field id="med-price" label="Unit price (₹)">
+            <Input
+              id="med-price"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={formData.unit_price || ''}
+              onChange={(e) =>
+                setFormData({ ...formData, unit_price: parseFloat(e.target.value) || 0 })
+              }
+            />
+          </Field>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={createMedication.isPending}>
-            {createMedication.isPending ? 'Adding...' : 'Add Medication'}
+          <Button onClick={handleSubmit} loading={createMedication.isPending}>
+            Add medication
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -574,63 +474,72 @@ function AdjustStockModal({
     );
   };
 
+  const typed = parseInt(quantity);
+  const newLevel =
+    !medication || isNaN(typed)
+      ? null
+      : adjustmentType === 'add'
+        ? medication.current_stock + typed
+        : adjustmentType === 'remove'
+          ? Math.max(0, medication.current_stock - typed)
+          : typed;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Adjust Stock</DialogTitle>
+          <DialogTitle>Adjust stock</DialogTitle>
+          <DialogDescription>
+            {medication && (
+              <>
+                {medication.name} <span className="identifier">{medication.strength}</span>,{' '}
+                {medication.current_stock} {medication.unit} in stock now
+              </>
+            )}
+          </DialogDescription>
         </DialogHeader>
 
         {medication && (
           <div className="space-y-4">
-            <div className="p-3 bg-muted rounded-lg">
-              <p className="font-medium">{medication.name}</p>
-              <p className="text-sm text-muted-foreground">
-                Current Stock: {medication.current_stock} {medication.unit}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Adjustment Type</Label>
+            <Field id="adjust-type" label="Adjustment">
               <Select
                 value={adjustmentType}
                 onValueChange={(value) => setAdjustmentType(value as 'add' | 'remove' | 'set')}
               >
-                <SelectTrigger>
+                <SelectTrigger id="adjust-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="add">Add Stock</SelectItem>
-                  <SelectItem value="remove">Remove Stock</SelectItem>
-                  <SelectItem value="set">Set Stock Level</SelectItem>
+                  <SelectItem value="add">Add stock</SelectItem>
+                  <SelectItem value="remove">Remove stock</SelectItem>
+                  <SelectItem value="set">Set stock level</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label>Quantity</Label>
+            <Field id="adjust-quantity" label="Quantity">
               <Input
+                id="adjust-quantity"
                 type="number"
+                inputMode="numeric"
                 min="0"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder={adjustmentType === 'set' ? 'New stock level' : 'Quantity to adjust'}
+                aria-describedby="adjust-result"
               />
-            </div>
+            </Field>
 
-            {quantity && !isNaN(parseInt(quantity)) && (
-              <div className="p-3 bg-primary/10 rounded-lg text-center">
-                <p className="text-sm text-muted-foreground">New Stock Level</p>
-                <p className="text-2xl font-bold">
-                  {adjustmentType === 'add'
-                    ? medication.current_stock + parseInt(quantity)
-                    : adjustmentType === 'remove'
-                      ? Math.max(0, medication.current_stock - parseInt(quantity))
-                      : parseInt(quantity)}{' '}
-                  {medication.unit}
-                </p>
-              </div>
-            )}
+            <p id="adjust-result" role="status" className="text-sm">
+              {newLevel !== null && (
+                <>
+                  Stock after this change:{' '}
+                  <strong className="tabular-nums">
+                    {newLevel} {medication.unit}
+                  </strong>
+                </>
+              )}
+            </p>
           </div>
         )}
 
@@ -638,8 +547,8 @@ function AdjustStockModal({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={updateMedication.isPending || !quantity}>
-            {updateMedication.isPending ? 'Updating...' : 'Update Stock'}
+          <Button onClick={handleSubmit} disabled={!quantity} loading={updateMedication.isPending}>
+            Update stock
           </Button>
         </DialogFooter>
       </DialogContent>

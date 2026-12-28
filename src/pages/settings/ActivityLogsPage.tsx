@@ -2,25 +2,16 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AdminProtectedPage } from '@/components/auth/ProtectedPage';
 import { AuditLogViewer } from '@/components/audit/AuditLogViewer';
 import { DataExportTool } from '@/components/audit/DataExportTool';
+import { PageHeader } from '@/components/ui/page-header';
 
 function ActivityLogsPageContent() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold">Activity Logs</h1>
-          <p className="text-muted-foreground">
-            Comprehensive audit trail for compliance and security monitoring.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2">
-            <AuditLogViewer />
-          </div>
-          <div>
-            <DataExportTool />
-          </div>
+        <PageHeader title="Activity logs" description="Who did what in this hospital, and when" />
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <AuditLogViewer />
+          <DataExportTool />
         </div>
       </div>
     </DashboardLayout>

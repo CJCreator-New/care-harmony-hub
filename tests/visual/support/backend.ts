@@ -65,9 +65,10 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams) 
   return limit > 0 ? result.slice(0, limit) : result;
 }
 
-export async function stubBackend(page: Page, scenario: Scenario = 'data') {
+export async function stubBackend(page: Page, scenario: Scenario = 'data', latencyMs = 0) {
   await page.route(/https:\/\/[^/]+\.supabase\.co\//, async (route) => {
     const request = route.request();
+    if (latencyMs > 0) await new Promise((done) => setTimeout(done, latencyMs));
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
@@ -83,7 +84,10 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data') {
       if (scenario === 'error') return json(route, 500, { message: 'Stubbed failure' });
       const table = url.pathname.split('/').pop() ?? '';
       const source = scenario === 'empty' ? [] : (tables[table] ?? []);
-      const rows = applyFilters(source, url.searchParams);
+      const filtered = applyFilters(source, url.searchParams);
+      // The signed-in patient has exactly one record.
+      const ownRecord = table === 'patients' && url.searchParams.has('user_id');
+      const rows = ownRecord ? filtered.slice(0, 1) : filtered;
       const wantsObject = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       if (wantsObject) {
         return rows.length > 0
@@ -132,10 +136,10 @@ export async function openAs(
   page: Page,
   role: Role | null,
   path: string,
-  options: { scenario?: Scenario; theme?: 'light' | 'dark' } = {}
+  options: { scenario?: Scenario; theme?: 'light' | 'dark'; latencyMs?: number } = {}
 ) {
   await page.clock.setFixedTime(FIXED_NOW);
-  await stubBackend(page, options.scenario);
+  await stubBackend(page, options.scenario, options.latencyMs);
   await page.addInitScript(
     ([email, theme]) => {
       if (email) window.localStorage.setItem('e2e-mock-auth-user', email);

@@ -1,30 +1,35 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataError } from '@/components/common/DataStatus';
+import { AmountDue } from '@/components/billing/MoneySummary';
+import { PatientCombobox } from '@/components/patients/PatientCombobox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Separator } from '@/components/ui/separator';
-import { CreditCard, DollarSign, CheckCircle, Printer, Loader2 } from 'lucide-react';
+import { IndianRupee } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
 import { useInvoices, useRecordPayment } from '@/hooks/useBilling';
 import { CheckoutModal } from '@/components/payments/CheckoutModal';
 import { toast } from 'sonner';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
+
+type PaymentMethod = 'cash' | 'card' | 'insurance' | 'upi';
+
+const METHODS: { value: PaymentMethod; label: string }[] = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'insurance', label: 'Insurance' },
+];
 
 interface QuickPaymentWidgetProps {
   onPaymentComplete?: () => void;
@@ -34,25 +39,18 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
   const [open, setOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<string>('');
   const [paymentAmount, setPaymentAmount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'insurance' | 'upi'>('cash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [processing, setProcessing] = useState(false);
-  const [lastPayment, setLastPayment] = useState<{
-    patientId: string;
-    amount: number;
-    method: string;
-    date: string;
-  } | null>(null);
 
-  const { data: patientsData } = usePatients();
-  const patients = patientsData?.patients || [];
-  const { data: invoices = [] } = useInvoices();
+  const patients = usePatients();
+  const { data: invoices, isError: invoicesError, refetch: refetchInvoices } = useInvoices();
   const recordPayment = useRecordPayment();
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [pendingPayments, setPendingPayments] = useState<any[]>([]);
   const [pendingAmount, setPendingAmount] = useState<number>(0);
 
   // Get outstanding invoices for selected patient
-  const patientInvoices = invoices.filter(
+  const patientInvoices = (invoices ?? []).filter(
     (inv) =>
       inv.patient_id === selectedPatient && (inv.status === 'pending' || inv.status === 'partial')
   );
@@ -64,25 +62,25 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
 
   const handlePayment = async () => {
     if (!selectedPatient) {
-      toast.error('Please select a patient');
+      toast.error('Choose a patient');
       return;
     }
 
     if (!paymentAmount) {
-      toast.error('Please enter payment amount');
+      toast.error('Enter the amount received');
       return;
     }
 
     const amount = parseFloat(paymentAmount);
     if (amount <= 0) {
-      toast.error('Payment amount must be greater than 0');
+      toast.error('Enter an amount above ₹0');
       return;
     }
 
     setProcessing(true);
     try {
       if (patientInvoices.length === 0) {
-        toast.error('No outstanding invoices found for selected patient');
+        toast.error('This patient has no unpaid invoice');
         return;
       }
 
@@ -112,34 +110,29 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
         setPendingPayments(payments);
         setPendingAmount(boundedAmount);
         setCardModalOpen(true);
+        // Nothing has been charged or saved at this point, so do not say that it has.
+        toast.info(`Card payment of ${formatCurrency(boundedAmount)} is not recorded yet`, {
+          description: 'It is saved only after the card is charged.',
+        });
       } else {
         // Record payments for non-card methods immediately
         for (const payment of payments) {
-          const payload = {
+          await recordPayment.mutateAsync({
             invoiceId: payment.invoice_id,
             amount: payment.amount,
             paymentMethod: payment.payment_method,
             notes: payment.notes,
-          };
-          await recordPayment.mutateAsync(payload);
+          });
         }
-
-        setLastPayment({
-          patientId: selectedPatient,
-          amount: boundedAmount,
-          method: paymentMethod,
-          date: new Date().toLocaleString(),
-        });
+        toast.success(`Payment of ${formatCurrency(boundedAmount)} recorded`);
       }
-
-      toast.success(`Payment of ${formatCurrency(boundedAmount)} recorded successfully`);
       setOpen(false);
       setSelectedPatient('');
       setPaymentAmount('');
       setPaymentMethod('cash');
       onPaymentComplete?.();
     } catch (error) {
-      toast.error('Failed to process payment');
+      toast.error('Payment not recorded');
     } finally {
       setProcessing(false);
     }
@@ -156,166 +149,93 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
       };
       await recordPayment.mutateAsync(payload);
     }
-    setLastPayment({
-      patientId: selectedPatient,
-      amount: pendingAmount,
-      method: 'card',
-      date: new Date().toLocaleString(),
-    });
     setPendingPayments([]);
     setPendingAmount(0);
   };
 
-  const printReceipt = () => {
-    if (!lastPayment) {
-      toast.error('Complete a payment before printing a receipt');
-      return;
-    }
-
-    // Simple receipt printing simulation
-    const receiptData = {
-      patient: patients.find((p) => p.id === lastPayment.patientId),
-      amount: lastPayment.amount,
-      method: lastPayment.method,
-      date: lastPayment.date,
-    };
-
-    console.log('Printing receipt:', receiptData);
-    toast.success('Receipt printed successfully');
-  };
+  const typedAmount = parseFloat(paymentAmount) || 0;
 
   return (
     <>
-      <Card
-        className="cursor-pointer hover:shadow-md transition-shadow"
-        onClick={() => setOpen(true)}
-      >
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-success" />
-            Quick Payment
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-sm text-muted-foreground">
-            Process payments for outstanding invoices
-          </div>
-          <Button className="w-full mt-3" size="sm">
-            <DollarSign className="h-4 w-4" />
-            Process Payment
-          </Button>
-        </CardContent>
-      </Card>
+      <Button variant="outline" className="w-full justify-start" onClick={() => setOpen(true)}>
+        <IndianRupee />
+        Take a payment
+      </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5" />
-              Quick Payment Processing
-            </DialogTitle>
+            <DialogTitle>Take a payment</DialogTitle>
+            <DialogDescription>
+              It goes against the patient's unpaid invoices, one after another.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* Patient Selection */}
-            <div>
-              <Label>Patient</Label>
-              <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select patient..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {patients.map((patient) => (
-                    <SelectItem key={patient.id} value={patient.id}>
-                      {patient.first_name} {patient.last_name} - MRN: {patient.mrn}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="space-y-2">
+              <Label htmlFor="quick-payment-patient">Patient</Label>
+              <PatientCombobox
+                id="quick-payment-patient"
+                aria-required
+                patients={patients}
+                value={selectedPatient}
+                onValueChange={setSelectedPatient}
+              />
             </div>
 
-            {/* Outstanding Balance */}
-            {selectedPatient && (
-              <div className="p-3 bg-muted/50 rounded-lg">
-                <div className="flex items-center justify-between text-sm">
-                  <span>Outstanding Balance:</span>
-                  <Badge variant={totalOutstanding > 0 ? 'destructive' : 'secondary'}>
-                    {formatCurrency(totalOutstanding)}
-                  </Badge>
-                </div>
-                {patientInvoices.length > 0 && (
-                  <div className="mt-2 text-xs text-muted-foreground">
-                    {patientInvoices.length} unpaid invoice{patientInvoices.length !== 1 ? 's' : ''}
-                  </div>
-                )}
-              </div>
-            )}
+            {selectedPatient &&
+              (invoicesError ? (
+                <DataError resource="invoices" onRetry={() => void refetchInvoices()} />
+              ) : !invoices ? (
+                <Skeleton className="h-24" />
+              ) : (
+                <AmountDue label="Outstanding" amount={totalOutstanding}>
+                  {patientInvoices.length === 0
+                    ? 'No unpaid invoices'
+                    : `${patientInvoices.length} unpaid ${patientInvoices.length === 1 ? 'invoice' : 'invoices'}`}
+                </AmountDue>
+              ))}
 
-            <Separator />
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Payment Method</Label>
-                <Select value={paymentMethod} onValueChange={(v: any) => setPaymentMethod(v)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="z-popover">
-                    <SelectItem value="cash">Cash</SelectItem>
-                    <SelectItem value="card">Card</SelectItem>
-                    <SelectItem value="insurance">Insurance</SelectItem>
-                    <SelectItem value="upi">UPI / Digital</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Amount (₹)</Label>
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-muted-foreground font-medium text-sm">
-                    ₹
-                  </span>
-                  <Input
-                    type="number"
-                    step="1"
-                    min="1"
-                    placeholder="0"
-                    value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
-                    className="pl-7"
-                    required
-                  />
-                </div>
-              </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium" aria-hidden="true">
+                Method
+              </p>
+              <SegmentedControl
+                label="Payment method"
+                className="flex-wrap"
+                value={paymentMethod}
+                onValueChange={setPaymentMethod}
+                options={METHODS}
+              />
             </div>
 
-            {/* Payment Summary */}
-            {paymentAmount && parseFloat(paymentAmount) > 0 && (
-              <div className="p-3 bg-success-subtle border border-success-border rounded-lg">
-                <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle className="h-4 w-4 text-success" />
-                  <span className="font-medium text-success">
-                    Payment: {formatCurrency(parseFloat(paymentAmount || '0'))}
-                  </span>
-                </div>
-                {totalOutstanding > 0 && (
-                  <div className="text-xs text-success mt-1">
-                    Remaining balance:{' '}
-                    {formatCurrency(
-                      Math.max(0, totalOutstanding - parseFloat(paymentAmount || '0'))
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            <div className="space-y-2">
+              <Label htmlFor="quick-payment-amount">Amount received (₹)</Label>
+              <Input
+                id="quick-payment-amount"
+                type="number"
+                inputMode="decimal"
+                step="1"
+                min="1"
+                className="tabular-nums"
+                aria-describedby="quick-payment-remaining"
+                value={paymentAmount}
+                onChange={(e) => setPaymentAmount(e.target.value)}
+                required
+              />
+              <p id="quick-payment-remaining" className="text-sm text-muted-foreground">
+                {typedAmount > 0 &&
+                  totalOutstanding > 0 &&
+                  (typedAmount > totalOutstanding
+                    ? `More than is owed: only ${formatCurrency(totalOutstanding)} is recorded.`
+                    : `${formatCurrency(totalOutstanding - typedAmount)} still to pay after this.`)}
+              </p>
+            </div>
           </div>
 
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 border-t pt-4">
-            <Button variant="outline" onClick={() => setOpen(false)} className="sm:mr-auto">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
-            </Button>
-            <Button variant="secondary" onClick={printReceipt} disabled={!lastPayment}>
-              <Printer className="h-4 w-4" />
-              Print
             </Button>
             <CheckoutModal
               open={cardModalOpen}
@@ -330,22 +250,10 @@ export function QuickPaymentWidget({ onPaymentComplete }: QuickPaymentWidgetProp
             />
             <Button
               onClick={handlePayment}
-              disabled={
-                !selectedPatient || !paymentAmount || parseFloat(paymentAmount) <= 0 || processing
-              }
-              className="bg-success hover:bg-success/90 text-success-foreground"
+              loading={processing}
+              disabled={!selectedPatient || typedAmount <= 0 || processing}
             >
-              {processing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Processing...
-                </>
-              ) : (
-                <>
-                  <CreditCard className="h-4 w-4" />
-                  Confirm Payment
-                </>
-              )}
+              {paymentMethod === 'card' ? 'Continue to card' : 'Record payment'}
             </Button>
           </DialogFooter>
         </DialogContent>

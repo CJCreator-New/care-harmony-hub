@@ -4,7 +4,7 @@
  * Supports pagination, filtering, sorting, and CSV export for compliance
  */
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
 import { usePermissions } from '@/hooks/usePermissions';
 import {
@@ -15,9 +15,12 @@ import {
 import { downloadLogsAsCSV, generateCSVWithMetadata } from '@/utils/auditLogExport';
 import { useAuth } from '@/contexts/AuthContext';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataError } from '@/components/common/DataStatus';
+import { codeToWords, detailsText, STACKED_ON_PHONE } from '@/components/audit/auditFormat';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   Select,
   SelectContent,
@@ -34,8 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Pagination } from '@/components/ui/pagination';
-import { Badge } from '@/components/ui/badge';
-import { AlertCircle, Download, RefreshCw, Filter, ChevronDown, Search } from 'lucide-react';
+import { AlertCircle, Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -76,26 +78,6 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
 
   const { data: filterOptions, isLoading: isLoadingFilters } =
     useActivityLogFilterOptions(hasAuditPermission);
-
-  // Action types for badge coloring
-  const getActionColor = (action: string): string => {
-    if (action.includes('create') || action.includes('insert')) {
-      return 'bg-success-subtle text-success';
-    }
-    if (action.includes('delete') || action.includes('remove')) {
-      return 'bg-destructive-subtle text-destructive';
-    }
-    if (action.includes('update')) {
-      return 'bg-info-subtle text-info';
-    }
-    if (action.includes('view') || action.includes('read')) {
-      return 'bg-muted text-foreground';
-    }
-    if (action.includes('approval') || action.includes('review')) {
-      return 'bg-primary-subtle text-primary';
-    }
-    return 'bg-muted text-foreground';
-  };
 
   // Handle filter changes
   const handleFilterChange = (key: keyof ActivityLogFilterParams, value: any) => {
@@ -178,333 +160,252 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
     toast.success('Audit logs refreshed', { duration: 3000 });
   };
 
-  const currentPageData = useMemo(() => {
-    if (!data?.logs) return [];
-    return data.logs;
-  }, [data?.logs]);
-
-  const paginationItems = useMemo(() => {
-    const items = [];
-    const pageCount = data?.pageCount ?? 1;
-    const maxPagesToShow = 5;
-
-    if (pageCount <= maxPagesToShow) {
-      for (let i = 1; i <= pageCount; i++) {
-        items.push(i);
-      }
-    } else {
-      items.push(1);
-
-      if (page > 3) {
-        items.push('...');
-      }
-
-      const start = Math.max(2, page - 1);
-      const end = Math.min(pageCount - 1, page + 1);
-
-      for (let i = start; i <= end; i++) {
-        items.push(i);
-      }
-
-      if (page < pageCount - 2) {
-        items.push('...');
-      }
-
-      items.push(pageCount);
-    }
-
-    return items;
-  }, [page, data?.pageCount]);
+  const logs = data?.logs ?? [];
+  const isFiltered = Boolean(
+    filters.searchQuery ||
+    filters.actionType ||
+    filters.entityType ||
+    filters.userId ||
+    startDate ||
+    endDate
+  );
 
   if (!hasAuditPermission) {
     return (
-      <div className="flex items-center justify-center min-h-screen gap-3 text-warning">
-        <AlertCircle className="h-5 w-5" />
-        <span>You do not have permission to view audit logs.</span>
-      </div>
+      <p className="flex items-center gap-2">
+        <AlertCircle aria-hidden="true" className="h-5 w-5 shrink-0" />
+        You do not have permission to view audit logs.
+      </p>
     );
   }
 
+  const selectFilter = (
+    key: 'actionType' | 'entityType' | 'userId',
+    label: string,
+    allLabel: string,
+    options: Array<{ value: string; label: string }>
+  ) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`audit-${key}`}>{label}</Label>
+      <Select
+        value={filters[key] ?? ALL_OPTION}
+        onValueChange={(value) => handleFilterChange(key, value === ALL_OPTION ? undefined : value)}
+      >
+        <SelectTrigger id={`audit-${key}`}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_OPTION}>{allLabel}</SelectItem>
+          {isLoadingFilters ? (
+            <SelectItem value="loading" disabled>
+              Loading...
+            </SelectItem>
+          ) : (
+            options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))
+          )}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
+  const codeOptions = (codes: string[] | undefined) =>
+    (codes ?? []).map((code) => ({ value: code, label: codeToWords(code) }));
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
-          <p className="text-muted-foreground mt-1">
-            Activity log for compliance and security auditing
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isLoading}>
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleExport}
-            disabled={isLoading || !data?.logs || data.logs.length === 0}
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Audit Logs"
+        description={
+          !isLoading && !error && data
+            ? `${data.total} ${data.total === 1 ? 'entry' : 'entries'}${isFiltered ? ' match' : ''}`
+            : undefined
+        }
+        actions={
+          <>
+            <Button variant="outline" onClick={handleRefresh} disabled={isLoading}>
+              <RefreshCw aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExport}
+              disabled={isLoading || !data?.logs || data.logs.length === 0}
+            >
+              <Download aria-hidden="true" />
+              Export CSV
+            </Button>
+          </>
+        }
+      />
 
-      {/* Filters Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Filter className="h-5 w-5" />
+      <section aria-labelledby="audit-filters" className="space-y-3">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+          <h2 id="audit-filters" className="text-base font-semibold">
             Filters
-          </CardTitle>
-          <CardDescription>
-            Narrow down audit logs by action, user, date range, and entity type
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            {/* Search */}
-            <div>
-              <label className="text-sm font-medium text-foreground">Search</label>
-              <div className="relative mt-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Action, entity..."
-                  className="pl-10"
-                  onChange={(e) => handleFilterChange('searchQuery', e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Action Type */}
-            <div>
-              <label className="text-sm font-medium text-foreground">Action</label>
-              <Select
-                onValueChange={(value) =>
-                  handleFilterChange('actionType', value === ALL_OPTION ? undefined : value)
-                }
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder="All actions" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_OPTION}>All actions</SelectItem>
-                  {isLoadingFilters ? (
-                    <SelectItem value="loading" disabled>
-                      Loading...
-                    </SelectItem>
-                  ) : (
-                    filterOptions?.actionTypes?.map((action) => (
-                      <SelectItem key={action} value={action}>
-                        {action}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Entity Type */}
-            <div>
-              <label className="text-sm font-medium text-foreground">Entity</label>
-              <Select
-                onValueChange={(value) =>
-                  handleFilterChange('entityType', value === ALL_OPTION ? undefined : value)
-                }
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder="All entities" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_OPTION}>All entities</SelectItem>
-                  {isLoadingFilters ? (
-                    <SelectItem value="loading" disabled>
-                      Loading...
-                    </SelectItem>
-                  ) : (
-                    filterOptions?.entityTypes?.map((entity) => (
-                      <SelectItem key={entity} value={entity}>
-                        {entity}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* User */}
-            <div>
-              <label className="text-sm font-medium text-foreground">User</label>
-              <Select
-                onValueChange={(value) =>
-                  handleFilterChange('userId', value === ALL_OPTION ? undefined : value)
-                }
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder="All users" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL_OPTION}>All users</SelectItem>
-                  {isLoadingFilters ? (
-                    <SelectItem value="loading" disabled>
-                      Loading...
-                    </SelectItem>
-                  ) : (
-                    filterOptions?.userIds?.map((user) => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.name || user.email}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Sort */}
-            <div>
-              <label className="text-sm font-medium text-foreground">Sort</label>
-              <Select
-                defaultValue="created_at-desc"
-                onValueChange={(value) => {
-                  const [sortBy, sortOrder] = value.split('-');
-                  handleFilterChange('sortBy', sortBy);
-                  handleFilterChange('sortOrder', sortOrder);
-                }}
-              >
-                <SelectTrigger className="mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="created_at-desc">Newest First</SelectItem>
-                  <SelectItem value="created_at-asc">Oldest First</SelectItem>
-                  <SelectItem value="action_type-asc">Action (A-Z)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Date Range */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-            <div>
-              <label className="text-sm font-medium text-foreground">Start Date</label>
-              <Input
-                type="date"
-                value={startDate}
-                onChange={(e) => handleDateRangeChange(e.target.value, endDate)}
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-foreground">End Date</label>
-              <Input
-                type="date"
-                value={endDate}
-                onChange={(e) => handleDateRangeChange(startDate, e.target.value)}
-                className="mt-1"
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Results Summary */}
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <div>
-          {isLoading ? (
-            <Skeleton className="h-4 w-40" />
-          ) : (
-            <span>
-              Showing <span className="font-medium">{data?.logs.length ?? 0}</span> of{' '}
-              <span className="font-medium">{data?.total ?? 0}</span> entries
-            </span>
+          </h2>
+          {isFiltered && (
+            <Button variant="ghost" size="sm" onClick={() => handleDateRangeChange('', '')}>
+              Clear all
+            </Button>
           )}
         </div>
-        {error && (
-          <div className="text-destructive flex items-center gap-2">
-            <AlertCircle className="h-4 w-4" />
-            Failed to load logs
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-search">Search</Label>
+            <Input
+              id="audit-search"
+              type="search"
+              placeholder="Action or entity"
+              value={filters.searchQuery ?? ''}
+              onChange={(e) => handleFilterChange('searchQuery', e.target.value)}
+            />
           </div>
-        )}
-      </div>
+          {selectFilter(
+            'actionType',
+            'Action',
+            'All actions',
+            codeOptions(filterOptions?.actionTypes)
+          )}
+          {selectFilter(
+            'entityType',
+            'Entity',
+            'All entities',
+            codeOptions(filterOptions?.entityTypes)
+          )}
+          {selectFilter(
+            'userId',
+            'User',
+            'All users',
+            (filterOptions?.userIds ?? []).map((user) => ({
+              value: user.id,
+              label: user.name || user.email,
+            }))
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-start">From</Label>
+            <Input
+              id="audit-start"
+              type="date"
+              value={startDate}
+              onChange={(e) => handleDateRangeChange(e.target.value, endDate)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-end">To</Label>
+            <Input
+              id="audit-end"
+              type="date"
+              value={endDate}
+              onChange={(e) => handleDateRangeChange(startDate, e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="audit-sort">Order</Label>
+            <Select
+              value={`${filters.sortBy}-${filters.sortOrder}`}
+              onValueChange={(value) => {
+                const [sortBy, sortOrder] = value.split('-');
+                handleFilterChange('sortBy', sortBy);
+                handleFilterChange('sortOrder', sortOrder);
+              }}
+            >
+              <SelectTrigger id="audit-sort">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="created_at-desc">Newest first</SelectItem>
+                <SelectItem value="created_at-asc">Oldest first</SelectItem>
+                <SelectItem value="action_type-asc">Action, A to Z</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </section>
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted hover:bg-muted">
-                  <TableHead className="w-36">Timestamp</TableHead>
-                  <TableHead>User</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead>Details</TableHead>
-                  {showUserAgent && <TableHead>IP Address</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  Array.from({ length: 10 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell colSpan={6} className="p-4">
-                        <Skeleton className="h-4 w-full" />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                ) : currentPageData.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No audit logs found
+      {error ? (
+        <DataError resource="the audit log" onRetry={() => void refetch()} />
+      ) : (
+        <div className="surface overflow-hidden">
+          <Table scrollLabel="Audit log" className={STACKED_ON_PHONE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Timestamp</TableHead>
+                <TableHead>User</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Entity</TableHead>
+                <TableHead>Details</TableHead>
+                {showUserAgent && <TableHead>IP address</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 10 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={6}>
+                      <Skeleton className="h-5 w-full" />
                     </TableCell>
                   </TableRow>
-                ) : (
-                  currentPageData.map((log) => (
-                    <TableRow key={log.id} className="hover:bg-muted">
-                      <TableCell className="text-xs font-mono text-muted-foreground whitespace-nowrap">
-                        {format(new Date(log.created_at), 'MMM dd, yyyy HH:mm:ss')}
+                ))
+              ) : logs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground md:py-8">
+                    {isFiltered ? 'No entries match these choices' : 'No audit entries yet'}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                logs.map((log) => {
+                  const name = [log.user?.first_name, log.user?.last_name]
+                    .filter(Boolean)
+                    .join(' ');
+                  const details = detailsText(log.details);
+                  return (
+                    <TableRow key={log.id}>
+                      <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                        {format(new Date(log.created_at), 'd MMM yyyy, HH:mm:ss')}
                       </TableCell>
-                      <TableCell>
-                        <div className="text-sm font-medium">
-                          {log.user?.first_name} {log.user?.last_name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">{log.user?.email}</div>
+                      <TableCell className="[overflow-wrap:anywhere]">
+                        <p className="font-medium">{name || 'Name not on record'}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {log.user?.email ?? log.user_id}
+                        </p>
                       </TableCell>
+                      <TableCell>{codeToWords(log.action_type)}</TableCell>
                       <TableCell>
-                        <Badge className={getActionColor(log.action_type)}>{log.action_type}</Badge>
+                        {log.entity_type && codeToWords(log.entity_type)}
+                        {log.entity_id && (
+                          <span
+                            className="identifier block text-xs text-muted-foreground"
+                            title={log.entity_id}
+                          >
+                            {log.entity_id.substring(0, 8)}
+                          </span>
+                        )}
                       </TableCell>
-                      <TableCell>
-                        <div className="text-sm">
-                          <span className="font-medium">{log.entity_type}</span>
-                          {log.entity_id && (
-                            <div className="text-xs text-muted-foreground font-mono">
-                              {log.entity_id.substring(0, 8)}...
-                            </div>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-xs max-w-xs truncate text-muted-foreground">
-                          {JSON.stringify(log.details).substring(0, 100)}
-                        </div>
+                      <TableCell className="max-w-xs text-xs text-muted-foreground">
+                        <span className="line-clamp-2 [overflow-wrap:anywhere]" title={details}>
+                          {details || '—'}
+                        </span>
                       </TableCell>
                       {showUserAgent && (
-                        <TableCell className="text-xs text-muted-foreground font-mono">
+                        <TableCell className="identifier text-xs text-muted-foreground">
                           {log.ip_address}
                         </TableCell>
                       )}
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
-      {/* Pagination */}
       {data && data.pageCount > 1 && (
-        <div className="flex justify-center">
+        <>
           <Pagination
             currentPage={page - 1}
             totalPages={data.pageCount}
@@ -514,17 +415,9 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
             pageSize={pageSize}
             totalCount={data.total}
           />
-        </div>
+          <p className="text-sm text-muted-foreground">The export holds this page only.</p>
+        </>
       )}
-
-      {/* Footer Summary */}
-      <div className="text-xs text-muted-foreground text-center">
-        {data && (
-          <p>
-            Page {data.currentPage} of {data.pageCount} • {data.total} total entries
-          </p>
-        )}
-      </div>
     </div>
   );
 }

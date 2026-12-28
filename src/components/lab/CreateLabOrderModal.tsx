@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Loader2, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -39,14 +39,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCreateLabOrder } from '@/hooks/useLabOrders';
 import { usePatients, useSearchPatients } from '@/lib/hooks/patients';
@@ -175,120 +169,117 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>New Lab Order</DialogTitle>
-            <DialogDescription>Create a manual lab order for a patient.</DialogDescription>
+            <DialogTitle>New lab order</DialogTitle>
+            <DialogDescription>
+              For a test that was not ordered from a consultation.
+            </DialogDescription>
           </DialogHeader>
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-              {/* Patient selection */}
               <div className="space-y-2">
-                <FormLabel>Patient *</FormLabel>
                 {selectedPatient ? (
-                  <div className="flex items-center justify-between p-3 bg-muted rounded-md">
-                    <div>
-                      <p className="font-medium">{selectedPatient.name}</p>
-                      <p className="text-sm text-muted-foreground">MRN: {selectedPatient.mrn}</p>
+                  <>
+                    <p className="text-sm font-medium">Patient *</p>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted px-4 py-3 text-sm">
+                      <div className="min-w-0">
+                        <p className="break-words font-medium">{selectedPatient.name}</p>
+                        <p className="identifier text-muted-foreground">{selectedPatient.mrn}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label="Change patient"
+                        onClick={() => {
+                          setSelectedPatient(null);
+                          setPatientError(false);
+                        }}
+                      >
+                        Change
+                      </Button>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedPatient(null);
-                        setPatientError(false);
-                      }}
-                    >
-                      Change
-                    </Button>
-                  </div>
+                  </>
                 ) : (
-                  <div className="space-y-2">
+                  <>
+                    <Label htmlFor="lab-order-patient">Patient *</Label>
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                        aria-hidden="true"
+                      />
                       <Input
-                        placeholder="Search patient by name or MRN…"
-                        className={cn('pl-9', patientError && 'border-destructive')}
+                        id="lab-order-patient"
+                        type="search"
+                        autoComplete="off"
+                        placeholder="Name or MRN"
+                        className="pl-9"
                         value={patientSearch}
                         onChange={(e) => setPatientSearch(e.target.value)}
+                        aria-invalid={patientError}
+                        aria-describedby={patientError ? 'lab-order-patient-error' : undefined}
                       />
                     </div>
-                    <div
-                      className={cn(
-                        'border rounded-md max-h-40 overflow-auto',
-                        patientError && 'border-destructive'
-                      )}
-                    >
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>MRN</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {patientsLoading ? (
-                            <TableRow>
-                              <TableCell colSpan={2} className="text-center py-4">
-                                <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-                              </TableCell>
-                            </TableRow>
-                          ) : filteredPatients.length === 0 ? (
-                            <TableRow>
-                              <TableCell
-                                colSpan={2}
-                                className="text-center py-4 text-muted-foreground"
-                              >
-                                {patientSearch ? 'No patients found' : 'No patients available'}
-                              </TableCell>
-                            </TableRow>
-                          ) : (
-                            filteredPatients.slice(0, 8).map((patient) => (
-                              <TableRow
-                                key={patient.id}
-                                className="cursor-pointer hover:bg-muted/50"
-                                onClick={() => handlePatientSelect(patient)}
-                              >
-                                <TableCell>
-                                  {patient.first_name} {patient.last_name}
-                                </TableCell>
-                                <TableCell className="text-muted-foreground">
-                                  {patient.mrn}
-                                </TableCell>
-                              </TableRow>
-                            ))
-                          )}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </div>
-                )}
-                {patientError && (
-                  <p className="text-sm text-destructive">
-                    Please select a patient before submitting.
-                  </p>
+                    {patientError && (
+                      <p id="lab-order-patient-error" className="text-sm text-destructive">
+                        Select a patient before submitting.
+                      </p>
+                    )}
+                    {patientsLoading ? (
+                      <div role="status" aria-label="Loading patients" className="space-y-2 py-2">
+                        <Skeleton className="h-9 w-full" />
+                        <Skeleton className="h-9 w-full" />
+                      </div>
+                    ) : filteredPatients.length === 0 ? (
+                      <p className="py-4 text-center text-sm text-muted-foreground">
+                        {patientSearch
+                          ? `No patient matches "${patientSearch}"`
+                          : 'No patients yet'}
+                      </p>
+                    ) : (
+                      <ul
+                        aria-label="Patients"
+                        className="max-h-48 divide-y overflow-y-auto rounded-lg border"
+                      >
+                        {filteredPatients.slice(0, 8).map((patient) => (
+                          <li key={patient.id}>
+                            <button
+                              type="button"
+                              onClick={() => handlePatientSelect(patient)}
+                              className="flex w-full flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left text-sm transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2"
+                            >
+                              <span className="font-medium">
+                                {patient.first_name} {patient.last_name}
+                              </span>
+                              <span className="identifier text-muted-foreground">
+                                {patient.mrn}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
                 )}
               </div>
 
-              {/* Test name */}
               <FormField
                 control={form.control}
                 name="test_name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Test Name *</FormLabel>
+                    <FormLabel>Test name *</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Complete Blood Count" {...field} />
+                      <Input placeholder="Complete blood count" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              <div className="grid grid-cols-2 gap-4">
-                {/* Test category */}
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="test_category"
@@ -298,7 +289,7 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select category" />
+                            <SelectValue placeholder="Choose a category" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -314,7 +305,6 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                   )}
                 />
 
-                {/* Priority */}
                 <FormField
                   control={form.control}
                   name="priority"
@@ -324,7 +314,7 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select priority" />
+                            <SelectValue placeholder="Choose a priority" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -340,18 +330,17 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                {/* Sample type */}
+              <div className="grid gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="sample_type"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Sample Type</FormLabel>
+                      <FormLabel>Sample type</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select type" />
+                            <SelectValue placeholder="Choose a type" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -367,15 +356,14 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                   )}
                 />
 
-                {/* Test code */}
                 <FormField
                   control={form.control}
                   name="test_code"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Test Code</FormLabel>
+                      <FormLabel>Test code</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. CBC-001" {...field} />
+                        <Input placeholder="CBC-001" className="font-mono" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -383,27 +371,14 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-12 px-6"
-                  onClick={() => handleOpenChange(false)}
-                  aria-label="Cancel lab order creation"
-                >
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={createOrder.isPending}
-                  size="lg"
-                  className="h-12 px-6"
-                >
-                  {createOrder.isPending && <Loader2 className="h-5 w-5 animate-spin" />}
-                  Create Lab Order
+                <Button type="submit" loading={createOrder.isPending}>
+                  Create lab order
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           </Form>
         </DialogContent>
@@ -412,10 +387,9 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
       <AlertDialog open={showDiscardConfirm} onOpenChange={setShowDiscardConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogTitle>Discard this lab order?</AlertDialogTitle>
             <AlertDialogDescription>
-              You have unsaved information in this form. If you close now, your changes will be
-              lost.
+              It has not been created yet. What you entered will be lost.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -424,7 +398,7 @@ export function CreateLabOrderModal({ open, onOpenChange }: CreateLabOrderModalP
               onClick={resetAndClose}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Discard &amp; close
+              Discard order
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

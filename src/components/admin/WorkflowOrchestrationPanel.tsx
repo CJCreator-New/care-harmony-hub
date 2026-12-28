@@ -1,40 +1,22 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  GitBranch,
-  Play,
-  Settings2,
-  Bell,
-  Plus,
-  Trash2,
-  Save,
-  RefreshCcw,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  ArrowRight,
-  Database,
-  UserCheck,
-  Zap,
-  Layers,
-  Activity,
-  Loader2,
-} from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardFooter,
-} from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+import { AlertTriangle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -43,7 +25,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 
 interface WorkflowRule {
   id: string;
@@ -58,19 +39,19 @@ interface WorkflowRule {
 }
 
 const triggers = [
-  { id: 'patient_checkin', name: 'Patient Check-in', icon: UserCheck },
-  { id: 'consultation_complete', name: 'Consultation Complete', icon: CheckCircle2 },
-  { id: 'prescription_created', name: 'Prescription Created', icon: Zap },
-  { id: 'lab_result_ready', name: 'Lab Result Ready', icon: Activity },
-  { id: 'appointment_scheduled', name: 'Appointment Scheduled', icon: Clock },
+  { id: 'patient_checkin', name: 'Patient check-in' },
+  { id: 'consultation_complete', name: 'Consultation complete' },
+  { id: 'prescription_created', name: 'Prescription created' },
+  { id: 'lab_result_ready', name: 'Lab result ready' },
+  { id: 'appointment_scheduled', name: 'Appointment scheduled' },
 ];
 
 const actions = [
-  { id: 'send_notification', name: 'Send In-App Notification' },
-  { id: 'trigger_edge_function', name: 'Trigger Edge Function' },
-  { id: 'update_patient_status', name: 'Update Patient Status' },
-  { id: 'assign_task', name: 'Assign Task' },
-  { id: 'log_audit_event', name: 'Log Audit Event' },
+  { id: 'send_notification', name: 'Send in-app notification' },
+  { id: 'trigger_edge_function', name: 'Trigger edge function' },
+  { id: 'update_patient_status', name: 'Update patient status' },
+  { id: 'assign_task', name: 'Assign task' },
+  { id: 'log_audit_event', name: 'Log audit event' },
 ];
 
 export function WorkflowOrchestrationPanel() {
@@ -126,7 +107,7 @@ export function WorkflowOrchestrationPanel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workflow-rules'] });
-      toast.success('Workflow rule created');
+      toast.info('This is an example. The rule was not saved.');
       setIsCreating(false);
       setNameError(false);
     },
@@ -141,236 +122,153 @@ export function WorkflowOrchestrationPanel() {
       queryClient.setQueryData(['workflow-rules', hospitalId], (old: WorkflowRule[] = []) =>
         old.map((r) => (r.id === data.id ? { ...r, is_active: data.status } : r))
       );
-      toast.success(data.status ? 'Rule activated' : 'Rule deactivated');
+      toast.info('This is an example. The change was not saved.');
     },
   });
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  const nameOf = (list: { id: string; name: string }[], id: string) =>
+    list.find((item) => item.id === id)?.name;
+  const closeForm = () => {
+    setIsCreating(false);
+    setNameError(false);
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-muted/30 p-4 rounded-xl border border-border/50">
-        <div>
-          <h2 className="text-xl font-bold tracking-tight">Workflow Automation Engine</h2>
-          <p className="text-sm text-muted-foreground font-medium">
-            Define smart triggers and automated actions to streamline hospital operations.
-          </p>
-        </div>
-        <Button
-          onClick={() => setIsCreating(true)}
-          className="bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20"
-        >
-          <Plus className="h-4 w-4" />
-          Create New Rule
-        </Button>
-      </div>
+    <div className="space-y-4">
+      {/* The rules below are written in this file. Nothing reads them, so the page must say so. */}
+      <Alert variant="warning">
+        <AlertTriangle aria-hidden="true" />
+        <AlertTitle>Example only. These rules do not run.</AlertTitle>
+        <AlertDescription>
+          Automation is not connected yet. No one is notified and no critical result is escalated by
+          this page, and changes here are not saved.
+        </AlertDescription>
+      </Alert>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          {rules.map((rule) => (
-            <Card
-              key={rule.id}
-              className={cn(
-                'group overflow-hidden transition-all duration-300 hover:shadow-md border-border/50',
-                !rule.is_active && 'opacity-75 bg-muted/20'
-              )}
-            >
-              <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0 bg-muted/10">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      'p-2 rounded-lg transition-colors',
-                      rule.is_active
-                        ? 'bg-primary/10 text-primary'
-                        : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    <GitBranch className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base font-bold">{rule.name}</CardTitle>
-                    <CardDescription className="text-xs font-medium uppercase tracking-tighter opacity-70">
-                      ID: {rule.id} • {rule.is_active ? 'Active' : 'Paused'}
-                    </CardDescription>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
-                      Status
-                    </span>
-                    <Switch
-                      checked={rule.is_active}
-                      onCheckedChange={(checked) =>
-                        toggleRuleMutation.mutate({ id: rule.id, status: checked })
-                      }
-                    />
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-4 pb-4">
-                <p className="text-sm font-medium text-foreground/80 mb-4">{rule.description}</p>
-                <div className="flex items-center gap-4 text-xs font-bold uppercase tracking-tight">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-md border border-border/50 shadow-sm">
-                    <Zap className="h-3 w-3 text-warning" />
-                    <span>Trigger: {triggers.find((t) => t.id === rule.trigger)?.name}</span>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-muted-foreground/50" />
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 bg-background rounded-md border border-border/50 shadow-sm">
-                    <Play className="h-3 w-3 text-success" />
-                    <span>Action: {actions.find((a) => a.id === rule.action)?.name}</span>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="bg-muted/5 border-t py-2 px-4 flex justify-between items-center">
-                <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase">
-                  <Clock className="h-3 w-3" />
-                  Last triggered:{' '}
-                  {rule.last_triggered ? new Date(rule.last_triggered).toLocaleString() : 'Never'}
-                </div>
-                <Badge
-                  variant="outline"
-                  className="text-xs font-black uppercase tracking-widest px-1.5 py-0"
-                >
-                  <Settings2 className="h-2.5 w-2.5" />
-                  Manage Conditions
-                </Badge>
-              </CardFooter>
-            </Card>
-          ))}
+      <section className="surface min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+          <h2 className="text-base font-semibold">Automation rules</h2>
+          <Button variant="outline" size="sm" onClick={() => setIsCreating(true)}>
+            Create rule
+          </Button>
         </div>
-
-        <div className="space-y-6">
-          <Card className="border-border/50 shadow-lg bg-gradient-to-br from-primary/5 to-transparent">
-            <CardHeader className="border-b bg-primary/10">
-              <CardTitle className="text-sm font-black uppercase tracking-widest text-primary flex items-center gap-2">
-                <Layers className="h-4 w-4" />
-                Automation Health
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-bold text-muted-foreground">Total Invocations</span>
-                <span className="text-lg font-black tabular-nums">1,248</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-bold text-muted-foreground">Active Rules</span>
-                <span className="text-lg font-black tabular-nums text-primary">
-                  {rules.filter((r) => r.is_active).length}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-sm font-bold text-muted-foreground">Error Rate</span>
-                <span className="text-lg font-black tabular-nums text-success">0.02%</span>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {isCreating && (
-        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <Card className="w-full max-w-xl shadow-2xl border-primary/20 animate-in zoom-in-95 duration-200">
-            <CardHeader className="bg-muted/30">
-              <CardTitle className="text-lg font-bold">New Automation Rule</CardTitle>
-              <CardDescription>
-                Configure common triggers and corresponding actions.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
-                  Rule Name
-                </label>
-                <Input
-                  placeholder="e.g. Critical Lab Alert"
-                  value={newRule.name}
-                  onChange={(e) => {
-                    setNewRule({ ...newRule, name: e.target.value });
-                    setNameError(false);
-                  }}
-                  className={`font-medium ${nameError ? 'border-destructive' : ''}`}
+        {isLoading ? (
+          <div className="space-y-3 p-4" role="status" aria-label="Loading automation rules">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : (
+          <ul className="divide-y">
+            {rules.map((rule) => (
+              <li key={rule.id} className="flex items-start justify-between gap-4 p-4">
+                <div className="min-w-0 space-y-1 text-sm">
+                  <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    {rule.name}
+                    <Badge variant="outline">Example</Badge>
+                  </h3>
+                  <p>{rule.description}</p>
+                  <p className="text-muted-foreground">
+                    When: {nameOf(triggers, rule.trigger)}. Then: {nameOf(actions, rule.action)}.
+                  </p>
+                </div>
+                <Switch
+                  aria-label={`${rule.name}, example rule`}
+                  checked={rule.is_active}
+                  onCheckedChange={(checked) =>
+                    toggleRuleMutation.mutate({ id: rule.id, status: checked })
+                  }
                 />
-                {nameError && <p className="text-xs text-destructive">Rule name is required.</p>}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
-                    Trigger
-                  </label>
-                  <Select
-                    value={newRule.trigger}
-                    onValueChange={(v) => setNewRule({ ...newRule, trigger: v })}
-                  >
-                    <SelectTrigger className="font-medium">
-                      <SelectValue placeholder="Select Trigger" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {triggers.map((t) => (
-                        <SelectItem key={t.id} value={t.id} className="font-medium">
-                          {t.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase text-muted-foreground tracking-widest">
-                    Action
-                  </label>
-                  <Select
-                    value={newRule.action}
-                    onValueChange={(v) => setNewRule({ ...newRule, action: v })}
-                  >
-                    <SelectTrigger className="font-medium">
-                      <SelectValue placeholder="Select Action" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {actions.map((a) => (
-                        <SelectItem key={a.id} value={a.id} className="font-medium">
-                          {a.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </CardContent>
-            <CardFooter className="flex justify-end gap-3 bg-muted/30">
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setIsCreating(false);
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Dialog open={isCreating} onOpenChange={(open) => !open && closeForm()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New automation rule</DialogTitle>
+            <DialogDescription>
+              Example only. The rule is not saved and does not run.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="rule-name">Rule name (required)</Label>
+              <Input
+                id="rule-name"
+                value={newRule.name}
+                onChange={(e) => {
+                  setNewRule({ ...newRule, name: e.target.value });
                   setNameError(false);
                 }}
-                className="font-bold"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
-                  if (!newRule.name?.trim()) {
-                    setNameError(true);
-                    return;
-                  }
-                  createRuleMutation.mutate(newRule);
-                }}
-                disabled={createRuleMutation.isPending}
-                className="font-bold bg-primary px-8"
-              >
-                <Save className="h-4 w-4" />
-                Create Rule
-              </Button>
-            </CardFooter>
-          </Card>
-        </div>
-      )}
+                aria-invalid={nameError}
+                aria-describedby={nameError ? 'rule-name-error' : undefined}
+              />
+              {nameError && (
+                <p id="rule-name-error" className="text-sm text-destructive">
+                  Rule name is required.
+                </p>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="rule-trigger">When</Label>
+                <Select
+                  value={newRule.trigger}
+                  onValueChange={(v) => setNewRule({ ...newRule, trigger: v })}
+                >
+                  <SelectTrigger id="rule-trigger">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {triggers.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="rule-action">Then</Label>
+                <Select
+                  value={newRule.action}
+                  onValueChange={(v) => setNewRule({ ...newRule, action: v })}
+                >
+                  <SelectTrigger id="rule-action">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {actions.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeForm}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (!newRule.name?.trim()) {
+                  setNameError(true);
+                  return;
+                }
+                createRuleMutation.mutate(newRule);
+              }}
+              loading={createRuleMutation.isPending}
+            >
+              Create rule
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

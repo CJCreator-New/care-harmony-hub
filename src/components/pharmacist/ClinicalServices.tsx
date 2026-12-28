@@ -1,57 +1,146 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { format } from 'date-fns';
+import { ClipboardCheck, TriangleAlert } from 'lucide-react';
+
+import { DataError, displayStat } from '@/components/common/DataStatus';
+import { useQueryFailed } from '@/components/lab/useQueryFailed';
+import { PrescriptionItemLines } from '@/components/pharmacy/PrescriptionSummary';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { SkeletonList } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuth } from '@/contexts/AuthContext';
 import { useClinicalPharmacy } from '@/hooks/useClinicalPharmacy';
 import { useDrugUtilizationReview } from '@/hooks/useDrugUtilizationReview';
 import { formatCurrency } from '@/lib/currency';
-import {
-  Stethoscope,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  FileText,
-  TrendingUp,
-  Users,
-  Pill,
-  Target,
-  Activity,
-} from 'lucide-react';
-import { format } from 'date-fns';
 
-interface ClinicalServicesProps {
-  className?: string;
+const SEVERITY: Record<string, { label: string; variant: BadgeProps['variant']; rank: number }> = {
+  critical: { label: 'Critical', variant: 'destructive', rank: 0 },
+  high: { label: 'High severity', variant: 'destructive', rank: 1 },
+  medium: { label: 'Medium severity', variant: 'warning', rank: 2 },
+  low: { label: 'Low severity', variant: 'secondary', rank: 3 },
+};
+
+const words = (value: string) => {
+  const text = value.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+const nameOf = (patient?: { first_name: string; last_name: string } | null) =>
+  patient ? `${patient.first_name} ${patient.last_name}` : 'Name not recorded';
+
+/** Open and most severe first. The rest keep the order they arrived in. */
+const byNeed = <T extends { resolved: boolean; severity: string }>(rows: readonly T[]) =>
+  [...rows].sort(
+    (a, b) =>
+      Number(a.resolved) - Number(b.resolved) ||
+      (SEVERITY[a.severity]?.rank ?? 4) - (SEVERITY[b.severity]?.rank ?? 4)
+  );
+
+function ServiceList({
+  resource,
+  queryKey,
+  rows,
+  emptyTitle,
+  emptyDescription,
+}: {
+  resource: string;
+  queryKey: string;
+  rows: React.ReactNode[] | undefined;
+  emptyTitle: string;
+  emptyDescription: string;
+}) {
+  const { profile } = useAuth();
+  const { failed, retry } = useQueryFailed([queryKey, profile?.hospital_id]);
+  if (failed) return <DataError resource={resource} onRetry={retry} />;
+  if (!rows)
+    return (
+      <div role="status" aria-label={`Loading ${resource}`}>
+        <SkeletonList items={5} />
+      </div>
+    );
+  if (!rows.length)
+    return (
+      <div className="surface">
+        <EmptyState icon={ClipboardCheck} title={emptyTitle} description={emptyDescription} />
+      </div>
+    );
+  return <ul className="surface divide-y text-sm">{rows}</ul>;
 }
 
-export function ClinicalServices({ className }: ClinicalServicesProps) {
-  const [activeTab, setActiveTab] = useState('interventions');
-  const [selectedIntervention, setSelectedIntervention] = useState<string | null>(null);
+function PatientAndDrug({ patient, prescription }: { patient: any; prescription: any }) {
+  const items = prescription?.items?.length
+    ? prescription.items
+    : prescription?.medication_name
+      ? [prescription]
+      : [];
+  return (
+    <div className="min-w-0 flex-1 basis-52">
+      <p className="break-words font-medium">{nameOf(patient)}</p>
+      <PrescriptionItemLines items={items} />
+    </div>
+  );
+}
+
+/** One row for an intervention or a drug utilisation finding. */
+function FindingRow({
+  row,
+  type,
+  onResolve,
+  disabled,
+}: {
+  row: any;
+  type: string;
+  onResolve: () => void;
+  disabled: boolean;
+}) {
+  const severity = SEVERITY[row.severity];
+  return (
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
+      <span className="w-32">
+        <Badge variant={severity?.variant ?? 'outline'}>{severity?.label ?? row.severity}</Badge>
+      </span>
+      <PatientAndDrug patient={row.patients} prescription={row.prescriptions} />
+      <div className="min-w-0 flex-1 basis-64 break-words">
+        <p className="font-medium">{type}</p>
+        {row.description && <p>{row.description}</p>}
+        {row.recommendation && (
+          <p className="text-muted-foreground">Recommendation: {row.recommendation}</p>
+        )}
+        <p className="text-muted-foreground">{format(new Date(row.created_at), 'd MMM yyyy')}</p>
+      </div>
+      <div className="flex w-full sm:w-28 sm:justify-end">
+        {row.resolved ? (
+          <Badge variant="success">Resolved</Badge>
+        ) : (
+          <Button variant="outline" size="sm" onClick={onResolve} disabled={disabled}>
+            Resolve
+            <span className="sr-only">
+              {' '}
+              {type} for {nameOf(row.patients)}
+            </span>
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function ClinicalServices() {
+  const { profile } = useAuth();
+  const [interventionToResolve, setInterventionToResolve] = useState<any>(null);
   const [resolutionNotes, setResolutionNotes] = useState('');
 
   const {
@@ -59,421 +148,229 @@ export function ClinicalServices({ className }: ClinicalServicesProps) {
     therapyReviews,
     pendingReviews,
     clinicalStats,
-    interventionsLoading,
+    statsLoading,
     resolveIntervention,
     resolvingIntervention,
   } = useClinicalPharmacy();
 
   const {
     durFindings,
-    unresolvedFindings,
     durStats,
+    statsLoading: durStatsLoading,
     runDURAnalysis,
     resolveDURFinding,
     runningAnalysis,
     resolvingFinding,
   } = useDrugUtilizationReview();
+  const { failed: statsFailed } = useQueryFailed(['clinical-pharmacy-stats', profile?.hospital_id]);
+  const { failed: pendingFailed } = useQueryFailed([
+    'pending-clinical-reviews',
+    profile?.hospital_id,
+  ]);
+  const { failed: durStatsFailed } = useQueryFailed(['dur-statistics', profile?.hospital_id]);
 
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case 'critical':
-        return 'destructive';
-      case 'high':
-        return 'destructive';
-      case 'medium':
-        return 'secondary';
-      case 'low':
-        return 'outline';
-      default:
-        return 'outline';
-    }
-  };
-
-  const getSeverityIcon = (severity: string) => {
-    switch (severity) {
-      case 'critical':
-      case 'high':
-        return <AlertTriangle className="h-4 w-4 text-destructive" />;
-      case 'medium':
-        return <Clock className="h-4 w-4 text-warning" />;
-      case 'low':
-        return <CheckCircle2 className="h-4 w-4 text-success" />;
-      default:
-        return <CheckCircle2 className="h-4 w-4 text-success" />;
-    }
-  };
-
-  const handleResolveIntervention = (id: string) => {
-    resolveIntervention({ id, notes: resolutionNotes });
-    setSelectedIntervention(null);
+  const closeResolve = () => {
+    setInterventionToResolve(null);
     setResolutionNotes('');
   };
-
-  const handleResolveDURFinding = (id: string) => {
-    resolveDURFinding({ id });
-  };
-
-  const handleRunDURAnalysis = (prescriptionId: string) => {
-    runDURAnalysis(prescriptionId);
-  };
-
-  const getMedicationSummary = (prescription: any) => {
-    if (!prescription) return 'Medication pending review';
-    const firstItem = Array.isArray(prescription.items) ? prescription.items[0] : null;
-    const medicationName = prescription.medication_name || firstItem?.medication_name;
-    const dosage = prescription.dosage || firstItem?.dosage;
-    return [medicationName, dosage].filter(Boolean).join(' ') || 'Medication pending review';
-  };
+  const clinicalStat = (value: number | undefined) =>
+    displayStat({ isLoading: statsLoading, isError: statsFailed, value: value ?? 0 });
+  const durStat = (value: number | undefined) =>
+    displayStat({ isLoading: durStatsLoading, isError: durStatsFailed, value: value ?? 0 });
 
   return (
-    <div className={className}>
-      {/* Clinical Pharmacy Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Interventions</CardTitle>
-            <Stethoscope className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{clinicalStats?.total_interventions || 0}</div>
-            <p className="text-xs text-muted-foreground">This month</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Therapy Reviews</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{clinicalStats?.therapy_reviews || 0}</div>
-            <p className="text-xs text-muted-foreground">Completed this month</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">DUR Findings</CardTitle>
-            <Target className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{durStats?.total_findings || 0}</div>
-            <p className="text-xs text-muted-foreground">
-              {durStats?.unresolved_findings || 0} unresolved
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Cost Savings</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(durStats?.cost_savings || 0)}</div>
-            <p className="text-xs text-muted-foreground">This month</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Main Content Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="interventions">Clinical Interventions</TabsTrigger>
-          <TabsTrigger value="reviews">Therapy Reviews</TabsTrigger>
-          <TabsTrigger value="dur">Drug Utilization</TabsTrigger>
-          <TabsTrigger value="pending">Pending Reviews</TabsTrigger>
+    <div className="space-y-6">
+      <Tabs defaultValue="pending" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="pending">Pending reviews</TabsTrigger>
+          <TabsTrigger value="interventions">Interventions</TabsTrigger>
+          <TabsTrigger value="dur">Drug utilisation</TabsTrigger>
+          <TabsTrigger value="reviews">Therapy reviews</TabsTrigger>
         </TabsList>
 
-        {/* Clinical Interventions Tab */}
-        <TabsContent value="interventions" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Stethoscope className="h-5 w-5" />
-                Clinical Interventions
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {interventionsLoading ? (
-                <div className="text-center py-4">Loading interventions...</div>
-              ) : interventions?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">
-                  No clinical interventions found
+        <TabsContent value="pending">
+          <ServiceList
+            resource="pending reviews"
+            queryKey="pending-clinical-reviews"
+            emptyTitle="No pending reviews"
+            emptyDescription="Prescriptions that still need a drug utilisation review (DUR) show here."
+            rows={pendingReviews?.map((review) => (
+              <li key={review.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
+                <PatientAndDrug patient={review.patients} prescription={review} />
+                <div className="flex min-w-0 flex-1 basis-44 flex-wrap gap-1">
+                  {review.patients?.allergies?.length > 0 && (
+                    <Badge variant="destructive">
+                      <TriangleAlert aria-hidden="true" />
+                      Allergies: {review.patients.allergies.join(', ')}
+                    </Badge>
+                  )}
                 </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Medication</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Severity</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {interventions?.map((intervention) => (
-                      <TableRow key={intervention.id}>
-                        <TableCell>
-                          {intervention.patients?.first_name} {intervention.patients?.last_name}
-                        </TableCell>
-                        <TableCell>{getMedicationSummary(intervention.prescriptions)}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">
-                            {intervention.intervention_type.replace('_', ' ')}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={getSeverityColor(intervention.severity)}>
-                            {getSeverityIcon(intervention.severity)}
-                            <span className="ml-1">{intervention.severity}</span>
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={intervention.resolved ? 'default' : 'secondary'}>
-                            {intervention.resolved ? 'Resolved' : 'Pending'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {format(new Date(intervention.created_at), 'MMM dd, yyyy')}
-                        </TableCell>
-                        <TableCell>
-                          {!intervention.resolved && (
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setSelectedIntervention(intervention.id)}
-                                >
-                                  Resolve
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent>
-                                <DialogHeader>
-                                  <DialogTitle>Resolve Clinical Intervention</DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-4">
-                                  <div>
-                                    <Label htmlFor="notes">Resolution Notes</Label>
-                                    <Textarea
-                                      id="notes"
-                                      placeholder="Describe the resolution..."
-                                      value={resolutionNotes}
-                                      onChange={(e) => setResolutionNotes(e.target.value)}
-                                    />
-                                  </div>
-                                  <Button
-                                    onClick={() => handleResolveIntervention(intervention.id)}
-                                    disabled={resolvingIntervention}
-                                    className="w-full"
-                                  >
-                                    {resolvingIntervention ? 'Resolving...' : 'Mark as Resolved'}
-                                  </Button>
-                                </div>
-                              </DialogContent>
-                            </Dialog>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Therapy Reviews Tab */}
-        <TabsContent value="reviews" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                Medication Therapy Reviews
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {therapyReviews?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">
-                  No therapy reviews found
+                <Badge variant="secondary">{words(review.status)}</Badge>
+                <div className="flex w-full sm:w-28 sm:justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => runDURAnalysis(review.id)}
+                    disabled={runningAnalysis}
+                  >
+                    Run DUR
+                    <span className="sr-only">
+                      {' '}
+                      for {nameOf(review.patients)}, {review.medication_name}
+                    </span>
+                  </Button>
                 </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Review Type</TableHead>
-                      <TableHead>Assessments</TableHead>
-                      <TableHead>Recommendations</TableHead>
-                      <TableHead>Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {therapyReviews?.map((review) => (
-                      <TableRow key={review.id}>
-                        <TableCell>
-                          {review.patients?.first_name} {review.patients?.last_name}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{review.review_type}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex gap-1">
-                            {review.effectiveness_evaluated && (
-                              <Badge variant="secondary" className="text-xs">
-                                Effectiveness
-                              </Badge>
-                            )}
-                            {review.safety_assessed && (
-                              <Badge variant="secondary" className="text-xs">
-                                Safety
-                              </Badge>
-                            )}
-                            {review.adherence_evaluated && (
-                              <Badge variant="secondary" className="text-xs">
-                                Adherence
-                              </Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="text-sm">
-                            {review.recommendations?.length || 0} recommendations
-                          </span>
-                        </TableCell>
-                        <TableCell>{format(new Date(review.created_at), 'MMM dd, yyyy')}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+              </li>
+            ))}
+          />
         </TabsContent>
 
-        {/* Drug Utilization Review Tab */}
-        <TabsContent value="dur" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5" />
-                Drug Utilization Review Findings
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {durFindings?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">No DUR findings found</div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Medication</TableHead>
-                      <TableHead>Finding Type</TableHead>
-                      <TableHead>Severity</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {durFindings?.map((finding) => (
-                      <TableRow key={finding.id}>
-                        <TableCell>
-                          {finding.patients?.first_name} {finding.patients?.last_name}
-                        </TableCell>
-                        <TableCell>{getMedicationSummary(finding.prescriptions)}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{finding.finding_type.replace('_', ' ')}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={getSeverityColor(finding.severity)}>
-                            {getSeverityIcon(finding.severity)}
-                            <span className="ml-1">{finding.severity}</span>
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={finding.resolved ? 'default' : 'secondary'}>
-                            {finding.resolved ? 'Resolved' : 'Pending'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {!finding.resolved && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleResolveDURFinding(finding.id)}
-                              disabled={resolvingFinding}
-                            >
-                              {resolvingFinding ? 'Resolving...' : 'Resolve'}
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+        <TabsContent value="interventions">
+          <ServiceList
+            resource="clinical interventions"
+            queryKey="clinical-interventions"
+            emptyTitle="No clinical interventions"
+            emptyDescription="Interventions show here once a pharmacist records one."
+            rows={
+              interventions &&
+              byNeed(interventions).map((row) => (
+                <FindingRow
+                  key={row.id}
+                  row={row}
+                  type={words(row.intervention_type)}
+                  onResolve={() => setInterventionToResolve(row)}
+                  disabled={resolvingIntervention}
+                />
+              ))
+            }
+          />
         </TabsContent>
 
-        {/* Pending Reviews Tab */}
-        <TabsContent value="pending" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Clock className="h-5 w-5" />
-                Pending Clinical Reviews
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {pendingReviews?.length === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">No pending reviews</div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Medication</TableHead>
-                      <TableHead>Dosage</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {pendingReviews?.map((review) => (
-                      <TableRow key={review.id}>
-                        <TableCell>
-                          {review.patients?.first_name} {review.patients?.last_name}
-                        </TableCell>
-                        <TableCell>{review.medication_name}</TableCell>
-                        <TableCell>{review.dosage}</TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">{review.status}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleRunDURAnalysis(review.id)}
-                            disabled={runningAnalysis}
-                          >
-                            {runningAnalysis ? 'Analyzing...' : 'Run DUR'}
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+        <TabsContent value="dur">
+          <ServiceList
+            resource="drug utilisation findings"
+            queryKey="dur-findings"
+            emptyTitle="No drug utilisation findings"
+            emptyDescription="Findings show here after a review is run on a prescription."
+            rows={
+              durFindings &&
+              byNeed(durFindings).map((row) => (
+                <FindingRow
+                  key={row.id}
+                  row={row}
+                  type={words(row.finding_type)}
+                  onResolve={() => resolveDURFinding({ id: row.id })}
+                  disabled={resolvingFinding}
+                />
+              ))
+            }
+          />
+        </TabsContent>
+
+        <TabsContent value="reviews">
+          <ServiceList
+            resource="therapy reviews"
+            queryKey="medication-therapy-reviews"
+            emptyTitle="No therapy reviews"
+            emptyDescription="Completed medication therapy reviews show here."
+            rows={therapyReviews?.map((review) => (
+              <li key={review.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
+                <PatientAndDrug patient={review.patients} prescription={review.prescriptions} />
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="font-medium">{words(review.review_type)} review</p>
+                  <p className="text-muted-foreground">
+                    {format(new Date(review.created_at), 'd MMM yyyy')}
+                  </p>
+                </div>
+                <div className="min-w-0 flex-1 basis-52 break-words">
+                  <p>
+                    Assessed:{' '}
+                    {[
+                      review.effectiveness_evaluated && 'effectiveness',
+                      review.safety_assessed && 'safety',
+                      review.adherence_evaluated && 'adherence',
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || 'nothing recorded'}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {review.recommendations?.length
+                      ? `Recommendations: ${review.recommendations.join('; ')}`
+                      : 'No recommendations'}
+                  </p>
+                </div>
+              </li>
+            ))}
+          />
         </TabsContent>
       </Tabs>
+
+      {/* Below a list of unknown length: shown once the list has its height. */}
+      <StatGroup
+        aria-label="Clinical pharmacy this month"
+        hidden={!pendingReviews && !pendingFailed}
+      >
+        <Stat
+          label="Interventions"
+          value={clinicalStat(clinicalStats?.total_interventions)}
+          hint="This month"
+        />
+        <Stat
+          label="Therapy reviews"
+          value={clinicalStat(clinicalStats?.therapy_reviews)}
+          hint="This month"
+        />
+        <Stat
+          label="Drug utilisation findings"
+          value={durStat(durStats?.total_findings)}
+          hint={durStats ? `${durStats.unresolved_findings || 0} unresolved` : undefined}
+          tone={durStats?.unresolved_findings ? 'warning' : 'neutral'}
+        />
+        <Stat
+          label="Cost savings"
+          value={
+            durStatsLoading || durStatsFailed
+              ? durStat(undefined)
+              : formatCurrency(durStats?.cost_savings || 0)
+          }
+          hint="This month"
+        />
+      </StatGroup>
+
+      <Dialog open={!!interventionToResolve} onOpenChange={(open) => !open && closeResolve()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Resolve intervention</DialogTitle>
+            <DialogDescription>
+              {interventionToResolve &&
+                `${words(interventionToResolve.intervention_type)} for ${nameOf(interventionToResolve.patients)}. ${interventionToResolve.description ?? ''}`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="resolution-notes">Resolution notes</Label>
+            <Textarea
+              id="resolution-notes"
+              placeholder="What was done, and with whom"
+              value={resolutionNotes}
+              onChange={(e) => setResolutionNotes(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeResolve}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                resolveIntervention({ id: interventionToResolve.id, notes: resolutionNotes });
+                closeResolve();
+              }}
+              loading={resolvingIntervention}
+            >
+              Mark as resolved
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

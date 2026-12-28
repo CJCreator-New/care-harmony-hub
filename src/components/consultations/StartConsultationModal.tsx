@@ -7,12 +7,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { DataError } from '@/components/common/DataStatus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { SkeletonList } from '@/components/ui/skeleton';
 
-import { Users, Play, CheckCircle2, Search, Loader2, AlertTriangle } from 'lucide-react';
+import { SearchX, TriangleAlert, Users } from 'lucide-react';
 import { useDoctorQueue } from '@/hooks/useDoctorStats';
 import { useTodayAppointments } from '@/lib/hooks/appointments';
 import { useGetOrCreateConsultation } from '@/hooks/useConsultations';
@@ -43,11 +46,15 @@ interface StartConsultationModalProps {
 export function StartConsultationModal({ open, onOpenChange }: StartConsultationModalProps) {
   const navigate = useNavigate();
   const { profile, hospital } = useAuth();
-  const { data: queuePatients, isLoading: queueLoading } = useDoctorQueue();
-  const { data: appointments, isLoading: appointmentsLoading } = useTodayAppointments();
-  const { data: patientsData, isLoading: patientsLoading } = usePatients();
+  const queueQuery = useDoctorQueue();
+  const { data: queuePatients } = queueQuery;
+  const appointmentsQuery = useTodayAppointments();
+  const { data: appointments, isLoading: appointmentsLoading } = appointmentsQuery;
+  const patientsQuery = usePatients();
+  const { data: patientsData, isLoading: patientsLoading } = patientsQuery;
   const patientsList = patientsData?.patients || [];
-  const { data: patientsReady = [], isLoading: readyLoading } = usePatientsReadyForDoctor();
+  const readyQuery = usePatientsReadyForDoctor();
+  const { data: patientsReady = [], isLoading: readyLoading } = readyQuery;
   const getOrCreateConsultation = useGetOrCreateConsultation();
   const [startingId, setStartingId] = useState<string | null>(null);
 
@@ -191,64 +198,70 @@ export function StartConsultationModal({ open, onOpenChange }: StartConsultation
       .slice(0, 20); // Limit to 20 results
   }, [unifiedPatients, searchTerm]);
 
+  const failedQueries = [readyQuery, queueQuery, appointmentsQuery, patientsQuery].filter(
+    (query) => query.isError
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[80vh]" onEscapeKeyDown={() => onOpenChange(false)}>
+      <DialogContent className="sm:max-w-2xl" onEscapeKeyDown={() => onOpenChange(false)}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Play className="h-5 w-5 text-primary" />
-            Start Consultation
-          </DialogTitle>
+          <DialogTitle>Start Consultation</DialogTitle>
           <DialogDescription>
             Select a patient to begin a new consultation or resume an active one.
           </DialogDescription>
         </DialogHeader>
 
-        {/* Unified Search Input */}
-        <div className="mt-4 space-y-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search patients by name or MRN..."
-              className="pl-9"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              autoFocus
-            />
-          </div>
-
-          {/* Unified Patient List */}
-          <ScrollArea className="h-[400px] pr-4">
-            {readyLoading || appointmentsLoading || patientsLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : filteredUnifiedPatients.length > 0 ? (
-              <div className="space-y-3">
-                {filteredUnifiedPatients.map((patient) => (
-                  <PatientCard
-                    key={patient.id}
-                    patient={patient}
-                    onStartConsultation={handleStartConsultation}
-                    startingId={startingId}
-                  />
-                ))}
-              </div>
-            ) : searchTerm ? (
-              <div className="flex flex-col items-center justify-center py-8 text-center">
-                <Search className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No patients found matching "{searchTerm}"</p>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 text-center">
-                <Users className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No patients available for consultation</p>
-              </div>
-            )}
-          </ScrollArea>
+        <div className="space-y-1.5">
+          <Label htmlFor="consultation-patient-search">Search by name or MRN</Label>
+          <Input
+            id="consultation-patient-search"
+            type="search"
+            autoComplete="off"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            autoFocus
+          />
         </div>
 
-        {/* Quick Consultation Modal */}
+        {failedQueries.length > 0 && (
+          <DataError
+            resource="all patients, so this list may be incomplete"
+            onRetry={() => failedQueries.forEach((query) => query.refetch())}
+          />
+        )}
+
+        {readyLoading || appointmentsLoading || patientsLoading ? (
+          <SkeletonList items={5} />
+        ) : filteredUnifiedPatients.length > 0 ? (
+          <ul aria-label="Patients" className="divide-y border-t">
+            {filteredUnifiedPatients.map((patient) => (
+              <PatientRow
+                key={patient.id}
+                patient={patient}
+                onStartConsultation={handleStartConsultation}
+                startingId={startingId}
+              />
+            ))}
+          </ul>
+        ) : searchTerm ? (
+          <EmptyState
+            size="sm"
+            icon={SearchX}
+            title={`No patients match "${searchTerm}"`}
+            description="Check the spelling, or search by MRN."
+            action={
+              <Button variant="outline" size="sm" onClick={() => setSearchTerm('')}>
+                Clear search
+              </Button>
+            }
+          />
+        ) : (
+          failedQueries.length === 0 && (
+            <EmptyState size="sm" icon={Users} title="No patients available for consultation" />
+          )
+        )}
+
         {quickConsultation && (
           <QuickConsultationModal
             open={!!quickConsultation}
@@ -266,101 +279,61 @@ export function StartConsultationModal({ open, onOpenChange }: StartConsultation
   );
 }
 
-// Patient Card Component for unified display
-interface PatientCardProps {
+const SOURCE_LABELS: Record<string, string> = {
+  ready: 'ready, prep complete',
+  queue: 'in the queue',
+  appointment: 'checked in for an appointment',
+};
+
+interface PatientRowProps {
   patient: any;
   onStartConsultation: (patientId: string) => void;
   startingId: string | null;
 }
 
-function PatientCard({ patient, onStartConsultation, startingId }: PatientCardProps) {
-  const getSourceBadge = () => {
-    switch (patient.source) {
-      case 'ready':
-        return (
-          <Badge variant="default" className="bg-success text-success-foreground">
-            Ready
-          </Badge>
-        );
-      case 'queue':
-        return <Badge variant="secondary">Queue</Badge>;
-      case 'appointment':
-        return <Badge variant="outline">Appointment</Badge>;
-      default:
-        return null;
-    }
-  };
-
-  const getPriorityBadge = () => {
-    if (patient.priority === 'emergency') {
-      return (
-        <Badge variant="destructive" className="flex items-center gap-1">
-          <AlertTriangle className="h-3 w-3" />
-          Emergency
-        </Badge>
-      );
-    }
-    if (patient.priority === 'urgent') {
-      return <Badge variant="destructive">Urgent</Badge>;
-    }
-    return null;
-  };
+function PatientRow({ patient, onStartConsultation, startingId }: PatientRowProps) {
+  const details = [
+    patient.queueNumber && `#${patient.queueNumber}`,
+    patient.date_of_birth && `${getAge(patient.date_of_birth)} y`,
+    patient.gender,
+    SOURCE_LABELS[patient.source],
+    patient.waitTime > 0 &&
+      `waiting ${patient.waitTime >= 60 ? `${Math.floor(patient.waitTime / 60)} h ` : ''}${patient.waitTime % 60} min`,
+  ].filter(Boolean);
 
   return (
-    <div
-      className={`flex items-center justify-between p-4 rounded-lg border transition-colors ${
-        patient.source === 'ready'
-          ? 'border-success/20 bg-success/5 hover:bg-success/10'
-          : patient.prepComplete
-            ? 'border-success/20 bg-success/5 hover:bg-success/10'
-            : 'bg-card hover:bg-accent/50'
-      }`}
-    >
-      <div className="space-y-1 flex-1">
-        <div className="flex items-center gap-2">
-          {patient.queueNumber && (
-            <span className="font-bold text-success">#{patient.queueNumber}</span>
-          )}
-          <span className="font-medium">
+    <li className="flex items-center justify-between gap-4 py-3 text-sm">
+      <div className="min-w-0 space-y-1">
+        <p className="flex flex-wrap items-center gap-2 font-medium">
+          <span className="min-w-0 break-words">
             {patient.first_name} {patient.last_name}
           </span>
-          {getSourceBadge()}
-          {getPriorityBadge()}
-          {patient.prepComplete && (
-            <Badge variant="success" className="flex items-center gap-1">
-              <CheckCircle2 className="h-3 w-3" />
-              Prep Complete
-            </Badge>
-          )}
-        </div>
-        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-          <span>MRN: {patient.mrn}</span>
-          <span>{patient.date_of_birth ? getAge(patient.date_of_birth) : 'N/A'} yrs</span>
-          <span className="capitalize">{patient.gender}</span>
-          {patient.waitTime > 0 && (
-            <span>
-              Wait: {Math.floor(patient.waitTime / 60)}h {patient.waitTime % 60}m
-            </span>
-          )}
-        </div>
+          {patient.priority === 'emergency' && <Badge variant="emergency">Emergency</Badge>}
+          {patient.priority === 'urgent' && <Badge variant="destructive">Urgent</Badge>}
+        </p>
+        <p className="text-muted-foreground">
+          <span className="identifier">{patient.mrn}</span>
+          {details.map((detail) => ` · ${detail}`)}
+        </p>
         {patient.allergies && patient.allergies.length > 0 && (
-          <p className="text-xs text-destructive">⚠️ Allergies: {patient.allergies.join(', ')}</p>
+          <p className="flex items-start gap-1.5 font-medium text-destructive">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Allergies: {patient.allergies.join(', ')}
+          </p>
         )}
       </div>
       <Button
+        size="sm"
+        variant="outline"
         onClick={() => onStartConsultation(patient.id)}
-        disabled={startingId === patient.id}
-        className="ml-4"
+        loading={startingId === patient.id}
       >
-        {startingId === patient.id ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <>
-            <Play className="h-4 w-4" />
-            Start
-          </>
-        )}
+        Start
+        <span className="sr-only">
+          {' '}
+          for {patient.first_name} {patient.last_name}
+        </span>
       </Button>
-    </div>
+    </li>
   );
 }

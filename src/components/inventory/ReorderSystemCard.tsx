@@ -1,24 +1,22 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Package,
-  AlertTriangle,
-  RefreshCw,
-  Download,
-  Mail,
-  CheckCircle,
-  Clock,
-} from 'lucide-react';
-import { useLowStockMedications, useMedicationStats } from '@/lib/hooks/pharmacy';
-import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
+import { Download, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
+import { toast } from 'sonner';
+
+import { DataError } from '@/components/common/DataStatus';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { supabase } from '@/integrations/supabase/client';
+import { useLowStockMedications } from '@/lib/hooks/pharmacy';
+
+const VISIBLE_ITEMS = 10;
+
+const suggestedOrder = (med: { minimum_stock: number; current_stock: number }) =>
+  Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock);
 
 export function ReorderSystemCard() {
-  const { data: lowStockMeds, isLoading } = useLowStockMedications();
-  const { data: stats } = useMedicationStats();
+  const { data: lowStockMeds, isLoading, isError, refetch } = useLowStockMedications();
   const [isGenerating, setIsGenerating] = useState(false);
   const [lastCheck, setLastCheck] = useState<string | null>(null);
 
@@ -32,7 +30,7 @@ export function ReorderSystemCard() {
         const lowStockCount = lowStockMeds?.length || 0;
         setLastCheck(new Date().toISOString());
         if (lowStockCount === 0) {
-          toast.success('All medications are well stocked!');
+          toast.success('All medications are well stocked');
         } else {
           toast.success(`Reorder report generated: ${lowStockCount} items need attention`);
         }
@@ -42,13 +40,13 @@ export function ReorderSystemCard() {
       setLastCheck(new Date().toISOString());
 
       if ((data?.lowStockCount || 0) === 0) {
-        toast.success('All medications are well stocked!');
+        toast.success('All medications are well stocked');
       } else {
         toast.success(`Reorder report generated: ${data.lowStockCount} items need attention`);
       }
     } catch (error) {
       console.error('Error generating reorder report:', error);
-      toast.error('Failed to generate reorder report');
+      toast.error('Stock check failed. Try again.');
     } finally {
       setIsGenerating(false);
     }
@@ -73,7 +71,7 @@ export function ReorderSystemCard() {
       med.generic_name || '-',
       med.current_stock.toString(),
       med.minimum_stock.toString(),
-      Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock).toString(),
+      suggestedOrder(med).toString(),
       med.current_stock === 0
         ? 'OUT OF STOCK'
         : med.current_stock <= med.minimum_stock * 0.5
@@ -94,167 +92,83 @@ export function ReorderSystemCard() {
     toast.success('Report downloaded');
   };
 
-  const outOfStock = lowStockMeds?.filter((m) => m.current_stock === 0) || [];
-  const criticalStock =
-    lowStockMeds?.filter((m) => m.current_stock > 0 && m.current_stock <= m.minimum_stock * 0.5) ||
-    [];
-  const lowStock = lowStockMeds?.filter((m) => m.current_stock > m.minimum_stock * 0.5) || [];
-
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Package className="h-5 w-5" />
-              Automated Reorder System
-            </CardTitle>
-            <CardDescription>
-              Monitor stock levels and generate supplier notifications
-            </CardDescription>
-          </div>
-          <Button onClick={handleGenerateReorderReport} disabled={isGenerating} size="sm">
-            {isGenerating ? (
-              <>
-                <RefreshCw className="h-4 w-4 animate-spin" />
-                Checking...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-4 w-4" />
-                Check Stock
-              </>
-            )}
+    <section aria-labelledby="reorder-heading" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="reorder-heading" className="text-base font-semibold">
+            Reorder list
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {lastCheck
+              ? `Last checked ${format(new Date(lastCheck), 'd MMM yyyy, HH:mm')}`
+              : 'A stock check generates the supplier notifications.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={generateCSVReport}
+            disabled={!lowStockMeds || lowStockMeds.length === 0}
+          >
+            <Download aria-hidden="true" />
+            Export CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleGenerateReorderReport}
+            loading={isGenerating}
+          >
+            <RefreshCw aria-hidden="true" />
+            Check stock
           </Button>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Stock Summary */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="text-center p-3 bg-muted rounded-lg">
-            <div className="text-2xl font-bold">{stats?.total || 0}</div>
-            <div className="text-xs text-muted-foreground">Total Items</div>
-          </div>
-          <div
-            className={`text-center p-3 rounded-lg ${outOfStock.length > 0 ? 'bg-destructive/10' : 'bg-muted'}`}
-          >
-            <div
-              className={`text-2xl font-bold ${outOfStock.length > 0 ? 'text-destructive' : 'text-foreground'}`}
-            >
-              {outOfStock.length}
-            </div>
-            <div className="text-xs text-muted-foreground">Out of Stock</div>
-          </div>
-          <div
-            className={`text-center p-3 rounded-lg ${criticalStock.length > 0 ? 'bg-warning-subtle ' : 'bg-muted'}`}
-          >
-            <div
-              className={`text-2xl font-bold ${criticalStock.length > 0 ? 'text-warning' : 'text-foreground'}`}
-            >
-              {criticalStock.length}
-            </div>
-            <div className="text-xs text-muted-foreground">Critical</div>
-          </div>
-          <div
-            className={`text-center p-3 rounded-lg ${lowStock.length > 0 ? 'bg-warning-subtle ' : 'bg-muted'}`}
-          >
-            <div
-              className={`text-2xl font-bold ${lowStock.length > 0 ? 'text-warning' : 'text-foreground'}`}
-            >
-              {lowStock.length}
-            </div>
-            <div className="text-xs text-muted-foreground">Low</div>
-          </div>
-        </div>
+      </div>
 
-        {/* Items Needing Reorder */}
-        {lowStockMeds && lowStockMeds.length > 0 ? (
-          <div className="space-y-2">
-            <h4 className="font-medium text-sm">Items Requiring Reorder</h4>
-            <div className="max-h-48 overflow-y-auto space-y-2">
-              {lowStockMeds.slice(0, 10).map((med) => (
-                <div
-                  key={med.id}
-                  className="flex items-center justify-between p-2 bg-muted/50 rounded-lg text-sm"
-                >
-                  <div className="flex items-center gap-2">
-                    {med.current_stock === 0 ? (
-                      <AlertTriangle className="h-4 w-4 text-destructive" />
-                    ) : med.current_stock <= med.minimum_stock * 0.5 ? (
-                      <AlertTriangle className="h-4 w-4 text-warning" />
-                    ) : (
-                      <Clock className="h-4 w-4 text-warning" />
-                    )}
-                    <div>
-                      <span className="font-medium">{med.name}</span>
-                      {med.generic_name && (
-                        <span className="text-muted-foreground ml-1">({med.generic_name})</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-muted-foreground">
-                      {med.current_stock} / {med.minimum_stock}
-                    </span>
-                    <Badge
-                      variant={
-                        med.current_stock === 0
-                          ? 'destructive'
-                          : med.current_stock <= med.minimum_stock * 0.5
-                            ? 'outline'
-                            : 'secondary'
-                      }
-                      className={
-                        med.current_stock <= med.minimum_stock * 0.5 && med.current_stock > 0
-                          ? 'border-warning text-warning'
-                          : ''
-                      }
-                    >
-                      Reorder:{' '}
-                      {Math.max(med.minimum_stock * 2 - med.current_stock, med.minimum_stock)}
-                    </Badge>
-                  </div>
+      {isError ? (
+        <DataError resource="the reorder list" onRetry={() => refetch()} />
+      ) : isLoading ? (
+        <div role="status" aria-label="Loading the reorder list" className="surface space-y-3 p-4">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+        </div>
+      ) : lowStockMeds && lowStockMeds.length > 0 ? (
+        <div className="surface">
+          <ul className="divide-y text-sm">
+            {lowStockMeds.slice(0, VISIBLE_ITEMS).map((med) => (
+              <li key={med.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+                <div className="min-w-0 flex-1 basis-44">
+                  <p className="break-words font-medium">
+                    {med.name} <span className="identifier font-normal">{med.strength}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    {med.current_stock} left, minimum {med.minimum_stock}
+                  </p>
                 </div>
-              ))}
-              {lowStockMeds.length > 10 && (
-                <p className="text-sm text-muted-foreground text-center py-2">
-                  + {lowStockMeds.length - 10} more items
-                </p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <CheckCircle className="h-12 w-12 text-success mb-2" />
-            <h4 className="font-medium">All Stock Levels OK</h4>
-            <p className="text-sm text-muted-foreground">
-              No medications currently below minimum stock levels
+                {med.current_stock === 0 ? (
+                  <Badge variant="destructive">Out of stock</Badge>
+                ) : (
+                  med.current_stock <= med.minimum_stock * 0.5 && (
+                    <Badge variant="warning">Below half of minimum</Badge>
+                  )
+                )}
+                <p className="font-medium tabular-nums">Order {suggestedOrder(med)}</p>
+              </li>
+            ))}
+          </ul>
+          {lowStockMeds.length > VISIBLE_ITEMS && (
+            <p className="border-t px-4 py-3 text-sm text-muted-foreground">
+              {VISIBLE_ITEMS} of {lowStockMeds.length} shown. The export has all of them.
             </p>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className="flex items-center justify-between pt-4 border-t">
-          <div className="text-xs text-muted-foreground">
-            {lastCheck ? (
-              <>Last checked: {format(new Date(lastCheck), 'MMM d, h:mm a')}</>
-            ) : (
-              <>Run a stock check to generate supplier notifications</>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={generateCSVReport}
-              disabled={!lowStockMeds || lowStockMeds.length === 0}
-            >
-              <Download className="h-4 w-4" />
-              Export Report
-            </Button>
-          </div>
+          )}
         </div>
-      </CardContent>
-    </Card>
+      ) : (
+        <p className="surface p-4 text-sm text-muted-foreground">
+          Nothing to reorder. No medication is below its minimum stock level.
+        </p>
+      )}
+    </section>
   );
 }

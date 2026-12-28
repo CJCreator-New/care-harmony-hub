@@ -1,10 +1,18 @@
-import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { useId, useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { AmountDue } from '@/components/billing/MoneySummary';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCapturePayment } from '@/hooks/usePayments';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -14,7 +22,14 @@ interface CheckoutModalProps {
   onSuccess?: (ref?: string) => void;
 }
 
-export function CheckoutModal({ open, onOpenChange, amount, invoiceId, onSuccess }: CheckoutModalProps) {
+export function CheckoutModal({
+  open,
+  onOpenChange,
+  amount,
+  invoiceId,
+  onSuccess,
+}: CheckoutModalProps) {
+  const id = useId();
   const [cardNumber, setCardNumber] = useState('');
   const [name, setName] = useState('');
   const [expiry, setExpiry] = useState('');
@@ -29,7 +44,7 @@ export function CheckoutModal({ open, onOpenChange, amount, invoiceId, onSuccess
         amount,
         paymentMethod: 'card',
         card: { number: cardNumber, name, expiry, cvv },
-        notes: 'Card payment via CheckoutModal'
+        notes: 'Card payment via CheckoutModal',
       });
 
       onOpenChange(false);
@@ -41,45 +56,76 @@ export function CheckoutModal({ open, onOpenChange, amount, invoiceId, onSuccess
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Card Payment</DialogTitle>
+          <DialogTitle>Card payment</DialogTitle>
+          <DialogDescription>Enter the details as they are printed on the card.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
-          <div>
-            <Label>Amount</Label>
-            <div className="font-medium">{formatCurrency(amount)}</div>
-          </div>
+        <AmountDue label="Amount to charge" amount={amount} />
 
-          <div>
-            <Label>Cardholder Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handlePay();
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-number`}>Card number</Label>
+            <Input
+              id={`${id}-number`}
+              inputMode="numeric"
+              autoComplete="cc-number"
+              value={cardNumber}
+              onChange={(e) => setCardNumber(e.target.value)}
+            />
           </div>
-
-          <div>
-            <Label>Card Number</Label>
-            <Input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} placeholder="4242 4242 4242 4242" />
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-name`}>Name on card</Label>
+            <Input
+              id={`${id}-name`}
+              autoComplete="cc-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <Label>Expiry (MM/YY)</Label>
-              <Input value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-expiry`}>Expiry (MM/YY)</Label>
+              <Input
+                id={`${id}-expiry`}
+                inputMode="numeric"
+                autoComplete="cc-exp"
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+              />
             </div>
-            <div>
-              <Label>CVV</Label>
-              <Input value={cvv} onChange={(e) => setCvv(e.target.value)} />
+            <div className="space-y-2">
+              <Label htmlFor={`${id}-cvv`}>Security code (CVV)</Label>
+              <Input
+                id={`${id}-cvv`}
+                inputMode="numeric"
+                autoComplete="cc-csc"
+                value={cvv}
+                onChange={(e) => setCvv(e.target.value)}
+              />
             </div>
           </div>
-        </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handlePay} disabled={!cardNumber || !name || !expiry || !cvv || capture.isPending}>
-            Pay {formatCurrency(amount)}
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              loading={capture.isPending}
+              disabled={!cardNumber || !name || !expiry || !cvv || capture.isPending}
+            >
+              Charge {formatCurrency(amount)}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

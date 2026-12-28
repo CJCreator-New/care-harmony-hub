@@ -1,16 +1,16 @@
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DataError } from '@/components/common/DataStatus';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -18,11 +18,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { MessageSquare, Send, AlertTriangle, Clock, CheckCircle, Loader2 } from 'lucide-react';
-import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
+import { MessageSquare, Send } from 'lucide-react';
 import { useRealtimeUpdates } from '@/hooks/useRealtimeUpdates';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
@@ -41,13 +43,11 @@ interface Message {
   };
 }
 
-interface ReceptionistMessagingProps {
-  compact?: boolean;
-}
-
-export function ReceptionistMessaging({ compact = false }: ReceptionistMessagingProps) {
+export function ReceptionistMessaging() {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
+  // Undefined until the first answer, so an unread or failed inbox is never shown as empty.
+  const [messages, setMessages] = useState<Message[]>();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [recipientRole, setRecipientRole] = useState<'doctor' | 'nurse'>('doctor');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
@@ -82,6 +82,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
         .limit(50);
 
       if (error) throw error;
+      setLoadFailed(false);
       setMessages(
         (data || []).map((d: any) => ({
           ...d,
@@ -90,6 +91,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
       );
     } catch (error) {
       console.error('Error loading messages:', error);
+      setLoadFailed(true);
     }
   };
 
@@ -111,7 +113,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
         { event: 'INSERT', schema: 'public', table: 'communication_messages' },
         (payload) => {
           const newMsg = payload.new as Message;
-          setMessages((prev) => [newMsg, ...prev]);
+          setMessages((prev) => [newMsg, ...(prev ?? [])]);
           if (newMsg.priority === 'urgent') {
             toast.error(
               `Urgent message from ${(newMsg as any).sender?.first_name}: ${newMsg.content}`
@@ -161,7 +163,7 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
       setPriority('medium');
       loadMessages(); // Refresh messages
     } catch (error) {
-      toast.error('Failed to send message');
+      toast.error('Message not sent');
     } finally {
       setLoading(false);
     }
@@ -169,215 +171,159 @@ export function ReceptionistMessaging({ compact = false }: ReceptionistMessaging
 
   const markAsRead = async (messageId: string) => {
     try {
-      await supabase
+      const { error } = await supabase
         .from('communication_messages')
         .update({ read: true, read_at: new Date().toISOString() })
         .eq('id', messageId);
+      if (error) throw error;
+      setMessages((prev) => prev?.map((m) => (m.id === messageId ? { ...m, read: true } : m)));
     } catch (error) {
       console.error('Error marking message as read:', error);
     }
   };
 
-  const unreadCount = messages.filter(
-    (m) => !m.read && (m.recipient_id === profile?.id || m.recipient_role === 'receptionist')
-  ).length;
+  const isUnread = (message: Message) =>
+    !message.read &&
+    (message.recipient_id === profile?.id || message.recipient_role === 'receptionist');
+  const unreadCount = (messages ?? []).filter(isUnread).length;
 
-  if (compact) {
+  const renderMessages = () => {
+    if (loadFailed) return <DataError resource="messages" onRetry={() => void loadMessages()} />;
+    if (!messages)
+      return (
+        <div role="status" aria-label="Loading messages" className="space-y-2">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
+        </div>
+      );
+    if (messages.length === 0)
+      return (
+        <EmptyState
+          icon={MessageSquare}
+          size="sm"
+          title="No messages yet"
+          description="Messages to and from doctors and nurses appear here."
+        />
+      );
     return (
-      <Card
-        className="cursor-pointer hover:shadow-md transition-shadow"
-        onClick={() => setOpen(true)}
-      >
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-info" />
-            Messages
-            {unreadCount > 0 && (
-              <Badge variant="destructive" className="ml-2">
-                {unreadCount}
-              </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-sm text-muted-foreground">
-            Send quick messages to doctors and nurses
-          </div>
-        </CardContent>
-      </Card>
+      <ul className="max-h-96 divide-y overflow-y-auto rounded-xl border">
+        {messages.map((message) => {
+          const sender = `${message.sender?.first_name ?? ''} ${message.sender?.last_name ?? ''}`;
+          return (
+            <li
+              key={message.id}
+              className={cn('space-y-1 px-4 py-3 text-sm', isUnread(message) && 'bg-info-subtle')}
+            >
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 break-words font-medium">
+                  {sender.trim() || 'Unknown sender'}
+                </span>
+                {message.priority === 'urgent' && <Badge variant="destructive">Urgent</Badge>}
+                {message.priority === 'high' && <Badge variant="warning">High priority</Badge>}
+                <span className="ml-auto text-xs tabular-nums text-muted-foreground">
+                  {format(new Date(message.created_at), 'd MMM, HH:mm')}
+                </span>
+              </div>
+              <p className="whitespace-pre-line break-words">{message.content}</p>
+              {isUnread(message) && (
+                <Button size="sm" variant="outline" onClick={() => markAsRead(message.id)}>
+                  Mark as read<span className="sr-only">, message from {sender}</span>
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     );
-  }
+  };
 
   return (
     <>
-      <Card
-        className="cursor-pointer hover:shadow-md transition-shadow"
-        onClick={() => setOpen(true)}
-      >
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-info" />
-            Internal Messaging
-            {unreadCount > 0 && (
-              <Badge variant="destructive" className="ml-2">
-                {unreadCount}
-              </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-sm text-muted-foreground">
-            Coordinate with doctors and nurses in real-time
-          </div>
-          <Button className="w-full mt-3" size="sm">
-            <MessageSquare className="h-4 w-4" />
-            Open Messages
-          </Button>
-        </CardContent>
-      </Card>
+      <Button variant="outline" className="w-full justify-start" onClick={() => setOpen(true)}>
+        <MessageSquare />
+        Messages
+        {unreadCount > 0 && (
+          <Badge variant="info" className="ml-auto">
+            {unreadCount} unread
+          </Badge>
+        )}
+      </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl max-h-[80vh]">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5" />
-              Internal Messaging
-            </DialogTitle>
+            <DialogTitle>Messages</DialogTitle>
+            <DialogDescription>Between the front desk and the clinical teams.</DialogDescription>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-[500px]">
-            {/* Message List */}
-            <div className="space-y-4">
-              <h3 className="font-medium">Recent Messages</h3>
-              <ScrollArea className="h-[400px]">
-                <div className="space-y-2">
-                  {messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`p-3 rounded-lg border ${
-                        !message.read &&
-                        (message.recipient_id === profile?.id ||
-                          message.recipient_role === 'receptionist')
-                          ? 'bg-info-subtle border-info-border'
-                          : 'bg-muted/50'
-                      }`}
-                      onClick={() =>
-                        !message.read &&
-                        (message.recipient_id === profile?.id ||
-                          message.recipient_role === 'receptionist') &&
-                        markAsRead(message.id)
-                      }
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm">
-                              {message.sender?.first_name} {message.sender?.last_name}
-                            </span>
-                            {message.priority === 'urgent' && (
-                              <Badge variant="destructive" className="text-xs">
-                                <AlertTriangle className="h-3 w-3" />
-                                Urgent
-                              </Badge>
-                            )}
-                            {message.priority === 'high' && (
-                              <Badge variant="warning" className="text-xs">
-                                High Priority
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                            {message.content}
-                          </p>
-                          <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                            <Clock className="h-3 w-3" />
-                            {format(new Date(message.created_at), 'MMM d, h:mm a')}
-                            {message.read && <CheckCircle className="h-3 w-3 text-success" />}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {messages.length === 0 && (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                      <p>No messages yet</p>
-                    </div>
-                  )}
-                </div>
-              </ScrollArea>
-            </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            <section aria-labelledby="recent-messages" className="min-w-0 space-y-3">
+              <h3 id="recent-messages" className="text-sm font-medium">
+                Recent
+              </h3>
+              {renderMessages()}
+            </section>
 
-            {/* Send Message */}
-            <div className="space-y-4 flex flex-col">
-              <h3 className="font-medium">New Message</h3>
-
+            <form
+              className="min-w-0 space-y-4"
+              aria-labelledby="new-message"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void sendMessage();
+              }}
+            >
+              <h3 id="new-message" className="text-sm font-medium">
+                New message
+              </h3>
               <div className="space-y-2">
-                <Label htmlFor="recipient" className="text-sm font-medium">
-                  Recipient Role
-                </Label>
+                <Label htmlFor="recipient">Send to</Label>
                 <Select value={recipientRole} onValueChange={(v: any) => setRecipientRole(v)}>
                   <SelectTrigger id="recipient">
-                    <SelectValue placeholder="Select role" />
+                    <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="z-popover">
-                    <SelectItem value="doctor">All Doctors</SelectItem>
-                    <SelectItem value="nurse">All Nurses</SelectItem>
-                    <SelectItem value="pharmacist">Pharmacy Team</SelectItem>
-                    <SelectItem value="lab_technician">Laboratory Team</SelectItem>
+                  <SelectContent>
+                    <SelectItem value="doctor">All doctors</SelectItem>
+                    <SelectItem value="nurse">All nurses</SelectItem>
+                    <SelectItem value="pharmacist">Pharmacy team</SelectItem>
+                    <SelectItem value="lab_technician">Laboratory team</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="priority" className="text-sm font-medium">
-                  Urgency Level
-                </Label>
+                <Label htmlFor="priority">Priority</Label>
                 <Select value={priority} onValueChange={(v: any) => setPriority(v)}>
                   <SelectTrigger id="priority">
-                    <SelectValue placeholder="Select urgency" />
+                    <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="z-popover">
-                    <SelectItem value="low">Standard / FYI</SelectItem>
-                    <SelectItem value="medium">Medium Priority</SelectItem>
-                    <SelectItem value="high">High Priority</SelectItem>
-                    <SelectItem value="urgent">Urgent / Emergency Alert</SelectItem>
+                  <SelectContent>
+                    <SelectItem value="low">Low, for information</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="urgent">Urgent or emergency</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-
-              <div className="space-y-2 flex-grow">
-                <Label htmlFor="message-body" className="text-sm font-medium">
-                  Message Content
-                </Label>
-                <textarea
+              <div className="space-y-2">
+                <Label htmlFor="message-body">Message</Label>
+                <Textarea
                   id="message-body"
-                  className="w-full p-3 border rounded-md resize-none shadow-sm focus:border-primary min-h-[120px]"
-                  placeholder="Type your message to clinical staff..."
+                  rows={5}
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   required
                 />
               </div>
-
               <Button
-                onClick={sendMessage}
+                type="submit"
+                className="w-full"
+                loading={loading}
                 disabled={!newMessage.trim() || loading}
-                className="w-full mt-auto bg-primary hover:bg-primary/90 shadow-sm"
               >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    Send Broadcast
-                  </>
-                )}
+                <Send />
+                Send message
               </Button>
-            </div>
+            </form>
           </div>
         </DialogContent>
       </Dialog>

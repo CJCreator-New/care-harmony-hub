@@ -1,6 +1,6 @@
 /**
  * EnhancedPaymentModal.tsx
- * Multi-Tender Split Payment Modal with Change Calculation & Audit Reference
+ * Takes one payment, or several by different methods, against an invoice.
  *
  * Implements:
  * - Multi-method split payments (e.g. Card + UPI + Cash, or Partial Insurance Copay)
@@ -9,7 +9,7 @@
  * - Post-payment receipt launch
  */
 
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -18,21 +18,25 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { AmountDue, MoneyLines, type MoneyLine } from '@/components/billing/MoneySummary';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Plus, Trash2, CreditCard, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { AlertCircle, HandCoins, Plus, Trash2 } from 'lucide-react';
 import { Invoice, Payment, useRecordPayment } from '@/hooks/useBilling';
 import { SplitTenderItem, calculateSplitPaymentSummary } from '@/lib/clinical/billingCycleRules';
-import { formatCurrency, CURRENCY_SYMBOL } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { toast } from 'sonner';
+
+const METHODS: { value: SplitTenderItem['method']; label: string }[] = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'insurance', label: 'Insurance' },
+];
 
 interface EnhancedPaymentModalProps {
   open: boolean;
@@ -104,7 +108,7 @@ export function EnhancedPaymentModal({
 
   const handleProcessPayment = async () => {
     if (summary.hasErrors || summary.totalTendered <= 0) {
-      toast.error(summary.errorMessage || 'Please correct the payment amounts.');
+      toast.error(summary.errorMessage || 'Check the payment amounts.');
       return;
     }
 
@@ -138,7 +142,7 @@ export function EnhancedPaymentModal({
         }
       }
 
-      toast.success('Payment recorded successfully.');
+      toast.success('Payment recorded');
       onOpenChange(false);
       onPaymentSuccess(
         {
@@ -149,195 +153,145 @@ export function EnhancedPaymentModal({
         recordedPayments
       );
     } catch (err: any) {
-      toast.error(`Payment failed: ${err.message || 'Unknown error'}`);
+      toast.error(`Payment not recorded: ${err.message || 'Unknown error'}`);
     } finally {
       setIsProcessing(false);
     }
   };
 
+  const totals: MoneyLine[] = [
+    { label: 'Received now', value: summary.totalTendered },
+    { label: 'Still to pay after this', value: summary.remainingBalance, isTotal: true },
+  ];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-primary" />
-            Process Settlement & Multi-Tender Payment
-          </DialogTitle>
+          <DialogTitle>Take a payment</DialogTitle>
           <DialogDescription>
-            Record single or split-tender payments across cash, card, UPI, bank transfer, and
-            insurance copay.
+            For {invoice.patient?.first_name} {invoice.patient?.last_name}, MRN{' '}
+            <span className="identifier">{invoice.patient?.mrn}</span>.
           </DialogDescription>
         </DialogHeader>
 
-        {/* Invoice Summary Bar */}
-        <div className="flex justify-between items-center p-3 bg-muted/60 rounded-lg border text-sm">
-          <div>
-            <p className="font-semibold">{invoice.invoice_number}</p>
-            <p className="text-xs text-muted-foreground">
-              {invoice.patient?.first_name} {invoice.patient?.last_name} ({invoice.patient?.mrn})
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs uppercase font-bold text-muted-foreground">Balance Due</p>
-            <p className="text-lg font-bold text-destructive">{formatCurrency(balance)}</p>
-          </div>
-        </div>
+        <AmountDue label="Balance due" amount={balance}>
+          Invoice <span className="identifier">{invoice.invoice_number}</span>
+        </AmountDue>
 
-        {/* Tenders List */}
-        <div className="space-y-3">
-          <div className="flex justify-between items-center">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Payment Tenders
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleAddTender}
-              className="text-xs h-7"
-            >
-              <Plus className="h-3 w-3" />
-              Split Tender
-            </Button>
-          </div>
-
-          <div className="space-y-2.5">
+        <div className="space-y-4">
+          <div className="divide-y">
             {tenders.map((tender, index) => {
               const isElectronic = ['card', 'upi', 'bank_transfer'].includes(tender.method);
+              const isSplit = tenders.length > 1;
               return (
-                <div key={tender.id} className="p-3 border rounded-lg bg-card space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Tender #{index + 1}
-                    </span>
-                    {tenders.length > 1 && (
+                <fieldset key={tender.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                  <legend className={isSplit ? 'float-left text-sm font-medium' : 'sr-only'}>
+                    Payment {index + 1}
+                  </legend>
+                  {isSplit && (
+                    <div className="flex justify-end">
                       <Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="sm"
                         onClick={() => handleRemoveTender(tender.id)}
-                        className="h-6 w-6 text-destructive hover:bg-destructive/10"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 />
+                        Remove<span className="sr-only"> payment {index + 1}</span>
                       </Button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Method</Label>
-                      <Select
-                        value={tender.method}
-                        onValueChange={(val: any) => handleUpdateTender(tender.id, { method: val })}
-                      >
-                        <SelectTrigger className="h-9 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="z-popover">
-                          <SelectItem value="cash">Cash</SelectItem>
-                          <SelectItem value="card">Debit / Credit Card</SelectItem>
-                          <SelectItem value="upi">UPI / QR / Digital</SelectItem>
-                          <SelectItem value="bank_transfer">Bank Transfer / NEFT</SelectItem>
-                          <SelectItem value="insurance">Insurance Pre-Auth / TPA</SelectItem>
-                        </SelectContent>
-                      </Select>
                     </div>
-
-                    <div className="space-y-1">
-                      <Label className="text-xs">Amount ({CURRENCY_SYMBOL})</Label>
+                  )}
+                  <div className="clear-both space-y-2">
+                    <p className="text-sm font-medium" aria-hidden="true">
+                      Method
+                    </p>
+                    <SegmentedControl
+                      label={`Method for payment ${index + 1}`}
+                      className="flex-wrap"
+                      value={tender.method}
+                      onValueChange={(method) => handleUpdateTender(tender.id, { method })}
+                      options={METHODS}
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor={`${tender.id}-amount`}>Amount (₹)</Label>
                       <Input
+                        id={`${tender.id}-amount`}
                         type="number"
+                        inputMode="decimal"
                         step="0.5"
                         min="0"
-                        className="h-9 text-xs font-medium"
+                        className="tabular-nums"
                         value={tender.amount || ''}
                         onChange={(e) =>
                           handleUpdateTender(tender.id, { amount: parseFloat(e.target.value) || 0 })
                         }
-                        placeholder="0.00"
                       />
                     </div>
+                    {isElectronic && (
+                      <div className="space-y-2">
+                        <Label htmlFor={`${tender.id}-reference`}>Transaction reference</Label>
+                        <Input
+                          id={`${tender.id}-reference`}
+                          className="identifier"
+                          autoComplete="off"
+                          aria-required="true"
+                          aria-describedby={`${tender.id}-reference-help`}
+                          value={tender.referenceNumber || ''}
+                          onChange={(e) =>
+                            handleUpdateTender(tender.id, { referenceNumber: e.target.value })
+                          }
+                        />
+                        <p
+                          id={`${tender.id}-reference-help`}
+                          className="text-xs text-muted-foreground"
+                        >
+                          UTR, authorisation code or slip number
+                        </p>
+                      </div>
+                    )}
                   </div>
-
-                  {isElectronic && (
-                    <div className="pt-1">
-                      <Label className="text-xs">
-                        Reference Number / Transaction ID{' '}
-                        <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        className="h-8 text-xs font-mono mt-1"
-                        placeholder="UTR / Auth Code / Pos Slip #"
-                        value={tender.referenceNumber || ''}
-                        onChange={(e) =>
-                          handleUpdateTender(tender.id, { referenceNumber: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                  )}
-                </div>
+                </fieldset>
               );
             })}
           </div>
+          <Button type="button" variant="outline" size="sm" onClick={handleAddTender}>
+            <Plus />
+            Split between methods
+          </Button>
         </div>
 
-        {/* Calculation Summary Box */}
-        <div className="p-3 bg-muted/60 border rounded-lg space-y-1.5 text-xs">
-          <div className="flex justify-between text-muted-foreground">
-            <span>Total Tendered</span>
-            <span className="font-semibold text-foreground">
-              {formatCurrency(summary.totalTendered)}
-            </span>
-          </div>
-          <div className="flex justify-between text-muted-foreground">
-            <span>Balance Remaining</span>
-            <span
-              className={
-                summary.remainingBalance > 0 ? 'text-destructive font-bold' : 'text-foreground'
-              }
-            >
-              {formatCurrency(summary.remainingBalance)}
-            </span>
-          </div>
+        <div aria-live="polite" className="space-y-3">
+          <MoneyLines lines={totals} />
           {summary.changeDue > 0 && (
-            <div className="flex justify-between text-warning font-bold border-t pt-1">
-              <span>Change to Return to Patient</span>
-              <span>{formatCurrency(summary.changeDue)}</span>
-            </div>
+            <Alert variant="warning" role="status">
+              <HandCoins />
+              <AlertTitle>Give {formatCurrency(summary.changeDue)} change</AlertTitle>
+              <AlertDescription>
+                Only the balance due is recorded against the invoice.
+              </AlertDescription>
+            </Alert>
           )}
-          {summary.isFullySettled && (
-            <div className="flex items-center gap-1.5 text-success font-semibold border-t pt-1">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Full Settlement Achieved</span>
-            </div>
+          {summary.hasErrors && summary.errorMessage && (
+            <p className="flex gap-2 text-sm text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {summary.errorMessage}
+            </p>
           )}
         </div>
 
-        {summary.hasErrors && summary.errorMessage && (
-          <div className="flex items-center gap-2 text-xs text-destructive bg-destructive/10 p-2 rounded-md border border-destructive/30">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{summary.errorMessage}</span>
-          </div>
-        )}
-
-        <DialogFooter className="border-t pt-4">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isProcessing}>
             Cancel
           </Button>
           <Button
             onClick={handleProcessPayment}
+            loading={isProcessing}
             disabled={isProcessing || summary.hasErrors || summary.totalTendered <= 0}
-            className="bg-success hover:bg-success/90 text-success-foreground"
           >
-            {isProcessing ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Settling Payments...
-              </>
-            ) : (
-              `Confirm Settlement (${formatCurrency(summary.totalTendered)})`
-            )}
+            Record {formatCurrency(summary.totalTendered)}
           </Button>
         </DialogFooter>
       </DialogContent>

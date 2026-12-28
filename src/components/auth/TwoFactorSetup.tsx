@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AlertCircle } from 'lucide-react';
+import { AuthField } from '@/components/auth/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Shield, AlertCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   cancelTotpEnrollment,
@@ -90,92 +90,73 @@ export function TwoFactorSetup({ onEnabled, onCancel }: TwoFactorSetupProps = {}
     onCancel?.();
   };
 
+  if (!pending) {
+    return (
+      <div className="space-y-5">
+        <p className="text-sm">
+          You scan a QR code with an authenticator app, for example Google Authenticator, Microsoft
+          Authenticator, Authy or 1Password, and confirm with a 6-digit code. Have your phone ready.
+        </p>
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <Button onClick={start} loading={isLoading}>
+          Set up authenticator
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Shield className="h-5 w-5" />
-          Two-Factor Authentication
-        </CardTitle>
-        <CardDescription>Add an extra layer of security to your account</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {!pending && (
-          <div className="space-y-4">
-            <div className="flex items-start gap-3 p-4 bg-muted rounded-lg">
-              <AlertCircle className="h-5 w-5 text-primary mt-0.5" />
-              <div className="text-sm">
-                <p className="font-medium mb-1">Use an authenticator app</p>
-                <p className="text-muted-foreground">
-                  You will scan a QR code with an authenticator app (Google Authenticator, Microsoft
-                  Authenticator, Authy, 1Password…) and confirm with a 6-digit code.
-                </p>
-              </div>
-            </div>
-            {error && (
-              <p className="text-sm text-destructive" role="alert">
-                {error}
-              </p>
-            )}
-            <Button onClick={start} disabled={isLoading}>
-              {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Set up authenticator
-            </Button>
-          </div>
-        )}
+    <form
+      noValidate
+      className="space-y-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code.length === 6 && !isLoading) void verify();
+      }}
+    >
+      <div>
+        <h2 className="text-base font-semibold">1. Scan the QR code</h2>
+        {/* White in both themes: many phone cameras cannot read a code on a dark background. */}
+        <div className="mt-3 flex justify-center rounded-xl border bg-white p-4">
+          <img src={pending.qrCode} alt="Authenticator QR code" className="size-48" />
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Cannot scan it? Enter this key in the app:{' '}
+          <code className="break-all text-foreground">{pending.secret}</code>
+        </p>
+      </div>
 
-        {pending && (
-          <div className="space-y-4">
-            <div>
-              <h4 className="font-medium mb-2">Step 1: Scan the QR code</h4>
-              <div className="flex justify-center p-4 bg-card rounded-lg">
-                <img src={pending.qrCode} alt="Authenticator QR code" className="w-48 h-48" />
-              </div>
-              <p className="text-xs text-muted-foreground mt-2 text-center break-all">
-                Or enter this key manually:{' '}
-                <code className="bg-muted px-2 py-1 rounded">{pending.secret}</code>
-              </p>
-            </div>
+      <div>
+        <h2 className="mb-3 text-base font-semibold">2. Enter the code from the app</h2>
+        <AuthField id="verification-code" label="6-digit code" error={error}>
+          <Input
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            className="font-mono text-base tracking-[0.3em]"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          />
+        </AuthField>
+      </div>
 
-            <div>
-              <h4 className="font-medium mb-2">Step 2: Enter the code from the app</h4>
-              <div className="space-y-2">
-                <Label htmlFor="verification-code">6-digit code</Label>
-                <Input
-                  id="verification-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && code.length === 6 && !isLoading) void verify();
-                  }}
-                />
-              </div>
-              {error && (
-                <p className="text-sm text-destructive mt-2" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2 mt-4">
-                <Button onClick={verify} disabled={isLoading || code.length !== 6}>
-                  {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Verify and enable
-                </Button>
-                <Button variant="outline" onClick={start} disabled={isLoading}>
-                  New QR code
-                </Button>
-                <Button variant="ghost" onClick={cancel} disabled={isLoading}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={isLoading} disabled={code.length !== 6}>
+          Verify and enable
+        </Button>
+        <Button type="button" variant="outline" onClick={start} disabled={isLoading}>
+          New QR code
+        </Button>
+        <Button type="button" variant="ghost" onClick={cancel} disabled={isLoading}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -1,21 +1,19 @@
 import { useState, useCallback } from 'react';
 import { useAI } from '@/hooks/useAI';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { AIList, AIWorkspace } from './AIToolLayout';
+import { describeConfidence } from './confidence';
 import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Progress } from '@/components/ui/progress';
-import { Separator } from '@/components/ui/separator';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
-  Loader2,
-  Brain,
-  AlertTriangle,
-  CheckCircle,
-  Stethoscope,
-  BookOpen,
-  TrendingUp,
-} from 'lucide-react';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 
 interface DiagnosisResult {
   diagnosis: string;
@@ -94,7 +92,6 @@ export default function DifferentialDiagnosisEngine() {
   });
 
   const [diagnosis, setDiagnosis] = useState<DiagnosisResult | null>(null);
-  const [activeTab, setActiveTab] = useState('input');
 
   const { diagnosePatient, isLoading, error, clearError } = useAI({
     purpose: 'diagnosis',
@@ -159,7 +156,6 @@ Please provide a comprehensive differential diagnosis with:
       // Parse and enhance the AI response
       const enhancedDiagnosis = await enhanceDiagnosisResponse(response.response, input);
       setDiagnosis(enhancedDiagnosis);
-      setActiveTab('results');
     } catch (err) {
       console.error('Diagnosis failed:', err);
     }
@@ -286,319 +282,156 @@ Please provide a comprehensive differential diagnosis with:
       : ['Consult current medical literature for latest evidence'];
   };
 
-  const getUrgencyColor = (urgency: string) => {
-    switch (urgency) {
-      case 'emergent':
-        return 'destructive';
-      case 'urgent':
-        return 'secondary';
-      default:
-        return 'default';
-    }
-  };
-
-  const getUrgencyIcon = (urgency: string) => {
-    switch (urgency) {
-      case 'emergent':
-        return <AlertTriangle className="h-4 w-4" />;
-      case 'urgent':
-        return <TrendingUp className="h-4 w-4" />;
-      default:
-        return <CheckCircle className="h-4 w-4" />;
-    }
-  };
+  const setSymptoms = (changes: Partial<PatientSymptoms>) =>
+    setInput((prev) => ({ ...prev, symptoms: { ...prev.symptoms, ...changes } }));
+  const setHistory = (changes: Partial<PatientHistory>) =>
+    setInput((prev) => ({ ...prev, history: { ...prev.history, ...changes } }));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="text-center space-y-4">
-        <h1 className="text-4xl font-bold flex items-center justify-center gap-3">
-          <Stethoscope className="h-10 w-10 text-info" />
-          Differential Diagnosis Engine
-        </h1>
-        <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
-          AI-powered differential diagnosis with evidence-based reasoning and medical literature
-          validation
-        </p>
-      </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="input">Patient Assessment</TabsTrigger>
-          <TabsTrigger value="results" disabled={!diagnosis}>
-            Diagnosis Results
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="input" className="space-y-6">
-          {/* Patient Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Patient Demographics</CardTitle>
-              <CardDescription>Basic patient information for clinical assessment</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-sm font-medium">Age</label>
-                  <input
-                    type="number"
-                    value={input.history.age || ''}
-                    onChange={(e) =>
-                      setInput((prev) => ({
-                        ...prev,
-                        history: { ...prev.history, age: parseInt(e.target.value) || 0 },
-                      }))
-                    }
-                    className="w-full mt-1 px-3 py-2 border rounded-md"
-                    placeholder="Enter age"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Gender</label>
-                  <select
-                    value={input.history.gender}
-                    onChange={(e) =>
-                      setInput((prev) => ({
-                        ...prev,
-                        history: { ...prev.history, gender: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-1 px-3 py-2 border rounded-md"
-                  >
-                    <option value="">Select gender</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Clinical Presentation */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Clinical Presentation</CardTitle>
-              <CardDescription>Detailed symptoms and clinical findings</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <label className="text-sm font-medium">Chief Complaint</label>
-                <textarea
-                  value={input.symptoms.chiefComplaint}
-                  onChange={(e) =>
-                    setInput((prev) => ({
-                      ...prev,
-                      symptoms: { ...prev.symptoms, chiefComplaint: e.target.value },
-                    }))
-                  }
-                  className="w-full mt-1 px-3 py-2 border rounded-md"
-                  placeholder="Describe the patient's main complaint..."
-                  rows={3}
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="text-sm font-medium">Duration</label>
-                  <input
-                    value={input.symptoms.duration}
-                    onChange={(e) =>
-                      setInput((prev) => ({
-                        ...prev,
-                        symptoms: { ...prev.symptoms, duration: e.target.value },
-                      }))
-                    }
-                    className="w-full mt-1 px-3 py-2 border rounded-md"
-                    placeholder="e.g., 3 days"
-                  />
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Severity</label>
-                  <select
-                    value={input.symptoms.severity}
-                    onChange={(e) =>
-                      setInput((prev) => ({
-                        ...prev,
-                        symptoms: { ...prev.symptoms, severity: e.target.value as any },
-                      }))
-                    }
-                    className="w-full mt-1 px-3 py-2 border rounded-md"
-                  >
-                    <option value="mild">Mild</option>
-                    <option value="moderate">Moderate</option>
-                    <option value="severe">Severe</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-sm font-medium">Onset</label>
-                  <select
-                    value={input.symptoms.onset}
-                    onChange={(e) =>
-                      setInput((prev) => ({
-                        ...prev,
-                        symptoms: { ...prev.symptoms, onset: e.target.value as any },
-                      }))
-                    }
-                    className="w-full mt-1 px-3 py-2 border rounded-md"
-                  >
-                    <option value="sudden">Sudden</option>
-                    <option value="gradual">Gradual</option>
-                  </select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Generate Diagnosis Button */}
-          <div className="flex justify-center">
-            <Button
-              onClick={handleDiagnosis}
-              disabled={isLoading || !input.symptoms.chiefComplaint || !input.history.age}
-              size="lg"
-              className="px-8"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Analyzing Clinical Data...
-                </>
-              ) : (
-                <>
-                  <Brain className="h-5 w-5" />
-                  Generate Differential Diagnosis
-                </>
-              )}
-            </Button>
+    <AIWorkspace
+      inputTitle="Patient assessment"
+      inputDescription="Age and chief complaint are required."
+      input={
+        <>
+          <div className="space-y-1.5">
+            <Label htmlFor="dx-complaint">Chief Complaint</Label>
+            <Textarea
+              id="dx-complaint"
+              rows={3}
+              required
+              value={input.symptoms.chiefComplaint}
+              onChange={(e) => setSymptoms({ chiefComplaint: e.target.value })}
+            />
           </div>
-        </TabsContent>
-
-        <TabsContent value="results" className="space-y-6">
-          {diagnosis && (
-            <>
-              {/* Primary Diagnosis */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
-                    Primary Diagnosis
-                    <Badge variant={getUrgencyColor(diagnosis.urgency)}>
-                      {getUrgencyIcon(diagnosis.urgency)}
-                      <span className="ml-1 capitalize">{diagnosis.urgency}</span>
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription>AI-generated diagnosis with confidence scoring</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div>
-                      <h3 className="text-lg font-semibold">{diagnosis.diagnosis}</h3>
-                      <div className="flex items-center gap-2 mt-2">
-                        <span className="text-sm text-muted-foreground">Confidence:</span>
-                        <Progress value={diagnosis.confidence * 100} className="flex-1" />
-                        <span className="text-sm font-medium">
-                          {Math.round(diagnosis.confidence * 100)}%
-                        </span>
-                      </div>
-                    </div>
-
-                    {diagnosis.reasoning.length > 0 && (
-                      <div>
-                        <h4 className="font-medium mb-2">Clinical Reasoning</h4>
-                        <ul className="list-disc list-inside space-y-1 text-sm">
-                          {diagnosis.reasoning.map((reason, idx) => (
-                            <li key={`reason-${idx}`}>{reason}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Differential Diagnoses */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Differential Diagnoses</CardTitle>
-                  <CardDescription>Alternative conditions to consider</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {diagnosis.differentials.map((diff, idx) => (
-                      <div
-                        key={`diff-${idx}`}
-                        className="flex items-center justify-between p-3 border rounded-lg"
-                      >
-                        <div className="flex-1">
-                          <h4 className="font-medium">{diff.condition}</h4>
-                          <p className="text-sm text-muted-foreground">{diff.reasoning}</p>
-                        </div>
-                        <Badge variant="outline">
-                          {Math.round(diff.likelihood * 100)}% likelihood
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Recommendations */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Clinical Recommendations</CardTitle>
-                  <CardDescription>Next steps and management plan</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {diagnosis.recommendations.map((rec, idx) => (
-                      <div key={`rec-${idx}`} className="flex items-start gap-3">
-                        <CheckCircle className="h-5 w-5 text-success mt-0.5" />
-                        <span>{rec}</span>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Medical Literature */}
-              {diagnosis.literature.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <BookOpen className="h-5 w-5" />
-                      Supporting Literature
-                    </CardTitle>
-                    <CardDescription>Relevant medical literature and guidelines</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      {diagnosis.literature.map((ref, idx) => (
-                        <Badge key={`lit-${idx}`} variant="secondary">
-                          {ref}
-                        </Badge>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {/* Error Display */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Diagnosis Error</AlertTitle>
-          <AlertDescription className="flex items-center justify-between">
-            <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={clearError}>
-              Dismiss
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-    </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="dx-age">Age (years)</Label>
+              <Input
+                id="dx-age"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                required
+                value={input.history.age || ''}
+                onChange={(e) => setHistory({ age: parseInt(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dx-gender">Gender</Label>
+              <Select
+                value={input.history.gender}
+                onValueChange={(gender) => setHistory({ gender })}
+              >
+                <SelectTrigger id="dx-gender">
+                  <SelectValue placeholder="Select gender" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Male">Male</SelectItem>
+                  <SelectItem value="Female">Female</SelectItem>
+                  <SelectItem value="Other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="dx-duration">Duration</Label>
+              <Input
+                id="dx-duration"
+                placeholder="For example: 3 days"
+                value={input.symptoms.duration}
+                onChange={(e) => setSymptoms({ duration: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dx-severity">Severity</Label>
+              <Select
+                value={input.symptoms.severity}
+                onValueChange={(severity) =>
+                  setSymptoms({ severity: severity as PatientSymptoms['severity'] })
+                }
+              >
+                <SelectTrigger id="dx-severity">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="mild">Mild</SelectItem>
+                  <SelectItem value="moderate">Moderate</SelectItem>
+                  <SelectItem value="severe">Severe</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dx-onset">Onset</Label>
+              <Select
+                value={input.symptoms.onset}
+                onValueChange={(onset) => setSymptoms({ onset: onset as PatientSymptoms['onset'] })}
+              >
+                <SelectTrigger id="dx-onset">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sudden">Sudden</SelectItem>
+                  <SelectItem value="gradual">Gradual</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <Button
+            onClick={handleDiagnosis}
+            loading={isLoading}
+            disabled={!input.symptoms.chiefComplaint || !input.history.age}
+          >
+            Generate Differential Diagnosis
+          </Button>
+        </>
+      }
+      resultTitle="Possible diagnoses"
+      emptyDescription="Conditions to consider, the reasoning and next steps appear here."
+      isLoading={isLoading}
+      error={error}
+      onDismissError={clearError}
+      result={
+        diagnosis && (
+          <div className="space-y-5">
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Leading suggestion</p>
+              <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+                <span className="min-w-0 break-words">{diagnosis.diagnosis}</span>
+                <Badge
+                  variant={
+                    diagnosis.urgency === 'emergent'
+                      ? 'emergency'
+                      : diagnosis.urgency === 'urgent'
+                        ? 'urgent'
+                        : 'outline'
+                  }
+                  className="capitalize"
+                >
+                  {diagnosis.urgency}
+                </Badge>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {describeConfidence(diagnosis.confidence)}
+              </p>
+            </div>
+            <AIList title="Clinical reasoning" items={diagnosis.reasoning} />
+            {diagnosis.differentials.length > 0 && (
+              <div className="text-sm">
+                <h3 className="font-medium">Other conditions to consider</h3>
+                <ul className="mt-2 divide-y border-y">
+                  {diagnosis.differentials.map((diff) => (
+                    <li key={diff.condition} className="py-2">
+                      <p className="font-medium">{diff.condition}</p>
+                      <p className="text-muted-foreground">{diff.reasoning}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <AIList title="Next steps to consider" items={diagnosis.recommendations} />
+            <AIList title="Supporting literature" items={diagnosis.literature} />
+          </div>
+        )
+      }
+    />
   );
 }

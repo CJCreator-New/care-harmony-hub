@@ -2,13 +2,18 @@ import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { DataError } from '@/components/common/DataStatus';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
 import {
   Select,
   SelectContent,
@@ -16,12 +21,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stepper } from '@/components/ui/stepper';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent } from '@/components/ui/card';
-import { User, Search, UserPlus, CheckCircle2, Loader2, ArrowLeft } from 'lucide-react';
+import { ChevronDown, ChevronRight, UserPlus } from 'lucide-react';
 import { useSearchPatients, useCreatePatient } from '@/lib/hooks/patients';
 import { useAddToQueue, PriorityLevel } from '@/hooks/useQueue';
-import { toast } from 'sonner';
+import { SearchField } from '@/components/patients/SearchField';
+import { QueueTokenResult } from './QueueTokenResult';
+
+const STEPS = [
+  { id: 'patient', label: 'Patient' },
+  { id: 'visit', label: 'Visit' },
+];
 
 interface WalkInRegistrationModalProps {
   open: boolean;
@@ -52,7 +64,14 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
     gender: 'other' as string,
   });
 
-  const { data: searchResults = [], isLoading: isSearching } = useSearchPatients(searchTerm);
+  const [showNameErrors, setShowNameErrors] = useState(false);
+
+  const {
+    data: searchResults = [],
+    isLoading: isSearching,
+    isError: searchFailed,
+    refetch: retrySearch,
+  } = useSearchPatients(searchTerm);
   const addToQueue = useAddToQueue();
   const createPatient = useCreatePatient();
 
@@ -66,6 +85,7 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
       setIsComplete(false);
       setQueueNumber(null);
       setRegisterMode(false);
+      setShowNameErrors(false);
       setNewPatient({ firstName: '', lastName: '', dob: '', phone: '', gender: 'other' });
     }
   }, [open]);
@@ -76,7 +96,7 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
 
   const handleRegisterNewPatient = async () => {
     if (!newPatient.firstName || !newPatient.lastName) {
-      toast.error('First name and last name are required.');
+      setShowNameErrors(true);
       return;
     }
     try {
@@ -115,28 +135,16 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
     }
   };
 
+  const patientName = `${selectedPatient?.first_name ?? ''} ${selectedPatient?.last_name ?? ''}`;
+
   if (isComplete) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
-          <div className="text-center py-8 space-y-4">
-            <div className="h-16 w-16 rounded-full bg-success/20 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="h-8 w-8 text-success" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold">Walk-In Registered!</h3>
-              <p className="text-muted-foreground">
-                {selectedPatient?.first_name} {selectedPatient?.last_name} has been added to the
-                queue.
-              </p>
-            </div>
-            {queueNumber && (
-              <div className="inline-flex items-center gap-2 bg-primary/10 px-6 py-3 rounded-lg">
-                <span className="text-sm text-muted-foreground">Queue Number:</span>
-                <span className="text-3xl font-bold text-primary">#{queueNumber}</span>
-              </div>
-            )}
-          </div>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Walk-in registered</DialogTitle>
+          </DialogHeader>
+          <QueueTokenResult patientName={patientName} queueNumber={queueNumber} />
           <DialogFooter>
             <Button onClick={() => onOpenChange(false)} className="w-full">
               Done
@@ -147,256 +155,254 @@ export function WalkInRegistrationModal({ open, onOpenChange }: WalkInRegistrati
     );
   }
 
+  const renderNameField = (key: 'firstName' | 'lastName', label: string) => {
+    const id = `walk-in-${key}`;
+    const missing = showNameErrors && !newPatient[key];
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={id}>{label}</Label>
+        <Input
+          id={id}
+          value={newPatient[key]}
+          autoComplete="off"
+          aria-required
+          aria-invalid={missing}
+          aria-describedby={missing ? `${id}-error` : undefined}
+          onChange={(e) => setNewPatient((p) => ({ ...p, [key]: e.target.value }))}
+        />
+        {missing && (
+          <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+            {label} is required.
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const renderNewPatientForm = () => (
+    <form
+      id="walk-in-new-patient"
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleRegisterNewPatient();
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {renderNameField('firstName', 'First name')}
+        {renderNameField('lastName', 'Last name')}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="walk-in-dob">Date of birth</Label>
+        <Input
+          id="walk-in-dob"
+          type="date"
+          className="sm:w-1/2"
+          value={newPatient.dob}
+          aria-describedby="walk-in-dob-help"
+          onChange={(e) => setNewPatient((p) => ({ ...p, dob: e.target.value }))}
+        />
+        <p id="walk-in-dob-help" className="text-sm text-muted-foreground">
+          If left blank, the record says 1 Jan 1990 until someone corrects it.
+        </p>
+      </div>
+      <Collapsible className="space-y-4">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="group -ml-3">
+            <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
+            Phone and gender (optional)
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="walk-in-phone">Phone</Label>
+            <PhoneInput
+              id="walk-in-phone"
+              autoComplete="off"
+              placeholder="98400 12345"
+              value={newPatient.phone}
+              onChange={(phone) => setNewPatient((p) => ({ ...p, phone }))}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="walk-in-gender">Gender</Label>
+            <Select
+              value={newPatient.gender}
+              onValueChange={(v) => setNewPatient((p) => ({ ...p, gender: v }))}
+            >
+              <SelectTrigger id="walk-in-gender">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="male">Male</SelectItem>
+                <SelectItem value="female">Female</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </form>
+  );
+
+  const renderSearch = () => (
+    <div className="space-y-3">
+      <SearchField
+        label="Search patients by name, MRN or phone"
+        placeholder="Name, MRN or phone"
+        value={searchTerm}
+        onChange={setSearchTerm}
+      />
+      {searchFailed ? (
+        <DataError resource="matching patients" onRetry={() => void retrySearch()} />
+      ) : isSearching ? (
+        <div role="status" aria-label="Searching patients" className="space-y-2">
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
+        </div>
+      ) : searchResults.length > 0 ? (
+        <ul className="max-h-64 divide-y overflow-y-auto rounded-xl border">
+          {searchResults.map((patient) => (
+            <li key={patient.id}>
+              <button
+                type="button"
+                onClick={() => handleSelectPatient(patient)}
+                className="flex w-full items-center gap-3 px-3 py-2 text-left transition-colors duration-press hover:bg-accent focus-visible:-outline-offset-2"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-sm font-medium">
+                    {patient.first_name} {patient.last_name}
+                  </span>
+                  <span className="identifier block text-muted-foreground">{patient.mrn}</span>
+                </span>
+                <ChevronRight
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : searchTerm.length >= 2 ? (
+        <EmptyState
+          icon={UserPlus}
+          size="sm"
+          title={`No patient matches "${searchTerm}"`}
+          description="Check the spelling or the phone number before you create a new record."
+          action={
+            <Button size="sm" variant="outline" onClick={() => setRegisterMode(true)}>
+              Register new patient
+            </Button>
+          }
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Search first, so that a returning patient keeps one record.
+        </p>
+      )}
+    </div>
+  );
+
+  const renderVisit = (patient: SelectedPatient) => (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 border-b pb-4">
+        <div className="min-w-0">
+          <p className="break-words font-medium">{patientName}</p>
+          <p className="identifier text-muted-foreground">{patient.mrn}</p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={() => setSelectedPatient(null)}>
+          Change
+        </Button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="walk-in-priority">Priority</Label>
+          <Select value={priority} onValueChange={(v) => setPriority(v as PriorityLevel)}>
+            <SelectTrigger id="walk-in-priority">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="low">Low</SelectItem>
+              <SelectItem value="normal">Normal</SelectItem>
+              <SelectItem value="high">High</SelectItem>
+              <SelectItem value="urgent">Urgent</SelectItem>
+              <SelectItem value="emergency">Emergency</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="walk-in-department">Department</Label>
+          <Select value={department} onValueChange={setDepartment}>
+            <SelectTrigger id="walk-in-department">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="General">General</SelectItem>
+              <SelectItem value="Emergency">Emergency</SelectItem>
+              <SelectItem value="Outpatient">Outpatient</SelectItem>
+              <SelectItem value="Pediatrics">Pediatrics</SelectItem>
+              <SelectItem value="Cardiology">Cardiology</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="walk-in-reason">Reason for visit (optional)</Label>
+        <Textarea
+          id="walk-in-reason"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          rows={2}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <UserPlus className="h-5 w-5" />
-            Walk-In Registration
-          </DialogTitle>
+          <DialogTitle>Walk-in registration</DialogTitle>
+          <DialogDescription>
+            {selectedPatient
+              ? 'Set the priority and department for this visit.'
+              : registerMode
+                ? 'Create a record. The rest can be filled in later.'
+                : 'Find the patient, or register someone new.'}
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6">
-          {!selectedPatient ? (
+        <Stepper label="Walk-in registration" steps={STEPS} current={selectedPatient ? 1 : 0} />
+
+        {selectedPatient
+          ? renderVisit(selectedPatient)
+          : registerMode
+            ? renderNewPatientForm()
+            : renderSearch()}
+
+        <DialogFooter>
+          {selectedPatient ? (
             <>
-              {/* Patient Search */}
-              <div className="space-y-4">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search patient by name or MRN..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
-                  />
-                </div>
-
-                {isSearching && (
-                  <div className="flex items-center justify-center py-4">
-                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                  </div>
-                )}
-
-                {searchTerm.length >= 2 &&
-                  !isSearching &&
-                  searchResults.length === 0 &&
-                  !registerMode && (
-                    <div className="text-center py-4 space-y-3">
-                      <p className="text-muted-foreground text-sm">No existing patients found.</p>
-                      <Button variant="outline" size="sm" onClick={() => setRegisterMode(true)}>
-                        <UserPlus className="h-4 w-4" />
-                        Register New Patient
-                      </Button>
-                    </div>
-                  )}
-
-                {registerMode && (
-                  <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setRegisterMode(false)}
-                        className="h-7 w-7"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </Button>
-                      <span className="text-sm font-semibold">New Patient Details</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <Label className="text-xs">First Name *</Label>
-                        <Input
-                          value={newPatient.firstName}
-                          onChange={(e) =>
-                            setNewPatient((p) => ({ ...p, firstName: e.target.value }))
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Last Name *</Label>
-                        <Input
-                          value={newPatient.lastName}
-                          onChange={(e) =>
-                            setNewPatient((p) => ({ ...p, lastName: e.target.value }))
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Date of Birth</Label>
-                        <Input
-                          type="date"
-                          value={newPatient.dob}
-                          onChange={(e) => setNewPatient((p) => ({ ...p, dob: e.target.value }))}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Phone</Label>
-                        <Input
-                          value={newPatient.phone}
-                          onChange={(e) => setNewPatient((p) => ({ ...p, phone: e.target.value }))}
-                        />
-                      </div>
-                      <div className="space-y-1 col-span-2">
-                        <Label className="text-xs">Gender</Label>
-                        <Select
-                          value={newPatient.gender}
-                          onValueChange={(v) => setNewPatient((p) => ({ ...p, gender: v }))}
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="z-popover">
-                            <SelectItem value="male">Male</SelectItem>
-                            <SelectItem value="female">Female</SelectItem>
-                            <SelectItem value="other">Other</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <Button
-                      className="w-full"
-                      size="sm"
-                      onClick={handleRegisterNewPatient}
-                      disabled={createPatient.isPending}
-                    >
-                      {createPatient.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                      Register &amp; Continue
-                    </Button>
-                  </div>
-                )}
-
-                {searchResults.length > 0 && (
-                  <div className="space-y-2 max-h-[200px] overflow-y-auto">
-                    {searchResults.map((patient) => (
-                      <Card
-                        key={patient.id}
-                        className="cursor-pointer hover:bg-accent/50 transition-colors"
-                        onClick={() => handleSelectPatient(patient)}
-                      >
-                        <CardContent className="p-3">
-                          <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                              <User className="h-5 w-5 text-primary" />
-                            </div>
-                            <div>
-                              <p className="font-medium">
-                                {patient.first_name} {patient.last_name}
-                              </p>
-                              <p className="text-sm text-muted-foreground">MRN: {patient.mrn}</p>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Selected Patient */}
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                        <User className="h-6 w-6 text-primary" />
-                      </div>
-                      <div>
-                        <p className="font-medium">
-                          {selectedPatient.first_name} {selectedPatient.last_name}
-                        </p>
-                        <p className="text-sm text-muted-foreground font-mono">
-                          MRN: {selectedPatient.mrn}
-                        </p>
-                      </div>
-                    </div>
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedPatient(null)}>
-                      Change
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Priority Selection */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Priority Level</Label>
-                  <Select value={priority} onValueChange={(v) => setPriority(v as PriorityLevel)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="z-popover">
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="normal">Normal</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="emergency">Emergency</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Department */}
-                <div className="space-y-2">
-                  <Label>Department</Label>
-                  <Select value={department} onValueChange={setDepartment}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="z-popover">
-                      <SelectItem value="General">General</SelectItem>
-                      <SelectItem value="Emergency">Emergency</SelectItem>
-                      <SelectItem value="Outpatient">Outpatient</SelectItem>
-                      <SelectItem value="Pediatrics">Pediatrics</SelectItem>
-                      <SelectItem value="Cardiology">Cardiology</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Reason */}
-              <div className="space-y-2">
-                <Label>Reason for Visit (Optional)</Label>
-                <Textarea
-                  placeholder="Brief description of the visit reason..."
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  rows={2}
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        <DialogFooter className="sm:justify-between border-t pt-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            className="text-muted-foreground mr-auto"
-          >
-            Cancel
-          </Button>
-          {selectedPatient && (
-            <div className="flex gap-2">
               <Button variant="outline" onClick={() => setSelectedPatient(null)}>
                 Back
               </Button>
-              <Button
-                onClick={handleRegister}
-                disabled={addToQueue.isPending}
-                className="bg-primary hover:bg-primary/90"
-              >
-                {addToQueue.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4" />
-                )}
-                Confirm Registration
+              <Button onClick={handleRegister} loading={addToQueue.isPending}>
+                Add to queue
               </Button>
-            </div>
+            </>
+          ) : registerMode ? (
+            <>
+              <Button variant="outline" onClick={() => setRegisterMode(false)}>
+                Back to search
+              </Button>
+              <Button type="submit" form="walk-in-new-patient" loading={createPatient.isPending}>
+                Register and continue
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
           )}
         </DialogFooter>
       </DialogContent>

@@ -2,15 +2,19 @@ import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { DataError } from '@/components/common/DataStatus';
+import { SearchField } from '@/components/patients/SearchField';
+import { formatClock, formatDay } from '@/components/patients/patientFormat';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -18,26 +22,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Search,
-  User,
-  Calendar,
-  Clock,
-  CreditCard,
-  Shield,
-  CheckCircle2,
-  AlertTriangle,
-  Loader2,
-  Zap,
-} from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stepper } from '@/components/ui/stepper';
+import { AlertTriangle, UserSearch, Zap } from 'lucide-react';
 import { useSearchPatients } from '@/lib/hooks/patients';
 import { useTodayAppointments, type Appointment } from '@/lib/hooks/appointments';
 import { PriorityLevel } from '@/hooks/useQueue';
 import { useUnifiedCheckIn } from '@/hooks/useUnifiedCheckIn';
-import { format } from 'date-fns';
-import { CURRENCY_SYMBOL } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { toast } from 'sonner';
 import {
   CHECK_IN_PROGRESS_STEPS,
@@ -46,6 +38,27 @@ import {
   transition,
   type CheckInStep,
 } from './checkInFlow';
+import { QueueTokenResult } from './QueueTokenResult';
+
+const STEP_LABELS = { search: 'Find', verify: 'Verify', insurance: 'Insurance', copay: 'Co-pay' };
+const STEPS = CHECK_IN_PROGRESS_STEPS.map((id) => ({ id, label: STEP_LABELS[id] }));
+
+const STEP_TEXT: Record<CheckInStep, { title: string; description: string }> = {
+  search: { title: 'Find Patient', description: 'Search by name, MRN or phone.' },
+  verify: {
+    title: 'Verify Patient',
+    description: 'Confirm who this is, then screen for infection.',
+  },
+  insurance: {
+    title: 'Insurance Verification',
+    description: 'Check the details on file against the card.',
+  },
+  copay: {
+    title: 'Co-pay and summary',
+    description: 'Note any co-pay, then add the patient to the queue.',
+  },
+  complete: { title: 'Check-In Complete!', description: 'Tell the patient their queue number.' },
+};
 
 interface PatientCheckInModalProps {
   open: boolean;
@@ -76,8 +89,6 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
   const [identityVerified, setIdentityVerified] = useState(false);
   const [insuranceVerified, setInsuranceVerified] = useState(false);
   const [copayAmount, setCopayAmount] = useState('');
-  const [sendSmsConfirmation, setSendSmsConfirmation] = useState(true);
-  const [sendEmailConfirmation, setSendEmailConfirmation] = useState(false);
   const [copayCollected, setCopayCollected] = useState(false);
   const [priority, setPriority] = useState<PriorityLevel>('normal');
   const [isWalkIn, setIsWalkIn] = useState(false);
@@ -85,8 +96,17 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
   const [isolationRequired, setIsolationRequired] = useState(false);
   const [isolationReason, setIsolationReason] = useState('');
 
-  const { data: searchResults = [], isLoading: isSearching } = useSearchPatients(searchTerm);
-  const { data: todayAppointments = [] } = useTodayAppointments();
+  const {
+    data: searchResults = [],
+    isLoading: isSearching,
+    isError: searchFailed,
+    refetch: retrySearch,
+  } = useSearchPatients(searchTerm);
+  const {
+    data: todayAppointments = [],
+    isError: appointmentsFailed,
+    refetch: retryAppointments,
+  } = useTodayAppointments();
   const { checkIn, isPending } = useUnifiedCheckIn();
 
   // Check if patient is eligible for express check-in
@@ -131,8 +151,6 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
       setPriority('normal');
       setIsWalkIn(false);
       setCompletedQueueNumber(null);
-      setSendSmsConfirmation(true);
-      setSendEmailConfirmation(false);
       setIsolationRequired(false);
       setIsolationReason('');
     }
@@ -225,240 +243,155 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
     }
   };
 
+  const patientName = `${selectedPatient?.first_name ?? ''} ${selectedPatient?.last_name ?? ''}`;
+
+  // A failed lookup would otherwise look like "no appointment today" and make everyone a walk-in.
+  const appointmentsError = appointmentsFailed && (
+    <DataError
+      resource="today's appointments. A booked patient may be shown as a walk-in"
+      onRetry={() => void retryAppointments()}
+    />
+  );
+
   const renderSearchStep = () => (
-    <div className="space-y-4">
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Search by name, MRN, or phone..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-10"
-        />
-      </div>
-
-      {isSearching && (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+    <div className="space-y-3">
+      <SearchField
+        label="Search patients by name, MRN or phone"
+        placeholder="Name, MRN or phone"
+        value={searchTerm}
+        onChange={setSearchTerm}
+      />
+      {appointmentsError}
+      {searchFailed ? (
+        <DataError resource="matching patients" onRetry={() => void retrySearch()} />
+      ) : isSearching ? (
+        <div role="status" aria-label="Searching patients" className="space-y-2">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-16" />
         </div>
-      )}
-
-      {searchTerm.length >= 2 && !isSearching && searchResults.length === 0 && (
-        <div className="text-center py-8 text-muted-foreground">
-          <User className="h-12 w-12 mx-auto mb-2 opacity-50" />
-          <p>No patients found</p>
-        </div>
-      )}
-
-      {searchResults.length > 0 && (
-        <div className="space-y-2 max-h-[300px] overflow-y-auto">
+      ) : searchResults.length > 0 ? (
+        <ul className="max-h-80 divide-y overflow-y-auto rounded-xl border">
           {searchResults.map((patient) => {
-            const hasAppointment = todayAppointments.some(
-              (apt) => apt.patient_id === patient.id && apt.status === 'scheduled'
-            );
             const eligibleForExpress = isEligibleForExpressCheckIn(patient as SelectedPatient);
-            const patientAppointments = todayAppointments.filter(
+            const appointments = todayAppointments.filter(
               (apt) => apt.patient_id === patient.id && apt.status === 'scheduled'
             );
+            const nameId = `check-in-patient-${patient.id}`;
+            const dob = formatDay(patient.date_of_birth);
 
             return (
-              <Card
-                key={patient.id}
-                className="cursor-pointer hover:bg-accent/50 transition-colors"
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <p className="font-medium">
-                        {patient.first_name} {patient.last_name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        MRN: {patient.mrn} • DOB:{' '}
-                        {format(new Date(patient.date_of_birth), 'MMM d, yyyy')}
-                      </p>
-                      {eligibleForExpress && (
-                        <Badge variant="success" className="mt-1 text-xs">
-                          Express Check-In Eligible
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      {eligibleForExpress && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const appointment =
-                              patientAppointments.length === 1 ? patientAppointments[0] : undefined;
-                            handleExpressCheckIn(patient as SelectedPatient, appointment);
-                          }}
-                          className="text-xs"
-                        >
-                          <Zap className="h-3 w-3" />
-                          Express
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        onClick={() => handleSelectPatient(patient as SelectedPatient)}
-                      >
-                        Check-In
-                      </Button>
-                    </div>
-                  </div>
-                  {hasAppointment && (
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Has scheduled appointment today
-                    </div>
+              <li key={patient.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+                <div className="min-w-0 flex-1 basis-48 text-sm">
+                  <p id={nameId} className="break-words font-medium">
+                    {patient.first_name} {patient.last_name}
+                  </p>
+                  <p className="text-muted-foreground">
+                    <span className="identifier">{patient.mrn}</span>
+                    {dob && `, born ${dob}`}
+                  </p>
+                  {appointments.length > 0 && (
+                    <p>
+                      Appointment today at{' '}
+                      <span className="tabular-nums">
+                        {appointments.map((apt) => formatClock(apt.scheduled_time)).join(', ')}
+                      </span>
+                    </p>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+                <div className="flex gap-2">
+                  {eligibleForExpress && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-describedby={nameId}
+                      onClick={() =>
+                        handleExpressCheckIn(
+                          patient as SelectedPatient,
+                          appointments.length === 1 ? appointments[0] : undefined
+                        )
+                      }
+                    >
+                      <Zap />
+                      Express
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    aria-describedby={nameId}
+                    onClick={() => handleSelectPatient(patient as SelectedPatient)}
+                  >
+                    Check-In
+                  </Button>
+                </div>
+              </li>
             );
           })}
-        </div>
-      )}
+        </ul>
+      ) : searchTerm.length >= 2 ? (
+        <EmptyState
+          icon={UserSearch}
+          size="sm"
+          title={`No patient matches "${searchTerm}"`}
+          description="Check the spelling, or register them as a walk-in."
+        />
+      ) : null}
     </div>
   );
 
   const renderVerifyStep = () => (
-    <div className="space-y-6">
-      {/* Patient Info */}
-      <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-start gap-4">
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
-              <User className="h-8 w-8 text-primary" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold">
-                {selectedPatient?.first_name} {selectedPatient?.last_name}
-              </h3>
-              <p className="text-sm text-muted-foreground">MRN: {selectedPatient?.mrn}</p>
-              <p className="text-sm text-muted-foreground">
-                DOB:{' '}
-                {selectedPatient?.date_of_birth &&
-                  format(new Date(selectedPatient.date_of_birth), 'MMMM d, yyyy')}
-              </p>
-              {selectedPatient?.phone && (
-                <p className="text-sm text-muted-foreground">Phone: {selectedPatient.phone}</p>
-              )}
-            </div>
+    <div className="space-y-5">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-muted p-4 text-sm">
+        <div className="col-span-2 min-w-0">
+          <dt className="sr-only">Name</dt>
+          <dd className="break-words text-lg font-semibold">{patientName}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-muted-foreground">MRN</dt>
+          <dd className="identifier break-all">{selectedPatient?.mrn}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-muted-foreground">Date of birth</dt>
+          <dd className="font-medium">
+            {formatDay(selectedPatient?.date_of_birth) || 'Not on record'}
+          </dd>
+        </div>
+        {selectedPatient?.phone && (
+          <div className="col-span-2 min-w-0">
+            <dt className="text-muted-foreground">Phone</dt>
+            <dd className="font-medium tabular-nums">{selectedPatient.phone}</dd>
           </div>
-        </CardContent>
-      </Card>
+        )}
+      </dl>
 
-      {/* Appointment Selection */}
-      {patientAppointments.length > 0 && (
-        <div className="space-y-2">
-          <Label>Select Appointment</Label>
-          <Select
-            value={selectedAppointment?.id || ''}
-            onValueChange={(value) => {
-              const apt = patientAppointments.find((a) => a.id === value);
-              setSelectedAppointment(apt || null);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select appointment..." />
-            </SelectTrigger>
-            <SelectContent>
-              {patientAppointments.map((apt) => (
-                <SelectItem key={apt.id} value={apt.id}>
-                  <span className="flex items-center gap-2">
-                    <Clock className="h-4 w-4" />
-                    {apt.scheduled_time} - {apt.appointment_type}
-                    {apt.doctor && ` with Dr. ${apt.doctor.last_name}`}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
-      {patientAppointments.length === 0 && (
-        <div className="flex items-center gap-2 p-4 bg-warning/10 rounded-lg border border-warning/20">
-          <AlertTriangle className="h-5 w-5 text-warning" />
-          <div>
-            <p className="font-medium">No scheduled appointment today</p>
-            <p className="text-sm text-muted-foreground">Patient will be registered as a walk-in</p>
-          </div>
-        </div>
-      )}
-
-      {/* Walk-in option */}
-      {patientAppointments.length === 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="walkIn"
-              checked={isWalkIn}
-              onCheckedChange={(checked) => setIsWalkIn(checked as boolean)}
-            />
-            <Label htmlFor="walkIn">Register as Walk-In</Label>
-          </div>
-          {isWalkIn && (
-            <Select value={priority} onValueChange={(v) => setPriority(v as any)}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select priority..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="normal">Normal</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="urgent">Urgent</SelectItem>
-                <SelectItem value="emergency">Emergency</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
-        </div>
-      )}
-
-      <Separator />
-
-      {/* Identity Verification */}
-      <div className="space-y-3">
-        <h4 className="font-medium flex items-center gap-2">
-          <Shield className="h-4 w-4" />
-          Identity Verification
-        </h4>
-
-        {/* ID Scanning Options */}
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" size="sm" className="text-xs">
-            <User className="h-3 w-3" />
-            Scan Driver's License
-          </Button>
-          <Button variant="outline" size="sm" className="text-xs">
-            <CreditCard className="h-3 w-3" />
-            Scan Insurance Card
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="identityVerified"
-            checked={identityVerified}
-            onCheckedChange={(checked) => setIdentityVerified(checked as boolean)}
-          />
-          <Label htmlFor="identityVerified" className="text-sm">
-            I have verified the patient's identity (Photo ID, DOB, or scanned document)
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="identityVerified"
+          className="mt-0.5"
+          checked={identityVerified}
+          aria-describedby="identityVerified-help"
+          onCheckedChange={(checked) => setIdentityVerified(checked as boolean)}
+        />
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor="identityVerified" className="leading-snug">
+            I have verified the patient&apos;s identity
           </Label>
+          <p id="identityVerified-help" className="text-sm text-muted-foreground">
+            Photo ID, date of birth or a scanned document. Needed before you can continue.
+          </p>
         </div>
       </div>
 
-      <Separator />
-
-      {/* Infection Screening & Isolation Protocol */}
-      <div className="space-y-3 p-3 rounded-lg border border-warning-border bg-warning-subtle  ">
-        <h4 className="font-medium flex items-center gap-2 text-warning ">
-          <AlertTriangle className="h-4 w-4 text-warning" />
-          Infection Screening & Isolation Protocol
-        </h4>
-        <div className="flex items-start gap-2">
+      <div className="space-y-3 rounded-xl border border-warning-border bg-warning-subtle p-4">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+          Infection screening and isolation protocol
+        </h3>
+        <div className="flex items-start gap-3">
           <Checkbox
             id="isolationRequired"
+            className="mt-0.5"
             checked={isolationRequired}
+            aria-describedby="isolationRequired-help"
             onCheckedChange={(checked) => {
               const val = checked === true;
               setIsolationRequired(val);
@@ -467,73 +400,110 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
               }
             }}
           />
-          <div className="space-y-1">
-            <Label
-              htmlFor="isolationRequired"
-              className="text-sm font-medium leading-none cursor-pointer"
-            >
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="isolationRequired" className="leading-snug">
               Suspected acute respiratory infection / Airborne or droplet isolation required
             </Label>
-            <p className="text-xs text-muted-foreground">
+            <p id="isolationRequired-help" className="text-sm text-muted-foreground">
               Flags patient with [ISOLATION REQUIRED] badge and automatically elevates triage
               priority to Urgent.
             </p>
           </div>
         </div>
-
         {isolationRequired && (
-          <div className="mt-2 space-y-1 pl-6">
-            <Label htmlFor="isolationReason" className="text-xs text-muted-foreground">
-              Isolation Reason / Symptoms (e.g. Fever, cough, rash, travel history)
-            </Label>
+          <div className="space-y-2">
+            <Label htmlFor="isolationReason">Isolation reason or symptoms</Label>
             <Input
               id="isolationReason"
-              placeholder="e.g. High fever, persistent cough, suspected influenza/COVID"
               value={isolationReason}
+              aria-describedby="isolationReason-help"
               onChange={(e) => setIsolationReason(e.target.value)}
-              className="text-xs h-8"
             />
+            <p id="isolationReason-help" className="text-sm text-muted-foreground">
+              For example high fever, persistent cough, rash, travel history, suspected influenza or
+              COVID.
+            </p>
           </div>
         )}
       </div>
+
+      {appointmentsError}
+
+      {patientAppointments.length > 0 ? (
+        <div className="space-y-2">
+          <Label htmlFor="check-in-appointment">Appointment</Label>
+          <Select
+            value={selectedAppointment?.id || ''}
+            onValueChange={(value) => {
+              const apt = patientAppointments.find((a) => a.id === value);
+              setSelectedAppointment(apt || null);
+            }}
+          >
+            <SelectTrigger id="check-in-appointment">
+              <SelectValue placeholder="Choose an appointment" />
+            </SelectTrigger>
+            <SelectContent>
+              {patientAppointments.map((apt) => (
+                <SelectItem key={apt.id} value={apt.id}>
+                  {formatClock(apt.scheduled_time)}, {apt.appointment_type}
+                  {apt.doctor && ` with Dr. ${apt.doctor.last_name}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="check-in-priority">Walk-in priority</Label>
+          <Select value={priority} onValueChange={(v) => setPriority(v as PriorityLevel)}>
+            <SelectTrigger id="check-in-priority" aria-describedby="check-in-priority-help">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="normal">Normal</SelectItem>
+              <SelectItem value="high">High</SelectItem>
+              <SelectItem value="urgent">Urgent</SelectItem>
+              <SelectItem value="emergency">Emergency</SelectItem>
+            </SelectContent>
+          </Select>
+          <p id="check-in-priority-help" className="text-sm text-muted-foreground">
+            No scheduled appointment today, so they join the queue as a walk-in.
+          </p>
+        </div>
+      )}
     </div>
   );
 
   const renderInsuranceStep = () => (
-    <div className="space-y-6">
-      <Card>
-        <CardContent className="pt-4 space-y-4">
-          <h4 className="font-medium flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            Insurance Information
-          </h4>
-
-          <div className="grid gap-4">
-            <div>
-              <Label className="text-muted-foreground text-sm">Provider</Label>
-              <p className="font-medium">{selectedPatient?.insurance_provider || 'Not on file'}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label className="text-muted-foreground text-sm">Policy Number</Label>
-                <p className="font-medium">{selectedPatient?.insurance_policy_number || 'N/A'}</p>
-              </div>
-              <div>
-                <Label className="text-muted-foreground text-sm">Group Number</Label>
-                <p className="font-medium">{selectedPatient?.insurance_group_number || 'N/A'}</p>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex items-center gap-2">
+    <div className="space-y-5">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-muted p-4 text-sm">
+        <div className="col-span-2 min-w-0">
+          <dt className="text-muted-foreground">Provider</dt>
+          <dd className="break-words font-medium">
+            {selectedPatient?.insurance_provider || 'Not on file'}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-muted-foreground">Policy number</dt>
+          <dd className="identifier break-all">
+            {selectedPatient?.insurance_policy_number || 'Not on file'}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-muted-foreground">Group number</dt>
+          <dd className="identifier break-all">
+            {selectedPatient?.insurance_group_number || 'Not on file'}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex items-start gap-3">
         <Checkbox
           id="insuranceVerified"
+          className="mt-0.5"
           checked={insuranceVerified}
           onCheckedChange={(checked) => setInsuranceVerified(checked as boolean)}
         />
-        <Label htmlFor="insuranceVerified" className="text-sm">
+        <Label htmlFor="insuranceVerified" className="leading-snug">
           Insurance information verified and up to date
         </Label>
       </div>
@@ -541,204 +511,126 @@ export function PatientCheckInModal({ open, onOpenChange }: PatientCheckInModalP
   );
 
   const renderCopayStep = () => (
-    <div className="space-y-6">
-      <Card>
-        <CardContent className="pt-4 space-y-4">
-          <h4 className="font-medium flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            Co-Pay Collection
-          </h4>
-
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="copayAmount">Co-Pay Amount ({CURRENCY_SYMBOL})</Label>
-              <Input
-                id="copayAmount"
-                type="number"
-                placeholder="0.00"
-                value={copayAmount}
-                onChange={(e) => setCopayAmount(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="copayCollected"
-                checked={copayCollected}
-                onCheckedChange={(checked) => setCopayCollected(checked as boolean)}
-              />
-              <Label htmlFor="copayCollected" className="text-sm">
-                {copayAmount
-                  ? `Co-pay of ${CURRENCY_SYMBOL}${copayAmount} collected`
-                  : 'No co-pay required / Skip'}
-              </Label>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="p-4 bg-muted/50 rounded-lg">
-        <h4 className="font-medium mb-2">Check-In Summary</h4>
-        <ul className="text-sm text-muted-foreground space-y-1">
-          <li>
-            • Patient: {selectedPatient?.first_name} {selectedPatient?.last_name}
-          </li>
-          <li>
-            •{' '}
-            {selectedAppointment
-              ? `Appointment: ${selectedAppointment.scheduled_time}`
-              : 'Walk-In Registration'}
-          </li>
-          <li>• Insurance: {insuranceVerified ? 'Verified' : 'Not Verified'}</li>
-          <li>• Co-Pay: {copayCollected ? `${CURRENCY_SYMBOL}${copayAmount}` : 'None'}</li>
-          {isolationRequired && (
-            <li className="text-destructive font-medium">
-              • Infection Control: Isolation Required{' '}
-              {isolationReason ? `(${isolationReason})` : ''}
-            </li>
-          )}
-        </ul>
-      </div>
-    </div>
-  );
-
-  const renderCompleteStep = () => (
-    <div className="text-center py-8 space-y-4">
-      <div className="h-16 w-16 rounded-full bg-success/20 flex items-center justify-center mx-auto">
-        <CheckCircle2 className="h-8 w-8 text-success" />
-      </div>
-      <div>
-        <h3 className="text-lg font-semibold">Check-In Complete!</h3>
-        <p className="text-muted-foreground">
-          {selectedPatient?.first_name} {selectedPatient?.last_name} has been added to the queue.
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <Label htmlFor="copayAmount">Co-pay amount (₹)</Label>
+        <Input
+          id="copayAmount"
+          type="number"
+          inputMode="decimal"
+          className="tabular-nums sm:w-1/2"
+          value={copayAmount}
+          aria-describedby="copayAmount-help"
+          onChange={(e) => setCopayAmount(e.target.value)}
+        />
+        <p id="copayAmount-help" className="text-sm text-muted-foreground">
+          For this summary only. Record the payment itself in Billing.
         </p>
       </div>
-      {completedQueueNumber && (
-        <div className="inline-flex items-center gap-2 bg-primary/10 px-4 py-2 rounded-lg">
-          <span className="text-sm text-muted-foreground">Queue Number:</span>
-          <span className="text-2xl font-bold text-primary">#{completedQueueNumber}</span>
-        </div>
-      )}
-
-      {/* Notification Options */}
-      <div className="bg-muted/50 rounded-lg p-4 space-y-3">
-        <h4 className="text-sm font-medium">Send Confirmation</h4>
-        <div className="flex items-center justify-center gap-4">
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="sms-confirmation"
-              checked={sendSmsConfirmation}
-              onCheckedChange={(c) => setSendSmsConfirmation(c === true)}
-            />
-            <Label htmlFor="sms-confirmation" className="text-sm">
-              SMS ({selectedPatient?.phone})
-            </Label>
-          </div>
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="email-confirmation"
-              checked={sendEmailConfirmation}
-              onCheckedChange={(c) => setSendEmailConfirmation(c === true)}
-            />
-            <Label htmlFor="email-confirmation" className="text-sm">
-              Email
-            </Label>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">Estimated wait time: ~15-20 minutes</p>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="copayCollected"
+          className="mt-0.5"
+          checked={copayCollected}
+          onCheckedChange={(checked) => setCopayCollected(checked as boolean)}
+        />
+        <Label htmlFor="copayCollected" className="leading-snug">
+          {copayAmount
+            ? `Co-pay of ${formatCurrency(copayAmount)} collected`
+            : 'No co-pay required'}
+        </Label>
       </div>
+
+      <section aria-labelledby="check-in-summary">
+        <h3 id="check-in-summary" className="text-sm font-semibold">
+          Check-in summary
+        </h3>
+        <dl className="mt-2 divide-y text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2 [&_dd]:min-w-0 [&_dd]:break-words [&_dd]:text-right [&_dt]:shrink-0 [&_dt]:text-muted-foreground">
+          <div>
+            <dt>Patient</dt>
+            <dd className="font-medium">{patientName}</dd>
+          </div>
+          <div>
+            <dt>Visit</dt>
+            <dd>
+              {selectedAppointment
+                ? `Appointment at ${formatClock(selectedAppointment.scheduled_time)}`
+                : 'Walk-in'}
+            </dd>
+          </div>
+          <div>
+            <dt>Insurance</dt>
+            <dd>{insuranceVerified ? 'Verified' : 'Not verified'}</dd>
+          </div>
+          <div>
+            <dt>Co-pay</dt>
+            <dd className="tabular-nums">
+              {copayCollected && copayAmount ? formatCurrency(copayAmount) : 'None'}
+            </dd>
+          </div>
+          {isolationRequired && (
+            <div className="font-medium text-destructive">
+              <dt className="!text-destructive">Infection control</dt>
+              <dd>Isolation required{isolationReason ? ` (${isolationReason})` : ''}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
     </div>
   );
 
-  const getStepTitle = () => {
-    switch (step) {
-      case 'search':
-        return 'Find Patient';
-      case 'verify':
-        return 'Verify Patient';
-      case 'insurance':
-        return 'Insurance Verification';
-      case 'copay':
-        return 'Co-Pay Collection';
-      case 'complete':
-        return 'Check-In Complete';
-    }
-  };
+  const { title, description } = STEP_TEXT[step];
+  const back = backTarget(step);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            {getStepTitle()}
-          </DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
-        {/* Step Indicator */}
         {step !== 'complete' && (
-          <div className="flex items-center gap-1 mb-4">
-            {CHECK_IN_PROGRESS_STEPS.map((s, i) => (
-              <div
-                key={s}
-                className={`flex-1 h-1 rounded-full ${
-                  (CHECK_IN_PROGRESS_STEPS as readonly CheckInStep[]).indexOf(step) >= i
-                    ? 'bg-primary'
-                    : 'bg-muted'
-                }`}
-              />
-            ))}
-          </div>
+          <Stepper
+            label="Check-in progress"
+            steps={STEPS}
+            current={STEPS.findIndex((s) => s.id === step)}
+          />
         )}
 
         {step === 'search' && renderSearchStep()}
         {step === 'verify' && renderVerifyStep()}
         {step === 'insurance' && renderInsuranceStep()}
         {step === 'copay' && renderCopayStep()}
-        {step === 'complete' && renderCompleteStep()}
+        {step === 'complete' && (
+          <QueueTokenResult patientName={patientName} queueNumber={completedQueueNumber} />
+        )}
 
         <DialogFooter>
-          {step === 'search' && (
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+          {step !== 'complete' && (
+            <Button
+              variant={back ? 'ghost' : 'outline'}
+              onClick={() => onOpenChange(false)}
+              className={back ? 'sm:mr-auto' : undefined}
+            >
               Cancel
             </Button>
           )}
-          {step !== 'search' && step !== 'complete' && (
-            <div className="flex w-full justify-between items-center">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenChange(false)}
-                className="text-muted-foreground"
-              >
-                Cancel
-              </Button>
-              <div className="flex gap-2">
-                {backTarget(step) !== null && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      const back = backTarget(step);
-                      if (back) goTo(back);
-                    }}
-                  >
-                    Back
-                  </Button>
-                )}
-                {step === 'verify' && (
-                  <Button onClick={handleVerifyIdentity} disabled={!identityVerified}>
-                    Continue
-                  </Button>
-                )}
-                {step === 'insurance' && <Button onClick={handleVerifyInsurance}>Continue</Button>}
-                {step === 'copay' && (
-                  <Button onClick={handleCompleteCheckIn} disabled={isPending}>
-                    {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Complete Check-In
-                  </Button>
-                )}
-              </div>
-            </div>
+          {back && (
+            <Button variant="outline" onClick={() => goTo(back)}>
+              Back
+            </Button>
+          )}
+          {step === 'verify' && (
+            <Button onClick={handleVerifyIdentity} disabled={!identityVerified}>
+              Continue
+            </Button>
+          )}
+          {step === 'insurance' && <Button onClick={handleVerifyInsurance}>Continue</Button>}
+          {step === 'copay' && (
+            <Button onClick={handleCompleteCheckIn} loading={isPending}>
+              Complete Check-In
+            </Button>
           )}
           {step === 'complete' && (
             <Button onClick={() => onOpenChange(false)} className="w-full">

@@ -11,19 +11,19 @@
  * - Printable / Downloadable receipt format
  */
 
-import React, { useRef } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Printer, Download, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { MoneyLines } from '@/components/billing/MoneySummary';
+import { Printer } from 'lucide-react';
 import { Invoice, Payment } from '@/hooks/useBilling';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { format } from 'date-fns';
 
 interface ItemizedReceiptModalProps {
@@ -39,8 +39,6 @@ export function ItemizedReceiptModal({
   invoice,
   latestPayments,
 }: ItemizedReceiptModalProps) {
-  const receiptRef = useRef<HTMLDivElement>(null);
-
   if (!invoice) return null;
 
   const handlePrint = () => {
@@ -60,214 +58,172 @@ export function ItemizedReceiptModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto print:p-0 print:border-none print:shadow-none">
+      <DialogContent className="sm:max-w-2xl print:static print:m-0 print:block print:max-h-none print:max-w-none print:overflow-visible print:border-0 print:p-0 print:shadow-none">
+        {/* On paper: only this dialog, without its buttons, in black on white in either theme. */}
+        <style media="print">{`
+          body > *:not([role="dialog"]) { display: none !important; }
+          body > [role="dialog"], body > [role="dialog"] * {
+            color: #000 !important; background: #fff !important; border-color: #999 !important;
+          }
+          body > [role="dialog"] > button { display: none !important; }
+        `}</style>
         <DialogHeader className="print:hidden">
-          <DialogTitle className="flex items-center gap-2 text-foreground">
-            <CheckCircle2 className="h-5 w-5 text-success" />
-            Official Tax Invoice & Payment Receipt
-          </DialogTitle>
+          <DialogTitle>Tax invoice and receipt</DialogTitle>
+          <DialogDescription>
+            {isFullySettled ? 'Paid in full.' : `${formatCurrency(balance)} is still due.`}
+          </DialogDescription>
         </DialogHeader>
 
-        {/* Printable Receipt Container */}
-        <div
-          ref={receiptRef}
-          className="p-6 bg-card text-foreground border rounded-xl space-y-6 shadow-sm print:shadow-none print:border-none print:p-4"
+        <article
+          aria-label={`Receipt for invoice ${invoice.invoice_number}`}
+          className="space-y-5 rounded-xl border p-4 text-sm sm:p-6 print:rounded-none print:border-0 print:p-0"
         >
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start border-b pb-4 gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-6 w-6 text-primary" />
-                <h2 className="text-xl font-bold tracking-tight">CareSync Harmony Hub</h2>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Multi-Specialty Hospital & Research Institute
-              </p>
-              <p className="text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3 border-b pb-4">
+            <div className="min-w-0">
+              <h3 className="text-lg font-semibold">CareSync Harmony Hub</h3>
+              <p>Multi-Specialty Hospital & Research Institute</p>
+              <p className="text-muted-foreground">
                 GSTIN: 29AAAAA0000A1Z5 | Reg: HIMS-KA-2026-081
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-muted-foreground">
                 Main Campus, Bengaluru, KA 560001 | Tel: +91 (80) 4123-4567
               </p>
             </div>
-            <div className="text-left sm:text-right">
-              <Badge
-                variant={isFullySettled ? 'default' : 'secondary'}
-                className="mb-1 uppercase tracking-wider text-xs"
-              >
-                {isFullySettled ? 'Original Tax Receipt (Paid)' : 'Partial Tax Invoice'}
-              </Badge>
-              <p className="font-mono text-sm font-bold">{invoice.invoice_number}</p>
-              <p className="text-xs text-muted-foreground">
-                Date: {format(new Date(invoice.created_at || Date.now()), 'dd MMM yyyy, hh:mm a')}
+            <div>
+              <p className="font-semibold">
+                {isFullySettled ? 'Original tax receipt (paid)' : 'Partial tax invoice'}
+              </p>
+              <p className="identifier break-all">{invoice.invoice_number}</p>
+              <p className="text-muted-foreground">
+                {format(new Date(invoice.created_at || Date.now()), 'd MMM yyyy, HH:mm')}
               </p>
             </div>
           </div>
 
-          {/* Patient Details */}
-          <div className="grid grid-cols-2 gap-4 bg-muted/40 p-3 rounded-lg text-xs">
-            <div>
-              <p className="text-muted-foreground uppercase text-xs font-bold">Billed To Patient</p>
-              <p className="font-semibold text-sm mt-0.5">
+          <div className="flex flex-wrap justify-between gap-x-8 gap-y-3">
+            <div className="min-w-0">
+              <p className="text-muted-foreground">Billed to</p>
+              <p className="break-words font-semibold">
                 {invoice.patient?.first_name} {invoice.patient?.last_name}
               </p>
-              <p className="text-muted-foreground font-mono">MRN: {invoice.patient?.mrn}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-muted-foreground uppercase text-xs font-bold">Billing Status</p>
-              <p
-                className={`font-semibold capitalize mt-0.5 ${isFullySettled ? 'text-success ' : 'text-warning'}`}
-              >
-                {invoice.status}
+              <p>
+                MRN <span className="identifier">{invoice.patient?.mrn}</span>
               </p>
-              {invoice.due_date && (
-                <p className="text-muted-foreground">
-                  Due: {format(new Date(invoice.due_date), 'dd MMM yyyy')}
-                </p>
-              )}
+            </div>
+            <div>
+              <p className="text-muted-foreground">Status</p>
+              <p className="font-semibold capitalize">{invoice.status}</p>
+              {invoice.due_date && <p>Due {format(new Date(invoice.due_date), 'd MMM yyyy')}</p>}
             </div>
           </div>
 
-          {/* Line Items Table */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Itemized Charges & Tariff
+          <section aria-labelledby="receipt-charges" className="space-y-2">
+            <h4 id="receipt-charges" className="font-semibold">
+              Charges
             </h4>
-            <div className="border rounded-md overflow-hidden">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/80 border-b font-medium text-muted-foreground">
-                  <tr>
-                    <th className="p-2.5">Description</th>
-                    <th className="p-2.5 text-center w-16">Type</th>
-                    <th className="p-2.5 text-right w-16">Qty</th>
-                    <th className="p-2.5 text-right w-24">Unit Price</th>
-                    <th className="p-2.5 text-right w-24">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {invoice.items && invoice.items.length > 0 ? (
-                    invoice.items.map((item, idx) => (
-                      <tr key={item.id || idx} className="hover:bg-muted/20">
-                        <td className="p-2.5 font-medium">{item.description}</td>
-                        <td className="p-2.5 text-center capitalize text-muted-foreground text-xs">
-                          {item.item_type || 'service'}
-                        </td>
-                        <td className="p-2.5 text-right">{item.quantity}</td>
-                        <td className="p-2.5 text-right">{formatCurrency(item.unit_price)}</td>
-                        <td className="p-2.5 text-right font-semibold">
-                          {formatCurrency(item.total || item.quantity * item.unit_price)}
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td className="p-2.5 font-medium" colSpan={4}>
-                        Clinical Care Services / Comprehensive Encounter
-                      </td>
-                      <td className="p-2.5 text-right font-semibold">
-                        {formatCurrency(invoice.total)}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Taxes and Totals Breakdown */}
-          <div className="flex justify-end">
-            <div className="w-64 space-y-1.5 text-xs">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal (Tariff)</span>
-                <span>{formatCurrency(subtotal)}</span>
-              </div>
-              {invoice.discount > 0 && (
-                <div className="flex justify-between text-success">
-                  <span>Concession / Discount</span>
-                  <span>- {formatCurrency(invoice.discount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-muted-foreground">
-                <span>CGST (2.5%)</span>
-                <span>{formatCurrency(cgst)}</span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>SGST (2.5%)</span>
-                <span>{formatCurrency(sgst)}</span>
-              </div>
-              <div className="flex justify-between font-bold text-sm border-t pt-1.5 text-foreground">
-                <span>Grand Total</span>
-                <span>{formatCurrency(invoice.total)}</span>
-              </div>
-              <div className="flex justify-between font-semibold text-success ">
-                <span>Total Paid</span>
-                <span>{formatCurrency(invoice.paid_amount)}</span>
-              </div>
-              <div className="flex justify-between font-bold text-xs border-t pt-1">
-                <span>Balance Due</span>
-                <span className={balance > 0 ? 'text-destructive' : 'text-success'}>
-                  {formatCurrency(balance)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Payment Transactions List */}
-          {paymentsToDisplay.length > 0 && (
-            <div className="border-t pt-3 space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Payment Transactions & Tender Audit
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {paymentsToDisplay.map((p, idx) => (
-                  <div
-                    key={p.id || idx}
-                    className="p-2.5 bg-muted/40 border rounded-md flex justify-between items-center"
+            <ul className="divide-y border-y">
+              {invoice.items && invoice.items.length > 0 ? (
+                invoice.items.map((item, idx) => (
+                  <li
+                    key={item.id || idx}
+                    className="flex flex-wrap justify-between gap-x-4 py-2 print:break-inside-avoid"
                   >
-                    <div>
-                      <p className="font-semibold capitalize">
-                        {p.payment_method.replace('_', ' ')}
-                      </p>
-                      {p.reference_number && (
-                        <p className="text-xs text-muted-foreground font-mono">
-                          Ref: {p.reference_number}
-                        </p>
-                      )}
-                      <p className="text-xs text-muted-foreground">
-                        {p.created_at
-                          ? format(new Date(p.created_at), 'dd MMM yyyy, hh:mm a')
-                          : 'Recent'}
+                    <div className="min-w-0 flex-1 basis-40">
+                      <p className="break-words font-medium">{item.description}</p>
+                      <p className="tabular-nums text-muted-foreground">
+                        <span className="capitalize">{item.item_type || 'service'}</span>,{' '}
+                        {item.quantity} × {formatCurrency(item.unit_price)}
                       </p>
                     </div>
-                    <span className="font-bold text-sm text-success ">
-                      {formatCurrency(p.amount)}
-                    </span>
-                  </div>
+                    <p className="ml-auto font-medium tabular-nums">
+                      {formatCurrency(item.total || item.quantity * item.unit_price)}
+                    </p>
+                  </li>
+                ))
+              ) : (
+                <li className="flex flex-wrap justify-between gap-x-4 py-2">
+                  <p className="font-medium">Clinical Care Services / Comprehensive Encounter</p>
+                  <p className="ml-auto font-medium tabular-nums">
+                    {formatCurrency(invoice.total)}
+                  </p>
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <div className="ml-auto max-w-sm space-y-3 print:break-inside-avoid">
+            <MoneyLines
+              lines={[
+                { label: 'Subtotal', value: subtotal },
+                ...(invoice.discount > 0
+                  ? [{ label: 'Concession or discount', value: -invoice.discount }]
+                  : []),
+                { label: 'CGST (2.5%)', value: cgst },
+                { label: 'SGST (2.5%)', value: sgst },
+                { label: 'Grand total', value: invoice.total, isTotal: true },
+              ]}
+            />
+            <MoneyLines
+              lines={[
+                { label: 'Paid', value: invoice.paid_amount },
+                { label: 'Balance due', value: balance, isTotal: true },
+              ]}
+            />
+          </div>
+
+          {paymentsToDisplay.length > 0 && (
+            <section
+              aria-labelledby="receipt-payments"
+              className="space-y-2 print:break-inside-avoid"
+            >
+              <h4 id="receipt-payments" className="font-semibold">
+                Payments received
+              </h4>
+              <ul className="divide-y border-y">
+                {paymentsToDisplay.map((p, idx) => (
+                  <li key={p.id || idx} className="flex flex-wrap justify-between gap-x-4 py-2">
+                    <div className="min-w-0">
+                      <p className="font-medium capitalize">{p.payment_method.replace('_', ' ')}</p>
+                      <p className="text-muted-foreground">
+                        {p.created_at
+                          ? format(new Date(p.created_at), 'd MMM yyyy, HH:mm')
+                          : 'Recent'}
+                        {p.reference_number && (
+                          <>
+                            , ref.{' '}
+                            <span className="identifier break-all">{p.reference_number}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <p className="ml-auto font-medium tabular-nums">{formatCurrency(p.amount)}</p>
+                  </li>
                 ))}
-              </div>
-            </div>
+              </ul>
+            </section>
           )}
 
-          {/* Footer & Authorized Signatory */}
-          <div className="border-t pt-4 flex flex-col sm:flex-row justify-between items-end text-xs text-muted-foreground gap-4">
-            <div>
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-6 border-t pt-4 print:break-inside-avoid">
+            <div className="min-w-0 flex-1 basis-60 text-muted-foreground">
               <p>This is a computer-generated official tax invoice and electronic receipt.</p>
-              <p>For questions or TPA reimbursement queries, contact billing@caresync.org.</p>
+              <p className="break-words">
+                For questions or TPA reimbursement queries, contact billing@caresync.org.
+              </p>
             </div>
-            <div className="text-right">
-              <div className="h-8 border-b border-dashed border-muted-foreground/50 w-36 mb-1"></div>
-              <p className="font-medium text-foreground">Authorized Cashier / Finance</p>
+            <div>
+              <div className="mb-1 h-8 w-44 border-b border-dashed border-border-strong" />
+              <p>Authorized cashier or finance</p>
             </div>
           </div>
-        </div>
+        </article>
 
-        <DialogFooter className="print:hidden border-t pt-4 flex gap-2">
+        <DialogFooter className="print:hidden">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button onClick={handlePrint} className="bg-primary">
-            <Printer className="h-4 w-4" />
-            Print / Save PDF
+          <Button onClick={handlePrint}>
+            <Printer />
+            Print or save as PDF
           </Button>
         </DialogFooter>
       </DialogContent>

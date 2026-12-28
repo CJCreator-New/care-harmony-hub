@@ -6,7 +6,6 @@ import { useAudit } from '@/hooks/useAudit';
 import { UserRole } from '@/types/auth';
 import { getRoleLabel } from '@/types/rbac';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
-import { Badge } from '@/components/ui/badge';
 
 interface StaffMember {
   id: string;
@@ -73,8 +72,8 @@ export function DeactivateStaffDialog({
       });
 
       toast({
-        title: 'Staff Deactivated',
-        description: `${staff.first_name} ${staff.last_name} has been removed from this hospital.`,
+        title: `${staff.first_name} ${staff.last_name} deactivated`,
+        description: 'Their roles in this hospital were removed.',
       });
 
       onSuccess();
@@ -82,8 +81,8 @@ export function DeactivateStaffDialog({
     } catch (error) {
       console.error('Error deactivating staff:', error);
       toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to deactivate staff member. Please try again.',
+        title: 'Could not deactivate this person',
+        description: error instanceof Error ? error.message : 'Nothing was changed. Try again.',
         variant: 'destructive',
       });
       throw error;
@@ -96,33 +95,22 @@ export function DeactivateStaffDialog({
     <ConfirmDestructiveAction
       open={open}
       onOpenChange={onOpenChange}
-      title="Deactivate staff member?"
+      title={
+        staff ? `Deactivate ${staff.first_name} ${staff.last_name}?` : 'Deactivate staff member?'
+      }
       description={
-        <div className="space-y-4">
-          <p>This action will:</p>
-          <ul className="list-disc list-inside text-sm space-y-1 text-muted-foreground">
+        <div className="space-y-3">
+          {staff && (
+            <p className="[overflow-wrap:anywhere]">
+              {staff.email}, {staff.roles.map((role) => getRoleLabel(role)).join(', ')}
+            </p>
+          )}
+          <ul className="list-disc space-y-1 pl-5">
             <li>Remove all their roles and permissions</li>
             <li>Remove their access to the hospital</li>
             <li>Stop them logging in to this hospital</li>
           </ul>
-
-          {staff && (
-            <div className="p-4 rounded-lg bg-muted">
-              <p className="font-medium text-foreground">
-                {staff.first_name} {staff.last_name}
-              </p>
-              <p className="text-sm text-muted-foreground">{staff.email}</p>
-              <div className="flex flex-wrap gap-1 mt-2">
-                {staff.roles.map((role) => (
-                  <Badge key={role} variant="secondary">
-                    {getRoleLabel(role)}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <p className="text-sm font-medium text-destructive">
+          <p className="font-medium text-foreground">
             The user will need to be re-invited to regain access.
           </p>
         </div>

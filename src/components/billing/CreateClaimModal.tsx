@@ -21,7 +21,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -31,7 +30,10 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Shield, AlertCircle, CheckCircle2, FileText, Loader2, Sparkles } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { MoneyLines } from '@/components/billing/MoneySummary';
+import { PatientCombobox } from '@/components/patients/PatientCombobox';
 import { usePatients } from '@/lib/hooks/patients';
 import { useInvoices, Invoice } from '@/hooks/useBilling';
 import { useInsuranceClaims } from '@/hooks/useInsuranceClaims';
@@ -41,7 +43,7 @@ import {
   isValidPreAuthNumber,
   COMMON_ICD10_CODES,
 } from '@/lib/clinical/billingCycleRules';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { toast } from 'sonner';
 
 interface CreateClaimModalProps {
@@ -67,9 +69,8 @@ export function CreateClaimModal({
   onOpenChange,
   preselectedInvoice,
 }: CreateClaimModalProps) {
-  const { data: patientsData } = usePatients();
-  const patientsList = patientsData?.patients || [];
-  const { data: invoices } = useInvoices();
+  const patients = usePatients();
+  const { data: invoices, isError: invoicesError, refetch: refetchInvoices } = useInvoices();
   const { createClaim } = useInsuranceClaims();
 
   const [patientId, setPatientId] = useState<string>('');
@@ -116,11 +117,11 @@ export function CreateClaimModal({
     e.preventDefault();
 
     if (!patientId) {
-      toast.error('Please select a patient.');
+      toast.error('Choose a patient.');
       return;
     }
     if (parsedAmount <= 0) {
-      toast.error('Claim amount must be greater than ₹0.');
+      toast.error('Enter a claim amount above ₹0.');
       return;
     }
     if (!icd10Valid) {
@@ -163,250 +164,237 @@ export function CreateClaimModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary" />
-            Create Insurance Claim
-          </DialogTitle>
+          <DialogTitle>Create an insurance claim</DialogTitle>
           <DialogDescription>
-            Submit an adjudicated insurance claim with diagnostic validation and pre-authorization
-            enforcement.
+            This saves the claim here. It does not send it to the insurer.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Patient and Linked Invoice */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="claim-patient">Patient *</Label>
-              <Select value={patientId} onValueChange={setPatientId} required>
-                <SelectTrigger id="claim-patient">
-                  <SelectValue placeholder="Select patient" />
-                </SelectTrigger>
-                <SelectContent className="z-popover">
-                  {patientsList.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.first_name} {p.last_name} ({p.mrn})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="claim-patient">Patient</Label>
+              <PatientCombobox
+                id="claim-patient"
+                aria-required
+                patients={patients}
+                value={patientId}
+                onValueChange={setPatientId}
+              />
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="claim-invoice">Linked Invoice (Optional)</Label>
-              <Select value={invoiceId} onValueChange={handleInvoiceChange}>
+              <Label htmlFor="claim-invoice">Invoice (optional)</Label>
+              <Select
+                value={invoiceId}
+                onValueChange={handleInvoiceChange}
+                disabled={patientInvoices.length === 0}
+              >
                 <SelectTrigger id="claim-invoice">
                   <SelectValue
                     placeholder={
-                      patientInvoices.length > 0 ? 'Select invoice' : 'No invoices found'
+                      !patientId
+                        ? 'Choose the patient first'
+                        : patientInvoices.length > 0
+                          ? 'Choose an invoice'
+                          : 'No invoices for this patient'
                     }
                   />
                 </SelectTrigger>
-                <SelectContent className="z-popover">
+                <SelectContent>
                   {patientInvoices.map((inv) => (
                     <SelectItem key={inv.id} value={inv.id}>
-                      {inv.invoice_number} — {formatCurrency(inv.total)} ({inv.status})
+                      {inv.invoice_number}, {formatCurrency(inv.total)} ({inv.status})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {invoicesError && (
+                <DataError resource="invoices" onRetry={() => void refetchInvoices()} />
+              )}
             </div>
           </div>
 
-          {/* Provider and Policy Numbers */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="claim-provider">Insurer or scheme</Label>
+            <Select value={provider} onValueChange={setProvider}>
+              <SelectTrigger id="claim-provider">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {POPULAR_INSURANCE_PROVIDERS.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="claim-provider">Insurance Provider *</Label>
-              <Select value={provider} onValueChange={setProvider}>
-                <SelectTrigger id="claim-provider">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="z-popover">
-                  {POPULAR_INSURANCE_PROVIDERS.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {p}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="policy-num">Policy Number</Label>
+              <Label htmlFor="policy-num">Policy number</Label>
               <Input
                 id="policy-num"
-                placeholder="POL-9921402"
+                className="identifier"
+                autoComplete="off"
                 value={policyNumber}
                 onChange={(e) => setPolicyNumber(e.target.value)}
               />
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="group-num">Group / Card #</Label>
+              <Label htmlFor="group-num">Group or card number</Label>
               <Input
                 id="group-num"
-                placeholder="GRP-4819"
+                className="identifier"
+                autoComplete="off"
                 value={groupNumber}
                 onChange={(e) => setGroupNumber(e.target.value)}
               />
             </div>
           </div>
 
-          {/* ICD-10 and Claim Amount */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="icd-code">ICD-10 Code *</Label>
-                {icd10Valid ? (
-                  <span className="text-xs text-success flex items-center gap-0.5">
-                    <CheckCircle2 className="h-3 w-3" /> Valid
-                  </span>
-                ) : (
-                  <span className="text-xs text-destructive flex items-center gap-0.5">
-                    <AlertCircle className="h-3 w-3" /> Format error
-                  </span>
-                )}
-              </div>
+              <Label htmlFor="icd-code">Diagnosis code (ICD-10)</Label>
               <Input
                 id="icd-code"
-                placeholder="e.g. I10, E11.9, J18.9"
+                className="identifier"
+                autoComplete="off"
                 value={diagnosisCode}
                 onChange={(e) => setDiagnosisCode(e.target.value)}
+                aria-invalid={!icd10Valid}
+                aria-describedby="icd-code-help"
                 required
               />
+              <p
+                id="icd-code-help"
+                className={
+                  icd10Valid ? 'text-xs text-muted-foreground' : 'text-sm text-destructive'
+                }
+              >
+                {icd10Valid
+                  ? (COMMON_ICD10_CODES.find(
+                      (icd) => icd.code === diagnosisCode.trim().toUpperCase()
+                    )?.description ?? 'The format is right. Check that the code is the right one.')
+                  : 'Use a code such as I10, E11.9 or J18.9.'}
+              </p>
             </div>
-
             <div className="space-y-2">
-              <Label htmlFor="proc-code">Procedure / CPT</Label>
+              <Label htmlFor="proc-code">Procedure code (CPT)</Label>
               <Input
                 id="proc-code"
-                placeholder="99213 / CPT"
+                className="identifier"
+                autoComplete="off"
                 value={procedureCode}
                 onChange={(e) => setProcedureCode(e.target.value)}
               />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="claim-amt">Claim Amount (₹) *</Label>
-              <Input
-                id="claim-amt"
-                type="number"
-                step="1"
-                min="1"
-                placeholder="0"
-                value={claimAmount}
-                onChange={(e) => setClaimAmount(e.target.value)}
-                required
-              />
+          </div>
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">Common diagnoses</p>
+            <div className="flex flex-wrap gap-2">
+              {COMMON_ICD10_CODES.slice(0, 5).map((icd) => (
+                <Button
+                  key={icd.code}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left font-normal"
+                  onClick={() => setDiagnosisCode(icd.code)}
+                >
+                  <span className="identifier">{icd.code}</span> {icd.description}
+                </Button>
+              ))}
             </div>
           </div>
 
-          {/* Quick ICD-10 chips */}
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-xs text-muted-foreground flex items-center gap-1 mr-1">
-              <Sparkles className="h-3 w-3 text-warning" /> Suggestions:
-            </span>
-            {COMMON_ICD10_CODES.slice(0, 5).map((icd) => (
-              <Badge
-                key={icd.code}
-                variant="outline"
-                className="cursor-pointer hover:bg-muted text-xs"
-                onClick={() => setDiagnosisCode(icd.code)}
-              >
-                {icd.code} ({icd.description.split(' ')[0]})
-              </Badge>
-            ))}
+          <div className="space-y-2">
+            <Label htmlFor="claim-amt">Claim amount (₹)</Label>
+            <Input
+              id="claim-amt"
+              type="number"
+              inputMode="decimal"
+              step="1"
+              min="1"
+              className="tabular-nums sm:max-w-60"
+              value={claimAmount}
+              onChange={(e) => setClaimAmount(e.target.value)}
+              required
+            />
           </div>
 
-          {/* Pre-Authorization Guard Alert */}
           {preAuthNeeded && (
-            <Alert
-              className={`border-warning-border  bg-warning-subtle  ${!preAuthValid ? 'border-destructive' : ''}`}
-            >
-              <AlertCircle className="h-4 w-4 text-warning " />
-              <AlertTitle className="text-xs font-semibold text-warning ">
-                Mandatory Pre-Authorization Required
-              </AlertTitle>
-              <AlertDescription className="text-xs text-warning space-y-2">
+            <Alert variant={preAuthValid ? 'info' : 'warning'}>
+              <AlertCircle />
+              <AlertTitle>Mandatory pre-authorization required</AlertTitle>
+              <AlertDescription className="space-y-3">
                 <p>
                   High-value claims (≥ ₹25,000) or Government Payer Schemes (PMJAY/CGHS/ESIC)
                   require an approved pre-auth reference before submission.
                 </p>
-                <div className="pt-1">
+                <div className="space-y-2">
+                  <Label htmlFor="pre-auth">Pre-authorization reference</Label>
                   <Input
-                    placeholder="Enter Pre-Auth Ref (e.g. PA-2026-98124)"
+                    id="pre-auth"
+                    className="identifier"
+                    autoComplete="off"
                     value={preAuthNumber}
                     onChange={(e) => setPreAuthNumber(e.target.value)}
-                    className="bg-card "
+                    aria-invalid={!preAuthValid && preAuthNumber.length > 0}
+                    aria-describedby="pre-auth-help"
                     required
                   />
-                  {!preAuthValid && preAuthNumber.length > 0 && (
-                    <span className="text-xs text-destructive mt-1 block">
-                      Must be at least 6 alphanumeric characters.
-                    </span>
-                  )}
+                  <p
+                    id="pre-auth-help"
+                    className={
+                      !preAuthValid && preAuthNumber.length > 0 ? 'text-destructive' : undefined
+                    }
+                  >
+                    At least 6 letters or digits.
+                  </p>
                 </div>
               </AlertDescription>
             </Alert>
           )}
 
-          {/* Financial Breakdown Preview */}
           {parsedAmount > 0 && (
-            <div className="p-3 bg-muted/60 rounded-lg border text-xs space-y-1">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Total Claim Value</span>
-                <span className="font-semibold text-foreground">
-                  {formatCurrency(parsedAmount)}
-                </span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>Estimated Insurer Adjudication (80%)</span>
-                <span className="text-success font-semibold">
-                  {formatCurrency(estimatedCoverage)}
-                </span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>Estimated Patient Copay Responsibility (20%)</span>
-                <span>{formatCurrency(estimatedPatientCopay)}</span>
-              </div>
+            <div aria-live="polite" className="rounded-xl bg-muted px-4 py-3">
+              <MoneyLines
+                lines={[
+                  { label: 'Estimate: insurer pays 80%', value: estimatedCoverage },
+                  { label: 'Estimate: patient pays 20%', value: estimatedPatientCopay },
+                  { label: 'Claim total', value: parsedAmount, isTotal: true },
+                ]}
+              />
             </div>
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="claim-notes">Internal Notes</Label>
+            <Label htmlFor="claim-notes">Notes (optional)</Label>
             <Textarea
               id="claim-notes"
-              placeholder="Clinical summary or payer communication notes..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
             />
           </div>
 
-          <DialogFooter className="border-t pt-4">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
+              loading={createClaim.isPending}
               disabled={
                 createClaim.isPending ||
                 !icd10Valid ||
                 (preAuthNeeded && !preAuthValid) ||
                 parsedAmount <= 0
               }
-              className="bg-primary"
             >
-              {createClaim.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating Claim...
-                </>
-              ) : (
-                'Create & Validate Claim'
-              )}
+              Create claim
             </Button>
           </DialogFooter>
         </form>

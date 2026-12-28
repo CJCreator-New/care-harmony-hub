@@ -17,28 +17,27 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-  Video,
-  VideoOff,
+  Check,
+  Circle,
+  FileText,
+  Info,
+  Loader2,
+  MessageSquare,
   Mic,
   MicOff,
-  Phone,
-  PhoneOff,
-  Maximize2,
-  Minimize2,
-  MessageSquare,
-  Settings,
   Monitor,
   MonitorOff,
-  Circle,
-  Square,
-  FileText,
+  Phone,
   Play,
+  Square,
+  Video,
+  VideoOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { CallControl, CallControlBar, CallHeader, CallStage } from './CallControls';
 import { TelemedicineChat } from './TelemedicineChat';
 import { SessionNotes } from './SessionNotes';
 import { supabase } from '@/integrations/supabase/client';
@@ -219,7 +218,7 @@ export function VideoCallModal({
       return stream;
     } catch (error) {
       console.error('Error accessing media devices:', error);
-      toast.error('Could not access camera/microphone. Please check permissions.');
+      toast.error('Could not access camera/microphone. Check permissions.');
       throw error;
     }
   };
@@ -628,240 +627,185 @@ export function VideoCallModal({
     void hydrateRecordingState();
   }, [open, patient?.id, appointmentId]);
 
+  const patientName = patient ? `${patient.first_name} ${patient.last_name}` : '';
+  const checks = [
+    {
+      ready: Boolean(patient),
+      label: 'Patient',
+      detail: patient
+        ? `${patientName}, ${patient.mrn}`
+        : 'Select a patient from the appointments list first.',
+    },
+    {
+      ready: false,
+      label: 'Camera and microphone',
+      detail: 'Your browser asks for access when the call starts. Choose Allow.',
+    },
+    {
+      ready: hasTelemedicineConsent,
+      label: 'Recording consent',
+      detail: hasTelemedicineConsent
+        ? 'On record for this patient.'
+        : 'Not on record. You are asked to confirm it before a recording starts.',
+    },
+  ];
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className={`${isFullscreen ? 'max-w-full h-full' : 'max-w-4xl'} p-0`}>
-          <div className="flex flex-col h-full">
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b bg-background">
-              <div className="flex items-center gap-3">
-                <Video className="h-5 w-5 text-primary" />
-                <div>
-                  <h3 className="font-medium">Telemedicine Consultation</h3>
-                  {patient && (
-                    <p className="text-sm text-muted-foreground">
-                      {patient.first_name} {patient.last_name} ({patient.mrn})
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {isConnected && (
-                  <Badge variant="outline" className="text-success border-success">
-                    <span className="w-2 h-2 bg-success rounded-full mr-2 animate-pulse" />
-                    {formatDuration(callDuration)}
-                  </Badge>
-                )}
+        <DialogContent
+          className={`dark flex flex-col gap-0 bg-card p-0 text-foreground sm:pb-0 ${
+            isFullscreen
+              ? 'h-full sm:h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)]'
+              : 'sm:max-w-4xl'
+          }`}
+        >
+          <CallHeader
+            description={patient ? `${patientName} (${patient.mrn})` : 'No patient selected'}
+            duration={isConnected ? formatDuration(callDuration) : undefined}
+            status={
+              <>
+                {isRecording && <Badge variant="emergency">Recording</Badge>}
                 {recordingUploadState === 'uploading' && (
-                  <Badge variant="outline" className="text-info border-info">
-                    Uploading recording...
-                  </Badge>
+                  <span role="status">Uploading recording…</span>
                 )}
-                <Button variant="ghost" size="icon" onClick={() => setIsFullscreen(!isFullscreen)}>
-                  {isFullscreen ? (
-                    <Minimize2 className="h-4 w-4" />
-                  ) : (
-                    <Maximize2 className="h-4 w-4" />
-                  )}
-                </Button>
-              </div>
-            </div>
+                {recordingUploadState === 'error' && (
+                  <Badge variant="destructive">Recording not uploaded</Badge>
+                )}
+              </>
+            }
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+          />
 
-            {/* Video Area */}
-            <div className="flex-1 bg-muted p-4 flex gap-4">
-              <div className="flex-1">
-                {!isConnected ? (
-                  <div className="flex items-center justify-center h-full min-h-[400px]">
-                    <Card className="p-8 text-center">
-                      <Video className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-                      <h3 className="text-lg font-medium mb-2">Ready to Start Consultation</h3>
-                      <p className="text-muted-foreground mb-6">
-                        {patient
-                          ? `Click below to start a video call with ${patient.first_name} ${patient.last_name}`
-                          : 'Select a patient from the appointments list, then click below to start a video call.'}
-                      </p>
-                      <Button
-                        size="lg"
-                        onClick={handleStartCall}
-                        disabled={isConnecting}
-                        className="gap-2"
-                      >
-                        {isConnecting ? (
-                          <>
-                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                            Connecting...
-                          </>
-                        ) : (
-                          <>
-                            <Phone className="h-5 w-5" />
-                            Start Video Call
-                          </>
-                        )}
-                      </Button>
-                    </Card>
-                  </div>
+          {!isConnected ? (
+            <div className="flex-1 space-y-5 border-t p-4 sm:p-6">
+              <h3 className="text-lg font-semibold">Ready to Start Consultation</h3>
+              <ul className="divide-y rounded-xl border">
+                {checks.map((check) => (
+                  <li key={check.label} className="flex items-start gap-3 p-4 text-sm">
+                    {check.ready ? (
+                      <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+                    ) : (
+                      <Info
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="min-w-0">
+                      <span className="block font-medium">{check.label}</span>
+                      <span className="text-muted-foreground">{check.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Button
+                size="xl"
+                onClick={handleStartCall}
+                disabled={isConnecting}
+                data-primary-action="true"
+                className="w-full sm:w-auto"
+              >
+                {isConnecting ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    Connecting…
+                  </>
                 ) : (
-                  <div className="relative h-full min-h-[400px]">
-                    {/* Remote Video (Patient) */}
-                    <div className="w-full h-full bg-black rounded-lg overflow-hidden flex items-center justify-center">
-                      <video
-                        ref={remoteVideoRef}
-                        autoPlay
-                        playsInline
-                        className={`w-full h-full object-cover ${!remoteConnected ? 'hidden' : ''}`}
-                      />
-                      {/* Placeholder until remote stream arrives */}
-                      {!remoteConnected && (
-                        <div className="text-center text-white">
-                          <div className="w-24 h-24 rounded-full bg-muted-foreground/20 flex items-center justify-center mx-auto mb-4">
-                            <span className="text-3xl font-bold">
-                              {patient?.first_name?.[0]}
-                              {patient?.last_name?.[0]}
-                            </span>
-                          </div>
-                          <p className="text-lg">Waiting for patient to connect...</p>
-                          <p className="text-sm text-muted-foreground">
-                            Offer sent — patient needs to join the same session
-                          </p>
-                        </div>
-                      )}
-                    </div>
+                  <>
+                    <Phone aria-hidden="true" />
+                    Start Video Call
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-1 flex-col gap-4 border-t p-4 lg:min-h-0 lg:flex-row">
+                <CallStage
+                  remoteVideoRef={remoteVideoRef}
+                  localVideoRef={localVideoRef}
+                  remoteConnected={remoteConnected}
+                  isVideoEnabled={isVideoEnabled}
+                  compact={showChat || showNotes}
+                  waiting={
+                    <>
+                      <p className="text-lg font-medium">Waiting for {patientName} to connect</p>
+                      <p className="text-sm text-muted-foreground">
+                        Offer sent. The patient needs to join the same session.
+                      </p>
+                    </>
+                  }
+                />
 
-                    {/* Local Video (Doctor) - Picture in Picture */}
-                    <div className="absolute bottom-4 right-4 w-48 h-36 rounded-lg overflow-hidden shadow-lg border-2 border-background">
-                      <video
-                        ref={localVideoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className={`w-full h-full object-cover ${!isVideoEnabled ? 'hidden' : ''}`}
-                      />
-                      {!isVideoEnabled && (
-                        <div className="w-full h-full bg-muted flex items-center justify-center">
-                          <VideoOff className="h-8 w-8 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                {(showChat || showNotes) && (
+                  <aside
+                    aria-label={showChat ? 'Chat' : 'Session notes'}
+                    className="min-w-0 overflow-y-auto rounded-xl border lg:max-h-[60dvh] lg:w-80"
+                  >
+                    {showChat && <TelemedicineChat patientName={patientName} />}
+                    {showNotes && (
+                      <SessionNotes appointmentId={appointmentId} patientId={patient?.id || ''} />
+                    )}
+                  </aside>
                 )}
               </div>
 
-              {/* Side Panel - Chat or Notes */}
-              {isConnected && (showChat || showNotes) && (
-                <div className="w-96 bg-background rounded-lg border">
-                  {showChat && (
-                    <TelemedicineChat
-                      patientName={`${patient?.first_name || ''} ${patient?.last_name || ''}`}
-                    />
-                  )}
-                  {showNotes && (
-                    <SessionNotes appointmentId={appointmentId} patientId={patient?.id || ''} />
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Controls */}
-            {isConnected && (
-              <div className="flex items-center justify-center gap-4 p-4 border-t bg-background">
-                <Button
-                  variant={isAudioEnabled ? 'outline' : 'destructive'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+              <CallControlBar onEndCall={handleEndCall}>
+                <CallControl
+                  icon={isAudioEnabled ? Mic : MicOff}
+                  label={isAudioEnabled ? 'Mute' : 'Unmute'}
+                  active={!isAudioEnabled}
                   onClick={toggleAudio}
-                >
-                  {isAudioEnabled ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
-                </Button>
-
-                <Button
-                  variant={isVideoEnabled ? 'outline' : 'destructive'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+                />
+                <CallControl
+                  icon={isVideoEnabled ? Video : VideoOff}
+                  label={isVideoEnabled ? 'Stop video' : 'Start video'}
+                  active={!isVideoEnabled}
                   onClick={toggleVideo}
-                >
-                  {isVideoEnabled ? (
-                    <Video className="h-5 w-5" />
-                  ) : (
-                    <VideoOff className="h-5 w-5" />
-                  )}
-                </Button>
-
-                <Button
-                  variant={isScreenSharing ? 'default' : 'outline'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+                />
+                <CallControl
+                  icon={isScreenSharing ? MonitorOff : Monitor}
+                  label={isScreenSharing ? 'Stop sharing' : 'Share screen'}
+                  active={isScreenSharing}
                   onClick={toggleScreenShare}
-                  title={isScreenSharing ? 'Stop screen sharing' : 'Share screen'}
-                >
-                  {isScreenSharing ? (
-                    <MonitorOff className="h-5 w-5" />
-                  ) : (
-                    <Monitor className="h-5 w-5" />
-                  )}
-                </Button>
-
-                <Button
-                  variant={isRecording ? 'destructive' : 'outline'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+                />
+                <CallControl
+                  icon={isRecording ? Square : Circle}
+                  label={isRecording ? 'Stop recording' : 'Record'}
+                  active={isRecording}
                   onClick={toggleRecording}
-                  title={isRecording ? 'Stop recording' : 'Start recording'}
-                >
-                  {isRecording ? <Square className="h-5 w-5" /> : <Circle className="h-5 w-5" />}
-                </Button>
-
+                />
                 {recordingPath && (
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-12 w-12 rounded-full"
+                  <CallControl
+                    icon={Play}
+                    label="Play recording"
                     onClick={() => setShowPlayback(true)}
-                    title="Play recording"
-                    aria-label="Play recording"
-                  >
-                    <Play className="h-5 w-5" />
-                  </Button>
+                  />
                 )}
-
-                <Button
-                  variant="destructive"
-                  size="icon"
-                  className="h-14 w-14 rounded-full"
-                  onClick={handleEndCall}
-                  aria-label="End call"
-                >
-                  <PhoneOff className="h-6 w-6" />
-                </Button>
-
-                <Button
-                  variant={showChat ? 'default' : 'outline'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+                <CallControl
+                  icon={MessageSquare}
+                  label="Chat"
+                  active={showChat}
+                  aria-expanded={showChat}
                   onClick={() => {
                     setShowChat(!showChat);
                     if (showNotes) setShowNotes(false);
                   }}
-                  title="Toggle chat"
-                >
-                  <MessageSquare className="h-5 w-5" />
-                </Button>
-
-                <Button
-                  variant={showNotes ? 'default' : 'outline'}
-                  size="icon"
-                  className="h-12 w-12 rounded-full"
+                />
+                <CallControl
+                  icon={FileText}
+                  label="Notes"
+                  active={showNotes}
+                  aria-expanded={showNotes}
                   onClick={() => {
                     setShowNotes(!showNotes);
                     if (showChat) setShowChat(false);
                   }}
-                  title="Session notes"
-                >
-                  <FileText className="h-5 w-5" />
-                </Button>
-              </div>
-            )}
-          </div>
+                />
+              </CallControlBar>
+            </>
+          )}
         </DialogContent>
       </Dialog>
       <Dialog open={consentDialogOpen} onOpenChange={setConsentDialogOpen}>
@@ -880,13 +824,13 @@ export function VideoCallModal({
                 checked={consentConfirmed}
                 onCheckedChange={(checked) => setConsentConfirmed(Boolean(checked))}
               />
-              <label htmlFor="telemedicine-consent" className="text-sm text-muted-foreground">
+              <label htmlFor="telemedicine-consent" className="text-sm">
                 I confirm the patient has provided consent for telemedicine recording.
               </label>
             </div>
-            <div className="rounded-lg border p-3 text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Consent records are stored in patient consents and logged for audit purposes.
-            </div>
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConsentDialogOpen(false)}>
@@ -895,7 +839,7 @@ export function VideoCallModal({
             <Button
               onClick={async () => {
                 if (!consentConfirmed) {
-                  toast.error('Please confirm consent before proceeding.');
+                  toast.error('Confirm consent before proceeding.');
                   return;
                 }
                 const saved = await saveConsent();
@@ -905,16 +849,17 @@ export function VideoCallModal({
                   startRecording();
                 }
               }}
-              disabled={!consentConfirmed || isSavingConsent}
+              disabled={!consentConfirmed}
+              loading={isSavingConsent}
               data-primary-action="true"
             >
-              {isSavingConsent ? 'Saving...' : 'Confirm & Record'}
+              Confirm & Record
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={showPlayback} onOpenChange={setShowPlayback}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Recording Playback</DialogTitle>
             <DialogDescription>Secure playback of the recorded session.</DialogDescription>
@@ -925,7 +870,7 @@ export function VideoCallModal({
               Your browser does not support the video tag.
             </video>
           ) : (
-            <div className="text-sm text-muted-foreground">Recording not available yet.</div>
+            <p className="text-sm text-muted-foreground">Recording not available yet.</p>
           )}
         </DialogContent>
       </Dialog>

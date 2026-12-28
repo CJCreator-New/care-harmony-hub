@@ -1,15 +1,29 @@
 // @ts-nocheck
 import { useEffect, useMemo, useState } from 'react';
-import { CURRENCY_SYMBOL, formatCurrency as globalFormatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { DataError, StatValue } from '@/components/common/DataStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Table,
+  TableBody,
+  TableCard,
+  TableCardList,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -22,24 +36,20 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Stethoscope,
-  Pill,
-  DollarSign,
-  Users,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  Mail,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Mail } from 'lucide-react';
 import { useReportStats, useDailyBreakdown, useYearOverYearMetrics } from '@/hooks/useReports';
 import { useAuth } from '@/contexts/AuthContext';
 import { format, parseISO, subDays } from 'date-fns';
 import { exportToCSV, exportToPDF, sendReportByEmail } from '@/utils/reportExport';
 import { toast } from 'sonner';
-import { useRecharts, ChartSkeleton } from '@/components/ui/lazy-chart';
+import {
+  axisProps,
+  CHART_COLOR,
+  ChartPanel,
+  gridProps,
+  legendProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
 import { StaffPerformanceChart } from '@/components/reports/StaffPerformanceChart';
 import { MonthlyTrendsChart } from '@/components/reports/MonthlyTrendsChart';
 import { AppointmentTypePieChart } from '@/components/reports/AppointmentTypePieChart';
@@ -48,7 +58,6 @@ import { DateRange } from 'react-day-picker';
 import { useSearchParams } from 'react-router-dom';
 
 export default function ReportsPage() {
-  const monthlySkeletonKeys = ['summary-1', 'summary-2', 'summary-3', 'summary-4'];
   const [searchParams, setSearchParams] = useSearchParams();
   const initialEnd = searchParams.get('end') ? parseISO(searchParams.get('end')!) : new Date();
   const initialStart = searchParams.get('start')
@@ -58,18 +67,31 @@ export default function ReportsPage() {
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [emailAddress, setEmailAddress] = useState('');
   const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const { data: stats, isLoading: statsLoading } = useReportStats();
-  const { data: dailyData, isLoading: dailyLoading } = useDailyBreakdown({
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isError: statsError,
+    refetch: refetchStats,
+  } = useReportStats();
+  const {
+    data: dailyData,
+    isLoading: dailyLoading,
+    isError: dailyError,
+    refetch: refetchDaily,
+  } = useDailyBreakdown({
     start: dateRange.from || initialStart,
     end: dateRange.to || initialEnd,
   });
-  const { data: yoyMetrics, isLoading: yoyLoading } = useYearOverYearMetrics({
+  const {
+    data: yoyMetrics,
+    isLoading: yoyLoading,
+    isError: yoyError,
+    refetch: refetchYoy,
+  } = useYearOverYearMetrics({
     start: dateRange.from || initialStart,
     end: dateRange.to || initialEnd,
   });
   const { hospital } = useAuth();
-  const { components: Recharts, loading: chartsLoading } = useRecharts();
-  const drillMetric = searchParams.get('metric');
   const drillDate = searchParams.get('date');
 
   useEffect(() => {
@@ -89,13 +111,17 @@ export default function ReportsPage() {
   }, [dateRange.from, dateRange.to, setSearchParams]);
 
   const rangeLabel = useMemo(() => {
-    if (!dateRange.from || !dateRange.to) return 'Custom Range';
-    return `${format(dateRange.from, 'MMM dd, yyyy')} - ${format(dateRange.to, 'MMM dd, yyyy')}`;
+    if (!dateRange.from || !dateRange.to) return 'Custom range';
+    return `${format(dateRange.from, 'd MMM yyyy')} to ${format(dateRange.to, 'd MMM yyyy')}`;
   }, [dateRange]);
+
+  // Figures from an earlier load are not exported as if they were current.
+  const exportStats = statsError ? undefined : stats;
+  const canExport = Boolean(dailyData) && !dailyError;
 
   const handleExportCSV = () => {
     exportToCSV({
-      stats,
+      stats: exportStats,
       dailyData,
       period: rangeLabel,
       hospitalName: hospital?.name || 'Hospital',
@@ -104,7 +130,7 @@ export default function ReportsPage() {
 
   const handleExportPDF = () => {
     exportToPDF({
-      stats,
+      stats: exportStats,
       dailyData,
       period: rangeLabel,
       hospitalName: hospital?.name || 'Hospital',
@@ -117,29 +143,25 @@ export default function ReportsPage() {
     setIsSendingEmail(true);
     try {
       await sendReportByEmail({
-        stats,
+        stats: exportStats,
         dailyData,
         period: rangeLabel,
         hospitalName: hospital?.name || 'Hospital',
         recipientEmail: emailAddress.trim(),
       });
-      toast.success('Report sent successfully');
+      toast.success('Report sent');
       setEmailDialogOpen(false);
       setEmailAddress('');
     } catch (error) {
-      toast.error('Failed to send report');
+      toast.error('Could not send the report');
     } finally {
       setIsSendingEmail(false);
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return globalFormatCurrency(amount);
-  };
-
   const chartData =
     dailyData?.map((day) => ({
-      date: format(parseISO(day.date), 'MMM dd'),
+      date: format(parseISO(day.date), 'd MMM'),
       dateISO: day.date,
       consultations: day.consultations,
       prescriptions: day.prescriptions,
@@ -167,485 +189,367 @@ export default function ReportsPage() {
     setSearchParams(next);
   };
 
+  const figure = (value: React.ReactNode) => (
+    <StatValue
+      isLoading={statsLoading}
+      isError={statsError}
+      value={value}
+      resource="report figures"
+    />
+  );
+  const hint = (measure: string, show = (value) => value) =>
+    stats &&
+    !statsError &&
+    `${show(stats.week[measure])} ${stats.labels.week.toLowerCase()}, ${show(stats.month[measure])} ${stats.labels.month.toLowerCase()}`;
+  const dayLabel = stats && stats.labels.today !== "Today's" ? stats.labels.today : 'Today';
+
+  const total = (measure: string) =>
+    filteredDailyData?.reduce((sum, day) => sum + day[measure], 0) || 0;
+  const totals = {
+    consultations: total('consultations'),
+    prescriptions: total('prescriptions'),
+    revenue: formatCurrency(total('revenue')),
+    patients: total('patients_seen'),
+  };
+
+  const yoyTrend = (metric: { changePercent: number }) => ({
+    value: Math.abs(metric.changePercent).toFixed(1),
+    isPositive: metric.changePercent >= 0,
+  });
+
+  const dailyChart = {
+    isLoading: dailyLoading,
+    isError: dailyError,
+    onRetry: () => void refetchDaily(),
+    isEmpty: chartData.length === 0,
+    empty: 'No activity in this date range',
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Reports & Analytics</h1>
-            <p className="text-muted-foreground">View daily and weekly summaries</p>
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <Download className="h-4 w-4" />
-                Export Report
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleExportCSV} className="gap-2 cursor-pointer">
-                <FileSpreadsheet className="h-4 w-4" />
-                Export as CSV
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleExportPDF} className="gap-2 cursor-pointer">
-                <FileText className="h-4 w-4" />
-                Export as PDF
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setEmailDialogOpen(true)}
-                className="gap-2 cursor-pointer"
-              >
-                <Mail className="h-4 w-4" />
-                Send by Email
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <PageHeader
+          title="Reports"
+          description={rangeLabel}
+          actions={
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" disabled={!canExport}>
+                  <Download aria-hidden="true" />
+                  Export report
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {statsError && (
+                  <DropdownMenuLabel className="max-w-60 font-normal text-muted-foreground">
+                    The report totals did not load, so the export leaves them out.
+                  </DropdownMenuLabel>
+                )}
+                <DropdownMenuItem onClick={handleExportCSV}>
+                  <FileSpreadsheet aria-hidden="true" />
+                  Export as CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportPDF}>
+                  <FileText aria-hidden="true" />
+                  Export as PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setEmailDialogOpen(true)}>
+                  <Mail aria-hidden="true" />
+                  Send by email
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
 
-        {/* Tabs for different report views */}
-        <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2 lg:grid-cols-4 h-auto">
-            <TabsTrigger value="overview" className="text-xs sm:text-sm">
-              Overview
-            </TabsTrigger>
-            <TabsTrigger value="staff" className="text-xs sm:text-sm">
-              Staff Performance
-            </TabsTrigger>
-            <TabsTrigger value="trends" className="text-xs sm:text-sm">
-              Monthly Trends
-            </TabsTrigger>
-            <TabsTrigger value="appointments" className="text-xs sm:text-sm">
-              Appointments
-            </TabsTrigger>
+        <Tabs defaultValue="overview">
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="staff">Staff performance</TabsTrigger>
+            <TabsTrigger value="trends">Monthly trends</TabsTrigger>
+            <TabsTrigger value="appointments">Appointments</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
-            {/* Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">
-                    {stats?.labels.today || "Today's"} Consultations
-                  </CardTitle>
-                  <Stethoscope className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  {statsLoading ? (
-                    <Skeleton className="h-8 w-20" />
-                  ) : (
-                    <>
-                      <div className="text-2xl font-bold">{stats?.today.consultations || 0}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {stats?.week.consultations || 0} in{' '}
-                        {stats?.labels.week?.toLowerCase() || 'this week'}
-                      </p>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+            <section className="space-y-2">
+              <h2 className="text-base font-semibold">{dayLabel}</h2>
+              {statsError && (
+                <DataError resource="the report totals" onRetry={() => void refetchStats()} />
+              )}
+              <StatGroup>
+                <Stat
+                  label="Consultations"
+                  value={figure(stats?.today.consultations)}
+                  hint={hint('consultations')}
+                />
+                <Stat
+                  label="Prescriptions"
+                  value={figure(stats?.today.prescriptions)}
+                  hint={hint('prescriptions')}
+                />
+                <Stat
+                  label="Revenue"
+                  value={figure(formatCurrency(stats?.today.revenue))}
+                  hint={hint('revenue', formatCurrency)}
+                />
+                <Stat
+                  label="Patients seen"
+                  value={figure(stats?.today.patients)}
+                  hint={hint('patients')}
+                />
+              </StatGroup>
+            </section>
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">
-                    {stats?.labels.today || "Today's"} Prescriptions
-                  </CardTitle>
-                  <Pill className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  {statsLoading ? (
-                    <Skeleton className="h-8 w-20" />
-                  ) : (
-                    <>
-                      <div className="text-2xl font-bold">{stats?.today.prescriptions || 0}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {stats?.week.prescriptions || 0} in{' '}
-                        {stats?.labels.week?.toLowerCase() || 'this week'}
-                      </p>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">
-                    {stats?.labels.today || "Today's"} Revenue
-                  </CardTitle>
-                  <DollarSign className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  {statsLoading ? (
-                    <Skeleton className="h-8 w-24" />
-                  ) : (
-                    <>
-                      <div className="text-2xl font-bold">
-                        {formatCurrency(stats?.today.revenue || 0)}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {formatCurrency(stats?.week.revenue || 0)} in{' '}
-                        {stats?.labels.week?.toLowerCase() || 'this week'}
-                      </p>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">
-                    Patients Seen {stats?.labels.today?.replace('Latest day', '').trim() || 'Today'}
-                  </CardTitle>
-                  <Users className="h-4 w-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  {statsLoading ? (
-                    <Skeleton className="h-8 w-20" />
-                  ) : (
-                    <>
-                      <div className="text-2xl font-bold">{stats?.today.patients || 0}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {stats?.week.patients || 0} in{' '}
-                        {stats?.labels.week?.toLowerCase() || 'this week'}
-                      </p>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Date Range */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <DateRangePicker
                 value={dateRange}
-                onChange={setDateRange}
+                onChange={(range) => setDateRange(range ?? { from: undefined })}
                 className="w-full sm:w-auto"
               />
               {drillDate && (
-                <Button variant="outline" size="sm" onClick={clearDrillDown}>
-                  Back to full range
-                </Button>
+                <>
+                  <p className="text-sm">
+                    Daily table shows {format(parseISO(drillDate), 'd MMM yyyy')} only
+                  </p>
+                  <Button variant="outline" onClick={clearDrillDown}>
+                    Back to full range
+                  </Button>
+                </>
               )}
             </div>
 
-            {/* YoY Comparison */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Year-over-Year Comparison</CardTitle>
-                <CardDescription>Revenue, patient volume, and quality compliance</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {yoyLoading || !yoyMetrics ? (
-                  <Skeleton className="h-20 w-full" />
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="p-4 border rounded-lg">
-                      <div className="text-sm text-muted-foreground">Revenue</div>
-                      <div className="text-xl font-semibold">
-                        {formatCurrency(yoyMetrics.revenue.current)}
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {yoyMetrics.revenue.changePercent >= 0 ? (
-                          <TrendingUp className="h-3 w-3 text-success" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3 text-destructive" />
-                        )}
-                        {Math.abs(yoyMetrics.revenue.changePercent).toFixed(1)}% vs last year
-                      </div>
-                    </div>
-                    <div className="p-4 border rounded-lg">
-                      <div className="text-sm text-muted-foreground">Patient Volume</div>
-                      <div className="text-xl font-semibold">{yoyMetrics.patients.current}</div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {yoyMetrics.patients.changePercent >= 0 ? (
-                          <TrendingUp className="h-3 w-3 text-success" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3 text-destructive" />
-                        )}
-                        {Math.abs(yoyMetrics.patients.changePercent).toFixed(1)}% vs last year
-                      </div>
-                    </div>
-                    <div className="p-4 border rounded-lg">
-                      <div className="text-sm text-muted-foreground">Quality Compliance</div>
-                      <div className="text-xl font-semibold">
-                        {yoyMetrics.quality.current.toFixed(1)}%
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {yoyMetrics.quality.changePercent >= 0 ? (
-                          <TrendingUp className="h-3 w-3 text-success" />
-                        ) : (
-                          <TrendingDown className="h-3 w-3 text-destructive" />
-                        )}
-                        {Math.abs(yoyMetrics.quality.changePercent).toFixed(1)}% vs last year
-                      </div>
-                    </div>
-                  </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <ChartPanel
+                {...dailyChart}
+                title="Consultations and prescriptions"
+                description="Per day. Select a bar to see that day in the table."
+                resource="daily consultations and prescriptions"
+                table={{
+                  columns: ['Date', 'Consultations', 'Prescriptions'],
+                  rows: chartData.map((day) => [day.date, day.consultations, day.prescriptions]),
+                }}
+              >
+                {(R) => (
+                  <R.BarChart data={chartData}>
+                    <R.CartesianGrid {...gridProps} />
+                    <R.XAxis dataKey="date" {...axisProps} />
+                    <R.YAxis allowDecimals={false} width={40} {...axisProps} />
+                    <R.Tooltip {...tooltipProps} />
+                    <R.Legend {...legendProps} />
+                    <R.Bar
+                      dataKey="consultations"
+                      name="Consultations"
+                      fill={CHART_COLOR.consultations}
+                      maxBarSize={28}
+                      radius={[4, 4, 0, 0]}
+                      onClick={(data) => handleDrillDown('consultations', data)}
+                    />
+                    <R.Bar
+                      dataKey="prescriptions"
+                      name="Prescriptions"
+                      fill={CHART_COLOR.prescriptions}
+                      maxBarSize={28}
+                      radius={[4, 4, 0, 0]}
+                      onClick={(data) => handleDrillDown('prescriptions', data)}
+                    />
+                  </R.BarChart>
                 )}
-              </CardContent>
-            </Card>
+              </ChartPanel>
 
-            {/* Charts */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Consultations & Prescriptions</CardTitle>
-                  <CardDescription>Daily breakdown over selected period</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {dailyLoading || chartsLoading ? (
-                    <ChartSkeleton />
-                  ) : Recharts ? (
-                    <Recharts.ResponsiveContainer width="100%" height={300}>
-                      <Recharts.BarChart data={chartData}>
-                        <Recharts.CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                        <Recharts.XAxis dataKey="date" className="text-xs" />
-                        <Recharts.YAxis className="text-xs" />
-                        <Recharts.Tooltip
-                          contentStyle={{
-                            backgroundColor: 'hsl(var(--card))',
-                            border: '1px solid hsl(var(--border))',
-                            borderRadius: '8px',
-                          }}
-                        />
-                        <Recharts.Legend />
-                        <Recharts.Bar
-                          dataKey="consultations"
-                          fill="hsl(var(--primary))"
-                          name="Consultations"
-                          onClick={(data) => handleDrillDown('consultations', data)}
-                        />
-                        <Recharts.Bar
-                          dataKey="prescriptions"
-                          fill="hsl(var(--chart-2))"
-                          name="Prescriptions"
-                          onClick={(data) => handleDrillDown('prescriptions', data)}
-                        />
-                      </Recharts.BarChart>
-                    </Recharts.ResponsiveContainer>
-                  ) : (
-                    <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-                      Failed to load charts
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Revenue Trend</CardTitle>
-                  <CardDescription>Daily revenue over selected period</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {dailyLoading || chartsLoading ? (
-                    <ChartSkeleton />
-                  ) : Recharts ? (
-                    <Recharts.ResponsiveContainer width="100%" height={300}>
-                      <Recharts.LineChart data={chartData}>
-                        <Recharts.CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                        <Recharts.XAxis dataKey="date" className="text-xs" />
-                        <Recharts.YAxis
-                          className="text-xs"
-                          tickFormatter={(value) => `${CURRENCY_SYMBOL}${value}`}
-                        />
-                        <Recharts.Tooltip
-                          contentStyle={{
-                            backgroundColor: 'hsl(var(--card))',
-                            border: '1px solid hsl(var(--border))',
-                            borderRadius: '8px',
-                          }}
-                          formatter={(value: number) => [formatCurrency(value), 'Revenue']}
-                        />
-                        <Recharts.Line
-                          type="monotone"
-                          dataKey="revenue"
-                          stroke="hsl(var(--chart-1))"
-                          strokeWidth={2}
-                          dot={{ fill: 'hsl(var(--chart-1))' }}
-                          activeDot={{ onClick: (data) => handleDrillDown('revenue', data) }}
-                        />
-                      </Recharts.LineChart>
-                    </Recharts.ResponsiveContainer>
-                  ) : (
-                    <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-                      Failed to load charts
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              <ChartPanel
+                {...dailyChart}
+                title="Revenue"
+                description="Amount paid, per day"
+                resource="daily revenue"
+                table={{
+                  columns: ['Date', 'Revenue'],
+                  rows: chartData.map((day) => [day.date, formatCurrency(day.revenue)]),
+                }}
+              >
+                {(R) => (
+                  <R.LineChart data={chartData} margin={{ right: 16 }}>
+                    <R.CartesianGrid {...gridProps} />
+                    <R.XAxis dataKey="date" {...axisProps} />
+                    <R.YAxis
+                      width={84}
+                      tickFormatter={(value) => formatCurrency(value, { fractionDigits: 0 })}
+                      {...axisProps}
+                    />
+                    <R.Tooltip
+                      {...tooltipProps}
+                      formatter={(value: number) => [formatCurrency(value), 'Revenue']}
+                    />
+                    <R.Line
+                      type="linear"
+                      dataKey="revenue"
+                      stroke={CHART_COLOR.revenue}
+                      strokeWidth={2}
+                      dot={{ fill: CHART_COLOR.revenue, r: 3 }}
+                      activeDot={{ onClick: (data) => handleDrillDown('revenue', data) }}
+                    />
+                  </R.LineChart>
+                )}
+              </ChartPanel>
             </div>
 
-            {/* Monthly Summary */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Monthly Summary</CardTitle>
-                <CardDescription>Overview of this month's performance</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {statsLoading ? (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    {monthlySkeletonKeys.map((key) => (
-                      <Skeleton key={key} className="h-20" />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="p-4 rounded-lg bg-primary/10 border border-primary/20">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-                        <Stethoscope className="h-4 w-4" />
-                        Consultations
-                      </div>
-                      <div className="text-2xl font-bold">{stats?.month.consultations || 0}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {stats?.labels.month || 'This month'}
-                      </div>
-                    </div>
-                    <div className="p-4 rounded-lg bg-chart-2/10 border border-chart-2/20">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-                        <Pill className="h-4 w-4" />
-                        Prescriptions
-                      </div>
-                      <div className="text-2xl font-bold">{stats?.month.prescriptions || 0}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {stats?.labels.month || 'This month'}
-                      </div>
-                    </div>
-                    <div className="p-4 rounded-lg bg-chart-1/10 border border-chart-1/20">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-                        <DollarSign className="h-4 w-4" />
-                        Revenue
-                      </div>
-                      <div className="text-2xl font-bold">
-                        {formatCurrency(stats?.month.revenue || 0)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {stats?.labels.month || 'This month'}
-                      </div>
-                    </div>
-                    <div className="p-4 rounded-lg bg-chart-3/10 border border-chart-3/20">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-                        <Users className="h-4 w-4" />
-                        Patients Seen
-                      </div>
-                      <div className="text-2xl font-bold">{stats?.month.patients || 0}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {stats?.labels.month || 'This month'}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <section className="space-y-2">
+              <h2 className="text-base font-semibold">Compared with the same dates last year</h2>
+              {yoyError ? (
+                <DataError
+                  resource="the comparison with last year"
+                  onRetry={() => void refetchYoy()}
+                />
+              ) : yoyLoading ? (
+                <Skeleton
+                  className="h-20 w-full"
+                  role="status"
+                  aria-label="Loading the comparison with last year"
+                />
+              ) : yoyMetrics ? (
+                <StatGroup className="grid-cols-1 sm:grid-cols-3">
+                  <Stat
+                    label="Revenue"
+                    value={formatCurrency(yoyMetrics.revenue.current)}
+                    trend={yoyTrend(yoyMetrics.revenue)}
+                  />
+                  <Stat
+                    label="Patient volume"
+                    value={yoyMetrics.patients.current}
+                    trend={yoyTrend(yoyMetrics.patients)}
+                  />
+                  <Stat
+                    label="Quality compliance"
+                    value={`${yoyMetrics.quality.current.toFixed(1)}%`}
+                    trend={yoyTrend(yoyMetrics.quality)}
+                  />
+                </StatGroup>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Choose a start and an end date to compare.
+                </p>
+              )}
+            </section>
 
-            {/* Daily Breakdown Table */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Daily Breakdown</CardTitle>
-                <CardDescription>Detailed view of each day's activity</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {dailyLoading ? (
-                  <Skeleton className="h-48 w-full" />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left py-3 px-4 font-medium">Date</th>
-                          <th className="text-right py-3 px-4 font-medium">Consultations</th>
-                          <th className="text-right py-3 px-4 font-medium">Prescriptions</th>
-                          <th className="text-right py-3 px-4 font-medium">Revenue</th>
-                          <th className="text-right py-3 px-4 font-medium">Patients</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredDailyData?.length ? (
-                          filteredDailyData.map((day) => (
-                            <tr key={day.date} className="border-b hover:bg-muted/50">
-                              <td className="py-3 px-4">
-                                {format(parseISO(day.date), 'EEE, MMM d')}
-                              </td>
-                              <td className="py-3 px-4 text-right">{day.consultations}</td>
-                              <td className="py-3 px-4 text-right">{day.prescriptions}</td>
-                              <td className="py-3 px-4 text-right">
-                                {formatCurrency(day.revenue)}
-                              </td>
-                              <td className="py-3 px-4 text-right">{day.patients_seen}</td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={5} className="py-6 text-center text-muted-foreground">
-                              No daily data available for the selected range.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                      <tfoot>
-                        <tr className="font-semibold bg-muted/30">
-                          <td className="py-3 px-4">Total</td>
-                          <td className="py-3 px-4 text-right">
-                            {filteredDailyData?.reduce((sum, d) => sum + d.consultations, 0) || 0}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            {filteredDailyData?.reduce((sum, d) => sum + d.prescriptions, 0) || 0}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            {formatCurrency(
-                              filteredDailyData?.reduce((sum, d) => sum + d.revenue, 0) || 0
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            {filteredDailyData?.reduce((sum, d) => sum + d.patients_seen, 0) || 0}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
+            <section className="min-w-0 space-y-2">
+              <h2 className="text-base font-semibold">Daily breakdown</h2>
+              {dailyError ? (
+                <DataError resource="the daily breakdown" onRetry={() => void refetchDaily()} />
+              ) : dailyLoading ? (
+                <Skeleton
+                  className="h-48 w-full"
+                  role="status"
+                  aria-label="Loading the daily breakdown"
+                />
+              ) : !filteredDailyData?.length ? (
+                <p className="surface px-4 py-8 text-center text-sm text-muted-foreground">
+                  No daily data available for the selected range.
+                </p>
+              ) : (
+                <>
+                  <div className="surface hidden overflow-hidden md:block">
+                    <Table scrollLabel="Daily breakdown">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead className="text-right">Consultations</TableHead>
+                          <TableHead className="text-right">Prescriptions</TableHead>
+                          <TableHead className="text-right">Revenue</TableHead>
+                          <TableHead className="text-right">Patients</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody className="tabular-nums">
+                        {filteredDailyData.map((day) => (
+                          <TableRow key={day.date}>
+                            <TableCell>{format(parseISO(day.date), 'EEE d MMM yyyy')}</TableCell>
+                            <TableCell className="text-right">{day.consultations}</TableCell>
+                            <TableCell className="text-right">{day.prescriptions}</TableCell>
+                            <TableCell className="text-right">
+                              {formatCurrency(day.revenue)}
+                            </TableCell>
+                            <TableCell className="text-right">{day.patients_seen}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                      <TableFooter className="tabular-nums">
+                        <TableRow>
+                          <TableCell>Total</TableCell>
+                          <TableCell className="text-right">{totals.consultations}</TableCell>
+                          <TableCell className="text-right">{totals.prescriptions}</TableCell>
+                          <TableCell className="text-right">{totals.revenue}</TableCell>
+                          <TableCell className="text-right">{totals.patients}</TableCell>
+                        </TableRow>
+                      </TableFooter>
+                    </Table>
                   </div>
-                )}
-              </CardContent>
-            </Card>
+                  <TableCardList>
+                    {filteredDailyData.map((day) => (
+                      <TableCard
+                        key={day.date}
+                        title={format(parseISO(day.date), 'EEE d MMM yyyy')}
+                        fields={[
+                          { label: 'Consultations', value: day.consultations },
+                          { label: 'Prescriptions', value: day.prescriptions },
+                          { label: 'Revenue', value: formatCurrency(day.revenue) },
+                          { label: 'Patients', value: day.patients_seen },
+                        ]}
+                      />
+                    ))}
+                    <TableCard
+                      title="Total"
+                      fields={[
+                        { label: 'Consultations', value: totals.consultations },
+                        { label: 'Prescriptions', value: totals.prescriptions },
+                        { label: 'Revenue', value: totals.revenue },
+                        { label: 'Patients', value: totals.patients },
+                      ]}
+                    />
+                  </TableCardList>
+                </>
+              )}
+            </section>
           </TabsContent>
 
-          <TabsContent value="staff" className="space-y-6">
+          <TabsContent value="staff">
             <StaffPerformanceChart />
           </TabsContent>
 
-          <TabsContent value="trends" className="space-y-6">
+          <TabsContent value="trends">
             <MonthlyTrendsChart />
           </TabsContent>
 
-          <TabsContent value="appointments" className="space-y-6">
+          <TabsContent value="appointments">
             <AppointmentTypePieChart />
           </TabsContent>
         </Tabs>
 
-        {/* Email Dialog */}
         <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>Send Report by Email</DialogTitle>
+              <DialogTitle>Send report by email</DialogTitle>
               <DialogDescription>
-                Enter the email address where you want to send this report.
+                The report for {rangeLabel} is sent to this address.
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email Address</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="Enter email address"
-                  value={emailAddress}
-                  onChange={(e) => setEmailAddress(e.target.value)}
-                />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="email">Email address</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                value={emailAddress}
+                onChange={(e) => setEmailAddress(e.target.value)}
+              />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEmailDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleSendEmail} disabled={!emailAddress.trim() || isSendingEmail}>
-                {isSendingEmail ? 'Sending...' : 'Send Report'}
+              <Button
+                onClick={handleSendEmail}
+                disabled={!emailAddress.trim()}
+                loading={isSendingEmail}
+              >
+                Send report
               </Button>
             </DialogFooter>
           </DialogContent>

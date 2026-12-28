@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { DOCUMENT_TYPES } from './documentTypes';
 import { FileUploadZone } from './FileUploadZone';
 import { useDocumentUpload } from '@/hooks/useDocumentUpload';
 
@@ -27,25 +29,13 @@ interface UploadDocumentModalProps {
   onSuccess?: () => void;
 }
 
-const documentTypes = [
-  { value: 'lab_report', label: 'Lab Report' },
-  { value: 'imaging', label: 'Imaging/Radiology' },
-  { value: 'prescription', label: 'Prescription' },
-  { value: 'consent', label: 'Consent Form' },
-  { value: 'referral', label: 'Referral Letter' },
-  { value: 'discharge', label: 'Discharge Summary' },
-  { value: 'insurance', label: 'Insurance Document' },
-  { value: 'identification', label: 'ID Document' },
-  { value: 'other', label: 'Other' },
-];
-
-export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
+export const UploadDocumentModal = ({
   open,
   onOpenChange,
   patientId,
   consultationId,
   onSuccess,
-}) => {
+}: UploadDocumentModalProps) => {
   const { uploadDocument, isUploading, progress } = useDocumentUpload();
   const [documentType, setDocumentType] = useState('');
   const [title, setTitle] = useState('');
@@ -87,23 +77,26 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
     onOpenChange(isOpen);
   };
 
+  const isReady = !!documentType && !!title;
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Upload Document</DialogTitle>
+          <DialogTitle>Upload a document</DialogTitle>
+          <DialogDescription>Say what it is, then add the file.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="documentType">Document Type *</Label>
+              <Label htmlFor="documentType">Document type</Label>
               <Select value={documentType} onValueChange={setDocumentType}>
-                <SelectTrigger id="documentType">
-                  <SelectValue placeholder="Select type" />
+                <SelectTrigger id="documentType" aria-required="true">
+                  <SelectValue placeholder="Choose a type" />
                 </SelectTrigger>
                 <SelectContent>
-                  {documentTypes.map((type) => (
+                  {DOCUMENT_TYPES.map((type) => (
                     <SelectItem key={type.value} value={type.value}>
                       {type.label}
                     </SelectItem>
@@ -113,47 +106,42 @@ export const UploadDocumentModal: React.FC<UploadDocumentModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="title">Title *</Label>
+              <Label htmlFor="title">Title</Label>
               <Input
                 id="title"
+                aria-required="true"
+                autoComplete="off"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Document title"
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
+            <Label htmlFor="description">Description (optional)</Label>
             <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description"
               rows={2}
             />
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-3">
             <Switch
               id="confidential"
               checked={isConfidential}
               onCheckedChange={setIsConfidential}
             />
-            <Label htmlFor="confidential">Mark as Confidential</Label>
+            <Label htmlFor="confidential">Mark as confidential</Label>
           </div>
 
           <FileUploadZone
             onFilesSelected={handleFilesSelected}
             isUploading={isUploading}
             progress={progress?.percentage || 0}
+            blockedReason={isReady ? undefined : 'Choose the document type and add a title first.'}
           />
-
-          {(!documentType || !title) && (
-            <p className="text-sm text-muted-foreground text-center">
-              Please fill in document type and title before uploading
-            </p>
-          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -1,12 +1,19 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import {
+  AuthAside,
+  AuthField,
+  AuthLayout,
+  RegistrationStepper,
+} from '@/components/auth/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { SkeletonList } from '@/components/ui/skeleton';
 import {
   Dialog,
   DialogContent,
@@ -22,24 +29,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Activity,
-  Users,
-  UserPlus,
-  Shield,
-  Stethoscope,
-  UserCog,
-  ClipboardList,
-  Pill,
-  TestTube2,
-  CheckCircle2,
-  ArrowRight,
-  Loader2,
-  Trash2,
-  Mail,
-} from 'lucide-react';
+import { AlertCircle, Users, X } from 'lucide-react';
 import { UserRole } from '@/types/auth';
-import { cn } from '@/lib/utils';
 import { getRoleLabel } from '@/types/rbac';
 import { useStaffInvitations } from '@/hooks/useStaffInvitations';
 
@@ -51,45 +42,14 @@ interface PendingStaff {
   role: UserRole;
 }
 
-const roleOptions: { role: UserRole; label: string; description: string; icon: React.ReactNode }[] =
-  [
-    {
-      role: 'admin',
-      label: getRoleLabel('admin'),
-      description: 'Full system access and management',
-      icon: <UserCog className="h-5 w-5" />,
-    },
-    {
-      role: 'doctor',
-      label: getRoleLabel('doctor'),
-      description: 'Patient consultations and medical records',
-      icon: <Stethoscope className="h-5 w-5" />,
-    },
-    {
-      role: 'nurse',
-      label: getRoleLabel('nurse'),
-      description: 'Patient care and vitals management',
-      icon: <UserCog className="h-5 w-5" />,
-    },
-    {
-      role: 'receptionist',
-      label: getRoleLabel('receptionist'),
-      description: 'Appointments and patient check-in',
-      icon: <ClipboardList className="h-5 w-5" />,
-    },
-    {
-      role: 'pharmacist',
-      label: getRoleLabel('pharmacist'),
-      description: 'Medication dispensing and management',
-      icon: <Pill className="h-5 w-5" />,
-    },
-    {
-      role: 'lab_technician',
-      label: getRoleLabel('lab_technician'),
-      description: 'Laboratory tests and results',
-      icon: <TestTube2 className="h-5 w-5" />,
-    },
-  ];
+const roleOptions: { role: UserRole; description: string }[] = [
+  { role: 'admin', description: 'Staff, hospital settings, reports and the audit log' },
+  { role: 'doctor', description: 'Consultations, lab results and prescriptions' },
+  { role: 'nurse', description: 'Triage, vitals and medication administration' },
+  { role: 'receptionist', description: 'Appointments, check-in, the queue and invoices' },
+  { role: 'pharmacist', description: 'Prescription checks, dispensing and stock' },
+  { role: 'lab_technician', description: 'Lab orders, results and critical values' },
+];
 
 export default function AdminRoleSetupPage() {
   const navigate = useNavigate();
@@ -100,6 +60,8 @@ export default function AdminRoleSetupPage() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [pendingStaff, setPendingStaff] = useState<PendingStaff[]>([]);
   const [isSendingInvites, setIsSendingInvites] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Form state for adding staff
   const [newStaffEmail, setNewStaffEmail] = useState('');
@@ -115,32 +77,20 @@ export default function AdminRoleSetupPage() {
   }, [user, hospital, authLoading, navigate]);
 
   const handleAddStaff = () => {
-    if (!newStaffEmail.trim() || !newStaffFirstName.trim() || !newStaffLastName.trim()) {
-      toast({
-        title: 'Missing Information',
-        description: 'Please fill in all fields.',
-        variant: 'destructive',
-      });
-      return;
-    }
+    const found: Record<string, string> = {};
+    if (!newStaffFirstName.trim()) found.firstName = 'Enter the first name';
+    if (!newStaffLastName.trim()) found.lastName = 'Enter the last name';
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(newStaffEmail)) {
-      toast({
-        title: 'Invalid Email',
-        description: 'Please enter a valid email address.',
-        variant: 'destructive',
-      });
-      return;
-    }
+    if (!newStaffEmail.trim()) found.email = 'Enter the email address';
+    else if (!emailRegex.test(newStaffEmail)) found.email = 'Enter a valid email address';
+    else if (pendingStaff.some((s) => s.email.toLowerCase() === newStaffEmail.toLowerCase()))
+      found.email = 'This email is already in the list';
 
-    // Check for duplicate email
-    if (pendingStaff.some((s) => s.email.toLowerCase() === newStaffEmail.toLowerCase())) {
-      toast({
-        title: 'Duplicate Email',
-        description: 'This email has already been added.',
-        variant: 'destructive',
-      });
+    setErrors(found);
+    const firstId = Object.keys(found)[0];
+    if (firstId) {
+      document.getElementById(firstId)?.focus();
       return;
     }
 
@@ -158,11 +108,6 @@ export default function AdminRoleSetupPage() {
     setNewStaffLastName('');
     setNewStaffRole('doctor');
     setIsAddDialogOpen(false);
-
-    toast({
-      title: 'Staff Added',
-      description: `${newStaff.firstName} ${newStaff.lastName} has been added as ${getRoleLabel(newStaffRole)}.`,
-    });
   };
 
   const handleRemoveStaff = (id: string) => {
@@ -176,6 +121,7 @@ export default function AdminRoleSetupPage() {
     }
 
     setIsSendingInvites(true);
+    setSubmitError(null);
 
     try {
       for (const staff of pendingStaff) {
@@ -189,18 +135,14 @@ export default function AdminRoleSetupPage() {
       }
 
       toast({
-        title: 'Invitations created',
-        description: `${pendingStaff.length} invitation(s) created. No email is sent yet; share each join link from Staff Management.`,
+        title: `${pendingStaff.length} ${pendingStaff.length === 1 ? 'invitation' : 'invitations'} created`,
+        description: 'No email is sent. Share each join link from Staff Management.',
       });
 
       navigate('/hospital/profile-setup');
     } catch (error) {
       console.error('Error sending invitations:', error);
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to send invitations',
-        variant: 'destructive',
-      });
+      setSubmitError(error instanceof Error ? error.message : 'Failed to create invitations');
     } finally {
       setIsSendingInvites(false);
     }
@@ -208,276 +150,203 @@ export default function AdminRoleSetupPage() {
 
   const handleSkip = () => {
     toast({
-      title: 'Setup Skipped',
-      description: 'You can add staff members later from the Admin Dashboard.',
+      title: 'Staff setup skipped',
+      description: 'You can add staff later from Staff Management.',
     });
     navigate('/hospital/profile-setup');
   };
 
-  const getRoleIcon = (role: UserRole) => {
-    const option = roleOptions.find((r) => r.role === role);
-    return option?.icon || <Users className="h-5 w-5" />;
-  };
-
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
+      <AuthLayout title="Add your staff" progress={<RegistrationStepper current={2} />}>
+        <SkeletonList items={3} />
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left Panel - Branding */}
-      <div className="hidden lg:flex lg:w-2/5 gradient-hero p-12 flex-col justify-between text-white">
-        <div>
-          <Link to="/hospital" className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-white/20 backdrop-blur">
-              <Activity className="w-6 h-6" />
-            </div>
-            <span className="text-2xl font-bold">CareHarmony HIMS</span>
-          </Link>
+    <AuthLayout
+      title="Add your staff"
+      description={`Name the people who will use CareHarmony at ${hospital?.name || 'your hospital'}. You can skip this and add them later.`}
+      progress={<RegistrationStepper current={2} />}
+      aside={
+        <AuthAside
+          title="What each role opens"
+          items={roleOptions.map(({ role, description }) => ({
+            term: getRoleLabel(role),
+            detail: description,
+          }))}
+        />
+      }
+    >
+      <section aria-labelledby="staff-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="staff-heading" className="text-base font-semibold">
+            Staff to invite
+            {pendingStaff.length > 0 && (
+              <span className="ml-2 font-normal tabular-nums text-muted-foreground">
+                {pendingStaff.length}
+              </span>
+            )}
+          </h2>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setErrors({});
+              setIsAddDialogOpen(true);
+            }}
+          >
+            Add staff
+          </Button>
         </div>
 
-        <div className="space-y-6">
-          <h1 className="text-4xl font-bold leading-tight">
-            Build Your
-            <br />
-            Healthcare Team
-          </h1>
-          <p className="text-lg text-white/80 max-w-md">
-            Assign roles to your staff members. Each role has specific permissions and access to
-            different parts of the system.
-          </p>
-
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 p-3 rounded-lg bg-white/10 backdrop-blur">
-              <Shield className="w-5 h-5" />
-              <div>
-                <p className="font-medium">You're signed in as Admin</p>
-                <p className="text-sm text-white/70">Full system access and management</p>
-              </div>
-              <CheckCircle2 className="w-5 h-5 ml-auto text-success" />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 pt-4">
-            {roleOptions.map((option) => (
-              <div key={option.role} className="flex items-center gap-2 p-2 rounded-lg bg-white/5">
-                <div className="p-1.5 rounded bg-white/10">{option.icon}</div>
-                <span className="text-sm">{option.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="text-sm text-white/60">© {new Date().getFullYear()} CareHarmony</div>
-      </div>
-
-      {/* Right Panel - Role Assignment */}
-      <div className="flex-1 flex items-center justify-center p-8 overflow-y-auto">
-        <div className="w-full max-w-2xl space-y-6">
-          <div className="lg:hidden flex items-center justify-center mb-8">
-            <Link to="/hospital" className="flex items-center gap-2">
-              <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary">
-                <Activity className="w-6 h-6 text-primary-foreground" />
-              </div>
-              <span className="text-2xl font-bold">CareHarmony HIMS</span>
-            </Link>
-          </div>
-
-          <div>
-            <Badge variant="outline" className="mb-4">
-              Step 3 of 4
-            </Badge>
-            <h2 className="text-3xl font-bold">Assign Staff Roles</h2>
-            <p className="text-muted-foreground mt-2">
-              Add your team members and assign their roles. They'll receive an invitation to join{' '}
-              {hospital?.name || 'your hospital'}.
-            </p>
-          </div>
-
-          {/* Current Admin Info */}
-          <Card className="border-primary/20 bg-primary/5">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <Shield className="h-5 w-5 text-primary" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Administrator (You)</p>
-                  <p className="text-sm text-muted-foreground">{user?.email}</p>
-                </div>
-                <Badge>Admin</Badge>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Pending Staff List */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-lg">Staff Members</CardTitle>
-                  <CardDescription>
-                    {pendingStaff.length === 0
-                      ? 'No staff members added yet'
-                      : `${pendingStaff.length} staff member(s) to invite`}
-                  </CardDescription>
-                </div>
-                <Button onClick={() => setIsAddDialogOpen(true)}>
-                  <UserPlus className="h-4 w-4" />
-                  Add Staff
+        <ul className="surface mt-3 divide-y">
+          <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+            <span className="min-w-0 flex-1 basis-40">
+              <span className="block text-sm font-medium">You</span>
+              <span className="block break-words text-sm text-muted-foreground">{user?.email}</span>
+            </span>
+            <Badge variant="outline">{getRoleLabel('admin')}</Badge>
+          </li>
+          {pendingStaff.map((staff) => {
+            const name = `${staff.firstName} ${staff.lastName}`;
+            return (
+              <li key={staff.id} className="flex items-center gap-3 px-4 py-3">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="min-w-0 flex-1 basis-40">
+                    <span className="block break-words text-sm font-medium">{name}</span>
+                    <span className="block break-words text-sm text-muted-foreground">
+                      {staff.email}
+                    </span>
+                  </span>
+                  <Badge variant="outline">{getRoleLabel(staff.role)}</Badge>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${name}`}
+                  onClick={() => handleRemoveStaff(staff.id)}
+                >
+                  <X aria-hidden="true" />
                 </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {pendingStaff.length === 0 ? (
-                <div className="text-center py-8 border-2 border-dashed rounded-lg">
-                  <Users className="h-12 w-12 mx-auto text-muted-foreground/50 mb-4" />
-                  <p className="text-muted-foreground">Click "Add Staff" to invite team members</p>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    You can also skip this step and add staff later
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {pendingStaff.map((staff) => (
-                    <div
-                      key={staff.id}
-                      className="flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
-                    >
-                      <div className="p-2 rounded-lg bg-muted">{getRoleIcon(staff.role)}</div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate">
-                          {staff.firstName} {staff.lastName}
-                        </p>
-                        <p className="text-sm text-muted-foreground truncate">{staff.email}</p>
-                      </div>
-                      <Badge variant="secondary">{getRoleLabel(staff.role)}</Badge>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => handleRemoveStaff(staff.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              </li>
+            );
+          })}
+        </ul>
+        {pendingStaff.length === 0 && (
+          <EmptyState
+            icon={Users}
+            size="sm"
+            title="No one else yet"
+            description="Add the people who start with you. Each gets their own join link."
+          />
+        )}
+      </section>
 
-          {/* Action Buttons */}
-          <div className="flex gap-4">
-            <Button variant="outline" className="flex-1" onClick={handleSkip}>
-              Skip for Now
-            </Button>
-            <Button className="flex-1" onClick={handleSendInvitations} disabled={isSendingInvites}>
-              {isSendingInvites ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending Invitations...
-                </>
-              ) : (
-                <>
-                  <Mail className="h-4 w-4" />
-                  Send Invitations & Continue
-                </>
-              )}
-            </Button>
-          </div>
+      {submitError && (
+        <Alert variant="destructive" className="mt-6">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{submitError}</AlertDescription>
+        </Alert>
+      )}
 
-          <p className="text-center text-sm text-muted-foreground">
-            No email is sent yet. Share each invitation's join link from Staff Management so staff
-            can create their account.
-          </p>
-        </div>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button variant="outline" size="lg" onClick={handleSkip} disabled={isSendingInvites}>
+          Skip for now
+        </Button>
+        <Button
+          size="lg"
+          className="flex-1"
+          onClick={handleSendInvitations}
+          loading={isSendingInvites}
+        >
+          {pendingStaff.length === 0 ? 'Continue' : 'Create invitations and continue'}
+        </Button>
       </div>
 
-      {/* Add Staff Dialog */}
+      <p className="mt-4 text-sm text-muted-foreground">
+        No email is sent yet. Share each invitation's join link from Staff Management so staff can
+        create their account.
+      </p>
+
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Staff Member</DialogTitle>
+            <DialogTitle>Add staff member</DialogTitle>
             <DialogDescription>
-              Enter the staff member's details and assign their role.
+              The email address must be the one they will sign in with.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="firstName">First Name</Label>
+          <form
+            id="add-staff"
+            noValidate
+            className="space-y-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAddStaff();
+            }}
+          >
+            <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+              <AuthField id="firstName" label="First name" error={errors.firstName}>
                 <Input
-                  id="firstName"
-                  placeholder="John"
+                  autoComplete="off"
                   value={newStaffFirstName}
                   onChange={(e) => setNewStaffFirstName(e.target.value)}
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName">Last Name</Label>
+              </AuthField>
+              <AuthField id="lastName" label="Last name" error={errors.lastName}>
                 <Input
-                  id="lastName"
-                  placeholder="Doe"
+                  autoComplete="off"
                   value={newStaffLastName}
                   onChange={(e) => setNewStaffLastName(e.target.value)}
                 />
-              </div>
+              </AuthField>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email Address</Label>
+            <AuthField id="email" label="Email address" error={errors.email}>
               <Input
-                id="email"
                 type="email"
-                placeholder="john.doe@example.com"
+                inputMode="email"
+                autoComplete="off"
                 value={newStaffEmail}
                 onChange={(e) => setNewStaffEmail(e.target.value)}
               />
-            </div>
+            </AuthField>
 
-            <div className="space-y-2">
-              <Label>Role</Label>
-              <Select
-                value={newStaffRole}
-                onValueChange={(value) => setNewStaffRole(value as UserRole)}
+            <Select
+              value={newStaffRole}
+              onValueChange={(value) => setNewStaffRole(value as UserRole)}
+            >
+              <AuthField
+                id="staffRole"
+                label="Role"
+                hint={roleOptions.find((r) => r.role === newStaffRole)?.description}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
-                  {roleOptions.map((option) => (
-                    <SelectItem key={option.role} value={option.role}>
-                      <div className="flex items-center gap-2">
-                        {option.icon}
-                        <span>{option.label}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-sm text-muted-foreground">
-                {roleOptions.find((r) => r.role === newStaffRole)?.description}
-              </p>
-            </div>
-          </div>
+              </AuthField>
+              <SelectContent>
+                {roleOptions.map(({ role }) => (
+                  <SelectItem key={role} value={role}>
+                    {getRoleLabel(role)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </form>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleAddStaff}>
-              <UserPlus className="h-4 w-4" />
-              Add Staff Member
+            <Button type="submit" form="add-staff">
+              Add to list
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </AuthLayout>
   );
 }

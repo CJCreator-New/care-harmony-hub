@@ -1,10 +1,11 @@
-﻿import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -14,7 +15,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -25,22 +27,13 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Pill,
-  User,
-  Loader2,
-  ShieldAlert,
-  Lock,
-  PackageCheck,
-  AlertCircle,
-} from 'lucide-react';
+import { OctagonAlert, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { useMedications } from '@/lib/hooks/pharmacy';
@@ -92,6 +85,12 @@ export interface PrescriptionDispensingModalProps {
       instructions: string;
     }>;
     created_at: string;
+    /** Allergy and interaction findings saved with the prescription. */
+    safety_findings?: Array<{
+      title?: string;
+      detail?: string;
+      override?: { reason?: string };
+    }>;
   } | null;
   onDispense: (data: {
     batchNumber: string;
@@ -222,15 +221,15 @@ export function PrescriptionDispensingModal({
 
   const handleDispense = form.handleSubmit((data) => {
     if (!patientVerified) {
-      toast.error('Please verify patient identity before dispensing');
+      toast.error('Verify patient identity before dispensing');
       return;
     }
     if (!safetyChecksComplete) {
-      toast.error('Please complete all safety checks before dispensing');
+      toast.error('Complete all safety checks before dispensing');
       return;
     }
     if (hasExpiredMedication) {
-      toast.error('Cannot dispense expired medications. Please replace batch.');
+      toast.error('Cannot dispense expired medications. Replace the batch.');
       return;
     }
     if (hasInsufficientStock) {
@@ -286,217 +285,234 @@ export function PrescriptionDispensingModal({
   };
 
   if (!prescription) return null;
+  const safetyFindings = prescription.safety_findings ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Pill className="h-5 w-5 text-primary" />
-            Dispense Prescription & Deduct Stock
-          </DialogTitle>
+          <DialogTitle>Dispense prescription</DialogTitle>
+          <DialogDescription>
+            Check the patient, the quantities and the batch. Stock is deducted when you confirm.
+          </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={handleDispense} className="space-y-6">
-            {/* Patient info */}
-            <div className="bg-muted/50 p-4 rounded-lg">
-              <div className="flex items-center gap-2 mb-2">
-                <User className="h-4 w-4" />
-                <h3 className="font-medium">Patient Information</h3>
-              </div>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <span className="text-muted-foreground">Name:</span>
-                  <p className="font-medium">{prescription.patient_name}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">MRN:</span>
-                  <p className="font-medium font-mono">{prescription.patient_mrn}</p>
-                </div>
-              </div>
+          <form onSubmit={handleDispense} className="space-y-6 text-sm">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border bg-muted px-4 py-3">
+              <span className="font-semibold">{prescription.patient_name}</span>
+              <span className="identifier">{prescription.patient_mrn || 'MRN not recorded'}</span>
+              <span className="text-muted-foreground">
+                Prescribed by {prescription.doctor_name}
+              </span>
             </div>
+
+            {safetyFindings.length > 0 && (
+              <Alert variant="destructive">
+                <OctagonAlert aria-hidden="true" />
+                <AlertTitle>Allergy and interaction findings on this prescription</AlertTitle>
+                <AlertDescription>
+                  <ul className="space-y-2">
+                    {safetyFindings.map((finding, index) => (
+                      <li key={index}>
+                        {typeof finding === 'string' ? (
+                          finding
+                        ) : (
+                          <>
+                            <span className="font-medium">{finding.title}</span>
+                            {finding.detail && <span className="block">{finding.detail}</span>}
+                            {finding.override?.reason && (
+                              <span className="block text-muted-foreground">
+                                Override recorded: {finding.override.reason}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {/* Controlled Substance / High Alert Banner (A4) */}
             {isControlledPrescription && (
-              <div className="rounded-lg border border-primary-border bg-primary-subtle p-3.5  ">
-                <div className="flex items-start gap-2.5">
-                  <ShieldAlert className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-xs text-primary ">
-                        CONTROLLED SUBSTANCE (SCHEDULE II-IV) / HIGH-ALERT MEDICATION
-                      </span>
-                      <Badge className="bg-primary text-primary-foreground text-xs py-0">
-                        MANDATORY WITNESS
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-primary ">
-                      Hospital Policy & DEA Compliance require patient photo identification and
-                      dual-staff witness signoff before releasing this prescription.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <Alert variant="warning">
+                <ShieldAlert aria-hidden="true" />
+                <AlertTitle>
+                  CONTROLLED SUBSTANCE (SCHEDULE II-IV) / HIGH-ALERT MEDICATION: MANDATORY WITNESS
+                </AlertTitle>
+                <AlertDescription>
+                  Hospital Policy & DEA Compliance require patient photo identification and
+                  dual-staff witness signoff before releasing this prescription.
+                </AlertDescription>
+              </Alert>
             )}
 
-            {/* Medications to Dispense with Real-time Stock Allocation & Partial Quantity Controls (A1 & A3) */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-medium flex items-center gap-1.5">
-                  <PackageCheck className="h-4 w-4 text-primary" />
-                  Medication Allocation & Stock Depletion
+            {/* Stock allocation and partial quantities (A1 & A3) */}
+            <section aria-labelledby="dispense-items">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="dispense-items" className="text-sm font-semibold">
+                  Medications
                 </h3>
-                {hasPartialDispense && (
-                  <Badge
-                    variant="secondary"
-                    className="bg-warning-subtle text-warning border-warning-border"
-                  >
-                    Partial Dispensation Active
-                  </Badge>
-                )}
+                {hasPartialDispense && <Badge variant="warning">Partial dispense</Badge>}
               </div>
 
-              <div className="space-y-3">
-                {itemStockStatus.map((status) => (
-                  <div
-                    key={`${status.item.medication_name}-${status.item.dosage}`}
-                    className={`border rounded-lg p-3 space-y-2 ${
-                      status.isExpired
-                        ? 'border-destructive-border bg-destructive-subtle '
-                        : status.isInsufficient
-                          ? 'border-warning-border bg-warning-subtle '
-                          : 'border-border'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
+              <ul className="mt-2 divide-y border-y">
+                {itemStockStatus.map((status) => {
+                  const inputId = `qty-${status.idx}`;
+                  return (
+                    <li
+                      key={`${status.item.medication_name}-${status.item.dosage}`}
+                      className="space-y-3 py-3"
+                    >
                       <div>
-                        <h4 className="font-medium text-primary text-sm">
-                          {status.item.medication_name}
-                        </h4>
-                        <p className="text-xs text-muted-foreground">
-                          {status.item.dosage} • {status.item.frequency} • {status.item.duration}
+                        <p className="break-words font-medium">
+                          {status.item.medication_name}{' '}
+                          <span className="identifier font-normal">{status.item.dosage}</span>
+                        </p>
+                        <p className="text-muted-foreground">
+                          {[status.item.frequency, status.item.duration, status.item.instructions]
+                            .filter(Boolean)
+                            .join(', ')}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs text-muted-foreground">Stock:</span>
-                          <Badge
-                            variant={status.availableStock < 5 ? 'destructive' : 'outline'}
-                            className="text-xs"
-                          >
-                            {status.match
-                              ? `${status.availableStock} in inventory`
-                              : 'Unmatched med'}
-                          </Badge>
-                        </div>
-                        {status.isExpired && (
-                          <span className="text-xs text-destructive font-bold block mt-0.5">
+
+                      {status.isExpired && (
+                        <Alert variant="destructive">
+                          <OctagonAlert aria-hidden="true" />
+                          <AlertDescription className="font-semibold">
                             LOT EXPIRED ({status.match?.expiry_date})
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      <div className="flex flex-wrap items-end justify-between gap-3">
+                        <p id={`${inputId}-stock`}>
+                          Prescribed <strong>{status.item.quantity}</strong>
+                          <span className="block">
+                            {status.match ? (
+                              <span
+                                className={
+                                  status.isInsufficient || status.availableStock < 5
+                                    ? 'font-medium text-destructive'
+                                    : undefined
+                                }
+                              >
+                                {status.availableStock} in stock
+                                {status.isInsufficient && ', not enough for this quantity'}
+                              </span>
+                            ) : (
+                              <span className="font-medium text-warning">
+                                Not found in inventory, stock not checked
+                              </span>
+                            )}
                           </span>
-                        )}
+                          {status.backorderQty > 0 && (
+                            <span className="block font-medium text-warning">
+                              Backorder: {status.backorderQty}
+                            </span>
+                          )}
+                        </p>
+                        <div className="space-y-2">
+                          <Label htmlFor={inputId}>
+                            Quantity to dispense
+                            <span className="sr-only"> of {status.item.medication_name}</span>
+                          </Label>
+                          <Input
+                            id={inputId}
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={status.item.quantity}
+                            value={status.dispensedQty}
+                            aria-describedby={`${inputId}-stock`}
+                            aria-invalid={status.isInsufficient}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10);
+                              setItemQuantities((prev) => ({
+                                ...prev,
+                                [status.idx]: isNaN(val)
+                                  ? 0
+                                  : Math.min(status.item.quantity, Math.max(0, val)),
+                              }));
+                            }}
+                            className="w-32 font-mono"
+                          />
+                        </div>
                       </div>
-                    </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
 
-                    {/* Quantity controls for Partial Dispense (A3) */}
-                    <div className="flex items-center justify-between pt-2 border-t text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-muted-foreground">
-                          Prescribed: <strong>{status.item.quantity}</strong>
-                        </span>
-                        {status.backorderQty > 0 && (
-                          <Badge
-                            variant="secondary"
-                            className="text-xs bg-warning-subtle text-warning"
-                          >
-                            Backorder: {status.backorderQty}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <label htmlFor={`qty-${status.idx}`} className="font-medium text-xs">
-                          Dispensing Units:
-                        </label>
-                        <Input
-                          id={`qty-${status.idx}`}
-                          type="number"
-                          min={0}
-                          max={status.item.quantity}
-                          value={status.dispensedQty}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            setItemQuantities((prev) => ({
-                              ...prev,
-                              [status.idx]: isNaN(val)
-                                ? 0
-                                : Math.min(status.item.quantity, Math.max(0, val)),
-                            }));
-                          }}
-                          className="h-7 w-20 text-xs font-mono"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
+            <FormField
+              control={form.control}
+              name="batchNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Lot / batch number *</FormLabel>
+                  <FormControl>
+                    <Input autoComplete="off" spellCheck={false} className="font-mono" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Filled in from inventory when the drug is found there. Check it against the
+                    pack.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <fieldset className="space-y-3">
+              <legend className="mb-3 text-sm font-semibold">
+                Standard clinical checks (both required)
+              </legend>
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="patientVerified"
+                  checked={patientVerified}
+                  onCheckedChange={(checked) => setPatientVerified(checked === true)}
+                  className="mt-0.5"
+                />
+                <Label htmlFor="patientVerified" className="font-normal">
+                  Patient identity verified against hospital wristband / MRN
+                </Label>
               </div>
-            </div>
-
-            <Separator />
-
-            {/* Standard Safety Verification */}
-            <div className="space-y-3">
-              <h3 className="font-medium flex items-center gap-2 text-sm">
-                <AlertTriangle className="h-4 w-4 text-warning" />
-                Standard Clinical Checks
-              </h3>
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    id="patientVerified"
-                    checked={patientVerified}
-                    onCheckedChange={(checked) => setPatientVerified(checked === true)}
-                  />
-                  <label htmlFor="patientVerified" className="text-xs cursor-pointer">
-                    Patient identity verified against hospital wristband / MRN
-                  </label>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    id="safetyChecks"
-                    checked={safetyChecksComplete}
-                    onCheckedChange={(checked) => setSafetyChecksComplete(checked === true)}
-                  />
-                  <label htmlFor="safetyChecks" className="text-xs cursor-pointer">
-                    Drug packaging, expiration dates, and labeling instructions verified
-                  </label>
-                </div>
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="safetyChecks"
+                  checked={safetyChecksComplete}
+                  onCheckedChange={(checked) => setSafetyChecksComplete(checked === true)}
+                  className="mt-0.5"
+                />
+                <Label htmlFor="safetyChecks" className="font-normal">
+                  Drug packaging, expiration dates, and labeling instructions verified
+                </Label>
               </div>
-            </div>
+            </fieldset>
 
-            {/* Dual-Staff Witness Verification for Controlled Substances (A4) */}
+            {/* Dual-staff witness for controlled substances (A4) */}
             {isControlledPrescription && (
-              <div className="rounded-lg border border-primary-border bg-primary-subtle p-3.5 space-y-3  ">
-                <h4 className="font-semibold text-xs text-primary flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5" />
+              <fieldset className="space-y-4 border-t pt-4">
+                <legend className="float-left mb-4 w-full text-sm font-semibold">
                   Secondary Clinical Witness Signoff (Mandatory)
-                </h4>
-
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="text-muted-foreground block mb-1">Witness Full Name *</label>
+                </legend>
+                <div className="clear-both grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="witness-name">Witness full name *</Label>
                     <Input
-                      placeholder="e.g., Nurse Jane Doe / Dr. Smith"
+                      id="witness-name"
+                      autoComplete="off"
                       value={witnessName}
                       onChange={(e) => setWitnessName(e.target.value)}
-                      className="h-8 text-xs bg-card dark:bg-background"
                     />
                   </div>
-                  <div>
-                    <label className="text-muted-foreground block mb-1">
-                      Witness Clinical Role *
-                    </label>
+                  <div className="space-y-2">
+                    <Label htmlFor="witness-role">Witness clinical role *</Label>
                     <Select value={witnessRole} onValueChange={setWitnessRole}>
-                      <SelectTrigger className="h-8 text-xs bg-card dark:bg-background">
+                      <SelectTrigger id="witness-role">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -508,75 +524,42 @@ export function PrescriptionDispensingModal({
                     </Select>
                   </div>
                 </div>
-
-                <div className="space-y-2 pt-1 border-t border-primary-border">
-                  <div className="flex items-center gap-2.5">
-                    <Checkbox
-                      id="photoIdVerified"
-                      checked={photoIdVerified}
-                      onCheckedChange={(checked) => setPhotoIdVerified(checked === true)}
-                    />
-                    <label
-                      htmlFor="photoIdVerified"
-                      className="text-xs cursor-pointer text-primary "
-                    >
-                      Patient or designated representative presented valid government photo ID
-                    </label>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <Checkbox
-                      id="witnessVerified"
-                      checked={witnessVerified}
-                      onCheckedChange={(checked) => setWitnessVerified(checked === true)}
-                    />
-                    <label
-                      htmlFor="witnessVerified"
-                      className="text-xs cursor-pointer text-primary "
-                    >
-                      I, the secondary licensed witness, have verified the count, packaging, and
-                      patient identity
-                    </label>
-                  </div>
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="photoIdVerified"
+                    checked={photoIdVerified}
+                    onCheckedChange={(checked) => setPhotoIdVerified(checked === true)}
+                    className="mt-0.5"
+                  />
+                  <Label htmlFor="photoIdVerified" className="font-normal">
+                    Patient or designated representative presented valid government photo ID
+                  </Label>
                 </div>
-              </div>
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="witnessVerified"
+                    checked={witnessVerified}
+                    onCheckedChange={(checked) => setWitnessVerified(checked === true)}
+                    className="mt-0.5"
+                  />
+                  <Label htmlFor="witnessVerified" className="font-normal">
+                    I, the secondary licensed witness, have verified the count, packaging, and
+                    patient identity
+                  </Label>
+                </div>
+              </fieldset>
             )}
 
-            {/* Batch number */}
-            <FormField
-              control={form.control}
-              name="batchNumber"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs">
-                    Lot / Batch Number <span className="text-destructive">*</span>
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="Enter or confirm lot/batch number..."
-                      className="h-8 text-xs font-mono"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Notes */}
             <FormField
               control={form.control}
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs">
-                    Dispensing Notes{' '}
-                    <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
-                  </FormLabel>
+                  <FormLabel>Dispensing notes (optional)</FormLabel>
                   <FormControl>
                     <Textarea
-                      placeholder="Packaging notes, patient counseling remarks, backorder explanations..."
+                      placeholder="Packaging, patient counselling, backorder"
                       rows={2}
-                      className="text-xs"
                       {...field}
                     />
                   </FormControl>
@@ -584,7 +567,7 @@ export function PrescriptionDispensingModal({
               )}
             />
 
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -596,25 +579,15 @@ export function PrescriptionDispensingModal({
               <Button
                 type="submit"
                 disabled={
-                  isLoading ||
                   !patientVerified ||
                   !safetyChecksComplete ||
                   hasExpiredMedication ||
                   hasInsufficientStock ||
                   (isControlledPrescription && !isWitnessValid)
                 }
-                className="bg-success hover:bg-success/90 text-success-foreground"
+                loading={isLoading}
               >
-                {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4" />
-                )}
-                {isLoading
-                  ? 'Dispensing & Deducting…'
-                  : hasPartialDispense
-                    ? 'Partial Dispense'
-                    : 'Complete Dispense'}
+                {hasPartialDispense ? 'Partial dispense' : 'Complete dispense'}
               </Button>
             </DialogFooter>
           </form>
@@ -633,7 +606,7 @@ export function PrescriptionDispensingModal({
         }
         confirmLabel={hasPartialDispense ? 'Partially dispense' : 'Dispense and deduct stock'}
         reasonLabel="Dispensing reason (recorded in the audit log)"
-        reasonPlaceholder="e.g. Verified against the signed prescription and patient wristband."
+        reasonPlaceholder="Verified against the signed prescription and patient wristband."
         isPending={isLoading}
         onConfirm={confirmDispense}
       />

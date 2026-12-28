@@ -1,9 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { Plus, Search, TestTube2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { DataError } from '@/components/common/DataStatus';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Combobox } from '@/components/ui/combobox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Select,
   SelectContent,
@@ -11,43 +29,49 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { SkeletonTable } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { useSampleTracking } from '@/hooks/useSampleTracking';
+import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSampleTracking, type LabSample } from '@/hooks/useSampleTracking';
 import { usePatients } from '@/lib/hooks/patients';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
-import {
-  Search,
-  Plus,
-  Clock,
-  AlertTriangle,
-  CheckCircle,
-  XCircle,
-  Thermometer,
-  MapPin,
-  User,
-  Calendar,
-} from 'lucide-react';
-import { toast } from 'sonner';
+
+const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
+  collected: { label: 'Collected', variant: 'secondary' },
+  received: { label: 'Received', variant: 'secondary' },
+  processing: { label: 'Processing', variant: 'secondary' },
+  completed: { label: 'Completed', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'destructive' },
+};
+
+type View = 'all' | 'urgent' | 'overdue';
+
+/** What the status dialog starts with when a sample is opened from the urgent or overdue list. */
+const VIEW_NOTES = {
+  urgent: 'Urgent processing initiated',
+  overdue: 'Processing overdue sample',
+};
+
+const NOTHING_IN_VIEW: Record<View, string> = {
+  all: 'No samples yet',
+  urgent: 'No urgent samples',
+  overdue: 'No overdue samples',
+};
+
+function sinceCollection(collectedAt: string) {
+  const minutes = Math.floor((Date.now() - new Date(collectedAt).getTime()) / 60000);
+  return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+}
 
 interface SampleTrackingProps {
   className?: string;
@@ -58,19 +82,21 @@ export function SampleTracking({ className }: SampleTrackingProps) {
   const {
     samples,
     isLoading,
+    error,
     createSample,
     updateSampleStatus,
     trackSampleMovement,
-    getSamplesByStatus,
     urgentSamples,
     overdueSamples,
   } = useSampleTracking();
 
+  const queryClient = useQueryClient();
+  const [view, setView] = useState<View>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
-  const [selectedSample, setSelectedSample] = useState<any>(null);
+  const [selectedSample, setSelectedSample] = useState<LabSample | null>(null);
   const [errors, setErrors] = useState<{
     sample_id?: string;
     patient_id?: string;
@@ -130,7 +156,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
     if (!newSample.test_type.trim()) validationErrors.test_type = 'Test type is required';
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      toast.error('Please fill all required fields');
+      toast.error('Fill in the required fields');
       return;
     }
     setErrors({});
@@ -189,532 +215,386 @@ export function SampleTracking({ className }: SampleTrackingProps) {
     setSelectedSample(null);
   };
 
-  const filteredSamples =
-    samples?.filter((sample) => {
-      const matchesSearch =
-        searchTerm === '' ||
-        sample.sample_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        sample.patient?.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        sample.patient?.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        sample.test_type.toLowerCase().includes(searchTerm.toLowerCase());
+  const samplesInView = { all: samples ?? [], urgent: urgentSamples, overdue: overdueSamples }[
+    view
+  ];
+  const isFiltered = searchTerm !== '' || statusFilter !== 'all';
+  const filteredSamples = samplesInView.filter((sample) => {
+    const matchesSearch =
+      searchTerm === '' ||
+      sample.sample_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sample.patient?.first_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sample.patient?.last_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      sample.test_type.toLowerCase().includes(searchTerm.toLowerCase());
 
-      const matchesStatus = statusFilter === 'all' || sample.status === statusFilter;
+    const matchesStatus = statusFilter === 'all' || sample.status === statusFilter;
 
-      return matchesSearch && matchesStatus;
-    }) || [];
+    return matchesSearch && matchesStatus;
+  });
 
-  const getStatusBadge = (status: string) => {
-    const variants = {
-      collected: 'secondary',
-      received: 'default',
-      processing: 'outline',
-      completed: 'default',
-      rejected: 'destructive',
-    };
-    return (
-      <Badge variant={(variants[status as keyof typeof variants] || 'secondary') as any}>
-        {status}
-      </Badge>
+  const openUpdate = (sample: LabSample) => {
+    setSelectedSample(sample);
+    setUpdateData(
+      view === 'all'
+        ? {
+            status: sample.status,
+            technician_id: sample.technician_id || '',
+            notes: '',
+            rejection_reason: '',
+          }
+        : {
+            status: 'processing',
+            technician_id: profile?.id || '',
+            notes: VIEW_NOTES[view],
+            rejection_reason: '',
+          }
     );
+    setIsUpdateDialogOpen(true);
   };
 
-  const getPriorityBadge = (priority: string) => {
-    const variants = {
-      routine: 'secondary',
-      urgent: 'destructive',
-      stat: 'destructive',
-    };
-    return (
-      <Badge variant={(variants[priority as keyof typeof variants] || 'secondary') as any}>
-        {priority.toUpperCase()}
-      </Badge>
-    );
+  const statusBadge = (status: string) => {
+    const { label, variant } = STATUS[status] ?? { label: status, variant: 'secondary' };
+    return <Badge variant={variant}>{label}</Badge>;
   };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
-    );
-  }
+  const patientName = (sample: LabSample) =>
+    sample.patient
+      ? `${sample.patient.first_name} ${sample.patient.last_name}`
+      : 'Patient not recorded';
+  const updateButton = (sample: LabSample) => (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={`Update status of sample ${sample.sample_id}`}
+      onClick={() => openUpdate(sample)}
+    >
+      Update status
+    </Button>
+  );
 
   return (
-    <div className={`space-y-6 ${className}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Sample Tracking</h2>
-          <p className="text-muted-foreground">Monitor and manage laboratory samples</p>
-        </div>
+    <section aria-labelledby="samples-heading" className={cn('space-y-4', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="samples-heading" className="text-base font-semibold">
+          Samples
+        </h2>
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4" />
-              New Sample
+            <Button variant="outline">
+              <Plus aria-hidden="true" />
+              New sample
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent>
             <DialogHeader>
-              <DialogTitle>Create New Sample</DialogTitle>
+              <DialogTitle>New sample</DialogTitle>
               <DialogDescription>
-                Enter the details for the new laboratory sample.
+                The sample is recorded as collected now, by you.
               </DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="sample_id">Sample ID *</Label>
-                  <Input
-                    id="sample_id"
-                    value={newSample.sample_id}
-                    onChange={(e) => {
-                      setNewSample((prev) => ({ ...prev, sample_id: e.target.value }));
-                      if (errors.sample_id)
-                        setErrors((prev) => ({ ...prev, sample_id: undefined }));
-                    }}
-                    placeholder={`LAB-${new Date().getFullYear()}-001`}
-                    className={errors.sample_id ? 'border-destructive' : ''}
-                  />
-                  {errors.sample_id && (
-                    <p className="text-xs text-destructive mt-1">{errors.sample_id}</p>
-                  )}
-                </div>
-                <div>
-                  <Label htmlFor="patient_id">Patient *</Label>
-                  <Select
-                    value={newSample.patient_id}
-                    onValueChange={(value) => {
-                      setNewSample((prev) => ({ ...prev, patient_id: value }));
-                      if (errors.patient_id)
-                        setErrors((prev) => ({ ...prev, patient_id: undefined }));
-                    }}
-                  >
-                    <SelectTrigger
-                      id="patient_id"
-                      className={cn('w-full', errors.patient_id ? 'border-destructive' : '')}
-                    >
-                      <SelectValue placeholder="Select patient" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-[300px] z-popover">
-                      <div className="p-2 border-b bg-muted/30 sticky top-0 bg-popover z-10">
-                        <div className="relative">
-                          <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            placeholder="Type to filter..."
-                            className="pl-8 h-8 text-xs"
-                            onChange={(e) => {
-                              const val = e.target.value.toLowerCase();
-                              const items = document.querySelectorAll('[role="option"]');
-                              items.forEach((item) => {
-                                const text = item.textContent?.toLowerCase() || '';
-                                if (text.includes(val)) {
-                                  (item as HTMLElement).style.display = 'flex';
-                                } else {
-                                  (item as HTMLElement).style.display = 'none';
-                                }
-                              });
-                            }}
-                          />
-                        </div>
-                      </div>
-                      {patients.map((patient) => (
-                        <SelectItem key={patient.id} value={patient.id}>
-                          {patient.first_name} {patient.last_name} - MRN: {patient.mrn}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {errors.patient_id && (
-                    <p className="text-xs text-destructive mt-1">{errors.patient_id}</p>
-                  )}
-                </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="patient_id">Patient *</Label>
+                <Combobox
+                  id="patient_id"
+                  options={patients.map((patient) => ({
+                    value: patient.id,
+                    label: `${patient.first_name} ${patient.last_name}`,
+                    detail: patient.mrn,
+                  }))}
+                  value={newSample.patient_id}
+                  onValueChange={(value) => {
+                    setNewSample((prev) => ({ ...prev, patient_id: value }));
+                    if (errors.patient_id)
+                      setErrors((prev) => ({ ...prev, patient_id: undefined }));
+                  }}
+                  placeholder="Choose a patient"
+                  searchPlaceholder="Name or MRN"
+                  aria-invalid={!!errors.patient_id}
+                  aria-describedby={errors.patient_id ? 'patient_id-error' : undefined}
+                />
+                {errors.patient_id && (
+                  <p id="patient_id-error" className="text-sm text-destructive">
+                    {errors.patient_id}
+                  </p>
+                )}
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="test_type">Test Type *</Label>
-                  <Input
-                    id="test_type"
-                    value={newSample.test_type}
-                    onChange={(e) => {
-                      setNewSample((prev) => ({ ...prev, test_type: e.target.value }));
-                      if (errors.test_type)
-                        setErrors((prev) => ({ ...prev, test_type: undefined }));
-                    }}
-                    placeholder="CBC, Chemistry, etc."
-                    className={errors.test_type ? 'border-destructive' : ''}
-                  />
-                  {errors.test_type && (
-                    <p className="text-xs text-destructive mt-1">{errors.test_type}</p>
-                  )}
-                </div>
-                <div>
-                  <Label htmlFor="priority">Priority</Label>
-                  <Select
-                    value={newSample.priority}
-                    onValueChange={(value: any) =>
-                      setNewSample((prev) => ({ ...prev, priority: value }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="routine">Routine</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="stat">STAT</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="sample_id">Sample ID *</Label>
+                <Input
+                  id="sample_id"
+                  value={newSample.sample_id}
+                  onChange={(e) => {
+                    setNewSample((prev) => ({ ...prev, sample_id: e.target.value }));
+                    if (errors.sample_id) setErrors((prev) => ({ ...prev, sample_id: undefined }));
+                  }}
+                  placeholder={`LAB-${new Date().getFullYear()}-001`}
+                  autoComplete="off"
+                  className="font-mono"
+                  aria-invalid={!!errors.sample_id}
+                  aria-describedby={errors.sample_id ? 'sample_id-error' : undefined}
+                />
+                {errors.sample_id && (
+                  <p id="sample_id-error" className="text-sm text-destructive">
+                    {errors.sample_id}
+                  </p>
+                )}
               </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <Label htmlFor="location">Location</Label>
-                  <Input
-                    id="location"
-                    value={newSample.location}
-                    onChange={(e) =>
-                      setNewSample((prev) => ({ ...prev, location: e.target.value }))
-                    }
-                    placeholder="Lab A, Room 101"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="temperature">Temperature (°C)</Label>
-                  <Input
-                    id="temperature"
-                    type="number"
-                    step="0.1"
-                    value={newSample.temperature}
-                    onChange={(e) =>
-                      setNewSample((prev) => ({ ...prev, temperature: e.target.value }))
-                    }
-                    placeholder="4.0"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="volume">Volume</Label>
-                  <Input
-                    id="volume"
-                    value={newSample.volume}
-                    onChange={(e) => setNewSample((prev) => ({ ...prev, volume: e.target.value }))}
-                    placeholder="5ml"
-                  />
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="test_type">Test type *</Label>
+                <Input
+                  id="test_type"
+                  value={newSample.test_type}
+                  onChange={(e) => {
+                    setNewSample((prev) => ({ ...prev, test_type: e.target.value }));
+                    if (errors.test_type) setErrors((prev) => ({ ...prev, test_type: undefined }));
+                  }}
+                  placeholder="CBC, chemistry"
+                  aria-invalid={!!errors.test_type}
+                  aria-describedby={errors.test_type ? 'test_type-error' : undefined}
+                />
+                {errors.test_type && (
+                  <p id="test_type-error" className="text-sm text-destructive">
+                    {errors.test_type}
+                  </p>
+                )}
               </div>
-              <div>
+              <div className="space-y-2">
+                <Label htmlFor="priority">Priority</Label>
+                <Select
+                  value={newSample.priority}
+                  onValueChange={(value: any) =>
+                    setNewSample((prev) => ({ ...prev, priority: value }))
+                  }
+                >
+                  <SelectTrigger id="priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="routine">Routine</SelectItem>
+                    <SelectItem value="urgent">Urgent</SelectItem>
+                    <SelectItem value="stat">STAT</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="location">Location</Label>
+                <Input
+                  id="location"
+                  value={newSample.location}
+                  onChange={(e) => setNewSample((prev) => ({ ...prev, location: e.target.value }))}
+                  placeholder="Lab A, room 101"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="temperature">Temperature (°C)</Label>
+                <Input
+                  id="temperature"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.1"
+                  value={newSample.temperature}
+                  onChange={(e) =>
+                    setNewSample((prev) => ({ ...prev, temperature: e.target.value }))
+                  }
+                  placeholder="4.0"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="volume">Volume</Label>
+                <Input
+                  id="volume"
+                  value={newSample.volume}
+                  onChange={(e) => setNewSample((prev) => ({ ...prev, volume: e.target.value }))}
+                  placeholder="5 ml"
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="notes">Notes</Label>
                 <Textarea
                   id="notes"
                   value={newSample.notes}
                   onChange={(e) => setNewSample((prev) => ({ ...prev, notes: e.target.value }))}
-                  placeholder="Additional notes..."
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleCreateSample}>Create Sample</Button>
-            </div>
+              <Button onClick={handleCreateSample}>Create sample</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
 
-      {/* Alerts */}
-      {urgentSamples.length > 0 && (
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>
-            {urgentSamples.length} urgent sample{urgentSamples.length > 1 ? 's' : ''} require
-            {urgentSamples.length === 1 ? 's' : ''} immediate attention.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {overdueSamples.length > 0 && (
-        <Alert>
-          <Clock className="h-4 w-4" />
-          <AlertDescription>
-            {overdueSamples.length} sample{overdueSamples.length > 1 ? 's are' : ' is'} overdue for
-            processing.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Filters */}
-      <div className="flex gap-4">
-        <div className="flex-1">
-          <div className="relative">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search samples..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8"
+      {error ? (
+        <DataError
+          resource="lab samples"
+          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['lab-samples'] })}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              label="Samples to show"
+              value={view}
+              onValueChange={setView}
+              options={[
+                { value: 'all', label: 'All', count: samples?.length },
+                { value: 'urgent', label: 'Urgent', count: samples && urgentSamples.length },
+                { value: 'overdue', label: 'Overdue', count: samples && overdueSamples.length },
+              ]}
             />
+            <div className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1">
+              <div className="relative min-w-0 flex-1 sm:max-w-md">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  aria-label="Search samples"
+                  placeholder="Sample ID, patient or test"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger aria-label="Status" className="w-36 shrink-0 sm:w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any status</SelectItem>
+                  {Object.entries(STATUS).map(([value, { label }]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Filter by status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="collected">Collected</SelectItem>
-            <SelectItem value="received">Received</SelectItem>
-            <SelectItem value="processing">Processing</SelectItem>
-            <SelectItem value="completed">Completed</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
 
-      {/* Tabs */}
-      <Tabs defaultValue="all" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="all">All Samples ({samples?.length || 0})</TabsTrigger>
-          <TabsTrigger value="urgent">Urgent ({urgentSamples.length})</TabsTrigger>
-          <TabsTrigger value="overdue">Overdue ({overdueSamples.length})</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="all" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Sample List</CardTitle>
-              <CardDescription>Manage laboratory samples and their status</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sample ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Priority</TableHead>
-                    <TableHead>Collected</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredSamples.length === 0 ? (
+          {isLoading ? (
+            <div role="status" aria-label="Loading samples">
+              <SkeletonTable rows={5} columns={6} />
+            </div>
+          ) : filteredSamples.length === 0 ? (
+            <div className="surface">
+              {isFiltered && samplesInView.length > 0 ? (
+                <EmptyState
+                  icon={Search}
+                  title="No samples match"
+                  description={`${samplesInView.length} hidden by the search or status.`}
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState icon={TestTube2} title={NOTHING_IN_VIEW[view]} />
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="surface hidden md:block">
+                <Table scrollLabel="Samples">
+                  <TableHeader>
                     <TableRow>
-                      <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                        No samples match your filters.
-                      </TableCell>
+                      <TableHead>Priority</TableHead>
+                      <TableHead>Sample</TableHead>
+                      <TableHead>Patient</TableHead>
+                      <TableHead>Test</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Collected</TableHead>
+                      <TableHead>Location</TableHead>
+                      <TableHead className="text-right">Next step</TableHead>
                     </TableRow>
-                  ) : (
-                    filteredSamples.map((sample) => (
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSamples.map((sample) => (
                       <TableRow key={sample.id}>
-                        <TableCell className="font-medium">{sample.sample_id}</TableCell>
                         <TableCell>
-                          {sample.patient
-                            ? `${sample.patient.first_name} ${sample.patient.last_name}`
-                            : 'Unknown'}
+                          <PriorityBadge priority={sample.priority} />
                         </TableCell>
+                        <TableCell className="identifier">{sample.sample_id}</TableCell>
+                        <TableCell className="font-medium">{patientName(sample)}</TableCell>
                         <TableCell>{sample.test_type}</TableCell>
-                        <TableCell>{getStatusBadge(sample.status)}</TableCell>
-                        <TableCell>{getPriorityBadge(sample.priority)}</TableCell>
+                        <TableCell>{statusBadge(sample.status)}</TableCell>
                         <TableCell>
-                          {format(new Date(sample.collected_at), 'MMM dd, HH:mm')}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            {sample.location}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedSample(sample);
-                              setUpdateData({
-                                status: sample.status,
-                                technician_id: sample.technician_id || '',
-                                notes: '',
-                                rejection_reason: '',
-                              });
-                              setIsUpdateDialogOpen(true);
-                            }}
+                          <span
+                            className={cn(view === 'overdue' && 'font-medium text-destructive')}
                           >
-                            Update
-                          </Button>
+                            {sinceCollection(sample.collected_at)}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {format(new Date(sample.collected_at), 'd MMM yyyy, HH:mm')}
+                          </span>
                         </TableCell>
+                        <TableCell>{sample.location || 'Not recorded'}</TableCell>
+                        <TableCell className="text-right">{updateButton(sample)}</TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <TableCardList>
+                {filteredSamples.map((sample) => (
+                  <TableCard
+                    key={sample.id}
+                    title={
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 break-words">{patientName(sample)}</span>
+                        <PriorityBadge priority={sample.priority} />
+                      </span>
+                    }
+                    fields={[
+                      {
+                        label: 'Sample',
+                        value: <span className="identifier">{sample.sample_id}</span>,
+                      },
+                      { label: 'Test', value: sample.test_type },
+                      { label: 'Status', value: statusBadge(sample.status) },
+                      { label: 'Collected', value: sinceCollection(sample.collected_at) },
+                      { label: 'Location', value: sample.location || 'Not recorded' },
+                    ]}
+                    actions={updateButton(sample)}
+                  />
+                ))}
+              </TableCardList>
+            </>
+          )}
+        </>
+      )}
 
-        <TabsContent value="urgent" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Urgent Samples</CardTitle>
-              <CardDescription>Samples requiring immediate attention</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sample ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Time Since Collection</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {urgentSamples.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        No urgent samples right now.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    urgentSamples.map((sample) => {
-                      const timeSince = Math.floor(
-                        (new Date().getTime() - new Date(sample.collected_at).getTime()) /
-                          (1000 * 60)
-                      );
-                      return (
-                        <TableRow key={sample.id}>
-                          <TableCell className="font-medium">{sample.sample_id}</TableCell>
-                          <TableCell>
-                            {sample.patient
-                              ? `${sample.patient.first_name} ${sample.patient.last_name}`
-                              : 'Unknown'}
-                          </TableCell>
-                          <TableCell>{sample.test_type}</TableCell>
-                          <TableCell>{getStatusBadge(sample.status)}</TableCell>
-                          <TableCell>{timeSince} minutes</TableCell>
-                          <TableCell>
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedSample(sample);
-                                setUpdateData({
-                                  status: 'processing',
-                                  technician_id: profile?.id || '',
-                                  notes: 'Urgent processing initiated',
-                                  rejection_reason: '',
-                                });
-                                setIsUpdateDialogOpen(true);
-                              }}
-                            >
-                              Process Now
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="overdue" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Overdue Samples</CardTitle>
-              <CardDescription>Samples that have exceeded processing time limits</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Sample ID</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Test Type</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Overdue By</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {overdueSamples.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                        No overdue samples.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    overdueSamples.map((sample) => {
-                      const hoursOverdue = Math.floor(
-                        (new Date().getTime() - new Date(sample.collected_at).getTime()) /
-                          (1000 * 60 * 60)
-                      );
-                      return (
-                        <TableRow key={sample.id}>
-                          <TableCell className="font-medium">{sample.sample_id}</TableCell>
-                          <TableCell>
-                            {sample.patient
-                              ? `${sample.patient.first_name} ${sample.patient.last_name}`
-                              : 'Unknown'}
-                          </TableCell>
-                          <TableCell>{sample.test_type}</TableCell>
-                          <TableCell>{getStatusBadge(sample.status)}</TableCell>
-                          <TableCell className="text-destructive">{hoursOverdue} hours</TableCell>
-                          <TableCell>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedSample(sample);
-                                setUpdateData({
-                                  status: 'processing',
-                                  technician_id: profile?.id || '',
-                                  notes: 'Processing overdue sample',
-                                  rejection_reason: '',
-                                });
-                                setIsUpdateDialogOpen(true);
-                              }}
-                            >
-                              Process
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-
-      {/* Update Sample Dialog */}
       <Dialog open={isUpdateDialogOpen} onOpenChange={setIsUpdateDialogOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>Update Sample Status</DialogTitle>
+            <DialogTitle>Update sample status</DialogTitle>
             <DialogDescription>
-              Update the status and details for sample {selectedSample?.sample_id}.
+              <span className="identifier">{selectedSample?.sample_id}</span>
+              {selectedSample && `, ${selectedSample.test_type}, ${patientName(selectedSample)}`}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div>
-              <Label htmlFor="status">Status</Label>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="sample-status">Status</Label>
               <Select
                 value={updateData.status}
                 onValueChange={(value: any) =>
                   setUpdateData((prev) => ({ ...prev, status: value }))
                 }
               >
-                <SelectTrigger>
-                  <SelectValue />
+                <SelectTrigger id="sample-status">
+                  <SelectValue placeholder="Choose the new status" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="received">Received</SelectItem>
@@ -725,36 +605,34 @@ export function SampleTracking({ className }: SampleTrackingProps) {
               </Select>
             </div>
             {updateData.status === 'rejected' && (
-              <div>
-                <Label htmlFor="rejection_reason">Rejection Reason</Label>
+              <div className="space-y-2">
+                <Label htmlFor="rejection_reason">Rejection reason</Label>
                 <Textarea
                   id="rejection_reason"
                   value={updateData.rejection_reason}
                   onChange={(e) =>
                     setUpdateData((prev) => ({ ...prev, rejection_reason: e.target.value }))
                   }
-                  placeholder="Reason for rejection..."
                 />
               </div>
             )}
-            <div>
-              <Label htmlFor="notes">Notes</Label>
+            <div className="space-y-2">
+              <Label htmlFor="sample-update-notes">Notes</Label>
               <Textarea
-                id="notes"
+                id="sample-update-notes"
                 value={updateData.notes}
                 onChange={(e) => setUpdateData((prev) => ({ ...prev, notes: e.target.value }))}
-                placeholder="Additional notes..."
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setIsUpdateDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleUpdateSample}>Update Sample</Button>
-          </div>
+            <Button onClick={handleUpdateSample}>Update status</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }

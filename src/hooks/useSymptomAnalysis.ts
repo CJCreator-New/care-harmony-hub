@@ -78,7 +78,7 @@ export function useSymptomAnalysis() {
           patient_id: profile.id,
           patient_age: calculateAge((profile as any).date_of_birth),
           patient_gender: (profile as any).gender,
-        }
+        },
       });
 
       if (error) throw error;
@@ -121,7 +121,7 @@ export function useSymptomAnalysis() {
     if (analysis.urgency_level === 'emergency') {
       return {
         level: 'emergency',
-        action: 'Call emergency services (911) or go to nearest emergency room immediately',
+        action: 'Call 112 (or 108 for an ambulance) or go to nearest emergency room immediately',
         timeframe: 'IMMEDIATE',
         facility_type: 'Emergency Department',
       };
@@ -155,14 +155,22 @@ export function useSymptomAnalysis() {
 
   // Emergency keywords that should trigger immediate alerts
   const emergencyKeywords = [
-    'chest pain', 'difficulty breathing', 'severe headache', 'confusion',
-    'unconscious', 'seizure', 'severe bleeding', 'broken bone',
-    'high fever', 'severe allergic reaction', 'poisoning'
+    'chest pain',
+    'difficulty breathing',
+    'severe headache',
+    'confusion',
+    'unconscious',
+    'seizure',
+    'severe bleeding',
+    'broken bone',
+    'high fever',
+    'severe allergic reaction',
+    'poisoning',
   ];
 
   const checkForEmergency = (symptoms: Symptom[]): boolean => {
-    const symptomText = symptoms.map(s => s.name.toLowerCase()).join(' ');
-    return emergencyKeywords.some(keyword => symptomText.includes(keyword));
+    const symptomText = symptoms.map((s) => s.name.toLowerCase()).join(' ');
+    return emergencyKeywords.some((keyword) => symptomText.includes(keyword));
   };
 
   return {

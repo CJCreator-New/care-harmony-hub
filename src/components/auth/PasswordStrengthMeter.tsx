@@ -1,84 +1,42 @@
-import { useMemo } from 'react';
+import { Check, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Check, X } from 'lucide-react';
+
+/** The rules every password form checks on submit. */
+const PASSWORD_RULES = [
+  { regex: /.{8,}/, label: 'At least 8 characters' },
+  { regex: /[A-Z]/, label: 'One uppercase letter' },
+  { regex: /[a-z]/, label: 'One lowercase letter' },
+  { regex: /[0-9]/, label: 'One number' },
+  { regex: /[!@#$%^&*]/, label: 'One symbol: ! @ # $ % ^ & *' },
+];
 
 interface PasswordStrengthMeterProps {
   password: string;
+  id?: string;
   className?: string;
 }
 
-interface Requirement {
-  label: string;
-  met: boolean;
-}
-
-export function PasswordStrengthMeter({ password, className }: PasswordStrengthMeterProps) {
-  const requirements = useMemo(
-    (): Requirement[] => [
-      { label: 'At least 8 characters', met: password.length >= 8 },
-      { label: 'At least one uppercase letter', met: /[A-Z]/.test(password) },
-      { label: 'At least one lowercase letter', met: /[a-z]/.test(password) },
-      { label: 'At least one number', met: /[0-9]/.test(password) },
-      {
-        label: 'At least one special character (!@#$%^&*)',
-        met: /[!@#$%^&*(),.?":{}|<>]/.test(password),
-      },
-    ],
-    [password]
-  );
-
-  const strength = useMemo(() => {
-    const metCount = requirements.filter((r) => r.met).length;
-    if (metCount === 0) return { level: 0, label: '', color: '' };
-    if (metCount <= 2) return { level: 1, label: 'Weak', color: 'bg-destructive' };
-    if (metCount <= 3) return { level: 2, label: 'Fair', color: 'bg-warning' };
-    if (metCount <= 4) return { level: 3, label: 'Good', color: 'bg-info' };
-    return { level: 4, label: 'Strong', color: 'bg-success' };
-  }, [requirements]);
-
-  if (!password) return null;
-
+/** Ticks off the password rules while someone types. Link it to the field with aria-describedby. */
+export function PasswordStrengthMeter({ password, id, className }: PasswordStrengthMeterProps) {
   return (
-    <div className={cn('space-y-3', className)}>
-      {/* Strength bar */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">Password strength</span>
-          <span
-            className={cn(
-              'font-medium',
-              strength.level <= 1 && 'text-destructive',
-              strength.level === 2 && 'text-warning',
-              strength.level === 3 && 'text-info',
-              strength.level === 4 && 'text-success'
-            )}
-          >
-            {strength.label}
-          </span>
-        </div>
-        <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-          <div
-            className={cn('h-full transition-all duration-300', strength.color)}
-            style={{ width: `${(strength.level / 4) * 100}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Requirements list */}
-      <ul className="space-y-1">
-        {requirements.map((req) => (
+    <ul id={id} className={cn('grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2', className)}>
+      {PASSWORD_RULES.map(({ regex, label }) => {
+        const met = regex.test(password);
+        return (
           <li
-            key={req.label}
-            className={cn(
-              'flex items-center gap-2 text-xs transition-colors',
-              req.met ? 'text-success' : 'text-muted-foreground'
-            )}
+            key={label}
+            className={cn('flex items-center gap-1.5', !met && 'text-muted-foreground')}
           >
-            {req.met ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
-            {req.label}
+            {met ? (
+              <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+            ) : (
+              <Circle className="size-3.5 shrink-0" aria-hidden="true" />
+            )}
+            {label}
+            {met && <span className="sr-only">, done</span>}
           </li>
-        ))}
-      </ul>
-    </div>
+        );
+      })}
+    </ul>
   );
 }

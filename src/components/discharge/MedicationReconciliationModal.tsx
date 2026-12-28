@@ -7,19 +7,11 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   Select,
   SelectContent,
@@ -27,19 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Pill,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  Clock,
-  Building2,
-  ExternalLink,
-  Loader2,
-  FileCheck,
-} from 'lucide-react';
-import { usePatient } from '@/lib/hooks/patients';
+import { TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { DischargePatient, ReasonField } from './DischargeDialogParts';
 
 export interface MedicationReconciliationModalProps {
   open: boolean;
@@ -87,8 +69,6 @@ export function MedicationReconciliationModal({
   onReject,
   isLoading = false,
 }: MedicationReconciliationModalProps) {
-  const { data: patient } = usePatient(workflow?.patient_id || '');
-
   // Inpatient active MAR medications state
   const [inpatientMeds, setInpatientMeds] = useState<InpatientMedItem[]>([
     {
@@ -213,7 +193,7 @@ export function MedicationReconciliationModal({
 
   const handleConfirmReject = async () => {
     if (rejectReason.trim().length < 5) {
-      toast.error('Please enter a substantive rejection reason (at least 5 characters).');
+      toast.error('Enter a substantive rejection reason (at least 5 characters).');
       return;
     }
 
@@ -222,360 +202,235 @@ export function MedicationReconciliationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-primary">
-              <Pill className="h-5 w-5 text-success" />
-              <span>Pharmacist Medication Reconciliation</span>
-            </DialogTitle>
-            <Badge variant="outline">Stage 2 / 4</Badge>
-          </div>
+          <DialogTitle>
+            {showRejectForm ? 'Return discharge to the doctor' : 'Reconcile discharge medications'}
+          </DialogTitle>
           <DialogDescription>
-            Reconcile inpatient MAR medications against new discharge prescriptions and resolve
-            in-flight orders before billing clearance.
+            {showRejectForm
+              ? 'Document clinical drug interaction, contraindication, or discrepancy requiring the attending physician to alter orders.'
+              : 'Compare inpatient medications with the new prescriptions, and resolve orders still in progress.'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient Banner */}
-          <div className="rounded-lg border bg-muted/30 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <span className="text-muted-foreground block">Patient</span>
-              <strong className="text-foreground">
-                {patient
-                  ? `${patient.first_name} ${patient.last_name}`
-                  : workflow.patient_id.slice(0, 8)}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">MRN</span>
-              <span className="font-mono">{patient?.mrn || 'N/A'}</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Discharge Diagnosis</span>
-              <strong>
-                {workflow.metadata?.clinicalSummary?.dischargeDiagnosis || 'Clinical Discharge'}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Disposition</span>
-              <span className="capitalize">
-                {workflow.metadata?.clinicalSummary?.dischargeDisposition || 'Home'}
-              </span>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <DischargePatient
+            patientId={workflow.patient_id}
+            facts={[
+              {
+                label: 'Discharge diagnosis',
+                value: workflow.metadata?.clinicalSummary?.dischargeDiagnosis || 'Not recorded',
+              },
+              {
+                label: 'Going to',
+                value: (
+                  workflow.metadata?.clinicalSummary?.dischargeDisposition || 'Not recorded'
+                ).replace(/_/g, ' '),
+              },
+            ]}
+          />
 
           {!showRejectForm ? (
             <>
-              {/* Section 1: Inpatient MAR Medications */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-primary" />
-                    1. Inpatient MAR Medications (Continue vs Discontinue)
-                  </h4>
-                </div>
-                <div className="rounded-md border overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/40 text-xs">
-                        <TableHead>Medication & Dose</TableHead>
-                        <TableHead>Frequency</TableHead>
-                        <TableHead>Clinical Remarks</TableHead>
-                        <TableHead className="text-right">Reconciliation Action</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {inpatientMeds.map((med) => (
-                        <TableRow key={med.id}>
-                          <TableCell className="font-medium text-xs py-2">
-                            <div>{med.name}</div>
-                            <span className="text-xs text-muted-foreground">{med.dosage}</span>
-                          </TableCell>
-                          <TableCell className="text-xs py-2">{med.frequency}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground py-2">
-                            {med.notes}
-                          </TableCell>
-                          <TableCell className="text-right py-2">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={med.action === 'continue' ? 'default' : 'outline'}
-                                onClick={() => handleToggleInpatientAction(med.id, 'continue')}
-                                className="h-6 text-xs px-2"
-                              >
-                                Continue
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={med.action === 'discontinue' ? 'destructive' : 'outline'}
-                                onClick={() => handleToggleInpatientAction(med.id, 'discontinue')}
-                                className="h-6 text-xs px-2"
-                              >
-                                Discontinue
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
+              <Alert variant="warning">
+                <TriangleAlert />
+                <AlertTitle>These lists are examples, not this patient's record</AlertTitle>
+                <AlertDescription>
+                  The medications and orders below are the same for every patient. Check the
+                  patient's chart before you approve.
+                </AlertDescription>
+              </Alert>
 
-              {/* Section 2: New Take-Home Prescriptions */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-success" />
-                  2. New Take-Home Discharge Prescriptions & Fulfillment
-                </h4>
-                <div className="rounded-md border overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/40 text-xs">
-                        <TableHead>Prescription</TableHead>
-                        <TableHead>Instructions</TableHead>
-                        <TableHead className="text-right">Fulfillment Channel</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {dischargePrescriptions.map((rx) => (
-                        <TableRow key={rx.id}>
-                          <TableCell className="font-medium text-xs py-2">
-                            <div>{rx.name}</div>
-                            <span className="text-xs text-muted-foreground">{rx.dosage}</span>
-                          </TableCell>
-                          <TableCell className="text-xs py-2 text-muted-foreground">
-                            {rx.instructions}
-                          </TableCell>
-                          <TableCell className="text-right py-2">
-                            <Select
-                              value={rx.fulfillment}
-                              onValueChange={(val: 'in_house' | 'external') =>
-                                handleFulfillmentChange(rx.id, val)
-                              }
-                            >
-                              <SelectTrigger className="h-7 w-44 text-xs ml-auto">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="in_house">In-House Hospital Dispense</SelectItem>
-                                <SelectItem value="external">External Retail E-Rx</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
+              <section aria-labelledby="inpatient-meds" className="space-y-2">
+                <h3 id="inpatient-meds" className="text-base font-semibold">
+                  Inpatient medications
+                </h3>
+                <ul className="divide-y rounded-xl border">
+                  {inpatientMeds.map((med) => (
+                    <li
+                      key={med.id}
+                      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-56 text-sm">
+                        <p className="break-words font-semibold">{med.name}</p>
+                        <p>
+                          <span className="identifier text-base font-semibold">{med.dosage}</span>{' '}
+                          {med.frequency}
+                        </p>
+                        <p className="text-muted-foreground">{med.notes}</p>
+                      </div>
+                      <SegmentedControl
+                        label={`${med.name} at discharge`}
+                        value={med.action}
+                        onValueChange={(action) => handleToggleInpatientAction(med.id, action)}
+                        options={[
+                          { value: 'continue', label: 'Continue' },
+                          { value: 'discontinue', label: 'Discontinue' },
+                        ]}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-              {/* Section 3: In-Flight Orders Reconciliation */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 text-warning" />
-                  3. In-Flight Orders Reconciliation (ADR-0003 Invariant)
-                </h4>
-                <div className="rounded-md border overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/40 text-xs">
-                        <TableHead>Active Order</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Pharmacist Rationale</TableHead>
-                        <TableHead className="text-right">Action Prior to Discharge</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {inFlightOrders.map((ord) => (
-                        <TableRow key={ord.orderId}>
-                          <TableCell className="font-medium text-xs py-2">{ord.name}</TableCell>
-                          <TableCell className="py-2">
-                            <Badge variant="outline" className="text-xs uppercase">
-                              {ord.orderType}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground py-2">
-                            {ord.notes}
-                          </TableCell>
-                          <TableCell className="text-right py-2">
-                            <Select
-                              value={ord.action}
-                              onValueChange={(val: 'cancel' | 'await' | 'outpatient_followup') =>
-                                handleInFlightActionChange(ord.orderId, val)
-                              }
-                            >
-                              <SelectTrigger className="h-7 w-48 text-xs ml-auto">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="cancel">Cancel Order</SelectItem>
-                                <SelectItem value="await">Await Stat Result</SelectItem>
-                                <SelectItem value="outpatient_followup">
-                                  Convert to Outpatient Follow-up
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
+              <section aria-labelledby="take-home-meds" className="space-y-2">
+                <h3 id="take-home-meds" className="text-base font-semibold">
+                  Take-home prescriptions
+                </h3>
+                <ul className="divide-y rounded-xl border">
+                  {dischargePrescriptions.map((rx) => (
+                    <li
+                      key={rx.id}
+                      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-56 text-sm">
+                        <p className="break-words font-semibold">{rx.name}</p>
+                        <p className="identifier text-base font-semibold">{rx.dosage}</p>
+                        <p className="text-muted-foreground">{rx.instructions}</p>
+                      </div>
+                      <SegmentedControl
+                        label={`Where ${rx.name} is dispensed`}
+                        value={rx.fulfillment}
+                        onValueChange={(value) => handleFulfillmentChange(rx.id, value)}
+                        options={[
+                          { value: 'in_house', label: 'Hospital pharmacy' },
+                          { value: 'external', label: 'Outside pharmacy' },
+                        ]}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-              {/* Pharmacist Remarks */}
-              <div className="space-y-1">
-                <Label
-                  htmlFor="pharm-notes"
-                  className="text-xs font-semibold flex items-center gap-1"
-                >
-                  <FileCheck className="h-3.5 w-3.5 text-muted-foreground" />
-                  Pharmacist Medication Reconciliation Sign-off Notes
-                </Label>
+              <section aria-labelledby="open-orders" className="space-y-2">
+                <h3 id="open-orders" className="text-base font-semibold">
+                  Orders still in progress
+                </h3>
+                <ul className="divide-y rounded-xl border">
+                  {inFlightOrders.map((ord) => (
+                    <li
+                      key={ord.orderId}
+                      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-56 text-sm">
+                        <p className="break-words font-semibold">{ord.name}</p>
+                        <p>{ord.orderType === 'lab' ? 'Lab order' : 'Medication order'}</p>
+                        <p className="text-muted-foreground">{ord.notes}</p>
+                      </div>
+                      <Select
+                        value={ord.action}
+                        onValueChange={(val: 'cancel' | 'await' | 'outpatient_followup') =>
+                          handleInFlightActionChange(ord.orderId, val)
+                        }
+                      >
+                        <SelectTrigger
+                          className="w-full sm:w-64"
+                          aria-label={`${ord.name} before discharge`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cancel">Cancel order</SelectItem>
+                          <SelectItem value="await">Await stat result</SelectItem>
+                          <SelectItem value="outpatient_followup">
+                            Convert to outpatient follow-up
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <div className="space-y-2">
+                <Label htmlFor="pharm-notes">Pharmacist sign-off notes</Label>
                 <Textarea
                   id="pharm-notes"
                   value={pharmacistNotes}
                   onChange={(e) => setPharmacistNotes(e.target.value)}
-                  placeholder="e.g. Allergies verified. Inpatient IV diuretic discontinued; oral torsemide discharge counseling scheduled."
-                  rows={2}
-                  className="text-xs"
+                  rows={3}
+                  aria-describedby="pharm-notes-hint"
                 />
+                <p id="pharm-notes-hint" className="text-sm text-muted-foreground">
+                  Left empty, this is sent as "Medication reconciliation completed without
+                  contraindications."
+                </p>
               </div>
             </>
           ) : (
-            /* Rejection Form */
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-destructive font-bold text-sm">
-                <XCircle className="h-5 w-5" />
-                <span>Return Discharge Workflow to Doctor</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Document clinical drug interaction, contraindication, or discrepancy requiring the
-                attending physician to alter orders.
-              </p>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Rejection Severity</Label>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={rejectionType === 'clinical' ? 'destructive' : 'outline'}
-                    onClick={() => setRejectionType('clinical')}
-                    className="text-xs h-7"
-                  >
-                    Clinical Rejection (Direct to Doctor)
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={rejectionType === 'administrative' ? 'secondary' : 'outline'}
-                    onClick={() => setRejectionType('administrative')}
-                    className="text-xs h-7"
-                  >
-                    Administrative Rollback
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label
-                  htmlFor="pharm-reject-reason"
-                  className="text-xs font-semibold text-destructive"
-                >
-                  Mandatory Return Rationale * (min 5 characters)
-                </Label>
-                <Textarea
-                  id="pharm-reject-reason"
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="e.g. Home drug Lisinopril contraindicated with acute renal elevation (Cr 2.1). Doctor must review and adjust discharge ACE-inhibitor."
-                  rows={3}
-                  className="text-xs"
+            <>
+              <div className="space-y-2">
+                <p className="text-sm font-medium" aria-hidden="true">
+                  Type of return
+                </p>
+                <SegmentedControl
+                  label="Type of return"
+                  value={rejectionType}
+                  onValueChange={setRejectionType}
+                  options={[
+                    { value: 'clinical', label: 'Clinical' },
+                    { value: 'administrative', label: 'Administrative' },
+                  ]}
                 />
               </div>
-            </div>
+              <ReasonField
+                id="pharm-reject-reason"
+                label="Return rationale"
+                value={rejectReason}
+                onValueChange={setRejectReason}
+                example="Home drug Lisinopril contraindicated with acute renal elevation (Cr 2.1). Doctor must review and adjust discharge ACE-inhibitor."
+              />
+            </>
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 justify-between">
-          {!showRejectForm ? (
-            <div className="flex justify-between w-full">
+        {!showRejectForm ? (
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => setShowRejectForm(true)}
+              disabled={isLoading}
+            >
+              Return to the doctor
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
-                className="text-destructive hover:bg-destructive/10"
-                onClick={() => setShowRejectForm(true)}
+                onClick={() => onOpenChange(false)}
                 disabled={isLoading}
               >
-                <XCircle className="h-4 w-4" />
-                Return to Doctor
+                Cancel
               </Button>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  className="bg-success hover:bg-success/90 text-success-foreground"
-                  onClick={handleConfirmApprove}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Approving...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Approve Med-Rec & Send to Billing
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex justify-end gap-2 w-full">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowRejectForm(false)}
-                disabled={isLoading}
-              >
-                Back to Reconciliation
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={handleConfirmReject}
-                disabled={isLoading || rejectReason.trim().length < 5}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Returning...
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-4 w-4" />
-                    Confirm Return to Doctor
-                  </>
-                )}
+              <Button type="button" onClick={handleConfirmApprove} loading={isLoading}>
+                Approve reconciliation
               </Button>
             </div>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        ) : (
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowRejectForm(false)}
+              disabled={isLoading}
+            >
+              Back to reconciliation
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmReject}
+              loading={isLoading}
+              disabled={rejectReason.trim().length < 5}
+            >
+              Return to the doctor
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

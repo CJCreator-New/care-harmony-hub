@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -11,16 +11,9 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import {
-  ShieldCheck,
-  AlertTriangle,
-  Pill,
-  CheckCircle2,
-  AlertOctagon,
-  Loader2,
-} from 'lucide-react';
+import { CheckCircle2, OctagonAlert, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { PrescriptionItemLines } from '@/components/pharmacy/PrescriptionSummary';
 import { OrderSafetyPanel } from '@/components/prescriptions/OrderSafetyPanel';
 import {
   buildPrescriptionSafetyColumns,
@@ -174,124 +167,92 @@ export function PrescriptionApprovalModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary">
-            <ShieldCheck className="h-5 w-5 text-info" />
-            Pharmacist Clinical Verification & DUR Review
-          </DialogTitle>
+          <DialogTitle>Pharmacist Clinical Verification & DUR Review</DialogTitle>
           <DialogDescription>
             ADR-0004 gated approval: review allergies, interactions and dosing before releasing the
             prescription for dispensing.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-2">
-          {/* Patient Details */}
-          <div className="rounded-lg border bg-muted/40 p-3 text-sm">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <span className="text-muted-foreground text-xs">Patient:</span>
-                <p className="font-medium">
-                  {prescription.patient?.first_name} {prescription.patient?.last_name}
-                </p>
-              </div>
-              <div>
-                <span className="text-muted-foreground text-xs">MRN:</span>
-                <p className="font-mono text-xs font-semibold">
-                  {prescription.patient?.mrn || 'N/A'}
-                </p>
-              </div>
-              <div>
-                <span className="text-muted-foreground text-xs">Prescriber:</span>
-                <p className="font-medium">
-                  Dr. {prescription.prescriber?.first_name} {prescription.prescriber?.last_name}
-                </p>
-              </div>
-              <div>
-                <span className="text-muted-foreground text-xs">Documented Allergies:</span>
-                <div className="flex gap-1 flex-wrap mt-0.5">
-                  {safetyContext.isLoading ? (
-                    <span className="text-xs text-muted-foreground">Loading…</span>
-                  ) : !safetyContext.context ? (
-                    <span className="text-xs font-semibold text-destructive">Unavailable</span>
-                  ) : allergyList.length > 0 ? (
-                    allergyList.map((allergy: string) => (
-                      <Badge key={allergy} variant="destructive" className="text-xs py-0 px-1.5">
-                        {allergy}
-                      </Badge>
-                    ))
-                  ) : allergyUnknown ? (
-                    <span className="text-xs font-semibold text-warning ">Not recorded</span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground italic">No known allergies</span>
-                  )}
-                </div>
-              </div>
+        <div className="space-y-6 text-sm">
+          <dl className="grid gap-x-6 gap-y-3 rounded-lg border bg-muted p-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted-foreground">Patient</dt>
+              <dd className="font-semibold">
+                {prescription.patient?.first_name} {prescription.patient?.last_name}
+              </dd>
+              <dd className="identifier">{prescription.patient?.mrn || 'MRN not recorded'}</dd>
             </div>
-          </div>
-
-          {/* Prescribed Items */}
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-              Prescription Items ({rawItems.length})
-            </h4>
-            <div className="space-y-2">
-              {rawItems.map((item: any, idx: number) => (
-                <div
-                  key={item?.id ?? idx}
-                  className="flex items-center justify-between p-2.5 rounded-md border text-sm"
-                >
-                  <div className="flex items-center gap-2">
-                    <Pill className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                    <div>
-                      <span className="font-medium text-foreground">
-                        {isUnreadableName(item?.medication_name)
-                          ? 'Unreadable (decryption failed)'
-                          : item.medication_name}
-                      </span>
-                      <span className="text-xs text-muted-foreground ml-2">
-                        {item.dosage} • {item.frequency} • {item.duration}
-                      </span>
-                    </div>
-                  </div>
-                  <Badge variant="outline">Qty: {item.quantity}</Badge>
-                </div>
-              ))}
+            <div>
+              <dt className="text-xs text-muted-foreground">Documented allergies</dt>
+              <dd className="mt-0.5 flex flex-wrap gap-1">
+                {safetyContext.isLoading ? (
+                  <span className="text-muted-foreground">Loading…</span>
+                ) : !safetyContext.context ? (
+                  <span className="font-semibold text-destructive">Unavailable</span>
+                ) : allergyList.length > 0 ? (
+                  allergyList.map((allergy: string) => (
+                    <Badge key={allergy} variant="destructive">
+                      <TriangleAlert aria-hidden="true" />
+                      {allergy}
+                    </Badge>
+                  ))
+                ) : allergyUnknown ? (
+                  <span className="font-semibold text-warning">Not recorded</span>
+                ) : (
+                  'No known allergies'
+                )}
+              </dd>
             </div>
-          </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Prescriber</dt>
+              <dd>
+                Dr. {prescription.prescriber?.first_name} {prescription.prescriber?.last_name}
+              </dd>
+            </div>
+          </dl>
 
-          <Separator />
+          <section aria-labelledby="approval-items">
+            <h3 id="approval-items" className="mb-2 text-sm font-semibold">
+              Prescription items ({rawItems.length})
+            </h3>
+            <PrescriptionItemLines
+              items={rawItems.map((item) => ({
+                ...item,
+                frequency: [item.frequency, item.duration].filter(Boolean).join(', '),
+              }))}
+            />
+          </section>
 
-          {/* DUR & Safety Screening */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                <AlertTriangle className="h-4 w-4 text-primary" aria-hidden="true" />
+          <section aria-labelledby="approval-safety" className="space-y-3 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="approval-safety" className="text-sm font-semibold">
                 Drug Utilization Review (DUR) & Safety Screening
-              </h4>
+              </h3>
               {safety.status === 'checking' ? (
                 <Badge variant="outline">Checking…</Badge>
               ) : safety.status === 'error' || safety.hasHardStop ? (
                 <Badge variant="destructive">
-                  <AlertOctagon className="h-3 w-3" aria-hidden="true" />
+                  <OctagonAlert aria-hidden="true" />
                   Blocked
                 </Badge>
               ) : safety.findings.some((f) => f.requiresPhysicianOverride) ? (
-                <Badge variant="secondary">
-                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <Badge variant="warning">
+                  <TriangleAlert aria-hidden="true" />
                   Verification required
                 </Badge>
               ) : (
                 <Badge variant="outline">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  <CheckCircle2 aria-hidden="true" />
                   No blocking findings
                 </Badge>
               )}
             </div>
 
             {withoutPrescriberOverride > 0 && (
-              <p className="mb-2 text-xs font-medium text-warning ">
+              <p className="font-medium text-warning">
                 {withoutPrescriberOverride} finding(s) have no prescriber override on record.
                 Contact the prescriber before verifying, and record the outcome in the note.
               </p>
@@ -302,23 +263,20 @@ export function PrescriptionApprovalModal({
               priorOverrides={priorOverrides}
               overrideLabel="Pharmacist verification note"
             />
-          </div>
+          </section>
 
-          <div className="space-y-1">
-            <Label htmlFor="pharmacist-general-notes" className="text-xs font-semibold">
-              Verification notes (optional)
-            </Label>
+          <div className="space-y-2">
+            <Label htmlFor="pharmacist-general-notes">Verification notes (optional)</Label>
             <Textarea
               id="pharmacist-general-notes"
               rows={2}
               value={generalNotes}
               onChange={(e) => setGeneralNotes(e.target.value)}
-              className="text-xs"
             />
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -328,14 +286,9 @@ export function PrescriptionApprovalModal({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={isLoading || isSigning || !safety.canProceed}
-            className="bg-info hover:bg-info/90 text-info-foreground"
+            disabled={!safety.canProceed}
+            loading={isLoading || isSigning}
           >
-            {isLoading || isSigning ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            )}
             Approve & Release to Dispense
           </Button>
         </DialogFooter>

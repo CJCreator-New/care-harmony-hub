@@ -1,23 +1,20 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Separator } from '@/components/ui/separator';
-
-import {
-  Heart,
-  Thermometer,
-  Activity,
-  Weight,
-  Ruler,
-  Droplets,
-  AlertTriangle,
-  Send,
-  Loader2,
-} from 'lucide-react';
+import { OctagonAlert } from 'lucide-react';
+import { focusFirstInvalid } from './focusFirstInvalid';
+import { VitalField, type VitalKey } from './VitalField';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { writeIntakeToPatientRecord } from '@/modules/order-safety';
@@ -36,6 +33,24 @@ interface VitalsData {
   height: number | '';
   pain_scale: number | '';
 }
+
+/** Form field, the key `evaluateVitalSigns` reports its errors under, and how the field is shown. */
+const VITAL_FIELDS: { field: keyof VitalsData; vital: VitalKey; label?: string }[] = [
+  { field: 'blood_pressure_systolic', vital: 'bloodPressureSystolic' },
+  { field: 'blood_pressure_diastolic', vital: 'bloodPressureDiastolic' },
+  { field: 'heart_rate', vital: 'heartRate' },
+  { field: 'oxygen_saturation', vital: 'oxygenSaturation', label: 'O2 saturation' },
+  { field: 'temperature', vital: 'temperature' },
+  { field: 'respiratory_rate', vital: 'respiratoryRate' },
+  { field: 'pain_scale', vital: 'painScale', label: 'Pain scale' },
+  { field: 'weight', vital: 'weightKg' },
+  { field: 'height', vital: 'heightCm' },
+];
+
+const PLACEHOLDERS: Partial<Record<keyof VitalsData, string>> = {
+  blood_pressure_systolic: 'Systolic',
+  blood_pressure_diastolic: 'Diastolic',
+};
 
 interface PatientPrepModalProps {
   patient: any;
@@ -74,11 +89,13 @@ export function PatientPrepModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const hasValue = (value: number | '') => value !== '' && Number.isFinite(Number(value));
 
-  const handleVitalChange = (field: keyof VitalsData, value: string) => {
+  const handleVitalChange = (field: keyof VitalsData, vital: VitalKey, value: string) => {
     setVitals((prev) => ({ ...prev, [field]: value === '' ? '' : Number(value) }));
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: '' }));
-    }
+    setErrors((prev) => ({
+      ...prev,
+      [vital]: '',
+      ...(vital.startsWith('bloodPressure') && { bloodPressure: '' }),
+    }));
   };
 
   const calculateBMI = () => {
@@ -106,12 +123,15 @@ export function PatientPrepModal({
 
     if (!evaluation.isValid) {
       setErrors(evaluation.validationErrors);
-      toast.error('Please correct the highlighted errors');
+      toast.error('Correct the highlighted vital signs');
+      focusFirstInvalid();
       return;
     }
 
     if (!chiefComplaint.trim()) {
+      setErrors((prev) => ({ ...prev, chiefComplaint: 'Chief complaint is required' }));
       toast.error('Chief complaint is required');
+      focusFirstInvalid();
       return;
     }
 
@@ -192,7 +212,7 @@ export function PatientPrepModal({
         });
 
         toast.warning(
-          `Critical vital signs detected (${evaluation.news2.riskLevel.toUpperCase()} risk) — Doctor alerted immediately!`
+          `Critical vital signs detected (${evaluation.news2.riskLevel.toUpperCase()} risk) — doctor alerted immediately`
         );
       }
 
@@ -206,7 +226,7 @@ export function PatientPrepModal({
           'Allergies/medications could not be saved to the patient record. Update the record before prescribing.'
         );
 
-      toast.success('Patient prep completed successfully!');
+      toast.success('Patient prep completed');
       queryClient.invalidateQueries({ queryKey: ['queue'] });
       queryClient.invalidateQueries({ queryKey: ['patient-prep-checklists'] });
       queryClient.invalidateQueries({ queryKey: ['pending-handovers'] });
@@ -226,250 +246,134 @@ export function PatientPrepModal({
     }
   };
 
-  if (!open) return null;
+  const bmi = calculateBMI();
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-background rounded-lg shadow-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-xl font-semibold">Patient Preparation</h2>
-              <p className="text-sm text-muted-foreground">
-                {patient.first_name} {patient.last_name} • MRN: {patient.mrn}
-              </p>
-            </div>
-            <Button variant="ghost" onClick={onClose}>
-              ×
-            </Button>
-          </div>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {/* Vitals Section */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Activity className="h-5 w-5" />
-                Vital Signs
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Thermometer className="h-4 w-4" />
-                    Temperature (°C)
-                  </Label>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    value={vitals.temperature}
-                    onChange={(e) => handleVitalChange('temperature', e.target.value)}
-                    className={errors.temperature ? 'border-destructive' : ''}
-                  />
-                  {errors.temperature && (
-                    <p className="text-xs text-destructive">{errors.temperature}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Heart className="h-4 w-4" />
-                    Heart Rate (bpm)
-                  </Label>
-                  <Input
-                    type="number"
-                    value={vitals.heart_rate}
-                    onChange={(e) => handleVitalChange('heart_rate', e.target.value)}
-                    className={errors.heart_rate ? 'border-destructive' : ''}
-                  />
-                  {errors.heart_rate && (
-                    <p className="text-xs text-destructive">{errors.heart_rate}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Blood Pressure</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type="number"
-                      placeholder="Systolic"
-                      value={vitals.blood_pressure_systolic}
-                      onChange={(e) => handleVitalChange('blood_pressure_systolic', e.target.value)}
-                      className={errors.blood_pressure_systolic ? 'border-destructive' : ''}
-                    />
-                    <span className="self-center">/</span>
-                    <Input
-                      type="number"
-                      placeholder="Diastolic"
-                      value={vitals.blood_pressure_diastolic}
-                      onChange={(e) =>
-                        handleVitalChange('blood_pressure_diastolic', e.target.value)
-                      }
-                      className={errors.blood_pressure_diastolic ? 'border-destructive' : ''}
-                    />
-                  </div>
-                  {(errors.blood_pressure_systolic || errors.blood_pressure_diastolic) && (
-                    <p className="text-xs text-destructive">
-                      {errors.blood_pressure_systolic || errors.blood_pressure_diastolic}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Droplets className="h-4 w-4" />
-                    O2 Saturation (%)
-                  </Label>
-                  <Input
-                    type="number"
-                    value={vitals.oxygen_saturation}
-                    onChange={(e) => handleVitalChange('oxygen_saturation', e.target.value)}
-                    className={errors.oxygen_saturation ? 'border-destructive' : ''}
-                  />
-                  {errors.oxygen_saturation && (
-                    <p className="text-xs text-destructive">{errors.oxygen_saturation}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Respiratory Rate</Label>
-                  <Input
-                    type="number"
-                    value={vitals.respiratory_rate}
-                    onChange={(e) => handleVitalChange('respiratory_rate', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Weight className="h-4 w-4" />
-                    Weight (kg)
-                  </Label>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    value={vitals.weight}
-                    onChange={(e) => handleVitalChange('weight', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <Ruler className="h-4 w-4" />
-                    Height (cm)
-                  </Label>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    value={vitals.height}
-                    onChange={(e) => handleVitalChange('height', e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Pain Scale (0-10)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    max="10"
-                    value={vitals.pain_scale}
-                    onChange={(e) => handleVitalChange('pain_scale', e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {calculateBMI() && (
-                <div className="mt-4 p-3 bg-muted rounded-lg">
-                  <p className="text-sm">
-                    <strong>BMI:</strong> {calculateBMI()}
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Patient Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Patient Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Chief Complaint *</Label>
-                <Textarea
-                  value={chiefComplaint}
-                  onChange={(e) => setChiefComplaint(e.target.value)}
-                  placeholder="What brings the patient in today?"
-                  className="min-h-20"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Known Allergies</Label>
-                <Input
-                  value={allergies}
-                  onChange={(e) => setAllergies(e.target.value)}
-                  placeholder="List any known allergies (NKDA if none)"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Current Medications</Label>
-                <Textarea
-                  value={currentMedications}
-                  onChange={(e) => setCurrentMedications(e.target.value)}
-                  placeholder="List current medications and dosages"
-                  className="min-h-16"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Nurse Notes</Label>
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Additional observations or notes for the doctor"
-                  className="min-h-16"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Critical Values Alert */}
-          {((hasValue(vitals.temperature) && Number(vitals.temperature) > 102) ||
-            (hasValue(vitals.blood_pressure_systolic) &&
-              Number(vitals.blood_pressure_systolic) > 180) ||
-            (hasValue(vitals.heart_rate) && Number(vitals.heart_rate) > 120) ||
-            (hasValue(vitals.oxygen_saturation) && Number(vitals.oxygen_saturation) < 95)) && (
-            <Alert className="border-destructive bg-destructive-subtle">
-              <AlertTriangle className="h-4 w-4 text-destructive" />
-              <AlertDescription className="text-destructive">
-                <strong>Critical Values Detected:</strong> Please notify the doctor immediately.
-              </AlertDescription>
-            </Alert>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Patient preparation</DialogTitle>
+          <DialogDescription>
+            <span className="font-semibold text-foreground">
+              {patient.first_name} {patient.last_name}
+            </span>{' '}
+            MRN: <span className="identifier text-foreground">{patient.mrn}</span>
+          </DialogDescription>
+          {patient.allergies?.length > 0 && (
+            <p className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+              <OctagonAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Allergies on record: {patient.allergies.join(', ')}
+            </p>
           )}
+        </DialogHeader>
 
-          <Separator />
+        <div className="space-y-6">
+          <section aria-labelledby="prep-vitals" className="space-y-3">
+            <div>
+              <h3 id="prep-vitals" className="text-base font-semibold">
+                Vital signs
+              </h3>
+              <p className="text-sm text-muted-foreground">Normal ranges are for adults.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 sm:grid-cols-3">
+              {VITAL_FIELDS.map(({ field, vital, label }) => (
+                <VitalField
+                  key={field}
+                  id={`prep-${field}`}
+                  vital={vital}
+                  label={label}
+                  placeholder={PLACEHOLDERS[field]}
+                  value={vitals[field]}
+                  onValueChange={(value) => handleVitalChange(field, vital, value)}
+                  error={
+                    errors[vital] ||
+                    (vital === 'bloodPressureSystolic' && errors.bloodPressure) ||
+                    undefined
+                  }
+                />
+              ))}
+            </div>
+            {bmi && (
+              <p className="text-sm text-muted-foreground">
+                BMI <span className="font-semibold tabular-nums text-foreground">{bmi}</span>
+              </p>
+            )}
 
-          {/* Actions */}
-          <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={isSubmitting}
-              className="bg-success hover:bg-success/90"
-            >
-              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              <Send className="h-4 w-4" />
-              Complete Prep & Notify Doctor
-            </Button>
-          </div>
+            {((hasValue(vitals.temperature) && Number(vitals.temperature) > 102) ||
+              (hasValue(vitals.blood_pressure_systolic) &&
+                Number(vitals.blood_pressure_systolic) > 180) ||
+              (hasValue(vitals.heart_rate) && Number(vitals.heart_rate) > 120) ||
+              (hasValue(vitals.oxygen_saturation) && Number(vitals.oxygen_saturation) < 95)) && (
+              <Alert variant="destructive">
+                <OctagonAlert />
+                <AlertDescription>
+                  <strong>Critical values detected:</strong> Please notify the doctor immediately.
+                </AlertDescription>
+              </Alert>
+            )}
+          </section>
+
+          <section aria-labelledby="prep-history" className="space-y-4 border-t pt-6">
+            <h3 id="prep-history" className="text-base font-semibold">
+              Reason and history
+            </h3>
+            <div className="space-y-2">
+              <Label htmlFor="prep-complaint">Chief complaint *</Label>
+              <Textarea
+                id="prep-complaint"
+                value={chiefComplaint}
+                onChange={(e) => {
+                  setChiefComplaint(e.target.value);
+                  setErrors((prev) => ({ ...prev, chiefComplaint: '' }));
+                }}
+                placeholder="What brings the patient in today?"
+                aria-required="true"
+                aria-invalid={errors.chiefComplaint ? true : undefined}
+                aria-describedby={errors.chiefComplaint ? 'prep-complaint-error' : undefined}
+              />
+              {errors.chiefComplaint && (
+                <p id="prep-complaint-error" className="text-sm text-destructive">
+                  {errors.chiefComplaint}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="prep-allergies">Known allergies</Label>
+              <Input
+                id="prep-allergies"
+                value={allergies}
+                onChange={(e) => setAllergies(e.target.value)}
+                placeholder="List any known allergies (NKDA if none)"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="prep-medications">Current medications</Label>
+              <Textarea
+                id="prep-medications"
+                value={currentMedications}
+                onChange={(e) => setCurrentMedications(e.target.value)}
+                placeholder="List current medications and dosages"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="prep-notes">Notes for the doctor</Label>
+              <Textarea id="prep-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
+          </section>
         </div>
-      </div>
-    </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} loading={isSubmitting}>
+            Complete prep & notify doctor
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

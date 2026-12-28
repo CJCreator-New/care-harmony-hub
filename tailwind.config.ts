@@ -15,10 +15,12 @@ export default {
   darkMode: ['class'],
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
+    // rem, not px: someone who sets their browser text to 200% gets the layout that fits it.
+    screens: { sm: '40rem', md: '48rem', lg: '64rem', xl: '80rem', '2xl': '96rem' },
     container: {
       center: true,
       padding: { DEFAULT: '1rem', sm: '1.5rem', lg: '2rem' },
-      screens: { sm: '640px', md: '768px', lg: '1024px', xl: '1200px' },
+      screens: { sm: '40rem', md: '48rem', lg: '64rem', xl: '75rem' },
     },
     fontSize: {
       // 12px is the floor. Fluid steps start at 3xl; everything below is UI text.
@@ -74,8 +76,8 @@ export default {
         ],
         mono: [
           "'Atkinson Hyperlegible Mono Variable'",
+          "'Atkinson Mono Fallback'",
           'ui-monospace',
-          "'Cascadia Mono'",
           'monospace',
         ],
       },

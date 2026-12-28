@@ -2,11 +2,13 @@ import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
@@ -16,8 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { MessageSquare, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { focusFirstInvalid } from './focusFirstInvalid';
 
 interface ChiefComplaintModalProps {
   open: boolean;
@@ -43,10 +45,13 @@ export function ChiefComplaintModal({
   const [duration, setDuration] = useState('');
   const [severity, setSeverity] = useState('');
   const [notes, setNotes] = useState('');
+  const [showError, setShowError] = useState(false);
 
   const handleSubmit = () => {
     if (!complaint.trim()) {
-      toast.error('Please record the chief complaint');
+      setShowError(true);
+      toast.error('Record the chief complaint');
+      focusFirstInvalid();
       return;
     }
     onComplete({
@@ -59,45 +64,52 @@ export function ChiefComplaintModal({
     setDuration('');
     setSeverity('');
     setNotes('');
+    setShowError(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5 text-info" />
-            Record Chief Complaint - {patientName}
-          </DialogTitle>
+          <DialogTitle>Record chief complaint</DialogTitle>
+          <DialogDescription>Use the words {patientName} uses.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Chief Complaint *</Label>
+            <Label htmlFor="complaint-text">Chief complaint *</Label>
             <Textarea
-              placeholder="Patient's primary reason for visit in their own words..."
+              id="complaint-text"
               value={complaint}
               onChange={(e) => setComplaint(e.target.value)}
               rows={3}
+              aria-required="true"
+              aria-invalid={(showError && !complaint.trim()) || undefined}
+              aria-describedby="complaint-text-error"
             />
+            {showError && !complaint.trim() && (
+              <p id="complaint-text-error" className="text-sm text-destructive">
+                Record the chief complaint.
+              </p>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Duration</Label>
-              <Textarea
-                placeholder="How long has this been going on?"
+              <Label htmlFor="complaint-duration">How long</Label>
+              <Input
+                id="complaint-duration"
+                placeholder="3 days"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
-                rows={2}
               />
             </div>
 
             <div className="space-y-2">
-              <Label>Severity</Label>
+              <Label htmlFor="complaint-severity">Severity</Label>
               <Select value={severity} onValueChange={setSeverity}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select severity" />
+                <SelectTrigger id="complaint-severity">
+                  <SelectValue placeholder="Choose severity" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="mild">Mild</SelectItem>
@@ -110,9 +122,9 @@ export function ChiefComplaintModal({
           </div>
 
           <div className="space-y-2">
-            <Label>Additional Notes</Label>
+            <Label htmlFor="complaint-notes">Associated symptoms, triggers or notes</Label>
             <Textarea
-              placeholder="Associated symptoms, triggers, etc..."
+              id="complaint-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
@@ -124,9 +136,8 @@ export function ChiefComplaintModal({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={isLoading}>
-            {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-            Record Complaint
+          <Button onClick={handleSubmit} loading={isLoading}>
+            Record complaint
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,24 +1,31 @@
 import { useState } from 'react';
-import { useWorkflowAutomation } from '@/hooks/useWorkflowAutomation';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Search, CheckCircle2, Clock, AlertCircle, MoreHorizontal } from 'lucide-react';
 import { format } from 'date-fns';
+import { ListChecks, Search } from 'lucide-react';
 import { toast } from 'sonner';
+
+import { DataError } from '@/components/common/DataStatus';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { useQueryFailed } from '@/components/lab/useQueryFailed';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { SkeletonList } from '@/components/ui/skeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import { useWorkflowAutomation } from '@/hooks/useWorkflowAutomation';
+
+const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
+  pending: { label: 'Pending', variant: 'secondary' },
+  in_progress: { label: 'In progress', variant: 'info' },
+  completed: { label: 'Completed', variant: 'success' },
+  cancelled: { label: 'Cancelled', variant: 'outline' },
+};
 
 export function WorkflowTasks() {
   const [searchTerm, setSearchTerm] = useState('');
+  const { hospital, primaryRole } = useAuth();
   const { roleTasks, isLoading, updateTaskStatus } = useWorkflowAutomation();
+  const { failed, retry } = useQueryFailed(['workflow-tasks-role', primaryRole, hospital?.id]);
 
   const filteredTasks = roleTasks?.filter(
     (task) =>
@@ -26,142 +33,92 @@ export function WorkflowTasks() {
       task.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleTaskAction = async (taskId: string, action: 'approve' | 'reject' | 'complete') => {
+  const completeTask = async (taskId: string) => {
     try {
-      await (updateTaskStatus as any).mutateAsync({
-        taskId,
-        status:
-          action === 'complete' ? 'completed' : action === 'approve' ? 'in_progress' : 'cancelled',
-      });
-      toast.success(
-        `Task ${action === 'complete' ? 'completed' : action === 'approve' ? 'started' : 'rejected'}`
-      );
-    } catch (error) {
-      toast.error(`Failed to ${action} task`);
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return (
-          <Badge variant="secondary" className="bg-warning-subtle text-warning">
-            Pending
-          </Badge>
-        );
-      case 'in_progress':
-        return (
-          <Badge variant="secondary" className="bg-info-subtle text-info">
-            In Progress
-          </Badge>
-        );
-      case 'completed':
-        return (
-          <Badge variant="default" className="bg-success-subtle text-success">
-            Completed
-          </Badge>
-        );
-      case 'cancelled':
-        return <Badge variant="destructive">Cancelled</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
-
-  const getPriorityIcon = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return <AlertCircle className="h-4 w-4 text-destructive" />;
-      case 'high':
-        return <AlertCircle className="h-4 w-4 text-warning" />;
-      case 'normal':
-        return <Clock className="h-4 w-4 text-info" />;
-      case 'low':
-        return <Clock className="h-4 w-4 text-muted-foreground" />;
-      default:
-        return <Clock className="h-4 w-4 text-muted-foreground" />;
+      await (updateTaskStatus as any).mutateAsync({ taskId, status: 'completed' });
+      toast.success('Task completed');
+    } catch {
+      toast.error('Task not updated. Try again.');
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <div className="relative w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search tasks..."
-            className="pl-9"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+    <section aria-label="Workflow tasks" className="space-y-4">
+      <div className="relative max-w-md">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          type="search"
+          aria-label="Search tasks"
+          placeholder="Task name or description"
+          className="pl-9"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+        />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Workflow Tasks</CardTitle>
-          <CardDescription>Automated tasks assigned to pharmacy team</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Task</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                    Loading tasks...
-                  </TableCell>
-                </TableRow>
-              ) : filteredTasks?.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                    No tasks found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredTasks?.map((task) => (
-                  <TableRow key={task.id}>
-                    <TableCell className="font-medium">
-                      <div>
-                        <div className="font-medium">{task.title}</div>
-                        <div className="text-sm text-muted-foreground">{task.description}</div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        {getPriorityIcon(task.priority)}
-                        <span className="capitalize">{task.priority}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>{getStatusBadge(task.status)}</TableCell>
-                    <TableCell className="text-sm">
-                      {format(new Date(task.created_at), 'MMM dd, HH:mm')}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleTaskAction(task.id, 'complete')}
-                        disabled={task.status === 'completed'}
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </div>
+      {failed ? (
+        <DataError resource="workflow tasks" onRetry={retry} />
+      ) : isLoading ? (
+        <div role="status" aria-label="Loading workflow tasks">
+          <SkeletonList items={5} />
+        </div>
+      ) : !filteredTasks?.length ? (
+        <div className="surface">
+          {searchTerm ? (
+            <EmptyState
+              icon={Search}
+              title="No tasks match"
+              description={`Nothing found for "${searchTerm}".`}
+              action={
+                <Button variant="outline" onClick={() => setSearchTerm('')}>
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={ListChecks}
+              title="No tasks"
+              description="Tasks assigned to the pharmacy team show here."
+            />
+          )}
+        </div>
+      ) : (
+        <ul className="surface divide-y text-sm">
+          {filteredTasks.map((task) => {
+            const status = STATUS[task.status] ?? {
+              label: task.status,
+              variant: 'outline' as const,
+            };
+            return (
+              <li key={task.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+                <span className="w-24">
+                  <PriorityBadge priority={task.priority} />
+                </span>
+                <div className="min-w-0 flex-1 basis-56 break-words">
+                  <p className="font-medium">{task.title}</p>
+                  <p className="text-muted-foreground">{task.description}</p>
+                </div>
+                <p className="text-muted-foreground">
+                  {format(new Date(task.created_at), 'd MMM yyyy, HH:mm')}
+                </p>
+                <Badge variant={status.variant}>{status.label}</Badge>
+                <div className="flex w-full sm:w-36 sm:justify-end">
+                  {task.status !== 'completed' && (
+                    <Button variant="outline" size="sm" onClick={() => completeTask(task.id)}>
+                      Mark complete
+                      <span className="sr-only">: {task.title}</span>
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

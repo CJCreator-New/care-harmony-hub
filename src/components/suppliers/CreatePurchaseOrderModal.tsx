@@ -1,19 +1,21 @@
 import { useState } from 'react';
-import { formatCurrency } from '@/lib/currency';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Plus, Trash2 } from 'lucide-react';
+
+import { Field } from '@/components/inventory/Field';
+import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useSuppliers, useCreatePurchaseOrder } from '@/hooks/useSuppliers';
+import { formatCurrency } from '@/lib/currency';
 import { useMedications } from '@/lib/hooks/pharmacy';
 
 interface OrderItem {
@@ -37,7 +39,9 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
     { medication_id: null, item_name: '', quantity: 1, unit_price: 0, total: 0 },
   ]);
 
-  const { data: suppliers } = useSuppliers();
+  const [itemsError, setItemsError] = useState<string>();
+
+  const { data: suppliers, isError: suppliersError } = useSuppliers();
   const { data: medications } = useMedications();
   const createOrder = useCreatePurchaseOrder();
 
@@ -79,7 +83,12 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
   const totalAmount = items.reduce((sum, item) => sum + item.total, 0);
 
   const handleSubmit = () => {
-    if (!supplierId || items.every((i) => !i.item_name)) return;
+    if (!supplierId) return;
+    if (items.every((i) => !i.item_name)) {
+      setItemsError('Choose a medication or type an item name');
+      return;
+    }
+    setItemsError(undefined);
 
     createOrder.mutate(
       {
@@ -102,97 +111,116 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Create Purchase Order</DialogTitle>
+          <DialogTitle>Create purchase order</DialogTitle>
+          <DialogDescription>
+            The order starts as pending until you mark it ordered.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 pt-4">
-          {/* Supplier Selection */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Supplier *</Label>
-              <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger data-autofocus="true">
-                  <SelectValue placeholder="Select supplier" />
-                </SelectTrigger>
-                <SelectContent>
-                  {suppliers?.map((supplier) => (
-                    <SelectItem key={supplier.id} value={supplier.id}>
-                      {supplier.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Expected Delivery</Label>
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="po-supplier"
+              label="Supplier *"
+              error={
+                suppliersError
+                  ? 'Suppliers could not be loaded. Close this and try again.'
+                  : undefined
+              }
+            >
+              <Combobox
+                id="po-supplier"
+                value={supplierId}
+                onValueChange={setSupplierId}
+                options={(suppliers ?? []).map((supplier) => ({
+                  value: supplier.id,
+                  label: supplier.name,
+                  detail: supplier.contact_person ?? undefined,
+                }))}
+                placeholder="Choose a supplier"
+                searchPlaceholder="Supplier name"
+                aria-required
+                aria-invalid={suppliersError}
+                aria-describedby={suppliersError ? 'po-supplier-error' : undefined}
+              />
+            </Field>
+            <Field id="po-expected" label="Expected delivery">
               <Input
+                id="po-expected"
                 type="date"
                 value={expectedDate}
                 onChange={(e) => setExpectedDate(e.target.value)}
               />
-            </div>
+            </Field>
           </div>
 
-          {/* Order Items */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <Label>Order Items</Label>
-              <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                <Plus className="h-4 w-4" />
-                Add Item
-              </Button>
-            </div>
-
-            <div className="space-y-3">
+          <fieldset aria-describedby={itemsError ? 'po-items-error' : undefined}>
+            <legend className="mb-2 text-base font-semibold">Items</legend>
+            <ul className="divide-y rounded-lg border">
               {items.map((item, index) => (
-                <div
-                  key={`${item.medication_id ?? item.item_name}-${item.quantity}-${item.unit_price}`}
-                  className="flex gap-3 items-start p-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex-1 grid grid-cols-4 gap-3">
-                    <div className="col-span-2">
-                      <Label className="text-xs">Medication</Label>
-                      <Select
+                <li key={index} className="space-y-3 p-4">
+                  <div className="flex items-end gap-2">
+                    <Field
+                      id={`po-item-${index}`}
+                      label={`Medication, item ${index + 1}`}
+                      className="flex-1"
+                    >
+                      <Combobox
+                        id={`po-item-${index}`}
                         value={item.medication_id || ''}
                         onValueChange={(v) => updateItem(index, 'medication_id', v || null)}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select or enter custom" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {medications?.map((med) => (
-                            <SelectItem key={med.id} value={med.id}>
-                              {med.name} ({med.strength})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {!item.medication_id && (
-                        <Input
-                          className="mt-2"
-                          placeholder="Custom item name"
-                          value={item.item_name}
-                          onChange={(e) => updateItem(index, 'item_name', e.target.value)}
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <Label className="text-xs">Quantity</Label>
+                        options={(medications ?? []).map((med) => ({
+                          value: med.id,
+                          label: med.name,
+                          detail: med.strength ?? undefined,
+                        }))}
+                        placeholder="Choose a medication"
+                        searchPlaceholder="Medication name"
+                      />
+                    </Field>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeItem(index)}
+                      disabled={items.length === 1}
+                      aria-label={`Remove item ${index + 1}`}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </div>
+                  {!item.medication_id && (
+                    <Field id={`po-name-${index}`} label="Or type another item">
                       <Input
+                        id={`po-name-${index}`}
+                        value={item.item_name}
+                        onChange={(e) => {
+                          updateItem(index, 'item_name', e.target.value);
+                          setItemsError(undefined);
+                        }}
+                      />
+                    </Field>
+                  )}
+                  <div className="grid grid-cols-2 items-end gap-4 sm:grid-cols-3">
+                    <Field id={`po-quantity-${index}`} label="Quantity">
+                      <Input
+                        id={`po-quantity-${index}`}
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         value={item.quantity}
                         onChange={(e) =>
                           updateItem(index, 'quantity', parseInt(e.target.value) || 1)
                         }
                       />
-                    </div>
-                    <div>
-                      <Label className="text-xs">Unit Price</Label>
+                    </Field>
+                    <Field id={`po-price-${index}`} label="Unit price (₹)">
                       <Input
+                        id={`po-price-${index}`}
                         type="number"
+                        inputMode="decimal"
                         step="0.01"
                         min={0}
                         value={item.unit_price}
@@ -200,53 +228,48 @@ export function CreatePurchaseOrderModal({ open, onOpenChange }: CreatePurchaseO
                           updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)
                         }
                       />
-                    </div>
+                    </Field>
+                    <p className="col-span-2 text-sm sm:col-span-1 sm:pb-2 sm:text-right">
+                      Item total{' '}
+                      <span className="font-medium tabular-nums">{formatCurrency(item.total)}</span>
+                    </p>
                   </div>
-                  <div className="text-right">
-                    <Label className="text-xs">Total</Label>
-                    <div className="font-medium">{formatCurrency(item.total)}</div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeItem(index)}
-                    disabled={items.length === 1}
-                    aria-label="Remove item"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+            {itemsError && (
+              <p id="po-items-error" role="alert" className="mt-2 text-sm text-destructive">
+                {itemsError}
+              </p>
+            )}
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={addItem}>
+              <Plus aria-hidden="true" />
+              Add item
+            </Button>
+          </fieldset>
 
-          {/* Notes */}
-          <div className="space-y-2">
-            <Label>Notes</Label>
+          <Field id="po-notes" label="Notes">
             <Textarea
+              id="po-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Additional notes..."
               rows={2}
             />
-          </div>
-
-          {/* Total and Submit */}
-          <div className="flex items-center justify-between pt-4 border-t">
-            <div className="text-lg font-semibold" aria-live="polite">
-              Total: {formatCurrency(totalAmount)}
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button onClick={handleSubmit} disabled={createOrder.isPending || !supplierId}>
-                {createOrder.isPending ? 'Creating...' : 'Create Order'}
-              </Button>
-            </div>
-          </div>
+          </Field>
         </div>
+
+        <p className="text-base font-semibold" aria-live="polite">
+          Total <span className="tabular-nums">{formatCurrency(totalAmount)}</span>
+        </p>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} disabled={!supplierId} loading={createOrder.isPending}>
+            Create order
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

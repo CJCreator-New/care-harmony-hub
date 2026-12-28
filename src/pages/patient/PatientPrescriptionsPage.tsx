@@ -1,41 +1,33 @@
 // @ts-nocheck
 import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Pill, Calendar, User, RefreshCw } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { AlertTriangle, Pill } from 'lucide-react';
 import { usePatientPrescriptions } from '@/lib/hooks/patients';
 import { usePatientRefillRequests } from '@/hooks/useRefillRequests';
 import { RefillRequestModal } from '@/components/prescriptions/RefillRequestModal';
 import { ForensicTimeline } from '@/components/audit/ForensicTimeline';
 import { AuditTimeline } from '@/components/audit/AuditTimeline';
 import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';
-import { useAuditTrail } from '@/hooks/useAuditTrail';
-import { format, parseISO } from 'date-fns';
-import { AlertTriangle } from 'lucide-react';
-
-const statusColors: Record<string, string> = {
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  dispensed: 'bg-success/10 text-success border-success/20',
-  cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
-};
-
-const refillStatusColors: Record<string, string> = {
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  approved: 'bg-info/10 text-info border-info/20',
-  denied: 'bg-destructive/10 text-destructive border-destructive/20',
-  fulfilled: 'bg-success/10 text-success border-success/20',
-};
+import { MedicineDirections, PatientStatusBadge } from '@/components/patient/PatientRecordRows';
+import { formatDate } from '@/components/patient/patientFormat';
 
 export default function PatientPrescriptionsPage() {
-  const { prescriptions = [], loading: isLoading } = usePatientPrescriptions();
-  const { refillRequests = [] } = usePatientRefillRequests();
+  const { prescriptions = [], loading: isLoading, error, refetch } = usePatientPrescriptions();
+  const {
+    refillRequests = [],
+    error: refillError,
+    refetch: refetchRefills,
+  } = usePatientRefillRequests();
   const [selectedPrescription, setSelectedPrescription] = useState<any>(null);
   const { alerts: amendmentAlerts } = useAmendmentAlerts(null);
-  const skeletonKeys = ['rx-1', 'rx-2', 'rx-3'];
 
   // Check if any prescription has recent amendments
   const getRecentAmendment = (rxId: string) => {
@@ -49,170 +41,135 @@ export default function PatientPrescriptionsPage() {
       (r) => r.prescription_id === prescriptionId && r.status === 'pending'
     );
   };
+  const pendingRefills = refillRequests.filter((r) => r.status === 'pending');
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">My Prescriptions</h1>
-          <p className="text-muted-foreground">
-            View your medication prescriptions and request refills
-          </p>
-        </div>
+      <div className="space-y-6 text-base">
+        <PageHeader title="My prescriptions" description="Your medicines, and how to take them" />
 
-        {/* Pending Refill Requests */}
-        {refillRequests.filter((r) => r.status === 'pending').length > 0 && (
-          <Card className="border-warning/50 bg-warning/5">
-            <CardHeader className="pb-3">
-              <h3 className="font-semibold flex items-center gap-2">
-                <RefreshCw className="h-4 w-4" />
-                Pending Refill Requests
-              </h3>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {refillRequests
-                  .filter((r) => r.status === 'pending')
-                  .map((request) => (
-                    <div
-                      key={request.id}
-                      className="flex items-center justify-between p-3 bg-background rounded-lg"
-                    >
-                      <div>
-                        <p className="font-medium">
-                          {(request as any).prescription?.items
-                            ?.map((i: any) => i.medication_name)
-                            .join(', ')}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Requested {format(parseISO(request.requested_at), 'MMM d, yyyy')}
-                        </p>
-                      </div>
-                      <Badge className={refillStatusColors[request.status]}>{request.status}</Badge>
-                    </div>
-                  ))}
-              </div>
-            </CardContent>
-          </Card>
+        {refillError && (
+          <DataError resource="your refill requests" onRetry={() => void refetchRefills()} />
         )}
 
-        {isLoading ? (
-          <div className="space-y-4">
-            {skeletonKeys.map((key) => (
-              <Skeleton key={key} className="h-32 w-full" />
+        {error ? (
+          <DataError resource="your prescriptions" onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <div className="space-y-4" role="status" aria-label="Loading your prescriptions">
+            {['a', 'b'].map((key) => (
+              <div key={key} className="surface space-y-3 p-4">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-6 w-56 max-w-full" />
+                <Skeleton className="h-20 w-full" />
+              </div>
             ))}
           </div>
         ) : prescriptions.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <Pill className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-medium mb-1">No prescriptions</h3>
-              <p className="text-muted-foreground text-center">
-                You don't have any prescriptions on record.
-              </p>
-            </CardContent>
-          </Card>
+          <div className="surface">
+            <EmptyState
+              icon={Pill}
+              title="No prescriptions"
+              description="Medicines your doctor prescribes will appear here, with how to take them."
+            />
+          </div>
         ) : (
           <div className="space-y-4">
             {prescriptions.map((rx) => (
-              <Card key={rx.id} className="overflow-hidden">
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Calendar className="h-4 w-4" />
-                        {format(parseISO(rx.created_at), 'MMMM d, yyyy')}
-                      </div>
-                      {rx.prescriber && (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <User className="h-4 w-4" />
-                          Dr. {rx.prescriber.first_name} {rx.prescriber.last_name}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge className={statusColors[rx.status] || statusColors.pending}>
-                        {rx.status}
-                      </Badge>
-                      {rx.status === 'dispensed' && !hasPendingRefill(rx.id) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setSelectedPrescription(rx)}
-                        >
-                          <RefreshCw className="h-4 w-4" />
-                          Request Refill
-                        </Button>
-                      )}
-                      {hasPendingRefill(rx.id) && <Badge variant="secondary">Refill Pending</Badge>}
-                    </div>
+              <section key={rx.id} className="surface min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-semibold">{formatDate(rx.created_at)}</h2>
+                    {rx.prescriber && (
+                      <p className="text-sm text-muted-foreground">
+                        Dr. {rx.prescriber.first_name} {rx.prescriber.last_name}
+                      </p>
+                    )}
                   </div>
-                </CardHeader>
-                <CardContent>
-                  <Tabs defaultValue="details" className="mt-6">
+                  <PatientStatusBadge kind="prescription" status={rx.status} />
+                </div>
+
+                <div className="space-y-4 p-4">
+                  {getRecentAmendment(rx.id) && (
+                    <Alert variant="warning">
+                      <AlertTriangle aria-hidden="true" />
+                      <AlertTitle>Prescription recently amended</AlertTitle>
+                      <AlertDescription>
+                        This prescription was changed. Open Changes below to see what is different.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Tabs defaultValue="details">
                     <TabsList>
-                      <TabsTrigger value="details">Details</TabsTrigger>
-                      <TabsTrigger value="timeline">Audit Timeline</TabsTrigger>
+                      <TabsTrigger value="details">How to take</TabsTrigger>
+                      <TabsTrigger value="timeline">Changes</TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="details" className="space-y-3">
-                      {rx.items.map((item) => (
-                        <div key={item.id} className="p-3 rounded-lg bg-muted/50 border">
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-start gap-3">
-                              <div className="p-2 rounded-lg bg-primary/10">
-                                <Pill className="h-4 w-4 text-primary" />
-                              </div>
-                              <div>
-                                <p className="font-medium">{item.medication_name}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {item.dosage} • {item.frequency} • {item.duration}
-                                </p>
-                                {item.instructions && (
-                                  <p className="text-sm text-muted-foreground mt-1">
-                                    <span className="font-medium">Instructions:</span>{' '}
-                                    {item.instructions}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                    <TabsContent value="details">
+                      <ul className="divide-y">
+                        {rx.items.map((item) => (
+                          <li key={item.id} className="py-3 first:pt-0 last:pb-0">
+                            <MedicineDirections item={item} />
+                          </li>
+                        ))}
+                      </ul>
                     </TabsContent>
 
-                    <TabsContent value="timeline" className="space-y-4">
-                      {getRecentAmendment(rx.id) && (
-                        <div className="p-4 bg-warning-subtle border border-warning-border rounded-lg flex gap-3">
-                          <AlertTriangle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-                          <div className="flex-1 text-sm">
-                            <p className="font-medium text-warning">
-                              Prescription recently amended
-                            </p>
-                            <p className="text-warning">
-                              View the timeline below to see all changes
-                            </p>
-                          </div>
-                        </div>
-                      )}
+                    <TabsContent value="timeline" className="space-y-6">
                       <AuditTimeline recordId={rx.id} recordType="prescription" />
-                      <div className="mt-6 pt-6 border-t">
-                        <h4 className="font-semibold mb-4">Complete Audit History</h4>
-                        <ForensicTimeline prescriptionId={rx.id} showOwnOnly />
-                      </div>
+                      <ForensicTimeline prescriptionId={rx.id} showOwnOnly />
                     </TabsContent>
                   </Tabs>
+
                   {rx.notes && (
-                    <div className="mt-4 p-3 rounded-lg bg-muted/30 border-l-4 border-primary">
-                      <p className="text-sm">
-                        <span className="font-medium">Notes:</span> {rx.notes}
-                      </p>
-                    </div>
+                    <p className="border-t pt-4">
+                      <span className="font-semibold">Notes:</span> {rx.notes}
+                    </p>
                   )}
-                </CardContent>
-              </Card>
+
+                  {hasPendingRefill(rx.id) ? (
+                    <Badge variant="warning">Refill requested, waiting for the hospital</Badge>
+                  ) : (
+                    rx.status === 'dispensed' && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setSelectedPrescription(rx)}
+                        aria-label={`Request refill of the prescription from ${formatDate(rx.created_at)}`}
+                      >
+                        Request refill
+                      </Button>
+                    )
+                  )}
+                </div>
+              </section>
             ))}
           </div>
+        )}
+
+        {pendingRefills.length > 0 && (
+          <section className="surface">
+            <h2 className="border-b px-4 py-3 text-base font-semibold">Pending refill requests</h2>
+            <ul className="divide-y">
+              {pendingRefills.map((request) => (
+                <li
+                  key={request.id}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">
+                      {(request.prescription?.items ?? request.prescription?.prescription_items)
+                        ?.map((i) => i.medication_name)
+                        .join(', ')}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Requested {formatDate(request.requested_at)}
+                    </p>
+                  </div>
+                  <PatientStatusBadge kind="request" status={request.status} />
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
 

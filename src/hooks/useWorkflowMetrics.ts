@@ -12,13 +12,24 @@ export interface WorkflowMetrics {
   invoiceGeneration: number; // minutes
   patientThroughput: number; // patients per day
   noShowRate: number; // percentage
+  /** Timed records behind each average. An average of 0 with 0 records means nothing was timed. */
+  timedRecords: Record<TimedStage, number>;
 }
+
+type TimedStage =
+  | 'checkInToNurse'
+  | 'nurseToDoctor'
+  | 'consultationDuration'
+  | 'labTurnaround'
+  | 'prescriptionFill';
 
 export interface WorkflowStageTime {
   stage: string;
   avgTime: number;
   target: number;
   status: 'good' | 'warning' | 'critical';
+  /** Timed records behind `avgTime`. */
+  timedRecords: number;
 }
 
 export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
@@ -29,13 +40,15 @@ export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
     queryFn: async () => {
       if (!hospital?.id) return null;
 
-      const { data: latestCompletedConsultation } = await supabase
+      const { data: latestCompletedConsultation, error: latestError } = await supabase
         .from('consultations')
         .select('completed_at')
         .eq('hospital_id', hospital.id)
         .eq('status', 'completed')
         .order('completed_at', { ascending: false })
         .limit(1);
+      // A failed read must not look like an average of 0, which counts as good.
+      if (latestError) throw latestError;
 
       const referencePoint = latestCompletedConsultation?.[0]?.completed_at
         ? new Date(latestCompletedConsultation[0].completed_at)
@@ -44,97 +57,116 @@ export function useWorkflowMetrics(dateRange?: { start: Date; end: Date }) {
       const end = dateRange?.end || endOfDay(referencePoint);
 
       // Check-in to Nurse (queue entry to vitals recorded)
-      const { data: checkInData } = await supabase
+      const { data: checkInData, error: checkInError } = await supabase
         .from('patient_queue')
         .select('check_in_time, service_start_time, patient_id')
         .eq('hospital_id', hospital.id)
         .gte('check_in_time', start.toISOString())
         .lte('check_in_time', end.toISOString());
+      if (checkInError) throw checkInError;
 
-      const checkInToNurse = calculateTransitionDuration(checkInData || [], 'check_in_time', 'service_start_time');
+      const checkInTimes = getTransitionDurations(
+        checkInData || [],
+        'check_in_time',
+        'service_start_time'
+      );
 
       // Nurse to Doctor (vitals to consultation start)
-      const { data: nurseData } = await supabase
+      const { data: nurseData, error: nurseError } = await supabase
         .from('consultations')
         .select('created_at, started_at, patient_id')
         .eq('hospital_id', hospital.id)
         .gte('started_at', start.toISOString())
         .lte('started_at', end.toISOString());
+      if (nurseError) throw nurseError;
 
-      const nurseToDoctor = calculateTransitionDuration(nurseData || [], 'created_at', 'started_at');
+      const nurseTimes = getTransitionDurations(nurseData || [], 'created_at', 'started_at');
 
       // Consultation Duration
-      const { data: consultData } = await supabase
+      const { data: consultData, error: consultError } = await supabase
         .from('consultations')
         .select('started_at, completed_at')
         .eq('hospital_id', hospital.id)
         .eq('status', 'completed')
         .gte('started_at', start.toISOString())
         .lte('started_at', end.toISOString());
+      if (consultError) throw consultError;
 
-      const consultationDuration = calculateDuration(consultData || []);
+      const consultTimes = getDurations(consultData || []);
 
       // Lab Turnaround
-      const { data: labData } = await supabase
+      const { data: labData, error: labError } = await supabase
         .from('lab_orders')
         .select('created_at, completed_at')
         .eq('hospital_id', hospital.id)
         .eq('status', 'completed')
         .gte('created_at', start.toISOString())
         .lte('created_at', end.toISOString());
+      if (labError) throw labError;
 
-      const labTurnaround = calculateDuration(labData || []);
+      const labTimes = getDurations(labData || []);
 
       // Prescription Fill Time
-      const { data: rxData } = await supabase
+      const { data: rxData, error: rxError } = await supabase
         .from('prescriptions')
         .select('created_at, dispensed_at')
         .eq('hospital_id', hospital.id)
         .eq('status', 'dispensed')
         .gte('created_at', start.toISOString())
         .lte('created_at', end.toISOString());
+      if (rxError) throw rxError;
 
-      const prescriptionFill = calculateDuration(rxData || []);
+      const fillTimes = getDurations(rxData || []);
 
       // Patient Throughput
-      const { count: throughputCount } = await supabase
+      const { count: throughputCount, error: throughputError } = await supabase
         .from('consultations')
         .select('*', { count: 'exact', head: true })
         .eq('hospital_id', hospital.id)
         .eq('status', 'completed')
         .gte('completed_at', start.toISOString())
         .lte('completed_at', end.toISOString());
+      if (throughputError) throw throughputError;
 
       const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
       const patientThroughput = (throughputCount || 0) / days;
 
       // No-Show Rate
-      const { count: scheduledCount } = await supabase
+      const { count: scheduledCount, error: scheduledError } = await supabase
         .from('appointments')
         .select('*', { count: 'exact', head: true })
         .eq('hospital_id', hospital.id)
         .gte('scheduled_date', format(start, 'yyyy-MM-dd'))
         .lte('scheduled_date', format(end, 'yyyy-MM-dd'));
+      if (scheduledError) throw scheduledError;
 
-      const { count: noShowCount } = await supabase
+      const { count: noShowCount, error: noShowError } = await supabase
         .from('appointments')
         .select('*', { count: 'exact', head: true })
         .eq('hospital_id', hospital.id)
         .eq('status', 'no_show')
         .gte('scheduled_date', format(start, 'yyyy-MM-dd'))
         .lte('scheduled_date', format(end, 'yyyy-MM-dd'));
+      if (noShowError) throw noShowError;
 
       const noShowRate = scheduledCount ? ((noShowCount || 0) / scheduledCount) * 100 : 0;
 
       return {
-        checkInToNurse,
-        nurseToDoctor,
-        consultationDuration,
-        labTurnaround,
-        prescriptionFill,
+        checkInToNurse: average(checkInTimes),
+        nurseToDoctor: average(nurseTimes),
+        consultationDuration: average(consultTimes),
+        labTurnaround: average(labTimes),
+        prescriptionFill: average(fillTimes),
         invoiceGeneration: 5, // Mock - implement when billing timestamps added
         patientThroughput,
         noShowRate,
+        timedRecords: {
+          checkInToNurse: checkInTimes.length,
+          nurseToDoctor: nurseTimes.length,
+          consultationDuration: consultTimes.length,
+          labTurnaround: labTimes.length,
+          prescriptionFill: fillTimes.length,
+        },
       } as WorkflowMetrics;
     },
     enabled: !!hospital?.id,
@@ -151,30 +183,35 @@ export function useWorkflowStages() {
       avgTime: metrics?.checkInToNurse || 0,
       target: 10,
       status: getStatus(metrics?.checkInToNurse || 0, 10),
+      timedRecords: metrics?.timedRecords.checkInToNurse ?? 0,
     },
     {
       stage: 'Nurse to Doctor',
       avgTime: metrics?.nurseToDoctor || 0,
       target: 20,
       status: getStatus(metrics?.nurseToDoctor || 0, 20),
+      timedRecords: metrics?.timedRecords.nurseToDoctor ?? 0,
     },
     {
       stage: 'Consultation',
       avgTime: metrics?.consultationDuration || 0,
       target: 25,
       status: getStatus(metrics?.consultationDuration || 0, 25),
+      timedRecords: metrics?.timedRecords.consultationDuration ?? 0,
     },
     {
       stage: 'Lab Turnaround',
       avgTime: metrics?.labTurnaround || 0,
       target: 60,
       status: getStatus(metrics?.labTurnaround || 0, 60),
+      timedRecords: metrics?.timedRecords.labTurnaround ?? 0,
     },
     {
       stage: 'Prescription Fill',
       avgTime: metrics?.prescriptionFill || 0,
       target: 15,
       status: getStatus(metrics?.prescriptionFill || 0, 15),
+      timedRecords: metrics?.timedRecords.prescriptionFill ?? 0,
     },
   ];
 
@@ -182,35 +219,25 @@ export function useWorkflowStages() {
 }
 
 // Helper functions
-function calculateDuration(data: any[]): number {
-  if (!data.length) return 0;
+function average(durations: number[]): number {
+  return durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+}
 
-  const durations = data
-    .filter(item => item.completed_at || item.dispensed_at)
-    .map(item => {
+function getDurations(data: any[]): number[] {
+  return data
+    .filter((item) => item.completed_at || item.dispensed_at)
+    .map((item) => {
       const start = new Date(item.created_at || item.started_at);
       const end = new Date(item.completed_at || item.dispensed_at);
       return (end.getTime() - start.getTime()) / (1000 * 60); // minutes
     });
-
-  return durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
 }
 
-function calculateTransitionDuration(
-  data: any[],
-  startField: string,
-  endField: string
-): number {
-  if (!data.length) return 0;
-
-  const durations = data
+function getTransitionDurations(data: any[], startField: string, endField: string): number[] {
+  return data
     .filter((item) => item[startField] && item[endField])
     .map((item) => differenceInMinutes(new Date(item[endField]), new Date(item[startField])))
     .filter((duration) => duration >= 0 && duration < 24 * 60);
-
-  return durations.length
-    ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length
-    : 0;
 }
 
 function getStatus(actual: number, target: number): 'good' | 'warning' | 'critical' {

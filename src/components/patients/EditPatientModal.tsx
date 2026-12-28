@@ -6,21 +6,16 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Form } from '@/components/ui/form';
+import { FormField } from '@/components/common/FormField';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Loader2 } from 'lucide-react';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { useUpdatePatient, type Patient } from '@/lib/hooks/patients';
 import { usePermissions } from '@/hooks/usePermissions';
 
@@ -126,182 +121,96 @@ export function EditPatientModal({ open, onOpenChange, patient }: EditPatientMod
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edit Patient Details</DialogTitle>
+          <DialogTitle>Edit patient details</DialogTitle>
           <DialogDescription>
-            Update demographic, contact, and insurance details for this patient.
+            {patient?.first_name} {patient?.last_name}, MRN{' '}
+            <span className="identifier">{patient?.mrn}</span>
           </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="first_name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>First Name</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="last_name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Last Name</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+          <form onSubmit={form.handleSubmit(onSubmit)}>
+            <fieldset disabled={!canEditDemographics} className="min-w-0 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField control={form.control} name="first_name" label="First name" required>
+                  {(field, controlProps) => (
+                    <Input autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="last_name" label="Last name" required>
+                  {(field, controlProps) => (
+                    <Input autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="phone" label="Phone">
+                  {(field, controlProps) => (
+                    <PhoneInput {...field} {...controlProps} autoComplete="off" />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="email" label="Email">
+                  {(field, controlProps) => (
+                    <Input type="email" autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+              </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Phone</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input type="email" {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+              <FormField control={form.control} name="address" label="Address">
+                {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+              </FormField>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <FormField control={form.control} name="city" label="City">
+                  {(field, controlProps) => (
+                    <Input autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="state" label="State">
+                  {(field, controlProps) => (
+                    <Input autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="zip" label="PIN code">
+                  {(field, controlProps) => (
+                    <Input inputMode="numeric" autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+              </div>
 
-            <FormField
-              control={form.control}
-              name="address"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Address</FormLabel>
-                  <FormControl>
-                    <Input {...field} disabled={!canEditDemographics} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField control={form.control} name="insurance_provider" label="Insurer">
+                  {(field, controlProps) => (
+                    <Input autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+                <FormField
+                  control={form.control}
+                  name="insurance_policy_number"
+                  label="Policy number"
+                >
+                  {(field, controlProps) => (
+                    <Input className="identifier" autoComplete="off" {...field} {...controlProps} />
+                  )}
+                </FormField>
+              </div>
 
-            <div className="grid grid-cols-3 gap-4">
-              <FormField
-                control={form.control}
-                name="city"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>City</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="state"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>State</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="zip"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>ZIP</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+              <FormField control={form.control} name="notes" label="Notes">
+                {(field, controlProps) => <Textarea rows={3} {...field} {...controlProps} />}
+              </FormField>
+            </fieldset>
 
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="insurance_provider"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Insurance Provider</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="insurance_policy_number"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Number</FormLabel>
-                    <FormControl>
-                      <Input {...field} disabled={!canEditDemographics} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Notes</FormLabel>
-                  <FormControl>
-                    <Textarea rows={3} {...field} disabled={!canEditDemographics} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="flex justify-end gap-2 pt-2">
+            <DialogFooter className="mt-6">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={!canEditDemographics || updatePatient.isPending}>
-                {updatePatient.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Save Changes
+              <Button
+                type="submit"
+                loading={updatePatient.isPending}
+                disabled={!canEditDemographics || updatePatient.isPending}
+              >
+                Save changes
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>

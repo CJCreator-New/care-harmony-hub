@@ -17,7 +17,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-9 items-center justify-between gap-2 touch:h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground transition-[border-color,box-shadow] duration-press placeholder:text-muted-foreground hover:border-foreground/60 focus-visible:border-ring focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 read-only:bg-muted aria-[invalid=true]:border-destructive aria-[invalid=true]:bg-destructive-subtle data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1 [&>span]:text-left',
+      'flex h-9 items-center justify-between gap-2 touch:h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground transition-[border-color,box-shadow] duration-press placeholder:text-muted-foreground hover:border-foreground/60 focus-visible:border-ring focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:bg-destructive-subtle data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1 [&>span]:text-left',
       className
     )}
     {...props}
@@ -109,7 +109,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm outline-none transition-colors duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground w-full pl-8 pr-3',
+      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm transition-colors focus-visible:-outline-offset-2 duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground w-full pl-8 pr-3',
       className
     )}
     {...props}

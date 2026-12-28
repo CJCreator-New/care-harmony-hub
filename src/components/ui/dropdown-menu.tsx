@@ -25,7 +25,7 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm outline-none transition-colors duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground px-2 data-[state=open]:bg-accent',
+      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm transition-colors focus-visible:-outline-offset-2 duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground px-2 data-[state=open]:bg-accent',
       inset && 'pl-8',
       className
     )}
@@ -79,7 +79,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm outline-none transition-colors duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground px-2 [&_svg]:size-4 [&_svg]:shrink-0',
+      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm transition-colors focus-visible:-outline-offset-2 duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground px-2 [&_svg]:size-4 [&_svg]:shrink-0',
       inset && 'pl-8',
       className
     )}
@@ -95,7 +95,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm outline-none transition-colors duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground pl-8 pr-2',
+      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm transition-colors focus-visible:-outline-offset-2 duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground pl-8 pr-2',
       className
     )}
     checked={checked}
@@ -118,7 +118,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm outline-none transition-colors duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground pl-8 pr-2',
+      'relative flex cursor-default select-none items-center gap-2 rounded-lg py-2 text-sm transition-colors focus-visible:-outline-offset-2 duration-press data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus:bg-accent focus:text-accent-foreground pl-8 pr-2',
       className
     )}
     {...props}

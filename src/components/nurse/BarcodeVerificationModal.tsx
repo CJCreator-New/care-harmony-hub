@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -10,8 +10,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { QrCode, Scan, CheckCircle2, AlertTriangle, UserCheck, ShieldCheck } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { CircleCheck, OctagonAlert } from 'lucide-react';
+import { format, isValid, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 
 export interface BarcodeVerificationModalProps {
@@ -48,16 +49,18 @@ export function BarcodeVerificationModal({
       scannedInput.trim().toLowerCase() === patient.id.toLowerCase());
 
   const isMismatch = hasScanned && !isMatched;
+  // `parseISO` keeps a date-only value on its own day in every time zone.
+  const dateOfBirth = patient.date_of_birth ? parseISO(patient.date_of_birth) : null;
 
   const handleSimulateScan = () => {
     setScannedInput(expectedBarcode);
     setHasScanned(true);
-    toast.success('Patient wristband barcode scanned successfully.');
+    toast.success('Patient wristband barcode scanned');
   };
 
   const handleManualVerify = () => {
     if (!scannedInput.trim()) {
-      toast.error('Please scan or enter the patient wristband barcode.');
+      toast.error('Scan or enter the patient wristband barcode.');
       return;
     }
     setHasScanned(true);
@@ -73,116 +76,106 @@ export function BarcodeVerificationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary">
-            <Scan className="h-5 w-5 text-info" />
-            <span>BCMA: Patient Wristband Barcode Scan</span>
-          </DialogTitle>
+          <DialogTitle>Scan the patient's wristband</DialogTitle>
           <DialogDescription>
-            Scan patient identification wristband to establish 2-identifier positive patient
-            verification prior to medication access.
+            Confirms the right patient with two identifiers before you open the medication.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Target Patient Card */}
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1 text-xs">
-            <div className="flex justify-between items-center">
-              <strong className="text-foreground text-sm">
-                {patient.first_name} {patient.last_name}
-              </strong>
-              <Badge variant="outline" className="font-mono">
-                MRN: {patient.mrn || 'N/A'}
-              </Badge>
+        <dl className="rounded-xl bg-muted p-4">
+          <dt className="sr-only">Patient</dt>
+          <dd className="break-words text-xl font-semibold">
+            {patient.first_name} {patient.last_name}
+          </dd>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">MRN</dt>
+              <dd className="identifier">{patient.mrn || 'N/A'}</dd>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-muted-foreground pt-1">
-              <div>DOB: {patient.date_of_birth || 'N/A'}</div>
-              <div>Gender: {patient.gender || 'N/A'}</div>
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">Date of birth</dt>
+              <dd>
+                {dateOfBirth && isValid(dateOfBirth) ? format(dateOfBirth, 'd MMM yyyy') : 'N/A'}
+              </dd>
+            </div>
+            <div className="flex gap-1.5">
+              <dt className="text-muted-foreground">Gender</dt>
+              <dd className="capitalize">{patient.gender || 'N/A'}</dd>
             </div>
           </div>
+        </dl>
 
-          {/* Barcode Input */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="barcode-input"
-              className="text-xs font-semibold flex items-center justify-between"
+        <div className="space-y-2">
+          <Label htmlFor="barcode-input">Wristband barcode or MRN *</Label>
+          <div className="flex gap-2">
+            {/* Focused on touch screens too: a scanner types into the focused field. */}
+            <Input
+              id="barcode-input"
+              data-autofocus="true"
+              value={scannedInput}
+              onChange={(e) => {
+                setScannedInput(e.target.value);
+                setHasScanned(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  handleManualVerify();
+                }
+              }}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-invalid={isMismatch || undefined}
+              className="identifier h-12 text-base touch:h-12"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleManualVerify}
+              className="h-12 touch:h-12"
             >
-              <span className="flex items-center gap-1.5">
-                <QrCode className="h-3.5 w-3.5 text-primary" />
-                Scan or Enter Wristband Barcode *
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleSimulateScan}
-                className="h-6 text-xs text-primary hover:text-primary underline px-1"
-              >
-                Simulate Scanner Scan
-              </Button>
-            </Label>
-            <div className="flex gap-2">
-              <Input
-                id="barcode-input"
-                placeholder="Scan barcode or type MRN..."
-                value={scannedInput}
-                onChange={(e) => {
-                  setScannedInput(e.target.value);
-                  setHasScanned(false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleManualVerify();
-                  }
-                }}
-                className="h-9 text-xs font-mono"
-              />
-              <Button type="button" size="sm" onClick={handleManualVerify} className="h-9 text-xs">
-                Scan
-              </Button>
-            </div>
+              Check
+            </Button>
           </div>
-
-          {/* Scan Results */}
-          {hasScanned && isMatched && (
-            <div className="rounded-lg border border-success bg-success/10 p-3 flex items-start gap-2.5 text-xs text-success ">
-              <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <strong className="block font-bold">
-                  POSITIVE PATIENT IDENTIFICATION CONFIRMED
-                </strong>
-                <p>Wristband barcode matches patient chart record. Right patient verified.</p>
-              </div>
-            </div>
-          )}
-
-          {hasScanned && isMismatch && (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 flex items-start gap-2.5 text-xs text-destructive">
-              <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <strong className="block font-bold">BARCODE MISMATCH — WRONG PATIENT ALERT</strong>
-                <p>
-                  Scanned code does NOT match the active chart. Do not administer medication to this
-                  patient!
-                </p>
-              </div>
-            </div>
-          )}
+          <Button
+            type="button"
+            variant="link"
+            onClick={handleSimulateScan}
+            className="h-auto px-0 py-1"
+          >
+            Simulate scanner scan
+          </Button>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        {isMatched && (
+          <Alert variant="success">
+            <CircleCheck />
+            <AlertTitle>POSITIVE PATIENT IDENTIFICATION CONFIRMED</AlertTitle>
+            <AlertDescription>
+              Wristband barcode matches patient chart record. Right patient verified.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {isMismatch && (
+          <Alert variant="destructive" className="border-2 border-destructive text-base">
+            <OctagonAlert />
+            <AlertTitle className="text-base">BARCODE MISMATCH — WRONG PATIENT ALERT</AlertTitle>
+            <AlertDescription className="text-base">
+              Scanned code does NOT match the active chart. Do not administer medication to this
+              patient!
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            className="bg-info hover:bg-info/90 text-info-foreground"
-            onClick={handleConfirm}
-            disabled={!isMatched}
-          >
-            <UserCheck className="h-4 w-4" />
-            Proceed to 5 Rights Checklist
+          <Button type="button" onClick={handleConfirm} disabled={!isMatched}>
+            Continue to the 5 Rights
           </Button>
         </DialogFooter>
       </DialogContent>

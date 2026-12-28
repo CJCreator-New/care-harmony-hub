@@ -1,32 +1,36 @@
 import { useState } from 'react';
-import { useHospitalRefillRequests, useUpdateRefillRequest } from '@/hooks/useRefillRequests';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { RefreshCw, CheckCircle2, XCircle } from 'lucide-react';
-import { EmptyState } from '@/components/ui/empty-state';
 import { format, parseISO } from 'date-fns';
+import { RefreshCw } from 'lucide-react';
+
+import { DataError } from '@/components/common/DataStatus';
+import { PrescriptionItemLines } from '@/components/pharmacy/PrescriptionSummary';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { SkeletonList } from '@/components/ui/skeleton';
+import { useHospitalRefillRequests, useUpdateRefillRequest } from '@/hooks/useRefillRequests';
+
+type RefillView = 'pending' | 'processed';
+
+const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
+  pending: { label: 'Pending', variant: 'warning' },
+  approved: { label: 'Approved', variant: 'info' },
+  denied: { label: 'Denied', variant: 'destructive' },
+  fulfilled: { label: 'Fulfilled', variant: 'success' },
+};
 
 export function RefillRequests() {
-  const [refillTab, setRefillTab] = useState<'pending' | 'processed'>('pending');
-  const { data: pendingRefills = [], isLoading } = useHospitalRefillRequests(
-    refillTab === 'pending' ? 'pending' : undefined
-  );
+  const [view, setView] = useState<RefillView>('pending');
+  const {
+    data: requests = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useHospitalRefillRequests(view === 'pending' ? 'pending' : undefined);
   const updateRefillMutation = useUpdateRefillRequest();
 
-  const refillsToShow =
-    refillTab === 'pending'
-      ? pendingRefills.filter((r) => r.status === 'pending')
-      : pendingRefills.filter((r) => r.status !== 'pending');
+  const shown = requests.filter((r) => (r.status === 'pending') === (view === 'pending'));
 
   const handleRefillAction = async (
     requestId: string,
@@ -35,160 +39,99 @@ export function RefillRequests() {
     await updateRefillMutation.mutateAsync({ id: requestId, status: action });
   };
 
-  const getRefillStatusBadge = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return (
-          <Badge variant="secondary" className="bg-warning-subtle text-warning font-normal">
-            Pending
-          </Badge>
-        );
-      case 'approved':
-        return (
-          <Badge className="bg-info-subtle text-info border-info-border font-normal">
-            Approved
-          </Badge>
-        );
-      case 'denied':
-        return (
-          <Badge variant="destructive" className="font-normal">
-            Denied
-          </Badge>
-        );
-      case 'fulfilled':
-        return (
-          <Badge
-            variant="default"
-            className="bg-success-subtle text-success border-success-border font-normal"
-          >
-            Fulfilled
-          </Badge>
-        );
-      default:
-        return (
-          <Badge variant="secondary" className="font-normal">
-            {status}
-          </Badge>
-        );
-    }
-  };
-
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex justify-between items-center">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <RefreshCw className="h-5 w-5" />
-              Refill Requests
-            </CardTitle>
-            <CardDescription>Manage patient-requested medication refills</CardDescription>
-          </div>
-          <Tabs value={refillTab} onValueChange={(v) => setRefillTab(v as 'pending' | 'processed')}>
-            <TabsList>
-              <TabsTrigger value="pending">Pending</TabsTrigger>
-              <TabsTrigger value="processed">Processed</TabsTrigger>
-            </TabsList>
-          </Tabs>
+    <section aria-label="Refill requests" className="space-y-4">
+      <SegmentedControl<RefillView>
+        label="Refill requests to show"
+        value={view}
+        onValueChange={setView}
+        options={[
+          { value: 'pending', label: 'Pending' },
+          { value: 'processed', label: 'Processed' },
+        ]}
+      />
+
+      {isError ? (
+        <DataError resource="refill requests" onRetry={() => refetch()} />
+      ) : isLoading ? (
+        <div role="status" aria-label="Loading refill requests">
+          <SkeletonList items={5} />
         </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="text-center py-12">Loading refill requests...</div>
-        ) : refillsToShow.length === 0 ? (
+      ) : shown.length === 0 ? (
+        <div className="surface">
           <EmptyState
             icon={RefreshCw}
-            title={`No ${refillTab} refill requests`}
-            description="Refill requests from patients will appear here"
+            title={`No ${view} refill requests`}
+            description={
+              view === 'pending'
+                ? 'Requests from patients show here.'
+                : 'Requests show here after you approve or deny them.'
+            }
           />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Patient</TableHead>
-                <TableHead>Medications</TableHead>
-                <TableHead>Reason</TableHead>
-                <TableHead>Requested</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {refillsToShow.map((request, idx) => (
-                <TableRow key={`refill-${idx}`}>
-                  <TableCell>
-                    <div>
-                      <p className="font-medium">
-                        {(request as any).patient?.first_name} {(request as any).patient?.last_name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {(request as any).patient?.mrn}
-                      </p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="space-y-1">
-                      {(((request as any).prescription as any)?.prescription_items || [])
-                        .slice(0, 2)
-                        .map((item: any, idx: number) => (
-                          <p key={`item-${idx}`} className="text-xs">
-                            • {item.medication_name} ({item.dosage})
-                          </p>
-                        ))}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <p className="text-sm max-w-[200px] truncate">
-                      {request.reason || 'No reason provided'}
-                    </p>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {format(parseISO(request.requested_at), 'MMM d, yyyy')}
-                  </TableCell>
-                  <TableCell>{getRefillStatusBadge(request.status)}</TableCell>
-                  <TableCell className="text-right">
-                    {request.status === 'pending' && (
-                      <div className="flex gap-2 justify-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 border-success-border text-success hover:bg-success-subtle"
-                          onClick={() => handleRefillAction(request.id, 'approved')}
-                          disabled={updateRefillMutation.isPending}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Approve
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 border-destructive-border text-destructive hover:bg-destructive-subtle"
-                          onClick={() => handleRefillAction(request.id, 'denied')}
-                          disabled={updateRefillMutation.isPending}
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          Deny
-                        </Button>
-                      </div>
-                    )}
-                    {request.status === 'approved' && (
+        </div>
+      ) : (
+        <ul className="surface divide-y text-sm">
+          {shown.map((request: any) => {
+            const patient = `${request.patient?.first_name ?? ''} ${request.patient?.last_name ?? ''}`;
+            const status = STATUS[request.status] ?? {
+              label: request.status,
+              variant: 'secondary' as const,
+            };
+            const forPatient = <span className="sr-only"> refill for {patient}</span>;
+            return (
+              <li key={request.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 p-4">
+                <div className="min-w-0 flex-1 basis-44">
+                  <p className="break-words font-medium">{patient}</p>
+                  <p className="identifier text-muted-foreground">{request.patient?.mrn}</p>
+                </div>
+                <div className="min-w-0 flex-1 basis-56">
+                  <PrescriptionItemLines items={request.prescription?.prescription_items} />
+                </div>
+                <div className="min-w-0 flex-1 basis-44">
+                  <p className="break-words">{request.reason || 'No reason given'}</p>
+                  <p className="text-muted-foreground">
+                    Asked {format(parseISO(request.requested_at), 'd MMM yyyy')}
+                  </p>
+                </div>
+                <Badge variant={status.variant}>{status.label}</Badge>
+                <div className="flex w-full flex-wrap gap-2 sm:w-44 sm:justify-end">
+                  {request.status === 'pending' && (
+                    <>
                       <Button
+                        variant="outline"
                         size="sm"
-                        className="h-8"
-                        onClick={() => handleRefillAction(request.id, 'fulfilled')}
+                        onClick={() => handleRefillAction(request.id, 'denied')}
                         disabled={updateRefillMutation.isPending}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Mark Fulfilled
+                        Deny
+                        {forPatient}
                       </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+                      <Button
+                        size="sm"
+                        onClick={() => handleRefillAction(request.id, 'approved')}
+                        disabled={updateRefillMutation.isPending}
+                      >
+                        Approve
+                        {forPatient}
+                      </Button>
+                    </>
+                  )}
+                  {request.status === 'approved' && (
+                    <Button
+                      size="sm"
+                      onClick={() => handleRefillAction(request.id, 'fulfilled')}
+                      disabled={updateRefillMutation.isPending}
+                    >
+                      Mark fulfilled
+                      {forPatient}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

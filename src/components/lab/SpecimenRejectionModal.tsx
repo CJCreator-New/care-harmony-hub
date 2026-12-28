@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
@@ -19,7 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { AlertTriangle, XCircle, RefreshCw, FileWarning, Loader2 } from 'lucide-react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { LabOrderSummary } from './LabOrderSummary';
 import { toast } from 'sonner';
 
 export interface SpecimenRejectionModalProps {
@@ -93,11 +93,11 @@ export function SpecimenRejectionModal({
 
   const handleSubmit = async () => {
     if (!reasonCode) {
-      toast.error('Please select a specimen rejection reason.');
+      toast.error('Select a specimen rejection reason.');
       return;
     }
     if (reasonCode === 'other' && clinicalNotes.trim().length < 5) {
-      toast.error('Please provide specific rejection notes for this non-standard rejection.');
+      toast.error('Provide specific rejection notes for this non-standard rejection.');
       return;
     }
 
@@ -113,47 +113,37 @@ export function SpecimenRejectionModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-destructive">
-            <XCircle className="h-5 w-5 text-destructive" />
-            <span>Reject Specimen & Request Redraw</span>
-          </DialogTitle>
+          <DialogTitle>Reject sample</DialogTitle>
           <DialogDescription>
-            Document pre-analytical rejection rationale and automatically dispatch a priority redraw
-            task to nursing and phlebotomy.
+            The reason is saved with the order. A redraw order can be sent to nursing and phlebotomy
+            at the same time.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Order Details */}
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1 text-xs">
-            <div className="flex justify-between items-center">
-              <strong className="text-foreground text-sm">{order.test_name}</strong>
-              <Badge variant="destructive" className="uppercase font-semibold">
-                Accession: {order.results?.accession?.barcode || order.id.slice(0, 8)}
-              </Badge>
-            </div>
-            <div className="text-muted-foreground">
-              Patient:{' '}
-              <strong>
-                {order.patient
-                  ? `${order.patient.first_name} ${order.patient.last_name}`
-                  : order.patient_id}
-              </strong>
-            </div>
-          </div>
+        <div className="space-y-4">
+          <LabOrderSummary order={order}>
+            <p className="text-muted-foreground">
+              Accession{' '}
+              <span className="identifier break-all">
+                {order.results?.accession?.barcode || order.id.slice(0, 8)}
+              </span>
+            </p>
+          </LabOrderSummary>
 
-          {/* Reason Selection */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Rejection Reason *</Label>
+          <div className="space-y-2">
+            <Label htmlFor="rejection-reason">Rejection reason *</Label>
             <Select value={reasonCode} onValueChange={setReasonCode}>
-              <SelectTrigger className="text-xs">
+              <SelectTrigger
+                id="rejection-reason"
+                className="h-auto min-h-9 py-1.5 touch:h-auto touch:min-h-11 [&>span]:line-clamp-none"
+              >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-w-[calc(100vw-3rem)]">
                 {REJECTION_REASONS.map((r) => (
-                  <SelectItem key={r.code} value={r.code} className="text-xs">
+                  <SelectItem key={r.code} value={r.code}>
                     {r.label}
                   </SelectItem>
                 ))}
@@ -161,72 +151,57 @@ export function SpecimenRejectionModal({
             </Select>
           </div>
 
-          {/* Notes */}
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="rejection-notes"
-              className="text-xs font-semibold flex items-center gap-1.5"
-            >
-              <FileWarning className="h-3.5 w-3.5 text-muted-foreground" />
-              Pre-Analytical Observations & Phlebotomy Guidance
+          <div className="space-y-2">
+            <Label htmlFor="rejection-notes">
+              Observations and guidance for phlebotomy{reasonCode === 'other' && ' *'}
             </Label>
             <Textarea
               id="rejection-notes"
               value={clinicalNotes}
               onChange={(e) => setClinicalNotes(e.target.value)}
-              placeholder="e.g. Visual index 3+ hemolysis observed post-centrifugation. Please recollect from right arm without prolonged tourniquet."
+              aria-required={reasonCode === 'other'}
+              placeholder="Visual index 3+ hemolysis after centrifugation. Recollect from right arm without prolonged tourniquet."
               rows={3}
-              className="text-xs"
             />
           </div>
 
-          {/* Automated Redraw Dispatch Option */}
-          <div className="rounded-lg border p-3 bg-warning/10 border-warning space-y-3">
-            <div className="flex items-start space-x-2">
+          <div className="space-y-3 border-t pt-4">
+            <div className="flex items-start gap-3">
               <Checkbox
                 id="dispatch-redraw"
                 checked={dispatchRedraw}
                 onCheckedChange={(c) => setDispatchRedraw(Boolean(c))}
+                aria-describedby="dispatch-redraw-hint"
                 className="mt-0.5"
               />
-              <div className="space-y-0.5">
-                <label
-                  htmlFor="dispatch-redraw"
-                  className="text-xs font-bold text-foreground cursor-pointer flex items-center gap-1.5"
-                >
-                  <RefreshCw className="h-3.5 w-3.5 text-warning" />
-                  Auto-Dispatch Priority Redraw Order
-                </label>
-                <p className="text-xs text-muted-foreground">
-                  Creates an immediate replacement collection order and broadcasts an urgent redraw
+              <div>
+                <Label htmlFor="dispatch-redraw">Send a redraw order</Label>
+                <p id="dispatch-redraw-hint" className="text-sm text-muted-foreground">
+                  Creates an immediate replacement collection order and sends an urgent redraw
                   notification to the nursing unit.
                 </p>
               </div>
             </div>
 
             {dispatchRedraw && (
-              <div className="flex items-center gap-2 pt-1 border-t border-warning text-xs">
-                <span className="font-medium text-muted-foreground">Redraw Priority:</span>
-                <div className="flex gap-1.5">
-                  {(['urgent', 'high', 'normal'] as const).map((p) => (
-                    <Button
-                      key={p}
-                      type="button"
-                      size="sm"
-                      variant={redrawPriority === p ? 'default' : 'outline'}
-                      onClick={() => setRedrawPriority(p)}
-                      className="h-6 text-xs uppercase py-0 px-2"
-                    >
-                      {p}
-                    </Button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center gap-3 pl-7">
+                <span className="text-sm font-medium">Redraw priority</span>
+                <SegmentedControl
+                  label="Redraw priority"
+                  value={redrawPriority}
+                  onValueChange={setRedrawPriority}
+                  options={[
+                    { value: 'urgent', label: 'Urgent' },
+                    { value: 'high', label: 'High' },
+                    { value: 'normal', label: 'Normal' },
+                  ]}
+                />
               </div>
             )}
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -235,18 +210,8 @@ export function SpecimenRejectionModal({
           >
             Cancel
           </Button>
-          <Button type="button" variant="destructive" onClick={handleSubmit} disabled={isLoading}>
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Processing...
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="h-4 w-4" />
-                Reject Specimen
-              </>
-            )}
+          <Button type="button" variant="destructive" onClick={handleSubmit} loading={isLoading}>
+            Reject sample
           </Button>
         </DialogFooter>
       </DialogContent>

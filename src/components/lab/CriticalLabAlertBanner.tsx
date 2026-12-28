@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { OctagonAlert, PhoneCall } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { AlertOctagon, PhoneCall, ShieldAlert, Clock } from 'lucide-react';
-import { LabOrder } from '@/hooks/useLabOrders';
+import { cn } from '@/lib/utils';
 
 export interface CriticalLabAlertBannerProps {
   criticalOrders: readonly any[];
@@ -52,93 +52,60 @@ export function CriticalLabAlertBanner({
   const remainingMs = SLA_DURATION_MS - elapsedMs;
 
   const isBreached = remainingMs <= 0;
-  const isUrgentWarning = remainingMs > 0 && remainingMs < 5 * 60 * 1000;
-
-  const formatTimer = () => {
-    if (isBreached) {
-      const overdueMinutes = Math.floor(Math.abs(remainingMs) / 60000);
-      const overdueSeconds = Math.floor((Math.abs(remainingMs) % 60000) / 1000);
-      return `BREACHED (+${overdueMinutes}m ${overdueSeconds}s overdue)`;
-    }
-    const mins = Math.floor(remainingMs / 60000);
-    const secs = Math.floor((remainingMs % 60000) / 1000);
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} remaining`;
-  };
-
-  const patientDisplayName = urgentOrder.patient
-    ? `${urgentOrder.patient.first_name} ${urgentOrder.patient.last_name}`
-    : urgentOrder.patient_id;
+  const minutes = Math.floor(Math.abs(remainingMs) / 60000);
+  const seconds = String(Math.floor((Math.abs(remainingMs) % 60000) / 1000)).padStart(2, '0');
+  const others = unacknowledgedCritical.length - 1;
+  const { patient } = urgentOrder;
+  const summary = urgentOrder.results?.criticalSummary || urgentOrder.result_notes;
 
   return (
-    <div
+    <section
       role="alert"
       aria-label="Unacknowledged critical lab value"
-      className={`rounded-lg border-2 p-4 transition-all duration-300 shadow-md motion-reduce:animate-none ${
-        isBreached
-          ? 'border-destructive bg-destructive/20  text-destructive  animate-pulse'
-          : isUrgentWarning
-            ? 'border-warning bg-warning/10 text-warning '
-            : 'border-destructive bg-destructive/10 text-destructive'
-      }`}
+      className={cn(
+        'flex flex-col gap-x-6 gap-y-3 rounded-xl border border-critical px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between',
+        isBreached ? 'bg-critical text-critical-foreground' : 'bg-destructive-subtle'
+      )}
     >
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div
-            className="p-2 rounded-full bg-destructive text-destructive-foreground mt-0.5 sm:mt-0 flex-shrink-0 animate-bounce motion-reduce:animate-none"
-            aria-hidden="true"
-          >
-            <AlertOctagon className="h-5 w-5" />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-sm tracking-wide uppercase flex items-center gap-1.5">
-                <ShieldAlert className="h-4 w-4" />
-                Active Panic Lab Value Escalation
-              </span>
-              <Badge
-                variant={isBreached ? 'destructive' : 'outline'}
-                className={`font-mono text-xs font-bold ${
-                  isBreached ? 'bg-destructive text-destructive-foreground' : 'border-current'
-                }`}
-              >
-                <Clock className="h-3 w-3" />
-                15m SLA: {formatTimer()}
-              </Badge>
-              {unacknowledgedCritical.length > 1 && (
-                <Badge variant="secondary" className="text-xs">
-                  +{unacknowledgedCritical.length - 1} more pending
-                </Badge>
-              )}
-            </div>
-
-            <p className="text-xs font-medium">
-              Patient: <strong>{patientDisplayName}</strong> | Test:{' '}
-              <strong>{urgentOrder.test_name}</strong>
-              {urgentOrder.results?.criticalSummary ? (
-                <span className="ml-1 text-destructive font-semibold">
-                  ({urgentOrder.results.criticalSummary})
-                </span>
-              ) : null}
+      <div className="flex min-w-0 items-start gap-3">
+        <OctagonAlert
+          className={cn('mt-0.5 size-5 shrink-0', !isBreached && 'text-destructive')}
+          aria-hidden="true"
+        />
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+            <span>Critical result: {urgentOrder.test_name}</span>
+            <span>
+              {patient ? `${patient.first_name} ${patient.last_name}` : urgentOrder.patient_id}
+            </span>
+            {patient?.mrn && <span className="identifier font-normal">{patient.mrn}</span>}
+          </p>
+          {summary && <p className="font-medium">{summary}</p>}
+          <p>
+            {/* The clock ticks every second. Without this the alert would be read out each time. */}
+            <strong role="timer" aria-live="off" className="font-semibold tabular-nums">
+              {isBreached
+                ? `Read-back overdue by ${minutes} min ${seconds} s (15 min limit).`
+                : `Read-back due in ${minutes} min ${seconds} s (15 min limit).`}
+            </strong>{' '}
+            CLIA / CAP closed-loop protocol requires direct verbal communication with read-back
+            verification to the attending caregiver.
+          </p>
+          {others > 0 && (
+            <p className="font-medium">
+              {others} more critical {others === 1 ? 'result' : 'results'} without a read-back.
             </p>
-            <p className="text-xs opacity-90">
-              CLIA / CAP closed-loop protocol requires direct verbal communication with read-back
-              verification to the attending caregiver.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto self-end sm:self-center">
-          <Button
-            size="sm"
-            className="w-full sm:w-auto bg-destructive hover:bg-destructive/90 text-destructive-foreground font-semibold shadow"
-            onClick={() => onAcknowledgeClick(urgentOrder)}
-          >
-            <PhoneCall className="h-3.5 w-3.5" />
-            Record Clinician Read-Back
-          </Button>
+          )}
         </div>
       </div>
-    </div>
+      <Button
+        variant={isBreached ? 'outline' : 'destructive'}
+        className="shrink-0"
+        onClick={() => onAcknowledgeClick(urgentOrder)}
+      >
+        <PhoneCall aria-hidden="true" />
+        Record read-back
+      </Button>
+    </section>
   );
 }

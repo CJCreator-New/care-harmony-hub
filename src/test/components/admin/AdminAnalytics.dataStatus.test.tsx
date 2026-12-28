@@ -62,7 +62,11 @@ function setQueries({
     isError: statsError,
     refetch: refetchStats,
   } as unknown as ReturnType<typeof useAdminStats>);
-  mockedStaff.mockReturnValue({ data: [], isLoading: false, isError: false } as unknown as ReturnType<typeof useStaffOverview>);
+  mockedStaff.mockReturnValue({
+    data: [],
+    isLoading: false,
+    isError: false,
+  } as unknown as ReturnType<typeof useStaffOverview>);
   mockedDept.mockReturnValue({
     data: deptError ? undefined : [],
     isLoading: false,
@@ -77,10 +81,10 @@ function setQueries({
   } as unknown as ReturnType<typeof useWeeklyAppointmentTrend>);
 }
 
-/** The value <p> sits next to the metric title inside the same card. */
+/** The value sits next to the metric title inside the same Stat. */
 function statValue(title: string) {
   const label = screen.getByText(title);
-  const value = label.parentElement?.querySelector('p.text-3xl, p.text-2xl');
+  const value = label.closest('div')?.querySelector('[data-numeric]');
   if (!value) throw new Error(`no value for ${title}`);
   return value as HTMLElement;
 }

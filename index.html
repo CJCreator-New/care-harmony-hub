@@ -17,21 +17,31 @@
       content="hospital management, healthcare, patient management, appointments, prescriptions, medical records"
     />
 
+    <!-- Text, the rupee sign and identifiers. Early, so no line re-wraps when a font arrives. -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2"
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2"
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2"
+    />
+
     <!-- Set the theme before first paint. ThemeContext keeps it in step afterwards. -->
-    <script>
-      (function () {
-        var theme = null;
-        try {
-          theme = localStorage.getItem('caresync-theme');
-        } catch (error) {
-          /* storage blocked: follow the device */
-        }
-        var dark =
-          theme === 'dark' ||
-          (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.add(dark ? 'dark' : 'light');
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <style>
       html {
         background: #f4f7f9;

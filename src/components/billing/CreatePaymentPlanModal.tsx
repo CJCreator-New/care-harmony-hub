@@ -28,13 +28,22 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Calendar, DollarSign, Calculator, Loader2 } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { MoneyLines } from '@/components/billing/MoneySummary';
+import { PatientCombobox } from '@/components/patients/PatientCombobox';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { usePatients } from '@/lib/hooks/patients';
 import { useInvoices, Invoice } from '@/hooks/useBilling';
 import { usePaymentPlans } from '@/hooks/usePaymentPlans';
-import { formatCurrency } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import { addWeeks, addMonths, format } from 'date-fns';
 import { toast } from 'sonner';
+
+const FREQUENCIES = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'bi_weekly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Monthly' },
+] as const;
 
 interface CreatePaymentPlanModalProps {
   open: boolean;
@@ -47,9 +56,8 @@ export function CreatePaymentPlanModal({
   onOpenChange,
   preselectedInvoice,
 }: CreatePaymentPlanModalProps) {
-  const { data: patientsData } = usePatients();
-  const patientsList = patientsData?.patients || [];
-  const { data: invoices } = useInvoices();
+  const patients = usePatients();
+  const { data: invoices, isError: invoicesError, refetch: refetchInvoices } = useInvoices();
   const { createPaymentPlan } = usePaymentPlans();
 
   const [patientId, setPatientId] = useState<string>('');
@@ -99,11 +107,11 @@ export function CreatePaymentPlanModal({
     e.preventDefault();
 
     if (!patientId) {
-      toast.error('Please select a patient.');
+      toast.error('Choose a patient.');
       return;
     }
     if (parsedTotal <= 0) {
-      toast.error('Total plan amount must be greater than ₹0.');
+      toast.error('Enter a total above ₹0.');
       return;
     }
     if (installmentsCount <= 0) {
@@ -134,175 +142,154 @@ export function CreatePaymentPlanModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-primary" />
-            Set Up Patient Payment Plan
-          </DialogTitle>
-          <DialogDescription>
-            Arrange structured financial installments for high-value balances with transparent
-            scheduling.
-          </DialogDescription>
+          <DialogTitle>Set up a payment plan</DialogTitle>
+          <DialogDescription>Split what a patient owes into installments.</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="plan-patient">Patient *</Label>
-            <Select value={patientId} onValueChange={setPatientId} required>
-              <SelectTrigger id="plan-patient">
-                <SelectValue placeholder="Select patient" />
-              </SelectTrigger>
-              <SelectContent className="z-popover">
-                {patientsList.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.first_name} {p.last_name} ({p.mrn})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="plan-patient">Patient</Label>
+            <PatientCombobox
+              id="plan-patient"
+              aria-required
+              patients={patients}
+              value={patientId}
+              onValueChange={setPatientId}
+            />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="plan-invoice">Linked Invoice (Optional)</Label>
-            <Select value={invoiceId} onValueChange={handleInvoiceChange}>
+            <Label htmlFor="plan-invoice">Invoice (optional)</Label>
+            <Select
+              value={invoiceId}
+              onValueChange={handleInvoiceChange}
+              disabled={patientInvoices.length === 0}
+            >
               <SelectTrigger id="plan-invoice">
                 <SelectValue
-                  placeholder={patientInvoices.length > 0 ? 'Select invoice' : 'No invoices found'}
+                  placeholder={
+                    !patientId
+                      ? 'Choose the patient first'
+                      : patientInvoices.length > 0
+                        ? 'Choose an invoice'
+                        : 'No invoices for this patient'
+                  }
                 />
               </SelectTrigger>
-              <SelectContent className="z-popover">
+              <SelectContent>
                 {patientInvoices.map((inv) => (
                   <SelectItem key={inv.id} value={inv.id}>
-                    {inv.invoice_number} — Bal: {formatCurrency(inv.total - inv.paid_amount)}
+                    {inv.invoice_number}, {formatCurrency(inv.total - inv.paid_amount)} due
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {invoicesError && (
+              <DataError resource="invoices" onRetry={() => void refetchInvoices()} />
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="plan-total">Total Plan Value (₹) *</Label>
+              <Label htmlFor="plan-total">Total to pay (₹)</Label>
               <Input
                 id="plan-total"
                 type="number"
+                inputMode="decimal"
                 min="1"
                 step="1"
+                className="tabular-nums"
                 value={totalAmount}
                 onChange={(e) => setTotalAmount(e.target.value)}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="plan-down">Down Payment (₹)</Label>
+              <Label htmlFor="plan-down">Paid up front (₹)</Label>
               <Input
                 id="plan-down"
                 type="number"
+                inputMode="decimal"
                 min="0"
                 step="1"
+                className="tabular-nums"
                 value={downPayment}
                 onChange={(e) => setDownPayment(e.target.value)}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="plan-freq">Frequency</Label>
-              <Select value={frequency} onValueChange={(val: any) => setFrequency(val)}>
-                <SelectTrigger id="plan-freq">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="z-popover">
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="bi_weekly">Bi-Weekly (Every 2 Weeks)</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="plan-count">Number of Installments</Label>
-              <Select
-                value={installmentsCount.toString()}
-                onValueChange={(val) => setInstallmentsCount(parseInt(val, 10))}
-              >
-                <SelectTrigger id="plan-count">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="z-popover">
-                  <SelectItem value="2">2 Installments</SelectItem>
-                  <SelectItem value="3">3 Installments</SelectItem>
-                  <SelectItem value="4">4 Installments</SelectItem>
-                  <SelectItem value="6">6 Installments</SelectItem>
-                  <SelectItem value="12">12 Installments</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="space-y-2">
+            <p className="text-sm font-medium" aria-hidden="true">
+              How often
+            </p>
+            <SegmentedControl
+              label="How often"
+              className="flex-wrap"
+              value={frequency}
+              onValueChange={setFrequency}
+              options={[...FREQUENCIES]}
+            />
           </div>
 
-          {/* Schedule Preview Box */}
+          <div className="space-y-2">
+            <Label htmlFor="plan-count">Number of installments</Label>
+            <Select
+              value={installmentsCount.toString()}
+              onValueChange={(val) => setInstallmentsCount(parseInt(val, 10))}
+            >
+              <SelectTrigger id="plan-count">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {['2', '3', '4', '6', '12'].map((count) => (
+                  <SelectItem key={count} value={count}>
+                    {count} installments
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {parsedTotal > 0 && (
-            <div className="p-3.5 bg-muted/60 border rounded-lg space-y-2 text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-foreground">
-                <Calculator className="h-4 w-4 text-primary" />
-                <span>Installment Schedule Summary</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Down Payment (Initial):</span>
-                  <span className="font-semibold text-foreground">
-                    {formatCurrency(parsedDown)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Financed Balance:</span>
-                  <span className="font-semibold text-foreground">{formatCurrency(remaining)}</span>
-                </div>
-                <div className="flex justify-between text-muted-foreground border-t pt-1">
-                  <span>Installment Amount ({frequency}):</span>
-                  <span className="font-bold text-sm text-primary">
-                    {formatCurrency(installmentAmount)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span>First Payment Due Date:</span>
-                  <span className="font-medium text-foreground">
-                    {format(firstDueDate, 'dd MMM yyyy')}
-                  </span>
-                </div>
-              </div>
+            <div aria-live="polite" className="rounded-xl bg-muted px-4 py-3">
+              <MoneyLines
+                lines={[
+                  { label: 'Paid up front', value: parsedDown },
+                  { label: 'Left to pay in installments', value: remaining },
+                  { label: 'First installment due', value: format(firstDueDate, 'd MMM yyyy') },
+                  {
+                    label: `${installmentsCount} installments of`,
+                    value: installmentAmount,
+                    isTotal: true,
+                  },
+                ]}
+              />
             </div>
           )}
 
           <div className="space-y-2">
-            <Label htmlFor="plan-notes">Notes / Terms</Label>
+            <Label htmlFor="plan-notes">Notes or terms (optional)</Label>
             <Textarea
               id="plan-notes"
-              placeholder="Patient counseling notes, guarantor details, or special terms..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
             />
           </div>
 
-          <DialogFooter className="border-t pt-4">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
+              loading={createPaymentPlan.isPending}
               disabled={createPaymentPlan.isPending || parsedTotal <= 0}
-              className="bg-primary"
             >
-              {createPaymentPlan.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating Plan...
-                </>
-              ) : (
-                'Create Payment Plan'
-              )}
+              Create payment plan
             </Button>
           </DialogFooter>
         </form>

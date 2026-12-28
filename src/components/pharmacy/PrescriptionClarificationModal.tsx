@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { HelpCircle, Send, Loader2, Stethoscope, User, AlertCircle } from 'lucide-react';
+import { PrescriptionItemLines } from '@/components/pharmacy/PrescriptionSummary';
 
 export interface PrescriptionClarificationModalProps {
   open: boolean;
@@ -62,47 +62,32 @@ export function PrescriptionClarificationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary ">
-            <HelpCircle className="h-5 w-5" />
-            Request Prescriber Clarification
-          </DialogTitle>
+          <DialogTitle>Ask the prescriber</DialogTitle>
           <DialogDescription>
-            Hold this prescription in 'Awaiting Clarification' and dispatch an urgent clinical
-            inquiry to the prescribing physician.
+            The prescription is held until it is answered, and Dr.{' '}
+            {prescription.prescriber?.first_name} {prescription.prescriber?.last_name} gets an
+            urgent alert with a link to amend it.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
-          {/* Target Encounter Info */}
-          <div className="rounded-lg border border-primary-border bg-primary-subtle p-3 text-xs space-y-1">
-            <div className="flex items-center justify-between font-medium">
-              <span className="flex items-center gap-1 text-primary ">
-                <User className="h-3.5 w-3.5" />
-                Patient: {prescription.patient?.first_name} {prescription.patient?.last_name}
-              </span>
-              <span className="text-muted-foreground font-mono">
-                MRN: {prescription.patient?.mrn || 'N/A'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Stethoscope className="h-3.5 w-3.5" />
-              <span>
-                Prescriber: Dr. {prescription.prescriber?.first_name}{' '}
-                {prescription.prescriber?.last_name}
-              </span>
-            </div>
+        <div className="space-y-4">
+          <div className="space-y-2 rounded-lg border bg-muted px-4 py-3 text-sm">
+            <p>
+              <span className="font-semibold">
+                {prescription.patient?.first_name} {prescription.patient?.last_name}
+              </span>{' '}
+              <span className="identifier">{prescription.patient?.mrn || 'MRN not recorded'}</span>
+            </p>
+            <PrescriptionItemLines items={prescription.items} />
           </div>
 
-          {/* Category Select */}
           <div className="space-y-2">
-            <Label htmlFor="clarification-category" className="text-xs font-medium">
-              Clinical Inquiry Category *
-            </Label>
+            <Label htmlFor="clarification-category">Question about *</Label>
             <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger id="clarification-category" className="h-9 text-xs">
-                <SelectValue placeholder="Select category..." />
+              <SelectTrigger id="clarification-category">
+                <SelectValue placeholder="Choose a category" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="dosage_adjustment">Dosage / Frequency Optimization</SelectItem>
@@ -124,46 +109,28 @@ export function PrescriptionClarificationModal({
             </Select>
           </div>
 
-          {/* Inquiry Notes */}
           <div className="space-y-2">
-            <Label htmlFor="clarification-notes" className="text-xs font-medium">
-              Pharmacist Inquiry & Recommendation * (Min. 10 chars)
-            </Label>
+            <Label htmlFor="clarification-notes">Question and recommendation *</Label>
             <Textarea
               id="clarification-notes"
               rows={4}
-              placeholder="e.g., Patient eGFR is 32 mL/min; recommended metformin reduction or substitution with linagliptin..."
+              aria-describedby="clarification-notes-hint"
+              placeholder="Patient eGFR is 32 mL/min; recommended metformin reduction or substitution with linagliptin"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="text-xs"
             />
-          </div>
-
-          <div className="rounded-md border border-warning-border bg-warning-subtle p-2 text-xs text-warning flex items-start gap-1.5">
-            <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" />
-            <span>
-              Submitting this inquiry will update the prescription status to{' '}
-              <strong>Awaiting Clarification</strong> and alert Dr.{' '}
-              {prescription.prescriber?.last_name} with an amendment link.
-            </span>
+            <p id="clarification-notes-hint" className="text-xs text-muted-foreground">
+              At least 10 characters.
+            </p>
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
             Cancel
           </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isLoading || !canSubmit}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground"
-          >
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            Send to Prescriber
+          <Button onClick={handleSubmit} disabled={!canSubmit} loading={isLoading}>
+            Send to prescriber
           </Button>
         </DialogFooter>
       </DialogContent>

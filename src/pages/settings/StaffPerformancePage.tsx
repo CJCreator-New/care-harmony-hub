@@ -1,20 +1,13 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { AdminProtectedPage } from '@/components/auth/ProtectedPage';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { DataError, StatValue } from '@/components/common/DataStatus';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useStaffPerformance } from '@/hooks/useStaffPerformance';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { useStaffPerformance, type StaffPerformanceMetrics } from '@/hooks/useStaffPerformance';
 import { format } from 'date-fns';
-import {
-  Users,
-  Calendar,
-  Stethoscope,
-  Clock,
-  Pill,
-  TestTube2,
-  TrendingUp,
-  Award,
-} from 'lucide-react';
+import { Users } from 'lucide-react';
 import {
   Table,
   TableBody,
@@ -22,24 +15,18 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableCard,
+  TableCardList,
 } from '@/components/ui/table';
 import { getRoleLabel } from '@/types/rbac';
-
-const roleColors: Record<string, string> = {
-  doctor: 'bg-info/10 text-info ',
-  nurse: 'bg-success/10 text-success ',
-  receptionist: 'bg-primary/10 text-primary ',
-  pharmacist: 'bg-warning/10 text-warning ',
-  lab_technician: 'bg-info/10 text-info ',
-};
 
 const skeletonRowKeys = ['row-1', 'row-2', 'row-3'];
 
 function StaffPerformancePageContent() {
-  const { data, isLoading } = useStaffPerformance();
+  const { data, isLoading, isError, refetch } = useStaffPerformance();
   const performance = data?.metrics;
   const referenceLabel = data?.referenceDate
-    ? format(new Date(`${data.referenceDate}T12:00:00`), 'MMM d, yyyy')
+    ? format(new Date(`${data.referenceDate}T12:00:00`), 'd MMM yyyy')
     : null;
 
   // Calculate totals
@@ -62,205 +49,151 @@ function StaffPerformancePageContent() {
     }
   );
 
-  // Find top performers
-  const topDoctor = performance
-    ?.filter((s) => s.role === 'doctor')
-    .sort((a, b) => b.consultationsCompletedThisMonth - a.consultationsCompletedThisMonth)[0];
+  const figure = (value: number | undefined) => (
+    <StatValue
+      isLoading={isLoading}
+      isError={isError}
+      value={value ?? 0}
+      resource="staff performance"
+    />
+  );
+  const month = (value: number | undefined) => !isLoading && !isError && `${value ?? 0} this month`;
+
+  const columns = (staff: StaffPerformanceMetrics) => [
+    {
+      label: 'Patients',
+      value: staff.patientsSeenThisMonth,
+      today: staff.patientsSeenToday,
+    },
+    {
+      label: 'Appointments',
+      value: staff.appointmentsCompletedThisMonth,
+      today: staff.appointmentsCompletedToday,
+    },
+    {
+      label: 'Consultations',
+      value: staff.consultationsCompletedThisMonth,
+      today: staff.consultationsCompletedToday,
+    },
+    {
+      label: 'Average time',
+      value:
+        staff.consultationsCompletedThisMonth > 0 ? `${staff.averageConsultationTime} min` : '—',
+    },
+    { label: 'Prescriptions', value: staff.prescriptionsWritten },
+    { label: 'Lab orders', value: staff.labOrdersCreated },
+  ];
+
+  const isOldDay = !isLoading && referenceLabel && !data?.isCurrentDateReference;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Staff Performance</h1>
-          <p className="text-muted-foreground">
-            Track staff metrics including patients seen, appointments completed, and consultation
-            times.
-          </p>
-          {!isLoading && referenceLabel && !data?.isCurrentDateReference && (
-            <p className="text-sm text-muted-foreground">
-              Showing the latest seeded activity from {referenceLabel} because there is no
-              current-day staff activity yet.
-            </p>
-          )}
-        </div>
+        <PageHeader
+          title="Staff performance"
+          description={
+            isOldDay
+              ? `No activity today. The figures are for ${referenceLabel}, the latest day with records.`
+              : 'This month, with today beside it'
+          }
+        />
 
-        {/* Summary Cards */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Patients Seen Today</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <Skeleton className="h-8 w-16" />
-              ) : (
-                <>
-                  <div className="text-2xl font-bold">{totals?.patientsToday || 0}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {totals?.patientsMonth || 0} this month
-                  </p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Appointments Today</CardTitle>
-              <Calendar className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <Skeleton className="h-8 w-16" />
-              ) : (
-                <>
-                  <div className="text-2xl font-bold">{totals?.appointmentsToday || 0}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {totals?.appointmentsMonth || 0} this month
-                  </p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Consultations Today</CardTitle>
-              <Stethoscope className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <Skeleton className="h-8 w-16" />
-              ) : (
-                <>
-                  <div className="text-2xl font-bold">{totals?.consultationsToday || 0}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {totals?.consultationsMonth || 0} this month
-                  </p>
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Top Performer</CardTitle>
-              <Award className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <Skeleton className="h-8 w-24" />
-              ) : topDoctor ? (
-                <>
-                  <div className="text-lg font-bold truncate">{topDoctor.staffName}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {topDoctor.consultationsCompletedThisMonth} consultations
-                  </p>
-                </>
-              ) : (
-                <div className="text-muted-foreground">No data</div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Performance Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5" />
-              Individual Performance
-            </CardTitle>
-            <CardDescription>Detailed metrics for each staff member this month</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-3">
-                {skeletonRowKeys.map((key) => (
-                  <Skeleton key={key} className="h-12 w-full" />
-                ))}
-              </div>
-            ) : performance && performance.length > 0 ? (
-              <Table>
+        {isError ? (
+          <DataError resource="staff performance" onRetry={() => void refetch()} />
+        ) : isLoading ? (
+          <div
+            className="surface space-y-3 p-4"
+            role="status"
+            aria-label="Loading staff performance"
+          >
+            {skeletonRowKeys.map((key) => (
+              <Skeleton key={key} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : !performance?.length ? (
+          <div className="surface">
+            <EmptyState icon={Users} title="No staff activity yet" />
+          </div>
+        ) : (
+          <>
+            <div className="surface hidden overflow-hidden md:block">
+              <Table scrollLabel="Staff performance">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Staff Member</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead className="text-center">Patients</TableHead>
-                    <TableHead className="text-center">Appointments</TableHead>
-                    <TableHead className="text-center">Consultations</TableHead>
-                    <TableHead className="text-center">Avg. Time</TableHead>
-                    <TableHead className="text-center">Prescriptions</TableHead>
-                    <TableHead className="text-center">Lab Orders</TableHead>
+                    <TableHead>Name</TableHead>
+                    {columns(performance[0]).map((column) => (
+                      <TableHead key={column.label} className="text-right">
+                        {column.label}
+                      </TableHead>
+                    ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {performance.map((staff) => (
                     <TableRow key={staff.staffId}>
-                      <TableCell className="font-medium">{staff.staffName}</TableCell>
                       <TableCell>
-                        <Badge className={roleColors[staff.role] || 'bg-muted'}>
+                        <span className="font-medium">{staff.staffName}</span>
+                        <span className="block text-xs text-muted-foreground">
                           {getRoleLabel(staff.role)}
-                        </Badge>
+                        </span>
                       </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex flex-col">
-                          <span className="font-semibold">{staff.patientsSeenThisMonth}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {staff.patientsSeenToday} today
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex flex-col">
-                          <span className="font-semibold">
-                            {staff.appointmentsCompletedThisMonth}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {staff.appointmentsCompletedToday} today
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex flex-col">
-                          <span className="font-semibold">
-                            {staff.consultationsCompletedThisMonth}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {staff.consultationsCompletedToday} today
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <Clock className="h-3 w-3 text-muted-foreground" />
-                          <span>{staff.averageConsultationTime} min</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <Pill className="h-3 w-3 text-muted-foreground" />
-                          <span>{staff.prescriptionsWritten}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <TestTube2 className="h-3 w-3 text-muted-foreground" />
-                          <span>{staff.labOrdersCreated}</span>
-                        </div>
-                      </TableCell>
+                      {columns(staff).map((column) => (
+                        <TableCell key={column.label} className="text-right tabular-nums">
+                          {column.value}
+                          {column.today !== undefined && (
+                            <span className="block text-xs text-muted-foreground">
+                              {column.today} {isOldDay ? 'that day' : 'today'}
+                            </span>
+                          )}
+                        </TableCell>
+                      ))}
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                No performance data available yet.
-              </div>
-            )}
-          </CardContent>
-        </Card>
+            </div>
+            <TableCardList>
+              {performance.map((staff) => (
+                <TableCard
+                  key={staff.staffId}
+                  title={
+                    <>
+                      {staff.staffName}
+                      <span className="block text-sm font-normal text-muted-foreground">
+                        {getRoleLabel(staff.role)}
+                      </span>
+                    </>
+                  }
+                  fields={columns(staff).map((column) => ({
+                    label: column.label,
+                    value:
+                      column.today === undefined
+                        ? column.value
+                        : `${column.value} (${column.today} ${isOldDay ? 'that day' : 'today'})`,
+                  }))}
+                />
+              ))}
+            </TableCardList>
+          </>
+        )}
+
+        <StatGroup className="grid-cols-1 sm:grid-cols-3">
+          <Stat
+            label={isOldDay ? `Patients seen, ${referenceLabel}` : 'Patients seen today'}
+            value={figure(totals?.patientsToday)}
+            hint={month(totals?.patientsMonth)}
+          />
+          <Stat
+            label={isOldDay ? `Appointments, ${referenceLabel}` : 'Appointments today'}
+            value={figure(totals?.appointmentsToday)}
+            hint={month(totals?.appointmentsMonth)}
+          />
+          <Stat
+            label={isOldDay ? `Consultations, ${referenceLabel}` : 'Consultations today'}
+            value={figure(totals?.consultationsToday)}
+            hint={month(totals?.consultationsMonth)}
+          />
+        </StatGroup>
       </div>
     </DashboardLayout>
   );

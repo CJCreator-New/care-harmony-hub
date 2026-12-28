@@ -9,7 +9,14 @@
  * - Clinical indication with diagnostic suggestions
  */
 
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+
+import { Field } from '@/components/inventory/Field';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import {
   Dialog,
   DialogContent,
@@ -18,10 +25,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -30,8 +34,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Sparkles, Scan, Loader2, AlertTriangle } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
 import { useRadiologyOrders } from '@/hooks/useRadiologyOrders';
 import {
@@ -40,7 +42,6 @@ import {
   AnatomicalRegion,
   MODALITY_CONFIGS,
 } from '@/lib/clinical/radiologyWorkflowRules';
-import { toast } from 'sonner';
 
 interface CreateImagingOrderModalProps {
   open: boolean;
@@ -62,7 +63,7 @@ export function CreateImagingOrderModal({
   onOpenChange,
   preselectedPatientId,
 }: CreateImagingOrderModalProps) {
-  const { data: patientsData } = usePatients();
+  const { data: patientsData, isLoading: patientsLoading, isError: patientsError } = usePatients();
   const patientsList = patientsData?.patients || [];
   const { createImagingOrder } = useRadiologyOrders();
 
@@ -74,7 +75,7 @@ export function CreateImagingOrderModal({
   const [priority, setPriority] = useState<'normal' | 'urgent'>('normal');
   const [clinicalIndication, setClinicalIndication] = useState<string>('');
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (preselectedPatientId) {
       setPatientId(preselectedPatientId);
     }
@@ -86,11 +87,11 @@ export function CreateImagingOrderModal({
     e.preventDefault();
 
     if (!patientId) {
-      toast.error('Please select a patient.');
+      toast.error('Choose a patient');
       return;
     }
     if (!clinicalIndication.trim()) {
-      toast.error('Clinical indication / reason for study is required.');
+      toast.error('Clinical indication / reason for study is required');
       return;
     }
 
@@ -116,78 +117,74 @@ export function CreateImagingOrderModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Scan className="h-5 w-5 text-primary" />
-            Order Diagnostic Imaging Study
-          </DialogTitle>
-          <DialogDescription>
-            Specify modality, anatomical targets, and contrast protocols for the radiology worklist.
-          </DialogDescription>
+          <DialogTitle>Order imaging study</DialogTitle>
+          <DialogDescription>The study goes to the radiology worklist.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-2">
-          {/* Patient Selection */}
-          <div className="space-y-2">
-            <Label htmlFor="img-patient">Patient *</Label>
-            <Select value={patientId} onValueChange={setPatientId} required>
-              <SelectTrigger id="img-patient">
-                <SelectValue placeholder="Select patient" />
-              </SelectTrigger>
-              <SelectContent className="z-popover">
-                {patientsList.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.first_name} {p.last_name} ({p.mrn})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Field
+            id="img-patient"
+            label="Patient *"
+            error={
+              patientsError ? 'Patients could not be loaded. Close this and try again.' : undefined
+            }
+          >
+            <Combobox
+              id="img-patient"
+              value={patientId}
+              onValueChange={setPatientId}
+              options={patientsList.map((p) => ({
+                value: p.id,
+                label: `${p.first_name} ${p.last_name}`,
+                detail: p.mrn,
+              }))}
+              placeholder={patientsLoading ? 'Loading patients' : 'Choose a patient'}
+              searchPlaceholder="Name or MRN"
+              aria-required
+              aria-invalid={patientsError}
+              aria-describedby={patientsError ? 'img-patient-error' : undefined}
+            />
+          </Field>
 
-          {/* Modality Selection */}
-          <div className="space-y-2">
-            <Label>Imaging Modality *</Label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Imaging modality *</legend>
+            <RadioGroup
+              value={modality}
+              onValueChange={(value) => setModality(value as ImagingModality)}
+              className="grid gap-2 sm:grid-cols-2"
+            >
               {(Object.keys(MODALITY_CONFIGS) as ImagingModality[]).map((key) => {
                 const mod = MODALITY_CONFIGS[key];
-                const isSelected = modality === key;
                 return (
-                  <div
+                  <label
                     key={key}
-                    onClick={() => setModality(key)}
-                    className={`p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-primary/10 border-primary text-primary font-semibold'
-                        : 'bg-card hover:bg-muted/50 text-foreground'
-                    }`}
+                    htmlFor={`img-modality-${key}`}
+                    className="flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm hover:bg-accent has-[[data-state=checked]]:border-primary"
                   >
-                    <div className="flex items-center justify-between">
-                      <span>{mod.name.split(' ')[0]}</span>
+                    <RadioGroupItem id={`img-modality-${key}`} value={key} className="mt-0.5" />
+                    <span className="min-w-0">
+                      <span className="font-medium">{mod.name}</span>
                       {mod.isIonizing && (
-                        <Badge variant="outline" className="text-xs text-warning border-warning">
-                          Ionizing
-                        </Badge>
+                        <span className="block">
+                          <Badge variant="warning">Ionizing</Badge>
+                        </span>
                       )}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1 truncate">
-                      {mod.defaultViews[0]}
-                    </p>
-                  </div>
+                    </span>
+                  </label>
                 );
               })}
-            </div>
-          </div>
+            </RadioGroup>
+          </fieldset>
 
-          {/* Anatomical Region & Laterality */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="img-region">Anatomical Region *</Label>
-              <Select value={region} onValueChange={(v: any) => setRegion(v)}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="img-region" label="Anatomical region *">
+              <Select value={region} onValueChange={(v) => setRegion(v as AnatomicalRegion)}>
                 <SelectTrigger id="img-region">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-popover">
+                <SelectContent>
                   <SelectItem value="chest">Chest / Thorax</SelectItem>
                   <SelectItem value="abdomen_pelvis">Abdomen & Pelvis</SelectItem>
                   <SelectItem value="brain_head">Brain / Head</SelectItem>
@@ -199,32 +196,28 @@ export function CreateImagingOrderModal({
                   <SelectItem value="cardiac">Cardiac</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="img-laterality">Laterality</Label>
+            </Field>
+            <Field id="img-laterality" label="Laterality">
               <Select value={laterality} onValueChange={setLaterality}>
                 <SelectTrigger id="img-laterality">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-popover">
+                <SelectContent>
                   <SelectItem value="Axial / Bilateral">Axial / Bilateral</SelectItem>
                   <SelectItem value="Left">Left</SelectItem>
                   <SelectItem value="Right">Right</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-          </div>
-
-          {/* Contrast Protocol & Priority */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="img-contrast">Contrast Protocol</Label>
-              <Select value={contrastProtocol} onValueChange={(v: any) => setContrastProtocol(v)}>
+            </Field>
+            <Field id="img-contrast" label="Contrast protocol">
+              <Select
+                value={contrastProtocol}
+                onValueChange={(v) => setContrastProtocol(v as ContrastProtocol)}
+              >
                 <SelectTrigger id="img-contrast">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-popover">
+                <SelectContent>
                   <SelectItem value="none">Non-Contrast (Plain)</SelectItem>
                   <SelectItem value="iv_contrast">IV Contrast Only</SelectItem>
                   <SelectItem value="oral_contrast">Oral Contrast Only</SelectItem>
@@ -232,82 +225,64 @@ export function CreateImagingOrderModal({
                   <SelectItem value="triple_phase">Triple-Phase / Angiogram</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="img-priority">Order Priority</Label>
-              <Select value={priority} onValueChange={(v: any) => setPriority(v)}>
+            </Field>
+            <Field id="img-priority" label="Priority">
+              <Select value={priority} onValueChange={(v) => setPriority(v as 'normal' | 'urgent')}>
                 <SelectTrigger id="img-priority">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="z-popover">
+                <SelectContent>
                   <SelectItem value="normal">Routine / Normal</SelectItem>
                   <SelectItem value="urgent">Urgent / Stat</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
 
-          {/* Contrast Nephrotoxicity Alert Notice */}
           {contrastProtocol !== 'none' && config.requiresRenalScreeningForContrast && (
-            <div className="flex items-center gap-2 p-2.5 bg-info-subtle border border-info-border rounded-md text-xs text-info ">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-info" />
-              <span>
+            <Alert variant="info">
+              <AlertDescription>
                 Technician will verify recent renal function (eGFR/Creatinine) during pre-scan
                 safety gate to prevent CIN.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
           )}
 
-          {/* Clinical Indication */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="img-indication">Clinical Indication / Reason for Study *</Label>
-            </div>
+          <Field id="img-indication" label="Clinical indication / reason for study *">
             <Textarea
               id="img-indication"
               placeholder="e.g. 54yo M with sudden onset severe pleuritic chest pain and dyspnea, D-dimer elevated..."
               value={clinicalIndication}
               onChange={(e) => setClinicalIndication(e.target.value)}
-              rows={2}
+              rows={3}
               required
             />
-          </div>
+            <div role="group" aria-label="Indication templates" className="flex flex-wrap gap-2">
+              {COMMON_INDICATIONS.slice(0, 3).map((template) => (
+                <Button
+                  key={template}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-9 whitespace-normal text-left"
+                  onClick={() => setClinicalIndication(template)}
+                >
+                  {template}
+                </Button>
+              ))}
+            </div>
+          </Field>
 
-          {/* Quick Suggestions Chips */}
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-xs text-muted-foreground flex items-center gap-1 mr-1">
-              <Sparkles className="h-3 w-3 text-warning" /> Templates:
-            </span>
-            {COMMON_INDICATIONS.slice(0, 3).map((template, idx) => (
-              <Badge
-                key={idx}
-                variant="outline"
-                className="cursor-pointer hover:bg-muted text-xs"
-                onClick={() => setClinicalIndication(template)}
-              >
-                {template.split('/')[0].trim()}
-              </Badge>
-            ))}
-          </div>
-
-          <DialogFooter className="border-t pt-4">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={createImagingOrder.isPending || !patientId || !clinicalIndication.trim()}
-              className="bg-primary"
+              disabled={!patientId || !clinicalIndication.trim()}
+              loading={createImagingOrder.isPending}
             >
-              {createImagingOrder.isPending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Routing to Radiology...
-                </>
-              ) : (
-                'Dispatch Imaging Order'
-              )}
+              Send imaging order
             </Button>
           </DialogFooter>
         </form>

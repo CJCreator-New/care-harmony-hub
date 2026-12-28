@@ -15,8 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import { Loader2, User, Mail, Phone, Shield } from 'lucide-react';
+import { PhoneInput } from '@/components/ui/phone-input';
 
 interface StaffMember {
   id: string;
@@ -66,16 +65,6 @@ const availableRoles: { value: UserRole; label: string; description: string }[] 
   },
 ];
 
-const roleColors: Record<UserRole, string> = {
-  admin: 'bg-primary/10 text-primary border-primary',
-  doctor: 'bg-info/10 text-info border-info',
-  nurse: 'bg-success/10 text-success border-success',
-  receptionist: 'bg-warning/10 text-warning border-warning',
-  pharmacist: 'bg-primary/10 text-primary border-primary',
-  lab_technician: 'bg-info/10 text-info border-info',
-  patient: 'bg-muted-foreground text-muted-foreground border-border-strong',
-};
-
 export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditStaffModalProps) {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
@@ -85,6 +74,7 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
     phone: '',
   });
   const [selectedRoles, setSelectedRoles] = useState<UserRole[]>([]);
+  const [rolesError, setRolesError] = useState(false);
 
   useEffect(() => {
     if (staff) {
@@ -94,10 +84,12 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
         phone: staff.phone || '',
       });
       setSelectedRoles(staff.roles);
+      setRolesError(false);
     }
   }, [staff]);
 
   const toggleRole = (role: UserRole) => {
+    setRolesError(false);
     setSelectedRoles((prev) =>
       prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]
     );
@@ -108,11 +100,7 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
     if (!staff) return;
 
     if (selectedRoles.length === 0) {
-      toast({
-        title: 'Error',
-        description: 'Please select at least one role',
-        variant: 'destructive',
-      });
+      setRolesError(true);
       return;
     }
 
@@ -178,8 +166,7 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
       }
 
       toast({
-        title: 'Staff Updated',
-        description: 'Staff member details have been updated successfully.',
+        title: `${formData.first_name} ${formData.last_name} updated`,
       });
 
       onSuccess();
@@ -187,8 +174,8 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
     } catch (error) {
       console.error('Error updating staff:', error);
       toast({
-        title: 'Error',
-        description: 'Failed to update staff member. Please try again.',
+        title: 'Could not save all changes',
+        description: 'Reload the staff list to see which changes were saved.',
         variant: 'destructive',
       });
     } finally {
@@ -196,112 +183,98 @@ export function EditStaffModal({ open, onOpenChange, staff, onSuccess }: EditSta
     }
   };
 
+  const name = staff ? `${staff.first_name} ${staff.last_name}` : 'staff member';
+  const addedRoles = selectedRoles.filter((role) => !staff?.roles.includes(role));
+  const removedRoles = (staff?.roles ?? []).filter((role) => !selectedRoles.includes(role));
+  const roleList = (roles: UserRole[]) => roles.map((role) => getRoleLabel(role)).join(', ');
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <User className="h-5 w-5 text-primary" />
-            Edit Staff Member
-          </DialogTitle>
-          <DialogDescription>Update staff member details and roles</DialogDescription>
+          <DialogTitle>Edit {name}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {staff?.email}. The email address cannot be changed here.
+          </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Basic Info */}
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="first_name">First Name</Label>
-                <Input
-                  id="first_name"
-                  value={formData.first_name}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, first_name: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="last_name">Last Name</Label>
-                <Input
-                  id="last_name"
-                  value={formData.last_name}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, last_name: e.target.value }))}
-                  required
-                />
-              </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="first_name">First name</Label>
+              <Input
+                id="first_name"
+                value={formData.first_name}
+                onChange={(e) => setFormData((prev) => ({ ...prev, first_name: e.target.value }))}
+                required
+              />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input id="email" value={staff?.email || ''} disabled className="pl-10 bg-muted" />
-              </div>
-              <p className="text-xs text-muted-foreground">Email cannot be changed</p>
+            <div className="space-y-1.5">
+              <Label htmlFor="last_name">Last name</Label>
+              <Input
+                id="last_name"
+                value={formData.last_name}
+                onChange={(e) => setFormData((prev) => ({ ...prev, last_name: e.target.value }))}
+                required
+              />
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone Number</Label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="phone"
-                  type="tel"
-                  placeholder="+1 (555) 123-4567"
-                  value={formData.phone}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, phone: e.target.value }))}
-                  className="pl-10"
-                />
-              </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="phone">Phone number (optional)</Label>
+              <PhoneInput
+                id="phone"
+                value={formData.phone}
+                onChange={(phone) => setFormData((prev) => ({ ...prev, phone }))}
+              />
             </div>
           </div>
 
-          {/* Roles */}
-          <div className="space-y-3">
-            <Label className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-primary" />
-              Roles
-            </Label>
-            <div className="grid gap-2">
+          <fieldset aria-describedby="roles-help">
+            <legend className="text-sm font-medium">Roles</legend>
+            <p id="roles-help" className="text-sm text-muted-foreground">
+              Roles decide what {staff?.first_name ?? 'this person'} can see and do.
+            </p>
+            <div className="mt-2 divide-y rounded-lg border">
               {availableRoles.map((role) => (
                 <label
                   key={role.value}
-                  className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                    selectedRoles.includes(role.value)
-                      ? 'border-primary bg-primary/5'
-                      : 'border-border hover:border-muted-foreground/50'
-                  }`}
+                  className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-muted"
                 >
                   <Checkbox
+                    className="mt-0.5"
                     checked={selectedRoles.includes(role.value)}
                     onCheckedChange={() => toggleRole(role.value)}
+                    aria-invalid={rolesError || undefined}
                   />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className={roleColors[role.value]}>
-                        {role.label}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">{role.description}</p>
-                  </div>
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-medium">{role.label}</span>
+                    <span className="block text-muted-foreground">{role.description}</span>
+                  </span>
                 </label>
               ))}
             </div>
-          </div>
+            {rolesError && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                Choose at least one role.
+              </p>
+            )}
+          </fieldset>
+
+          {(addedRoles.length > 0 || removedRoles.length > 0) && (
+            <div role="status" className="rounded-lg bg-muted p-3 text-sm">
+              <p className="font-medium">When you save, {name}:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {addedRoles.length > 0 && <li>gets the access of {roleList(addedRoles)}</li>}
+                {removedRoles.length > 0 && <li>loses the access of {roleList(removedRoles)}</li>}
+              </ul>
+            </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                'Save Changes'
-              )}
+            <Button type="submit" loading={isLoading}>
+              Save changes
             </Button>
           </DialogFooter>
         </form>

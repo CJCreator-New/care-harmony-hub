@@ -3,16 +3,15 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -20,9 +19,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Stethoscope, Pill, FlaskConical, Send, Loader2, Mic } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { ICD10Autocomplete } from './ICD10Autocomplete';
 import { CPTCodeMapper } from './CPTCodeMapper';
+import { StepSection } from './steps/StepSection';
 import { ICD10Code, StructuredDiagnosis } from '@/types/icd10';
 import { useUpdateConsultation } from '@/hooks/useConsultations';
 import { useCreatePrescription } from '@/lib/hooks/pharmacy';
@@ -41,7 +41,6 @@ import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
 import { mapToCanonicalLabPriority, mapToWorkflowPriority } from '@/utils/labPriority';
 import { toast } from 'sonner';
 import { VoiceDocumentation } from '../doctor/VoiceDocumentation';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 interface QuickConsultationModalProps {
@@ -49,6 +48,12 @@ interface QuickConsultationModalProps {
   onOpenChange: (open: boolean) => void;
   consultation: any;
 }
+
+const RX_FIELDS = [
+  { key: 'medication', label: 'Medication' },
+  { key: 'dosage', label: 'Dosage' },
+  { key: 'frequency', label: 'Frequency' },
+] as const;
 
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) return error.message;
@@ -151,7 +156,7 @@ export function QuickConsultationModal({
 
   const handleComplete = async () => {
     if (!diagnosis) {
-      toast.error('Please add a diagnosis');
+      toast.error('Add a diagnosis');
       return;
     }
 
@@ -304,7 +309,7 @@ export function QuickConsultationModal({
         'quick consultation completion'
       );
 
-      toast.success('Consultation completed successfully!');
+      toast.success('Consultation completed');
       onOpenChange(false);
     } catch (error) {
       const message = getErrorMessage(error);
@@ -317,10 +322,9 @@ export function QuickConsultationModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Stethoscope className="h-5 w-5" />
+          <DialogTitle>
             Quick Consultation - {consultation?.patient?.first_name}{' '}
             {consultation?.patient?.last_name}
           </DialogTitle>
@@ -330,36 +334,26 @@ export function QuickConsultationModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Diagnosis */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Primary Diagnosis</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {diagnosis ? (
-                <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline">{diagnosis.icd_code}</Badge>
-                      <Badge className="bg-primary/10 text-primary">Primary</Badge>
-                    </div>
-                    <p className="text-sm font-medium mt-1">{diagnosis.description}</p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setDiagnosis(null)}>
-                    Change
-                  </Button>
+        <div className="space-y-6">
+          <StepSection title="Primary Diagnosis">
+            {diagnosis ? (
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium">{diagnosis.description}</p>
+                  <p className="identifier text-muted-foreground">{diagnosis.icd_code}</p>
                 </div>
-              ) : (
-                <ICD10Autocomplete
-                  onSelect={handleAddDiagnosis}
-                  placeholder="Search for primary diagnosis..."
-                />
-              )}
-            </CardContent>
-          </Card>
+                <Button variant="outline" size="sm" onClick={() => setDiagnosis(null)}>
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <ICD10Autocomplete
+                onSelect={handleAddDiagnosis}
+                placeholder="Search for primary diagnosis..."
+              />
+            )}
+          </StepSection>
 
-          {/* CPT Codes */}
           {diagnosis && (
             <CPTCodeMapper
               selectedCodes={cptCodes}
@@ -368,216 +362,174 @@ export function QuickConsultationModal({
             />
           )}
 
-          {/* Quick Actions */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Prescriptions */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Pill className="h-4 w-4" />
-                  Prescriptions
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="grid grid-cols-3 gap-1">
-                  <Input
-                    value={newRx.medication}
-                    onChange={(e) => setNewRx((prev) => ({ ...prev, medication: e.target.value }))}
-                    placeholder="Medication"
-                    className="text-xs h-8"
-                  />
-                  <Input
-                    value={newRx.dosage}
-                    onChange={(e) => setNewRx((prev) => ({ ...prev, dosage: e.target.value }))}
-                    placeholder="Dosage"
-                    className="text-xs h-8"
-                  />
-                  <Input
-                    value={newRx.frequency}
-                    onChange={(e) => setNewRx((prev) => ({ ...prev, frequency: e.target.value }))}
-                    placeholder="Frequency"
-                    className="text-xs h-8"
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full text-xs h-8"
-                  onClick={handleAddRx}
-                  disabled={!newRx.medication}
-                >
-                  + Add Prescription
-                </Button>
+          <StepSection title="Prescriptions">
+            {prescriptions.length > 0 && <OrderSafetyPanel safety={orderSafety} />}
+            {prescriptions.length > 0 && (
+              <ul aria-label="Prescriptions added" className="divide-y border-y text-sm">
                 {prescriptions.map((rx: any, i: number) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1"
+                  <li
+                    key={`${rx.medication}-${i}`}
+                    className="flex items-center justify-between gap-4 py-2"
                   >
-                    <span className="truncate">
-                      {rx.medication} — {rx.dosage} {rx.frequency}
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium">{rx.medication}</span>{' '}
+                      {[rx.dosage, rx.frequency].filter(Boolean).join(', ')}
                     </span>
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-5 px-1 shrink-0"
+                      title={`Remove ${rx.medication}`}
                       onClick={() => setPrescriptions((prev) => prev.filter((_, idx) => idx !== i))}
                     >
                       ×
                     </Button>
-                  </div>
+                  </li>
                 ))}
-                {prescriptions.length > 0 && <OrderSafetyPanel safety={orderSafety} />}
-                {prescriptions.length > 0 && !notifyPharmacy && (
-                  <p role="alert" className="text-xs text-warning">
-                    Tick &quot;Send to Pharmacy&quot; to issue these prescriptions, or remove them.
-                    The consultation cannot be completed with unsent prescriptions.
-                  </p>
-                )}
-                <div className="flex items-center space-x-2 pt-1">
-                  <Checkbox
-                    id="notify-pharmacy"
-                    checked={notifyPharmacy}
-                    onCheckedChange={(checked) => setNotifyPharmacy(checked === true)}
-                  />
-                  <label htmlFor="notify-pharmacy" className="text-xs">
-                    Send to Pharmacy
-                  </label>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Lab Orders */}
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <FlaskConical className="h-4 w-4" />
-                  Lab Orders
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="grid grid-cols-2 gap-1">
+              </ul>
+            )}
+            <div className="grid gap-4 sm:grid-cols-3">
+              {RX_FIELDS.map(({ key, label }) => (
+                <div key={key} className="space-y-1.5">
+                  <Label htmlFor={`quick-rx-${key}`}>{label}</Label>
                   <Input
-                    value={newLabOrder.test}
-                    onChange={(e) => setNewLabOrder((prev) => ({ ...prev, test: e.target.value }))}
-                    placeholder="Test name"
-                    className="text-xs h-8"
+                    id={`quick-rx-${key}`}
+                    value={newRx[key]}
+                    onChange={(e) => setNewRx((prev) => ({ ...prev, [key]: e.target.value }))}
+                    placeholder={label}
+                    autoComplete="off"
                   />
-                  <Select
-                    value={newLabOrder.priority}
-                    onValueChange={(v) => setNewLabOrder((prev) => ({ ...prev, priority: v }))}
-                  >
-                    <SelectTrigger className="text-xs h-8">
-                      <SelectValue placeholder="Priority" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="routine">Routine</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="stat">STAT</SelectItem>
-                    </SelectContent>
-                  </Select>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full text-xs h-8"
-                  onClick={handleAddLabOrder}
-                  disabled={!newLabOrder.test}
-                >
-                  + Add Lab Order
-                </Button>
+              ))}
+            </div>
+            <Button size="sm" variant="outline" onClick={handleAddRx} disabled={!newRx.medication}>
+              + Add Prescription
+            </Button>
+            {prescriptions.length > 0 && !notifyPharmacy && (
+              <p role="alert" className="text-sm font-medium text-warning">
+                Tick &quot;Send to Pharmacy&quot; to issue these prescriptions, or remove them. The
+                consultation cannot be completed with unsent prescriptions.
+              </p>
+            )}
+            <div className="flex items-center gap-3">
+              <Checkbox
+                id="notify-pharmacy"
+                checked={notifyPharmacy}
+                onCheckedChange={(checked) => setNotifyPharmacy(checked === true)}
+              />
+              <Label htmlFor="notify-pharmacy">Send to Pharmacy</Label>
+            </div>
+          </StepSection>
+
+          <StepSection title="Lab Orders">
+            {labOrders.length > 0 && (
+              <ul aria-label="Lab orders added" className="divide-y border-y text-sm">
                 {labOrders.map((order: any, i: number) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1"
+                  <li
+                    key={`${order.test}-${i}`}
+                    className="flex items-center justify-between gap-4 py-2"
                   >
-                    <span className="truncate">
-                      {order.test} ({order.priority})
+                    <span className="min-w-0 break-words">
+                      <span className="font-medium">{order.test}</span> ({order.priority})
                     </span>
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-5 px-1 shrink-0"
+                      title={`Remove ${order.test}`}
                       onClick={() => setLabOrders((prev) => prev.filter((_, idx) => idx !== i))}
                     >
                       ×
                     </Button>
-                  </div>
+                  </li>
                 ))}
-                {labOrders.length > 0 && !notifyLab && (
-                  <p role="alert" className="text-xs text-warning">
-                    Tick &quot;Send to Lab&quot; to order these tests, or remove them. The
-                    consultation cannot be completed with unsent lab orders.
-                  </p>
-                )}
-                <div className="flex items-center space-x-2 pt-1">
-                  <Checkbox
-                    id="notify-lab"
-                    checked={notifyLab}
-                    onCheckedChange={(checked) => setNotifyLab(checked === true)}
-                  />
-                  <label htmlFor="notify-lab" className="text-xs">
-                    Send to Lab
-                  </label>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+              </ul>
+            )}
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <div className="space-y-1.5">
+                <Label htmlFor="quick-lab-test">Test</Label>
+                <Input
+                  id="quick-lab-test"
+                  value={newLabOrder.test}
+                  onChange={(e) => setNewLabOrder((prev) => ({ ...prev, test: e.target.value }))}
+                  placeholder="Test name"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="quick-lab-priority">Priority</Label>
+                <Select
+                  value={newLabOrder.priority}
+                  onValueChange={(v) => setNewLabOrder((prev) => ({ ...prev, priority: v }))}
+                >
+                  <SelectTrigger id="quick-lab-priority">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="routine">Routine</SelectItem>
+                    <SelectItem value="urgent">Urgent</SelectItem>
+                    <SelectItem value="stat">STAT</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleAddLabOrder}
+              disabled={!newLabOrder.test}
+            >
+              + Add Lab Order
+            </Button>
+            {labOrders.length > 0 && !notifyLab && (
+              <p role="alert" className="text-sm font-medium text-warning">
+                Tick &quot;Send to Lab&quot; to order these tests, or remove them. The consultation
+                cannot be completed with unsent lab orders.
+              </p>
+            )}
+            <div className="flex items-center gap-3">
+              <Checkbox
+                id="notify-lab"
+                checked={notifyLab}
+                onCheckedChange={(checked) => setNotifyLab(checked === true)}
+              />
+              <Label htmlFor="notify-lab">Send to Lab</Label>
+            </div>
+          </StepSection>
 
-          {/* Clinical Notes */}
-          <Card>
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
-              <CardTitle className="text-sm">Clinical Documentation</CardTitle>
-              <Badge variant="outline" className="bg-primary/5 text-primary text-xs gap-1">
-                <Mic className="h-3 w-3" /> Dictation Enabled
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Collapsible>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full justify-between h-8 text-xs border border-dashed border-primary/20 hover:bg-primary/5 mb-2"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Mic className="h-3.5 w-3.5 text-primary" />
-                      Show Voice Dictation Assistant
-                    </span>
-                    <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                      AI Powered
-                    </span>
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="pb-4">
-                  <VoiceDocumentation
-                    onSave={(voiceNote) =>
-                      setNotes((prev) => prev + (prev ? '\n\n' : '') + voiceNote)
-                    }
-                  />
-                </CollapsibleContent>
-              </Collapsible>
-
+          <StepSection title="Clinical Documentation">
+            <div className="space-y-1.5">
+              <Label htmlFor="quick-notes">Clinical notes</Label>
               <Textarea
+                id="quick-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Brief clinical notes..."
                 className="min-h-24"
               />
-            </CardContent>
-          </Card>
+            </div>
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button variant="outline" size="sm">
+                  Dictate notes
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-4">
+                <VoiceDocumentation
+                  onSave={(voiceNote) =>
+                    setNotes((prev) => prev + (prev ? '\n\n' : '') + voiceNote)
+                  }
+                />
+              </CollapsibleContent>
+            </Collapsible>
+          </StepSection>
 
-          <Separator />
-
-          {/* Actions */}
-          <div className="flex justify-end gap-2">
+          <DialogFooter className="border-t pt-4">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button onClick={handleComplete} disabled={!diagnosis || isCompleting}>
-              {isCompleting && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Button onClick={handleComplete} disabled={!diagnosis} loading={isCompleting}>
               Complete Consultation
             </Button>
-          </div>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

@@ -7,28 +7,18 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { LockKeyhole } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  CheckCircle2,
-  ShieldCheck,
-  AlertTriangle,
-  XCircle,
-  Sparkles,
-  Bed,
-  Thermometer,
-  FileText,
-  Truck,
-  HeartPulse,
-  Loader2,
-} from 'lucide-react';
 import { usePatient } from '@/lib/hooks/patients';
 import { toast } from 'sonner';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
+import { DischargePatient, ReasonField } from './DischargeDialogParts';
+import { isReleaseLocked, RELEASE_LOCKED } from './releaseLock';
 
 export interface NursingDischargeChecklistModalProps {
   open: boolean;
@@ -95,6 +85,60 @@ export function NursingDischargeChecklistModal({
     paperworkHandedOver &&
     transportArranged;
 
+  const news2 = parseInt(dischargeNEWS2, 10);
+  const news2Blocks = isNaN(news2) || news2 > 4;
+
+  const gates = [
+    {
+      id: 'lines-removed',
+      checked: linesRemoved,
+      onChange: setLinesRemoved,
+      title: 'Invasive lines removed',
+      detail:
+        'Peripheral IV cannula, arterial lines, or central catheters removed; insertion sites inspected with dry sterile pressure dressing intact.',
+    },
+    {
+      id: 'foley-removed',
+      checked: foleyRemoved,
+      onChange: setFoleyRemoved,
+      title: 'Catheters and drains cleared',
+      detail:
+        'Foley catheter or surgical drains removed without trauma (or caregiver demonstrated sterile home drainage management).',
+    },
+    {
+      id: 'vitals-stable',
+      checked: vitalsStable,
+      onChange: setVitalsStable,
+      title: 'Discharge vital signs verified',
+      detail: 'Patient afebrile, normotensive, SpO2 >= 95% on room air, alert and oriented.',
+    },
+    {
+      id: 'education-done',
+      checked: educationCompleted,
+      onChange: setEducationCompleted,
+      title: 'Teach-back patient education',
+      detail:
+        'Medication administration schedule, dietary restrictions, wound care, and warning symptoms for immediate ER return reviewed.',
+    },
+    {
+      id: 'paperwork-done',
+      checked: paperworkHandedOver,
+      onChange: setPaperworkHandedOver,
+      title: 'Discharge packet handover',
+      detail:
+        'Signed discharge summary, outpatient prescriptions, and follow-up appointment slip provided in hand.',
+    },
+    {
+      id: 'transport-done',
+      checked: transportArranged,
+      onChange: setTransportArranged,
+      title: 'Safe escort and transport',
+      detail:
+        'Accompanied via wheelchair / ambulatory escort with confirmed family or medical transit pickup.',
+    },
+  ];
+  const gatesLeft = gates.filter((gate) => !gate.checked).length;
+
   const handleConfirmApprove = async (dischargeReason: string) => {
     if (!allGatesPassed) {
       toast.error('All physical nursing safety gates must be completed prior to discharge.');
@@ -131,9 +175,7 @@ export function NursingDischargeChecklistModal({
 
   const handleConfirmDeteriorationRollback = async () => {
     if (deteriorationReason.trim().length < 5) {
-      toast.error(
-        'Please document specific clinical deterioration findings (at least 5 characters).'
-      );
+      toast.error('Document specific clinical deterioration findings (at least 5 characters).');
       return;
     }
 
@@ -143,326 +185,191 @@ export function NursingDischargeChecklistModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-primary">
-              <ShieldCheck className="h-5 w-5 text-success" />
-              <span>Nursing Final Discharge Safety Checklist</span>
-            </DialogTitle>
-            <Badge variant="outline">Final Stage (4 / 4)</Badge>
-          </div>
+          <DialogTitle>
+            {showDeteriorationForm
+              ? 'Clinical deterioration: abort discharge'
+              : 'Final discharge safety checklist'}
+          </DialogTitle>
           <DialogDescription>
-            Verify patient physical readiness, line removals, teach-back education, and handover
-            before closing the discharge workflow.
+            {showDeteriorationForm
+              ? 'If the patient spikes a fever, experiences acute chest pain, desaturates, or becomes hemodynamically unstable, immediately abort discharge and return the case to the attending physician.'
+              : 'Check each item at the bedside before the patient leaves. All six are required.'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient Details */}
-          <div className="rounded-lg border bg-muted/30 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <span className="text-muted-foreground block">Patient</span>
-              <strong className="text-foreground">
-                {patient
-                  ? `${patient.first_name} ${patient.last_name}`
-                  : workflow.patient_id.slice(0, 8)}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">MRN</span>
-              <span className="font-mono">{patient?.mrn || 'N/A'}</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Pharmacy Clearance</span>
-              <Badge
-                variant="outline"
-                className="text-success bg-success-subtle border-success-border"
-              >
-                Cleared
-              </Badge>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Billing Clearance</span>
-              <Badge variant="outline" className="text-info bg-info-subtle border-info-border">
-                Settled
-              </Badge>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <DischargePatient
+            patientId={workflow.patient_id}
+            facts={[
+              {
+                label: 'Pharmacy clearance',
+                value: workflow.pharmacy_cleared ? 'Cleared' : 'Not recorded',
+              },
+              {
+                label: 'Billing clearance',
+                value: workflow.billing_cleared ? 'Cleared' : 'Not recorded',
+              },
+            ]}
+          />
+
+          {isReleaseLocked(workflow) && (
+            <Alert variant="warning">
+              <LockKeyhole />
+              <AlertDescription>{RELEASE_LOCKED}</AlertDescription>
+            </Alert>
+          )}
 
           {!showDeteriorationForm ? (
             <>
-              {/* Mandatory Checklist Items */}
-              <div className="space-y-2.5 rounded-lg border p-4 bg-muted/10">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 text-success" />
-                  Mandatory Clinical Exit Verification (All Required)
-                </h4>
+              <fieldset>
+                <legend className="mb-2 text-base font-semibold">Before the patient leaves</legend>
+                <ul className="divide-y rounded-xl border">
+                  {gates.map((gate) => (
+                    <li key={gate.id}>
+                      <label
+                        htmlFor={gate.id}
+                        className="flex cursor-pointer items-start gap-3 px-4 py-3"
+                      >
+                        <Checkbox
+                          id={gate.id}
+                          checked={gate.checked}
+                          onCheckedChange={(c) => gate.onChange(Boolean(c))}
+                          className="mt-0.5"
+                        />
+                        <span className="min-w-0 text-sm">
+                          <span className="block font-semibold">{gate.title}</span>
+                          <span className="block text-muted-foreground">{gate.detail}</span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
 
-                {/* Gate 1 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="lines-removed"
-                    checked={linesRemoved}
-                    onCheckedChange={(c) => setLinesRemoved(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="lines-removed"
-                    className="text-xs leading-tight cursor-pointer font-medium"
-                  >
-                    <strong>Invasive Lines Removed:</strong> Peripheral IV cannula, arterial lines,
-                    or central catheters removed; insertion sites inspected with dry sterile
-                    pressure dressing intact.
-                  </label>
-                </div>
-
-                {/* Gate 2 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="foley-removed"
-                    checked={foleyRemoved}
-                    onCheckedChange={(c) => setFoleyRemoved(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="foley-removed"
-                    className="text-xs leading-tight cursor-pointer font-medium"
-                  >
-                    <strong>Catheters & Drains Cleared:</strong> Foley catheter or surgical drains
-                    removed without trauma (or caregiver demonstrated sterile home drainage
-                    management).
-                  </label>
-                </div>
-
-                {/* Gate 3 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="vitals-stable"
-                    checked={vitalsStable}
-                    onCheckedChange={(c) => setVitalsStable(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <div className="space-y-1 w-full">
-                    <label
-                      htmlFor="vitals-stable"
-                      className="text-xs leading-tight cursor-pointer font-medium block"
-                    >
-                      <strong>Discharge Vital Signs Verified:</strong> Patient afebrile,
-                      normotensive, SpO2 &gt;= 95% on room air, alert and oriented.
-                    </label>
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <HeartPulse className="h-3 w-3 text-destructive" />
-                        Discharge NEWS2 Score:
-                      </span>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="20"
-                        value={dischargeNEWS2}
-                        onChange={(e) => setDischargeNEWS2(e.target.value)}
-                        className="h-6 w-16 text-xs text-center font-mono font-bold"
-                      />
-                      <span className="text-xs text-muted-foreground">(Must be &lt;= 4)</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Gate 4 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="education-done"
-                    checked={educationCompleted}
-                    onCheckedChange={(c) => setEducationCompleted(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="education-done"
-                    className="text-xs leading-tight cursor-pointer font-medium"
-                  >
-                    <strong>Teach-Back Patient Education:</strong> Medication administration
-                    schedule, dietary restrictions, wound care, and warning symptoms for immediate
-                    ER return reviewed.
-                  </label>
-                </div>
-
-                {/* Gate 5 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="paperwork-done"
-                    checked={paperworkHandedOver}
-                    onCheckedChange={(c) => setPaperworkHandedOver(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="paperwork-done"
-                    className="text-xs leading-tight cursor-pointer font-medium"
-                  >
-                    <strong>Discharge Packet Handover:</strong> Signed discharge summary, outpatient
-                    prescriptions, and follow-up appointment slip provided in hand.
-                  </label>
-                </div>
-
-                {/* Gate 6 */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <Checkbox
-                    id="transport-done"
-                    checked={transportArranged}
-                    onCheckedChange={(c) => setTransportArranged(Boolean(c))}
-                    className="mt-0.5"
-                  />
-                  <label
-                    htmlFor="transport-done"
-                    className="text-xs leading-tight cursor-pointer font-medium"
-                  >
-                    <strong>Safe Escort & Transport:</strong> Accompanied via wheelchair /
-                    ambulatory escort with confirmed family or medical transit pickup.
-                  </label>
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="discharge-news2">Discharge NEWS2 score *</Label>
+                <Input
+                  id="discharge-news2"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="20"
+                  value={dischargeNEWS2}
+                  onChange={(e) => setDischargeNEWS2(e.target.value)}
+                  className="h-12 w-28 text-lg font-semibold tabular-nums touch:h-12"
+                  aria-invalid={news2Blocks || undefined}
+                  aria-describedby="discharge-news2-note"
+                />
+                <p
+                  id="discharge-news2-note"
+                  aria-live="polite"
+                  className={
+                    news2Blocks
+                      ? 'text-sm font-medium text-destructive'
+                      : 'text-sm text-muted-foreground'
+                  }
+                >
+                  {news2Blocks
+                    ? 'Patient discharge NEWS2 score must be <= 4 for safe unmonitored discharge.'
+                    : 'Must be 4 or lower.'}
+                </p>
               </div>
 
-              {/* Facility Logistics */}
-              <div className="rounded-lg border p-3 bg-muted/20 flex items-center space-x-2.5">
+              <label
+                htmlFor="bed-cleaning"
+                className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+              >
                 <Checkbox
                   id="bed-cleaning"
                   checked={bedMarkedCleaning}
                   onCheckedChange={(c) => setBedMarkedCleaning(Boolean(c))}
                 />
-                <label
-                  htmlFor="bed-cleaning"
-                  className="text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Bed className="h-3.5 w-3.5 text-primary" />
-                  Automatically transition Inpatient Bed to 'Requires Housekeeping Sanitization'
-                </label>
-              </div>
+                Mark the bed as needing cleaning
+              </label>
 
-              {/* Nurse Notes */}
-              <div className="space-y-1">
-                <Label
-                  htmlFor="nurse-discharge-notes"
-                  className="text-xs font-semibold flex items-center gap-1"
-                >
-                  <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-                  Nursing Discharge Summary Remarks
-                </Label>
+              <div className="space-y-2">
+                <Label htmlFor="nurse-discharge-notes">Nursing notes</Label>
                 <Textarea
                   id="nurse-discharge-notes"
                   value={nurseNotes}
                   onChange={(e) => setNurseNotes(e.target.value)}
-                  placeholder="e.g. Patient ambulated safely to vehicle with daughter. All questions answered. Dressing clean and intact."
-                  rows={2}
-                  className="text-xs"
+                  placeholder="Walked to vehicle with daughter. Dressing clean and intact."
+                  rows={3}
+                  aria-describedby="nurse-discharge-notes-hint"
                 />
+                <p id="nurse-discharge-notes-hint" className="text-sm text-muted-foreground">
+                  Left empty, this is sent as "Physical discharge safety checklist completed.
+                  Patient discharged home in stable condition."
+                </p>
               </div>
             </>
           ) : (
-            /* Clinical Deterioration Rollback form */
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-destructive font-bold text-sm">
-                <AlertTriangle className="h-5 w-5" />
-                <span>Clinical Deterioration — Abort Discharge Back to Doctor</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                If the patient spikes a fever, experiences acute chest pain, desaturates, or becomes
-                hemodynamically unstable, immediately abort discharge and return the case to the
-                attending physician.
-              </p>
-
-              <div className="space-y-1">
-                <Label
-                  htmlFor="nurse-deterioration-reason"
-                  className="text-xs font-semibold text-destructive"
-                >
-                  Deterioration Findings & Urgent Clinical Rationale * (min 5 characters)
-                </Label>
-                <Textarea
-                  id="nurse-deterioration-reason"
-                  value={deteriorationReason}
-                  onChange={(e) => setDeteriorationReason(e.target.value)}
-                  placeholder="e.g. Patient developed acute dizziness, diaphoresis, and BP dropped to 85/50 upon standing. Rapid response called; discharge cancelled."
-                  rows={3}
-                  className="text-xs"
-                />
-              </div>
-            </div>
+            <ReasonField
+              id="nurse-deterioration-reason"
+              label="Deterioration findings and urgent clinical rationale"
+              value={deteriorationReason}
+              onValueChange={setDeteriorationReason}
+              example="Patient developed acute dizziness, diaphoresis, and BP dropped to 85/50 upon standing. Rapid response called; discharge cancelled."
+            />
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 justify-between">
-          {!showDeteriorationForm ? (
-            <div className="flex justify-between w-full">
+        {!showDeteriorationForm ? (
+          <DialogFooter className="sm:flex-wrap sm:items-center sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive-border text-destructive"
+              onClick={() => setShowDeteriorationForm(true)}
+              disabled={isLoading}
+            >
+              Clinical deterioration (return to doctor)
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+              {gatesLeft > 0 && (
+                <p className="text-sm text-muted-foreground sm:mr-2">{gatesLeft} of 6 left</p>
+              )}
               <Button
                 type="button"
                 variant="outline"
-                className="text-destructive hover:bg-destructive/10"
-                onClick={() => setShowDeteriorationForm(true)}
+                onClick={() => onOpenChange(false)}
                 disabled={isLoading}
               >
-                <AlertTriangle className="h-4 w-4" />
-                Clinical Deterioration (Return to Doctor)
-              </Button>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  className="bg-success hover:bg-success/90 text-success-foreground"
-                  onClick={() => setFinalizeOpen(true)}
-                  disabled={isLoading || !allGatesPassed}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Finalizing...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Complete Physical Discharge
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex justify-end gap-2 w-full">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowDeteriorationForm(false)}
-                disabled={isLoading}
-              >
-                Back to Safety Checklist
+                Cancel
               </Button>
               <Button
                 type="button"
-                variant="destructive"
-                onClick={handleConfirmDeteriorationRollback}
-                disabled={isLoading || deteriorationReason.trim().length < 5}
+                onClick={() => setFinalizeOpen(true)}
+                loading={isLoading}
+                disabled={!allGatesPassed}
               >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Aborting Discharge...
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="h-4 w-4" />
-                    Confirm Clinical Rollback to Doctor
-                  </>
-                )}
+                Complete discharge
               </Button>
             </div>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        ) : (
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowDeteriorationForm(false)}
+              disabled={isLoading}
+            >
+              Back to checklist
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeteriorationRollback}
+              loading={isLoading}
+              disabled={deteriorationReason.trim().length < 5}
+            >
+              Abort discharge and return to doctor
+            </Button>
+          </DialogFooter>
+        )}
         <ConfirmDestructiveAction
           open={finalizeOpen}
           onOpenChange={setFinalizeOpen}
@@ -476,7 +383,7 @@ export function NursingDischargeChecklistModal({
           }
           confirmLabel="Complete physical discharge"
           reasonLabel="Discharge confirmation (recorded in the audit log)"
-          reasonPlaceholder="e.g. Patient collected by daughter, transport confirmed, belongings checked."
+          reasonPlaceholder="Patient collected by daughter, transport confirmed, belongings checked."
           isPending={isLoading}
           onConfirm={handleConfirmApprove}
         />

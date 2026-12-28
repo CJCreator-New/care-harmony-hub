@@ -1,23 +1,22 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
+import {
+  AuthAside,
+  AuthField,
+  AuthLayout,
+  AuthLink,
+  PasswordInput,
+} from '@/components/auth/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Stepper } from '@/components/ui/stepper';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import {
-  Activity,
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  IdCard,
-  Lock,
-  Loader2,
-  Building2,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { formatDate } from '@/lib/format';
 
 /**
  * Patient portal self-registration (roadmap S0-03: DB-01, SECF-10, FUNC-01).
@@ -32,9 +31,21 @@ import { cn } from '@/lib/utils';
  */
 
 const steps = [
-  { id: 1, title: 'Your Record', icon: IdCard },
-  { id: 2, title: 'Account', icon: Lock },
-  { id: 3, title: 'Confirm', icon: CheckCircle2 },
+  { id: 1, label: 'Your record' },
+  { id: 2, label: 'Sign-in' },
+  { id: 3, label: 'Confirm' },
+];
+
+const stepText = [
+  {
+    title: 'Find your patient record',
+    description: 'Use the details on your hospital registration card or visit summary.',
+  },
+  {
+    title: 'Create your sign-in',
+    description: 'Use the email address your hospital has on file for you.',
+  },
+  { title: 'Check your details', description: 'Go back if something is wrong.' },
 ];
 
 interface FormData {
@@ -48,6 +59,8 @@ interface FormData {
   agreeToTerms: boolean;
   agreeToHipaa: boolean;
 }
+
+type FieldErrors = Partial<Record<keyof FormData, string>>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -82,74 +95,46 @@ export default function PatientRegisterPage() {
     agreeToHipaa: false,
   });
 
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
   const updateFormData = (field: keyof FormData, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
-  const validateStep = (step: number): boolean => {
+  const stepErrors = (step: number): FieldErrors => {
+    const found: FieldErrors = {};
     switch (step) {
       case 1:
-        if (
-          !formData.hospitalCode.trim() ||
-          !formData.mrn.trim() ||
-          !formData.lastName.trim() ||
-          !formData.dateOfBirth
-        ) {
-          toast({
-            title: 'Missing Fields',
-            description: 'Please fill in all required fields.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        return true;
+        if (!formData.hospitalCode.trim()) found.hospitalCode = 'Enter the hospital code';
+        if (!formData.mrn.trim()) found.mrn = 'Enter your medical record number';
+        if (!formData.lastName.trim()) found.lastName = 'Enter your last name';
+        if (!formData.dateOfBirth) found.dateOfBirth = 'Enter your date of birth';
+        break;
       case 2:
-        if (!EMAIL_RE.test(formData.email.trim())) {
-          toast({
-            title: 'Invalid Email',
-            description: 'Please enter a valid email address.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        if (!formData.password || !formData.confirmPassword) {
-          toast({
-            title: 'Missing Fields',
-            description: 'Please fill in password fields.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        if (formData.password.length < 8) {
-          toast({
-            title: 'Weak Password',
-            description: 'Password must be at least 8 characters.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        if (formData.password !== formData.confirmPassword) {
-          toast({
-            title: 'Password Mismatch',
-            description: 'Passwords do not match.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        return true;
+        if (!EMAIL_RE.test(formData.email.trim())) found.email = 'Enter a valid email address';
+        if (!formData.password) found.password = 'Enter a password';
+        else if (formData.password.length < 8) found.password = 'Use at least 8 characters';
+        if (!formData.confirmPassword) found.confirmPassword = 'Enter the password again';
+        else if (formData.password !== formData.confirmPassword)
+          found.confirmPassword = 'The two passwords do not match';
+        break;
       case 3:
-        if (!formData.agreeToTerms || !formData.agreeToHipaa) {
-          toast({
-            title: 'Agreement Required',
-            description: 'Please agree to the terms and HIPAA notice.',
-            variant: 'destructive',
-          });
-          return false;
-        }
-        return true;
-      default:
-        return true;
+        if (!formData.agreeToTerms) found.agreeToTerms = 'Agree to the terms to register';
+        if (!formData.agreeToHipaa) found.agreeToHipaa = 'Acknowledge the notice to register';
+        break;
     }
+    return found;
+  };
+
+  /** Shows the step's errors next to their fields and moves focus to the first one. */
+  const validateStep = (step: number): boolean => {
+    const found = stepErrors(step);
+    setErrors(found);
+    const firstId = Object.keys(found)[0];
+    if (firstId) document.getElementById(firstId)?.focus();
+    return !firstId;
   };
 
   const nextStep = () => {
@@ -159,6 +144,8 @@ export default function PatientRegisterPage() {
   };
 
   const prevStep = () => {
+    setErrors({});
+    setSubmitError(null);
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   };
 
@@ -166,6 +153,7 @@ export default function PatientRegisterPage() {
     if (!validateStep(1) || !validateStep(2) || !validateStep(3)) return;
 
     setIsLoading(true);
+    setSubmitError(null);
     try {
       const { data, error } = await supabase.functions.invoke('register-patient', {
         body: {
@@ -190,293 +178,269 @@ export default function PatientRegisterPage() {
       }
 
       toast({
-        title: 'Registration Successful!',
+        title: 'Account created',
         description:
           data.confirmation_email_sent === false
-            ? 'Your account has been created. Please sign in.'
-            : 'Your account has been created. Please check your email to verify your account, then sign in.',
+            ? 'Sign in to open the portal.'
+            : 'Open the link in the email we sent you to verify your account, then sign in.',
       });
 
       navigate('/patient-login');
     } catch (error) {
-      toast({
-        title: 'Registration Failed',
-        description:
-          error instanceof Error ? error.message : 'An error occurred during registration.',
-        variant: 'destructive',
-      });
+      const message =
+        error instanceof Error ? error.message : 'An error occurred during registration.';
+      setSubmitError(message);
+      toast({ title: 'Registration Failed', description: message, variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 via-background to-info/5 flex flex-col">
-      {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <Link to="/hospital" className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-primary">
-              <Activity className="w-5 h-5 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold">CareHarmony HIMS</span>
-          </Link>
-          <Button variant="ghost" asChild>
-            <Link to="/hospital">
-              <ArrowLeft className="w-4 h-4" />
-              Back to Home
-            </Link>
-          </Button>
-        </div>
-      </header>
+  const { title, description } = stepText[currentStep - 1];
+  const isLastStep = currentStep === steps.length;
 
-      {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center pt-24 pb-12 px-4">
-        <div className="w-full max-w-2xl">
-          {/* Progress Steps */}
-          <div className="flex items-center justify-between mb-8">
-            {steps.map((step, index) => (
-              <div key={step.id} className="flex items-center">
-                <div className="flex flex-col items-center">
-                  <div
-                    className={cn(
-                      'w-10 h-10 rounded-full flex items-center justify-center transition-colors',
-                      currentStep >= step.id
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    {currentStep > step.id ? (
-                      <CheckCircle2 className="w-5 h-5" />
-                    ) : (
-                      <step.icon className="w-5 h-5" />
-                    )}
-                  </div>
-                  <span className="text-xs mt-1 text-muted-foreground hidden sm:block">
-                    {step.title}
-                  </span>
-                </div>
-                {index < steps.length - 1 && (
-                  <div
-                    className={cn(
-                      'h-0.5 w-16 sm:w-28 mx-2',
-                      currentStep > step.id ? 'bg-primary' : 'bg-muted'
-                    )}
-                  />
-                )}
+  const review = [
+    { term: 'Hospital code', value: formData.hospitalCode },
+    { term: 'MRN', value: formData.mrn },
+    { term: 'Last name', value: formData.lastName },
+    {
+      term: 'Date of birth',
+      value: formatDate(formData.dateOfBirth, { day: 'numeric', month: 'short', year: 'numeric' }),
+    },
+    { term: 'Email', value: formData.email },
+  ];
+
+  return (
+    <AuthLayout
+      title={title}
+      description={description}
+      progress={
+        <Stepper
+          label="Patient portal registration"
+          steps={steps}
+          current={currentStep - 1}
+          onStepSelect={(index) => {
+            setErrors({});
+            setCurrentStep(index + 1);
+          }}
+        />
+      }
+      topLink={<AuthLink to="/patient-login">Sign in</AuthLink>}
+      footer={
+        <p>
+          Work at a hospital? <AuthLink to="/hospital/login">Hospital staff sign-in</AuthLink>
+        </p>
+      }
+      aside={
+        <AuthAside
+          title="What you need"
+          items={[
+            {
+              term: 'Hospital code and record number',
+              detail: 'Both are on your registration card or visit summary.',
+            },
+            {
+              term: 'The email address on your record',
+              detail: 'Registration only works with the address the hospital already has.',
+            },
+            {
+              term: 'Not registered at the hospital, or no email on your record?',
+              detail: 'Ask the reception desk first. They can add you or correct your record.',
+            },
+          ]}
+        />
+      }
+    >
+      {currentStep === 1 && (
+        <StepForm onSubmit={nextStep}>
+          <AuthField id="hospitalCode" label="Hospital Code *" error={errors.hospitalCode}>
+            <Input
+              autoComplete="off"
+              value={formData.hospitalCode}
+              onChange={(e) => updateFormData('hospitalCode', e.target.value)}
+            />
+          </AuthField>
+          <AuthField
+            id="mrn"
+            label="Medical Record Number (MRN) *"
+            hint="For example MRN00001234"
+            error={errors.mrn}
+          >
+            <Input
+              className="identifier"
+              autoComplete="off"
+              value={formData.mrn}
+              onChange={(e) => updateFormData('mrn', e.target.value)}
+            />
+          </AuthField>
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+            <AuthField id="lastName" label="Last Name *" error={errors.lastName}>
+              <Input
+                autoComplete="family-name"
+                value={formData.lastName}
+                onChange={(e) => updateFormData('lastName', e.target.value)}
+              />
+            </AuthField>
+            <AuthField id="dateOfBirth" label="Date of Birth *" error={errors.dateOfBirth}>
+              <Input
+                type="date"
+                autoComplete="bday"
+                value={formData.dateOfBirth}
+                onChange={(e) => updateFormData('dateOfBirth', e.target.value)}
+              />
+            </AuthField>
+          </div>
+          <p className="text-xs text-muted-foreground lg:hidden">
+            Don&apos;t have an MRN yet, or is your email missing from your record? Ask the
+            hospital&apos;s reception desk to register you or update your record first.
+          </p>
+        </StepForm>
+      )}
+
+      {currentStep === 2 && (
+        <StepForm onSubmit={nextStep}>
+          <AuthField id="email" label="Email *" error={errors.email}>
+            <Input
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={formData.email}
+              onChange={(e) => updateFormData('email', e.target.value)}
+            />
+          </AuthField>
+          <AuthField
+            id="password"
+            label="Password *"
+            hint="At least 8 characters with uppercase, lowercase, number, and symbol"
+            error={errors.password}
+          >
+            <PasswordInput
+              autoComplete="new-password"
+              value={formData.password}
+              onChange={(e) => updateFormData('password', e.target.value)}
+            />
+          </AuthField>
+          <AuthField id="confirmPassword" label="Confirm Password *" error={errors.confirmPassword}>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={formData.confirmPassword}
+              onChange={(e) => updateFormData('confirmPassword', e.target.value)}
+            />
+          </AuthField>
+        </StepForm>
+      )}
+
+      {isLastStep && (
+        <div className="space-y-5">
+          <dl className="divide-y border-y text-sm">
+            {review.map(({ term, value }) => (
+              <div key={term} className="flex flex-wrap justify-between gap-x-4 py-2">
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="min-w-0 break-words font-medium">{value}</dd>
               </div>
             ))}
-          </div>
+          </dl>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {currentStep === 1 && 'Find Your Patient Record'}
-                {currentStep === 2 && 'Create Your Account'}
-                {currentStep === 3 && 'Review & Confirm'}
-              </CardTitle>
-              <CardDescription>
-                {currentStep === 1 &&
-                  'Use the details from your hospital registration card or visit summary'}
-                {currentStep === 2 && 'Use the email address your hospital has on file for you'}
-                {currentStep === 3 && 'Review your information and agree to our terms'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {/* Step 1: Record details */}
-              {currentStep === 1 && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="hospitalCode" className="flex items-center gap-1">
-                      <Building2 className="h-3.5 w-3.5" />
-                      Hospital Code *
-                    </Label>
-                    <Input
-                      id="hospitalCode"
-                      value={formData.hospitalCode}
-                      onChange={(e) => updateFormData('hospitalCode', e.target.value)}
-                      placeholder="Hospital code provided by your healthcare provider"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="mrn">Medical Record Number (MRN) *</Label>
-                    <Input
-                      id="mrn"
-                      value={formData.mrn}
-                      onChange={(e) => updateFormData('mrn', e.target.value)}
-                      placeholder="e.g., MRN00001234"
-                      autoComplete="off"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="lastName">Last Name *</Label>
-                      <Input
-                        id="lastName"
-                        value={formData.lastName}
-                        onChange={(e) => updateFormData('lastName', e.target.value)}
-                        placeholder="Doe"
-                        autoComplete="family-name"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="dateOfBirth">Date of Birth *</Label>
-                      <Input
-                        id="dateOfBirth"
-                        type="date"
-                        value={formData.dateOfBirth}
-                        onChange={(e) => updateFormData('dateOfBirth', e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Don&apos;t have an MRN yet, or is your email missing from your record? Ask the
-                    hospital&apos;s reception desk to register you or update your record first.
-                  </p>
-                </div>
-              )}
+          <ConsentBox
+            id="agreeToTerms"
+            checked={formData.agreeToTerms}
+            onChange={(checked) => updateFormData('agreeToTerms', checked)}
+            error={errors.agreeToTerms}
+          >
+            I agree to the Terms of Service and Privacy Policy *
+          </ConsentBox>
+          <ConsentBox
+            id="agreeToHipaa"
+            checked={formData.agreeToHipaa}
+            onChange={(checked) => updateFormData('agreeToHipaa', checked)}
+            error={errors.agreeToHipaa}
+          >
+            I acknowledge the HIPAA Privacy Notice and consent to the electronic storage and sharing
+            of my health information as described *
+          </ConsentBox>
 
-              {/* Step 2: Account */}
-              {currentStep === 2 && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email *</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => updateFormData('email', e.target.value)}
-                      placeholder="The email address on your hospital record"
-                      autoComplete="email"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="password">Password *</Label>
-                    <Input
-                      id="password"
-                      type="password"
-                      value={formData.password}
-                      onChange={(e) => updateFormData('password', e.target.value)}
-                      placeholder="Create a strong password"
-                      autoComplete="new-password"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Must be at least 8 characters with uppercase, lowercase, number, and symbol
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="confirmPassword">Confirm Password *</Label>
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      value={formData.confirmPassword}
-                      onChange={(e) => updateFormData('confirmPassword', e.target.value)}
-                      placeholder="Confirm your password"
-                      autoComplete="new-password"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Step 3: Review & Confirm */}
-              {currentStep === 3 && (
-                <div className="space-y-6">
-                  <div className="rounded-lg bg-muted/50 p-4 space-y-3">
-                    <h4 className="font-medium">Your Details</h4>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <span className="text-muted-foreground">Hospital Code:</span>
-                      <span>{formData.hospitalCode}</span>
-                      <span className="text-muted-foreground">MRN:</span>
-                      <span>{formData.mrn}</span>
-                      <span className="text-muted-foreground">Last Name:</span>
-                      <span>{formData.lastName}</span>
-                      <span className="text-muted-foreground">Date of Birth:</span>
-                      <span>{formData.dateOfBirth}</span>
-                      <span className="text-muted-foreground">Email:</span>
-                      <span>{formData.email}</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-start space-x-3">
-                      <Checkbox
-                        id="agreeToTerms"
-                        checked={formData.agreeToTerms}
-                        onCheckedChange={(checked) =>
-                          updateFormData('agreeToTerms', checked as boolean)
-                        }
-                      />
-                      <Label htmlFor="agreeToTerms" className="text-sm leading-relaxed">
-                        I agree to the{' '}
-                        <Link to="#" className="text-primary hover:underline">
-                          Terms of Service
-                        </Link>{' '}
-                        and{' '}
-                        <Link to="#" className="text-primary hover:underline">
-                          Privacy Policy
-                        </Link>{' '}
-                        *
-                      </Label>
-                    </div>
-                    <div className="flex items-start space-x-3">
-                      <Checkbox
-                        id="agreeToHipaa"
-                        checked={formData.agreeToHipaa}
-                        onCheckedChange={(checked) =>
-                          updateFormData('agreeToHipaa', checked as boolean)
-                        }
-                      />
-                      <Label htmlFor="agreeToHipaa" className="text-sm leading-relaxed">
-                        I acknowledge the{' '}
-                        <Link to="#" className="text-primary hover:underline">
-                          HIPAA Privacy Notice
-                        </Link>{' '}
-                        and consent to the electronic storage and sharing of my health information
-                        as described *
-                      </Label>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Navigation Buttons */}
-              <div className="flex justify-between mt-8">
-                <Button variant="outline" onClick={prevStep} disabled={currentStep === 1}>
-                  <ArrowLeft className="w-4 h-4" />
-                  Previous
-                </Button>
-                {currentStep < steps.length ? (
-                  <Button onClick={nextStep}>
-                    Next
-                    <ArrowRight className="w-4 h-4" />
-                  </Button>
-                ) : (
-                  <Button onClick={handleSubmit} disabled={isLoading}>
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Creating Account...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" />
-                        Complete Registration
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <p className="text-center text-sm text-muted-foreground mt-4">
-            Already have an account?{' '}
-            <Link to="/patient-login" className="text-primary hover:underline">
-              Sign in here
-            </Link>
-          </p>
+          {submitError && (
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          )}
         </div>
-      </main>
+      )}
+
+      <div className="mt-6 flex gap-3">
+        {currentStep > 1 && (
+          <Button type="button" variant="outline" size="lg" onClick={prevStep}>
+            Previous
+          </Button>
+        )}
+        {isLastStep ? (
+          <Button size="lg" className="flex-1" onClick={handleSubmit} loading={isLoading}>
+            Complete registration
+          </Button>
+        ) : (
+          <Button key={currentStep} type="submit" form={STEP_FORM_ID} size="lg" className="flex-1">
+            Next
+          </Button>
+        )}
+      </div>
+    </AuthLayout>
+  );
+}
+
+const STEP_FORM_ID = 'patient-register-step';
+
+/** Lets Enter move to the next step. The submit button sits below, outside the form. */
+function StepForm({ onSubmit, children }: { onSubmit: () => void; children: React.ReactNode }) {
+  return (
+    <form
+      id={STEP_FORM_ID}
+      noValidate
+      className="space-y-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      {children}
+    </form>
+  );
+}
+
+function ConsentBox({
+  id,
+  checked,
+  onChange,
+  error,
+  children,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id={id}
+          className="mt-0.5"
+          checked={checked}
+          onCheckedChange={(value) => onChange(value === true)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+        />
+        <Label htmlFor={id} className="font-normal leading-relaxed">
+          {children}
+        </Label>
+      </div>
+      {error && (
+        <p id={`${id}-error`} className="mt-1 pl-7 text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

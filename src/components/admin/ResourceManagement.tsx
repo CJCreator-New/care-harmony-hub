@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { DataError, StatValue } from '@/components/common/DataStatus';
 import {
   Select,
   SelectContent,
@@ -17,12 +19,14 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Bed, Plus, Building, Wrench, User, Loader2, Filter } from 'lucide-react';
+import { Bed, Building, Plus, Wrench } from 'lucide-react';
 
 type ResourceType = 'bed' | 'room' | 'equipment';
 type ResourceStatus = 'available' | 'occupied' | 'maintenance' | 'reserved';
@@ -41,11 +45,11 @@ interface Resource {
   current_patient_id: string | null;
 }
 
-const statusColors: Record<ResourceStatus, string> = {
-  available: 'bg-success/10 text-success border-success/20',
-  occupied: 'bg-warning/10 text-warning border-warning/20',
-  maintenance: 'bg-muted text-muted-foreground border-muted',
-  reserved: 'bg-info/10 text-info border-info/20',
+const STATUS_LABEL: Record<ResourceStatus, string> = {
+  available: 'Available',
+  occupied: 'Occupied',
+  maintenance: 'Maintenance',
+  reserved: 'Reserved',
 };
 
 const typeIcons: Record<ResourceType, typeof Bed> = {
@@ -71,7 +75,12 @@ export function ResourceManagement() {
     notes: '',
   });
 
-  const { data: resources, isLoading } = useQuery({
+  const {
+    data: resources,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['hospital-resources', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
@@ -112,10 +121,14 @@ export function ResourceManagement() {
         capacity: 1,
         notes: '',
       });
-      toast({ title: 'Resource added successfully' });
+      toast({ title: 'Resource added' });
     },
     onError: (error: any) => {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      toast({
+        title: 'Could not add the resource',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -146,90 +159,91 @@ export function ResourceManagement() {
     maintenance: resources?.filter((r) => r.status === 'maintenance').length || 0,
   };
 
+  const isFiltered = filterType !== 'all' || filterStatus !== 'all';
+  const figure = (value: number) => (
+    <StatValue isLoading={isLoading} isError={isError} value={value} resource="resources" />
+  );
+  const setField = (field: keyof typeof newResource) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setNewResource((p) => ({ ...p, [field]: e.target.value }));
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Bed className="h-5 w-5" />
-              Resource Management
-            </CardTitle>
-            <CardDescription>Manage beds, rooms, and equipment</CardDescription>
-          </div>
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm">
-                <Plus className="h-4 w-4" />
-                Add Resource
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Add New Resource</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 pt-4">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-lg font-semibold">Beds, rooms and equipment</h2>
+        <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+          <DialogTrigger asChild>
+            <Button variant="outline">
+              <Plus aria-hidden="true" />
+              Add resource
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Add resource</DialogTitle>
+              <DialogDescription>It is added as available.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="resource-type">Type</Label>
+                <Select
+                  value={newResource.resource_type}
+                  onValueChange={(v) =>
+                    setNewResource((p) => ({ ...p, resource_type: v as ResourceType }))
+                  }
+                >
+                  <SelectTrigger id="resource-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="bed">Bed</SelectItem>
+                    <SelectItem value="room">Room</SelectItem>
+                    <SelectItem value="equipment">Equipment</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Resource Type</Label>
-                  <Select
-                    value={newResource.resource_type}
-                    onValueChange={(v) =>
-                      setNewResource((p) => ({ ...p, resource_type: v as ResourceType }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="bed">Bed</SelectItem>
-                      <SelectItem value="room">Room</SelectItem>
-                      <SelectItem value="equipment">Equipment</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Name *</Label>
-                    <Input
-                      value={newResource.name}
-                      onChange={(e) => setNewResource((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g., Bed 101"
-                    />
-                    {!newResource.name.trim() && (
-                      <p className="text-xs text-destructive">Resource name is required.</p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Code</Label>
-                    <Input
-                      value={newResource.code}
-                      onChange={(e) => setNewResource((p) => ({ ...p, code: e.target.value }))}
-                      placeholder="e.g., B-101"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Floor</Label>
-                    <Input
-                      value={newResource.floor}
-                      onChange={(e) => setNewResource((p) => ({ ...p, floor: e.target.value }))}
-                      placeholder="e.g., 1st"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Wing</Label>
-                    <Input
-                      value={newResource.wing}
-                      onChange={(e) => setNewResource((p) => ({ ...p, wing: e.target.value }))}
-                      placeholder="e.g., East"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Capacity</Label>
+                  <Label htmlFor="resource-name">Name (required)</Label>
                   <Input
+                    id="resource-name"
+                    value={newResource.name}
+                    onChange={setField('name')}
+                    placeholder="Bed 101"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="resource-code">Code</Label>
+                  <Input
+                    id="resource-code"
+                    value={newResource.code}
+                    onChange={setField('code')}
+                    placeholder="B-101"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="resource-floor">Floor</Label>
+                  <Input
+                    id="resource-floor"
+                    value={newResource.floor}
+                    onChange={setField('floor')}
+                    placeholder="1st"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="resource-wing">Wing</Label>
+                  <Input
+                    id="resource-wing"
+                    value={newResource.wing}
+                    onChange={setField('wing')}
+                    placeholder="East"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="resource-capacity">Capacity</Label>
+                  <Input
+                    id="resource-capacity"
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     value={newResource.capacity}
                     onChange={(e) =>
@@ -237,123 +251,137 @@ export function ResourceManagement() {
                     }
                   />
                 </div>
-                <Button
-                  className="w-full"
-                  onClick={() => addMutation.mutate(newResource)}
-                  disabled={!newResource.name || addMutation.isPending}
-                >
-                  {addMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Add Resource
-                </Button>
               </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {/* Stats */}
-        <div className="grid grid-cols-4 gap-4 mb-6">
-          <div className="text-center p-3 rounded-lg bg-muted/50">
-            <p className="text-2xl font-bold">{stats.total}</p>
-            <p className="text-xs text-muted-foreground">Total</p>
-          </div>
-          <div className="text-center p-3 rounded-lg bg-success/10">
-            <p className="text-2xl font-bold text-success">{stats.available}</p>
-            <p className="text-xs text-muted-foreground">Available</p>
-          </div>
-          <div className="text-center p-3 rounded-lg bg-warning/10">
-            <p className="text-2xl font-bold text-warning">{stats.occupied}</p>
-            <p className="text-xs text-muted-foreground">Occupied</p>
-          </div>
-          <div className="text-center p-3 rounded-lg bg-muted">
-            <p className="text-2xl font-bold text-muted-foreground">{stats.maintenance}</p>
-            <p className="text-xs text-muted-foreground">Maintenance</p>
-          </div>
-        </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsAddOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() => addMutation.mutate(newResource)}
+                disabled={!newResource.name}
+                loading={addMutation.isPending}
+              >
+                Add resource
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
 
-        {/* Filters */}
-        <div className="flex gap-4 mb-4">
-          <div className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-muted-foreground" />
-            <Select value={filterType} onValueChange={(v) => setFilterType(v as any)}>
-              <SelectTrigger className="w-32">
-                <SelectValue placeholder="Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="bed">Beds</SelectItem>
-                <SelectItem value="room">Rooms</SelectItem>
-                <SelectItem value="equipment">Equipment</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <Select value={filterStatus} onValueChange={(v) => setFilterStatus(v as any)}>
-            <SelectTrigger className="w-32">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="available">Available</SelectItem>
-              <SelectItem value="occupied">Occupied</SelectItem>
-              <SelectItem value="maintenance">Maintenance</SelectItem>
-              <SelectItem value="reserved">Reserved</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      <StatGroup>
+        <Stat label="Total" value={figure(stats.total)} />
+        <Stat label="Available" value={figure(stats.available)} />
+        <Stat label="Occupied" value={figure(stats.occupied)} />
+        <Stat label="Maintenance" value={figure(stats.maintenance)} />
+      </StatGroup>
 
-        {/* Resource Grid */}
-        {isLoading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          </div>
-        ) : filteredResources?.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground">
-            No resources found. Add your first resource above.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-            {filteredResources?.map((resource) => {
-              const Icon = typeIcons[resource.resource_type];
-              return (
-                <div
-                  key={resource.id}
-                  className={`p-3 rounded-lg border ${statusColors[resource.status]} transition-colors`}
+      <div className="flex flex-wrap gap-3">
+        <Select value={filterType} onValueChange={(v) => setFilterType(v as ResourceType | 'all')}>
+          <SelectTrigger className="w-40" aria-label="Filter by type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            <SelectItem value="bed">Beds</SelectItem>
+            <SelectItem value="room">Rooms</SelectItem>
+            <SelectItem value="equipment">Equipment</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select
+          value={filterStatus}
+          onValueChange={(v) => setFilterStatus(v as ResourceStatus | 'all')}
+        >
+          <SelectTrigger className="w-40" aria-label="Filter by status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Any status</SelectItem>
+            {Object.entries(STATUS_LABEL).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isError ? (
+        <DataError resource="resources" onRetry={() => void refetch()} />
+      ) : isLoading ? (
+        <div className="surface space-y-3 p-4" role="status" aria-label="Loading resources">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ) : !filteredResources?.length ? (
+        <div className="surface">
+          <EmptyState
+            icon={Bed}
+            title={isFiltered ? 'No resources match these filters' : 'No resources yet'}
+            description={isFiltered ? undefined : 'Add a bed, room or piece of equipment.'}
+            action={
+              isFiltered && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setFilterType('all');
+                    setFilterStatus('all');
+                  }}
                 >
-                  <div className="flex items-center gap-2 mb-2">
-                    <Icon className="h-4 w-4" />
-                    <span className="font-medium text-sm">{resource.name}</span>
-                  </div>
-                  <div className="text-xs space-y-1">
-                    {resource.floor && <p>Floor: {resource.floor}</p>}
-                    {resource.wing && <p>Wing: {resource.wing}</p>}
-                  </div>
-                  <div className="mt-2">
-                    <Select
-                      value={resource.status}
-                      onValueChange={(v) =>
-                        updateStatusMutation.mutate({
-                          id: resource.id,
-                          status: v as ResourceStatus,
-                        })
-                      }
-                    >
-                      <SelectTrigger className="h-7 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="available">Available</SelectItem>
-                        <SelectItem value="occupied">Occupied</SelectItem>
-                        <SelectItem value="maintenance">Maintenance</SelectItem>
-                        <SelectItem value="reserved">Reserved</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  Clear filters
+                </Button>
+              )
+            }
+          />
+        </div>
+      ) : (
+        <ul className="surface divide-y">
+          {filteredResources.map((resource) => {
+            const Icon = typeIcons[resource.resource_type];
+            const place = [
+              resource.floor && `Floor ${resource.floor}`,
+              resource.wing && `${resource.wing} wing`,
+            ].filter(Boolean);
+            return (
+              <li
+                key={resource.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="break-words font-medium">{resource.name}</p>
+                    {place.length > 0 && (
+                      <p className="text-sm text-muted-foreground">{place.join(', ')}</p>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                <Select
+                  value={resource.status}
+                  onValueChange={(v) =>
+                    updateStatusMutation.mutate({
+                      id: resource.id,
+                      status: v as ResourceStatus,
+                    })
+                  }
+                >
+                  <SelectTrigger className="w-40" aria-label={`Status of ${resource.name}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_LABEL).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }

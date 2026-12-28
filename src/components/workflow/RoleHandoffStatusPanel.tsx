@@ -15,19 +15,28 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowRight, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { CROSS_ROLE_WORKFLOWS } from '@/utils/roleInterconnectionValidator';
-import { ROLE_INFO } from '@/types/rbac';
+import { DataError, DataStatus } from '@/components/common/DataStatus';
+import { ROLE_INFO, type UserRole } from '@/types/rbac';
 
 interface HandoffStage {
   label: string;
-  role: string;
-  count: number;
-  status: 'clear' | 'pending' | 'backlog';
+  role: UserRole;
+  /** null when this table could not be read. */
+  count: number | null;
   description: string;
+  /** Work in hand rather than waiting, so a high count is not a backlog. */
+  inHand?: boolean;
+}
+
+/** null, not an empty list, when the table could not be read: a failed count is never shown as 0. */
+function readStatuses(result: { data: { status: string }[] | null; error: unknown }) {
+  if (result.error) return null;
+  return (result.data ?? []).map((row) => row.status);
+}
+
+function countOf(statuses: string[] | null, ...wanted: string[]) {
+  return statuses && statuses.filter((status) => wanted.includes(status)).length;
 }
 
 function useHandoffCounts() {
@@ -68,27 +77,25 @@ function useHandoffCounts() {
           .in('status', ['pending', 'partial']),
       ]);
 
-      const queue = queueRes.data ?? [];
-      const labs = labRes.data ?? [];
-      const rxs = rxRes.data ?? [];
-      const invoices = invoiceRes.data ?? [];
+      const queue = readStatuses(queueRes);
+      const labs = readStatuses(labRes);
+      const rxs = readStatuses(rxRes);
+      const invoices = readStatuses(invoiceRes);
 
       return {
         // Receptionist → Nurse: waiting in queue
-        awaitingTriage: queue.filter((q) => q.status === 'waiting').length,
+        awaitingTriage: countOf(queue, 'waiting'),
         // Nurse → Doctor: called/prepped, waiting for doctor
-        readyForDoctor: queue.filter((q) => q.status === 'called').length,
-        // Doctor in consultation
-        inConsultation: queue.filter((q) => q.status === 'in_service').length,
+        readyForDoctor: countOf(queue, 'called'),
+        inConsultation: countOf(queue, 'in_service'),
         // Doctor → Lab Tech
-        pendingLab: labs.filter((l) => l.status === 'pending').length,
-        labInProgress: labs.filter((l) => ['sample_collected', 'in_progress'].includes(l.status))
-          .length,
+        pendingLab: countOf(labs, 'pending'),
+        labInProgress: countOf(labs, 'sample_collected', 'in_progress'),
         // Doctor → Pharmacist
-        pendingDispense: rxs.filter((r) => r.status === 'pending').length,
-        verifiedRx: rxs.filter((r) => r.status === 'verified').length,
+        pendingDispense: countOf(rxs, 'pending'),
+        verifiedRx: countOf(rxs, 'verified'),
         // Billing
-        outstandingInvoices: invoices.length,
+        outstandingInvoices: invoices && invoices.length,
       };
     },
     enabled: !!hospital?.id,
@@ -96,222 +103,128 @@ function useHandoffCounts() {
   });
 }
 
-function stageStatus(count: number): HandoffStage['status'] {
-  if (count === 0) return 'clear';
-  if (count <= 3) return 'pending';
-  return 'backlog';
+function StageStatus({ count, inHand }: Pick<HandoffStage, 'count' | 'inHand'>) {
+  if (count === null) return <span className="text-destructive">Could not load</span>;
+  if (count === 0) return <span className="text-muted-foreground">Clear</span>;
+  if (count <= 3 || inHand) return <span>Pending</span>;
+  return <Badge variant="warning">Backlog</Badge>;
 }
 
-const statusIcon = {
-  clear: <CheckCircle2 className="h-4 w-4 text-success" aria-label="Status: Clear (0-0 items)" />,
-  pending: <Clock className="h-4 w-4 text-warning" aria-label="Status: Pending (1-3 items)" />,
-  backlog: (
-    <AlertCircle className="h-4 w-4 text-destructive" aria-label="Status: Backlog (4+ items)" />
-  ),
-};
-
-const statusColor = {
-  clear: 'bg-success-subtle border-success-border text-success',
-  pending: 'bg-warning-subtle border-warning-border text-warning',
-  backlog: 'bg-destructive-subtle border-destructive-border text-destructive',
-};
-
-const statusLabel = {
-  clear: 'Clear',
-  pending: 'Pending',
-  backlog: 'Backlog',
-};
-
-function HandoffCard({ stage }: { stage: HandoffStage }) {
-  const roleInfo = ROLE_INFO[stage.role as keyof typeof ROLE_INFO];
+function HandoffList({ title, stages }: { title: string; stages: HandoffStage[] }) {
   return (
-    <div
-      className={cn(
-        'rounded-lg border p-3 flex flex-col gap-1 min-w-[130px]',
-        statusColor[stage.status]
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold truncate">{roleInfo?.label ?? stage.role}</span>
-        <div className="flex items-center gap-1">
-          {statusIcon[stage.status]}
-          <span className="text-xs font-medium">{statusLabel[stage.status]}</span>
-        </div>
-      </div>
-      <div className="text-xs text-muted-foreground">{stage.description}</div>
-      <Badge
-        variant="outline"
-        className={cn('w-fit text-xs', stage.count > 0 ? 'font-bold' : 'opacity-60')}
-      >
-        {stage.count} {stage.count === 1 ? 'item' : 'items'}
-      </Badge>
-    </div>
+    <section aria-label={title} className="surface min-w-0 p-5">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <ul className="mt-2 divide-y">
+        {stages.map((stage) => (
+          <li key={stage.label} className="flex items-center justify-between gap-4 py-3 last:pb-0">
+            <div className="min-w-0">
+              <p className="font-medium">{stage.label}</p>
+              <p className="text-sm text-muted-foreground">
+                {ROLE_INFO[stage.role].label}. {stage.description}.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3 text-sm">
+              <StageStatus count={stage.count} inHand={stage.inHand} />
+              <span className="min-w-8 text-right text-lg font-semibold tabular-nums">
+                {stage.count ?? '—'}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 export function RoleHandoffStatusPanel() {
-  const { data: counts, isLoading } = useHandoffCounts();
+  const { data: counts, isLoading, isError, refetch } = useHandoffCounts();
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Role Handoff Pipeline</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="h-24 flex items-center justify-center text-muted-foreground text-sm">
-            Loading live counts…
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  const clinicalPipeline: HandoffStage[] = counts
+    ? [
+        {
+          label: 'Check-in queue',
+          role: 'receptionist',
+          count: counts.awaitingTriage,
+          description: 'Awaiting nurse triage',
+        },
+        {
+          label: 'Ready for doctor',
+          role: 'nurse',
+          count: counts.readyForDoctor,
+          description: 'Vitals done, doctor needed',
+        },
+        {
+          label: 'In consultation',
+          role: 'doctor',
+          count: counts.inConsultation,
+          description: 'Currently with doctor',
+          inHand: true,
+        },
+      ]
+    : [];
 
-  const c = counts ?? {
-    awaitingTriage: 0,
-    readyForDoctor: 0,
-    inConsultation: 0,
-    pendingLab: 0,
-    labInProgress: 0,
-    pendingDispense: 0,
-    verifiedRx: 0,
-    outstandingInvoices: 0,
-  };
+  const downstream: HandoffStage[] = counts
+    ? [
+        {
+          label: 'Lab orders pending',
+          role: 'lab_technician',
+          count: counts.pendingLab,
+          description: 'Awaiting sample collection',
+        },
+        {
+          label: 'Lab in progress',
+          role: 'lab_technician',
+          count: counts.labInProgress,
+          description: 'Processing samples',
+          inHand: true,
+        },
+        {
+          label: 'Pending dispense',
+          role: 'pharmacist',
+          count: counts.pendingDispense,
+          description: 'Prescriptions to fill',
+        },
+        {
+          label: 'Verified, ready',
+          role: 'pharmacist',
+          count: counts.verifiedRx,
+          description: 'Awaiting pickup',
+          inHand: true,
+        },
+        {
+          label: 'Outstanding bills',
+          role: 'receptionist',
+          count: counts.outstandingInvoices,
+          description: 'Pending payment',
+        },
+      ]
+    : [];
 
-  const clinicalPipeline: HandoffStage[] = [
-    {
-      label: 'Check-in Queue',
-      role: 'receptionist',
-      count: c.awaitingTriage,
-      status: stageStatus(c.awaitingTriage),
-      description: 'Awaiting nurse triage',
-    },
-    {
-      label: 'Ready for Doctor',
-      role: 'nurse',
-      count: c.readyForDoctor,
-      status: stageStatus(c.readyForDoctor),
-      description: 'Vitals done, doctor needed',
-    },
-    {
-      label: 'In Consultation',
-      role: 'doctor',
-      count: c.inConsultation,
-      status: c.inConsultation > 0 ? 'pending' : 'clear',
-      description: 'Currently with doctor',
-    },
-  ];
-
-  const parallelHandoffs: HandoffStage[][] = [
-    [
-      {
-        label: 'Lab Orders Pending',
-        role: 'lab_technician',
-        count: c.pendingLab,
-        status: stageStatus(c.pendingLab),
-        description: 'Awaiting sample collection',
-      },
-      {
-        label: 'Lab In Progress',
-        role: 'lab_technician',
-        count: c.labInProgress,
-        status: c.labInProgress > 0 ? 'pending' : 'clear',
-        description: 'Processing samples',
-      },
-    ],
-    [
-      {
-        label: 'Pending Dispense',
-        role: 'pharmacist',
-        count: c.pendingDispense,
-        status: stageStatus(c.pendingDispense),
-        description: 'Prescriptions to fill',
-      },
-      {
-        label: 'Verified, Ready',
-        role: 'pharmacist',
-        count: c.verifiedRx,
-        status: c.verifiedRx > 0 ? 'pending' : 'clear',
-        description: 'Verified, awaiting pickup',
-      },
-    ],
-    [
-      {
-        label: 'Outstanding Bills',
-        role: 'receptionist',
-        count: c.outstandingInvoices,
-        status: stageStatus(c.outstandingInvoices),
-        description: 'Pending payment',
-      },
-    ],
-  ];
-
-  const workflowName = CROSS_ROLE_WORKFLOWS.PATIENT_JOURNEY.name;
+  const failed = counts && Object.values(counts).some((count) => count === null);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          {workflowName}
-          <Badge variant="outline" className="text-xs font-normal">
-            Live
-          </Badge>
-        </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          {CROSS_ROLE_WORKFLOWS.PATIENT_JOURNEY.description}
+    <section aria-labelledby="handoffs-title" className="space-y-4">
+      <div>
+        <h2 id="handoffs-title" className="text-base font-semibold">
+          Work waiting at each handoff
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Four or more waiting is a backlog. Counts refresh every 15 seconds.
         </p>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Main clinical pipeline */}
-        <div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-            Clinical Pipeline
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {clinicalPipeline.map((stage, i) => (
-              <div key={stage.role + i} className="flex items-center gap-2">
-                <HandoffCard stage={stage} />
-                {i < clinicalPipeline.length - 1 && (
-                  <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                )}
-              </div>
-            ))}
-          </div>
+      </div>
+      <DataStatus
+        isLoading={isLoading}
+        isError={isError}
+        resource="handoff counts"
+        onRetry={() => void refetch()}
+        loadingClassName="h-64"
+      >
+        {failed && <DataError resource="some handoff counts" onRetry={() => void refetch()} />}
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <HandoffList title="Clinical pipeline" stages={clinicalPipeline} />
+          <HandoffList title="Orders and billing" stages={downstream} />
         </div>
-
-        {/* Parallel downstream handoffs */}
-        <div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-            Downstream Handoffs
-          </p>
-          <div className="grid sm:grid-cols-3 gap-4">
-            {parallelHandoffs.map((group, gi) => (
-              <div key={gi} className="flex flex-col gap-2">
-                {group.map((stage, si) => (
-                  <div key={stage.label + si} className="flex items-center gap-1">
-                    <HandoffCard stage={stage} />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Legend */}
-        <div className="flex flex-wrap gap-4 pt-2 border-t text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-success" aria-label="Clear status" /> Clear (0)
-          </span>
-          <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3 text-warning" aria-label="Pending status" /> Pending (1-3)
-          </span>
-          <span className="flex items-center gap-1">
-            <AlertCircle className="h-3 w-3 text-destructive" aria-label="Backlog status" /> Backlog
-            (4+)
-          </span>
-          <span className="ml-auto">Refreshes every 15 s</span>
-        </div>
-      </CardContent>
-    </Card>
+      </DataStatus>
+    </section>
   );
 }

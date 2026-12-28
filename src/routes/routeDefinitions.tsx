@@ -87,6 +87,10 @@ const ResourceUtilizationOptimizationPage = lazy(
 );
 const VoiceClinicalNotesPage = lazy(() => import('../pages/VoiceClinicalNotesPage'));
 const NotFound = lazy(() => import('../pages/NotFound'));
+// Component and state gallery for designers and the visual tests. Not in the production bundle.
+const DesignSystemPage = import.meta.env.DEV
+  ? lazy(() => import('../pages/DesignSystemPage'))
+  : null;
 
 export type RouteDefinition = {
   path: string;
@@ -325,6 +329,7 @@ export const redirectRoutes: RouteDefinition[] = [
 ];
 
 export const publicRoutes: RouteDefinition[] = [
+  ...(DesignSystemPage ? [{ path: '/design-system', element: <DesignSystemPage /> }] : []),
   {
     path: '/hospital',
     element: (

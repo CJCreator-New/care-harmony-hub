@@ -1,40 +1,38 @@
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
-import { StatsCard } from './StatsCard';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  TestTube2,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  Upload,
-  FileText,
-  Microscope,
-  Droplets,
-  Syringe,
-  User,
-  AlertTriangle,
-  Cpu,
-} from 'lucide-react';
-import { useLabTechStats, usePendingLabOrders } from '@/hooks/usePharmacyLabStats';
-import { useUpdateLabOrder } from '@/hooks/useLabOrders';
-import { CriticalValueAlert } from '@/components/lab/CriticalValueAlert';
-import { LabAutomationPanel } from '@/components/laboratory/LabAutomationPanel';
+import { Link } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
+import { differenceInYears, formatDistanceToNowStrict } from 'date-fns';
 import { toast } from 'sonner';
-import { formatDistanceToNow, differenceInYears } from 'date-fns';
-import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
-import { EmptyState } from '@/components/ui/empty-state';
+
 import { DataError, displayStat } from '@/components/common/DataStatus';
+import { CriticalValueAlert } from '@/components/lab/CriticalValueAlert';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { byUrgencyThenAge, urgencyRank } from '@/components/lab/priorityOrder';
+import { LabAutomationPanel } from '@/components/laboratory/LabAutomationPanel';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useUpdateLabOrder } from '@/hooks/useLabOrders';
+import { useLabTechStats, usePendingLabOrders } from '@/hooks/usePharmacyLabStats';
+
+const VISIBLE_ORDERS = 10;
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'To collect',
+  collected: 'Sample collected',
+  sample_collected: 'Sample collected',
+  in_progress: 'In analysis',
+};
+
+function ageOf(dob: string | undefined) {
+  const date = dob ? new Date(dob) : null;
+  return date && !isNaN(date.getTime()) ? `${differenceInYears(new Date(), date)} yrs` : null;
+}
 
 export function LabTechDashboard() {
-  const { profile } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
   const {
     data: stats,
     isLoading: statsLoading,
@@ -47,403 +45,231 @@ export function LabTechDashboard() {
     isError: ordersError,
     refetch: refetchOrders,
   } = usePendingLabOrders();
+  const updateLabOrder = useUpdateLabOrder();
   // Counts are only shown from a successful result; a failed query is never zero.
   const countOf = (value: number | undefined) =>
     displayStat({ isLoading: statsLoading, isError: statsError, value });
-  const updateLabOrder = useUpdateLabOrder();
 
-  const handleCollect = async (e: React.MouseEvent, orderId: string) => {
-    e.stopPropagation();
+  const moveTo = async (
+    orderId: string,
+    status: 'sample_collected' | 'in_progress',
+    done: string
+  ) => {
     try {
-      await updateLabOrder.mutateAsync({ id: orderId, updates: { status: 'sample_collected' } });
-      toast.success('Sample collected');
-    } catch (err) {
-      toast.error('Failed to update status');
+      await updateLabOrder.mutateAsync({ id: orderId, updates: { status } });
+      toast.success(done);
+    } catch {
+      toast.error('Status not updated. Try again.');
     }
   };
 
-  const handleStart = async (e: React.MouseEvent, orderId: string) => {
-    e.stopPropagation();
-    try {
-      await updateLabOrder.mutateAsync({ id: orderId, updates: { status: 'in_progress' } });
-      toast.success('Processing started');
-    } catch (err) {
-      toast.error('Failed to update status');
-    }
-  };
-
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  };
-
-  const getDisplayName = () => {
-    const name = profile?.first_name?.trim() || '';
-    if (!name) return 'Lab Technician';
-    // Use the first word as the first name (BUG-008)
-    return name.split(' ')[0].replace(/'s$/i, '');
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return <Badge variant="secondary">Pending</Badge>;
-      case 'collected':
-        return <Badge className="bg-info text-info-foreground">Collected</Badge>;
-      case 'in_progress':
-        return <Badge className="bg-warning text-warning-foreground">In Progress</Badge>;
-      case 'completed':
-        return <Badge className="bg-success text-success-foreground">Completed</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
-
-  const getPriorityBadge = (priority: string | null) => {
-    switch (priority) {
-      case 'urgent':
-        return <Badge variant="destructive">Urgent</Badge>;
-      case 'high':
-        return <Badge className="bg-warning text-warning-foreground">High</Badge>;
-      default:
-        return null;
-    }
-  };
-
-  const getAge = (dob: string | undefined) => {
-    if (!dob) return 'N/A';
-    const date = new Date(dob);
-    if (isNaN(date.getTime())) return 'N/A';
-    return differenceInYears(new Date(), date);
-  };
+  const urgent = stats?.urgent ?? 0;
+  const critical = stats?.critical ?? 0;
+  // Sorted before the cut, so an urgent order is never the one that is left out.
+  const orders = [...((pendingOrders ?? []) as any[])].sort(byUrgencyThenAge);
+  const orderCount = orders.length;
+  // The stats query counts only the "urgent" level. An emergency order must not read as "none".
+  const emergencies = orders.filter((order) => urgencyRank(order.priority) === 0).length;
 
   return (
-    <DashboardPageTransition className="space-y-8">
-      {/* Critical Value Alert Background Component */}
+    <div className="space-y-6">
       <CriticalValueAlert />
 
-      <DashboardSection>
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold">
-                {getGreeting()}, {getDisplayName()}!
-              </h1>
-              <p className="text-muted-foreground mt-1">Lab orders and test results management.</p>
-            </div>
-            <Badge variant="info" className="w-fit text-sm py-1.5 px-4 self-start md:self-auto">
-              Lab Technician
-            </Badge>
-          </div>
-        </div>
-      </DashboardSection>
-
-      <DashboardSection>
-        {/* Quick Actions */}
-        <div className="flex flex-wrap gap-3 mb-8">
-          <Button
-            variant={
-              location.search.includes('tab=pending') ||
-              (location.pathname === '/laboratory' && !location.search)
-                ? 'default'
-                : 'outline'
-            }
-            asChild
-          >
-            <Link to="/laboratory">
-              <TestTube2 className="h-4 w-4" />
-              Pending Orders
-            </Link>
+      <PageHeader
+        title="Dashboard"
+        description={
+          statsError
+            ? 'Order counts unavailable'
+            : stats
+              ? `${critical} critical ${critical === 1 ? 'value' : 'values'} not yet notified, ${stats.pending} to collect, ${stats.collected + stats.inProgress} in progress`
+              : 'Counting orders'
+        }
+        actions={
+          <Button asChild>
+            <Link to="/laboratory">Open lab worklist</Link>
           </Button>
-          <Button
-            variant={location.search.includes('tab=collected') ? 'default' : 'outline'}
-            asChild
-          >
-            <Link to="/laboratory?tab=collected">
-              <Syringe className="h-4 w-4" />
-              Sample Collection
-            </Link>
-          </Button>
-          <Button variant={location.search.includes('tab=results') ? 'default' : 'outline'} asChild>
-            <Link to="/laboratory?tab=results">
-              <Upload className="h-4 w-4" />
-              Enter Results
-            </Link>
-          </Button>
-        </div>
-      </DashboardSection>
+        }
+      />
 
-      <DashboardSection>
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatsCard
-            title="Pending Orders"
-            value={countOf(stats?.pending)}
-            subtitle="Awaiting collection"
-            icon={FileText}
-            variant="warning"
-            className="border-warning/20 shadow-sm"
-          />
-          <StatsCard
-            title="In Progress"
-            value={countOf(stats ? stats.collected + stats.inProgress : undefined)}
-            subtitle="Being processed"
-            icon={TestTube2}
-            variant="primary"
-            className="border-primary/20 shadow-sm"
-          />
-          <StatsCard
-            title="Completed Today"
-            value={countOf(stats?.completedToday)}
-            subtitle="Results uploaded"
-            icon={CheckCircle2}
-            variant="success"
-            className="border-success/20 shadow-sm"
-          />
-          <StatsCard
-            title="Critical Values"
-            value={countOf(stats?.critical)}
-            subtitle="Need notification"
-            icon={AlertTriangle}
-            variant="danger"
-            className="border-destructive/20 shadow-sm"
-          />
-        </div>
-      </DashboardSection>
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">Order queue</TabsTrigger>
+          <TabsTrigger value="automation">
+            Lab automation
+            {critical > 0 && <Badge variant="destructive">{critical} critical</Badge>}
+          </TabsTrigger>
+        </TabsList>
 
-      <DashboardSection>
-        <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2 lg:w-[450px]">
-            <TabsTrigger value="overview" className="flex items-center gap-2">
-              <FileText className="h-4 w-4" />
-              Order Queue
-            </TabsTrigger>
-            <TabsTrigger value="automation" className="flex items-center gap-2">
-              <Cpu className="h-4 w-4" />
-              Lab Automation
-              {(stats?.critical ?? 0) > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="ml-1 h-4 w-4 p-0 flex items-center justify-center text-xs animate-pulse"
-                >
-                  !
-                </Badge>
+        <TabsContent value="overview" className="space-y-6">
+          <section aria-labelledby="active-orders-heading">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="active-orders-heading" className="text-base font-semibold">
+                Active lab orders
+              </h2>
+              {!statsError && !statsLoading && (
+                <p className="text-sm text-muted-foreground">
+                  {urgent + emergencies === 0 ? (
+                    'No urgent orders'
+                  ) : (
+                    <span className="font-medium text-warning">
+                      {[emergencies && `${emergencies} emergency`, urgent && `${urgent} urgent`]
+                        .filter(Boolean)
+                        .join(', ')}{' '}
+                      {urgent + emergencies === 1 ? 'order' : 'orders'}
+                    </span>
+                  )}
+                </p>
               )}
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="overview">
-            {/* Main Content Grid */}
-            <div className="grid lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
-                        <TestTube2 className="h-5 w-5 text-primary" />
-                        Active Lab Orders
-                      </CardTitle>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Pending &amp; in-progress for today
-                      </p>
-                    </div>
-                    <Button variant="ghost" size="sm" asChild>
-                      <Link to="/laboratory">View All Orders</Link>
-                    </Button>
-                  </CardHeader>
-                  <CardContent>
-                    {ordersError ? (
-                      <DataError resource="lab orders" onRetry={() => refetchOrders()} />
-                    ) : ordersLoading ? (
-                      <div
-                        role="status"
-                        aria-label="Loading lab orders"
-                        className="flex items-center justify-center py-12"
-                      >
-                        <div className="animate-spin h-6 w-6 border-2 border-primary border-t-transparent rounded-full" />
-                      </div>
-                    ) : pendingOrders && pendingOrders.length > 0 ? (
-                      <ScrollArea className="h-[400px]">
-                        <div className="space-y-3 pr-4">
-                          {pendingOrders.slice(0, 10).map((order: any) => (
-                            <div
-                              key={order.id}
-                              className="flex items-start justify-between p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
-                              onClick={() => navigate('/laboratory')}
-                            >
-                              <div className="space-y-1 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-medium">{order.test_name}</span>
-                                  {getPriorityBadge(order.priority)}
-                                  {getStatusBadge(order.status)}
-                                  {order.is_critical && (
-                                    <Badge variant="destructive" className="gap-1">
-                                      <AlertCircle className="h-3 w-3" />
-                                      Critical
-                                    </Badge>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                  <User className="h-3 w-3" />
-                                  <span>
-                                    {order.patient?.first_name} {order.patient?.last_name}
-                                  </span>
-                                  <span>•</span>
-                                  <span>MRN: {order.patient?.mrn}</span>
-                                  <span>•</span>
-                                  <span>{getAge(order.patient?.date_of_birth)} yrs</span>
-                                </div>
-                                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                                  <span className="flex items-center gap-1">
-                                    <Microscope className="h-3 w-3" />
-                                    {order.test_category || 'General'}
-                                  </span>
-                                  {order.specimen_type && (
-                                    <span className="flex items-center gap-1">
-                                      <Droplets className="h-3 w-3" />
-                                      {order.specimen_type}
-                                    </span>
-                                  )}
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="h-3 w-3" />
-                                    {formatDistanceToNow(new Date(order.created_at), {
-                                      addSuffix: true,
-                                    })}
-                                  </span>
-                                </div>
-                              </div>
-                              <Button
-                                size="sm"
-                                onClick={(e) =>
-                                  order.status === 'pending'
-                                    ? handleCollect(e, order.id)
-                                    : handleStart(e, order.id)
-                                }
-                                disabled={updateLabOrder.isPending}
-                              >
-                                {order.status === 'pending' ? 'Collect' : 'Process'}
-                              </Button>
-                            </div>
-                          ))}
-                        </div>
-                      </ScrollArea>
-                    ) : (
-                      <EmptyState
-                        icon={CheckCircle2}
-                        title="All caught up!"
-                        description="No pending lab orders"
-                      />
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-              <div className="space-y-6">
-                {/* Urgent Orders */}
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <AlertCircle className="h-5 w-5 text-destructive" />
-                      Urgent Orders
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {statsError ? (
-                      <DataError resource="urgent orders" onRetry={() => refetchStats()} />
-                    ) : statsLoading ? (
-                      <div
-                        role="status"
-                        aria-label="Loading urgent orders"
-                        className="flex items-center justify-center py-6"
-                      >
-                        <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full" />
-                      </div>
-                    ) : (stats?.urgent ?? 0) === 0 ? (
-                      <div className="text-center py-6 text-muted-foreground">
-                        <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-success opacity-70" />
-                        <p className="text-sm font-medium">No urgent orders</p>
-                        <p className="text-xs mt-0.5">All orders are normal priority</p>
-                        <Button variant="outline" size="sm" className="mt-3" asChild>
-                          <Link to="/laboratory">View All Orders</Link>
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {pendingOrders
-                          ?.filter((o: any) => o.priority === 'urgent')
-                          .slice(0, 3)
-                          .map((order: any) => (
-                            <div key={order.id} className="p-3 rounded bg-destructive/10">
-                              <p className="font-medium text-sm">{order.test_name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {order.patient?.first_name} {order.patient?.last_name}
-                              </p>
-                            </div>
-                          ))}
-                        {(stats?.urgent ?? 0) > 3 && (
-                          <Button variant="ghost" size="sm" className="w-full" asChild>
-                            <Link to="/laboratory?priority=urgent">
-                              View all {stats?.urgent} urgent orders
-                            </Link>
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Test Categories */}
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <Microscope className="h-5 w-5 text-primary" />
-                      Today's Tests
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-muted-foreground">Blood Tests</span>
-                      <span className="font-medium">
-                        {displayStat({
-                          isLoading: statsLoading,
-                          isError: statsError,
-                          value: stats?.bloodTests,
-                        })}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-muted-foreground">Urine Analysis</span>
-                      <span className="font-medium">
-                        {displayStat({
-                          isLoading: statsLoading,
-                          isError: statsError,
-                          value: stats?.urineAnalysis,
-                        })}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-muted-foreground">Other</span>
-                      <span className="font-medium">
-                        {displayStat({
-                          isLoading: statsLoading,
-                          isError: statsError,
-                          value: stats?.other,
-                        })}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
             </div>
-          </TabsContent>
+            {statsError && (
+              <DataError resource="urgent orders" onRetry={() => refetchStats()} className="mb-3" />
+            )}
 
-          <TabsContent value="automation">
-            <LabAutomationPanel />
-          </TabsContent>
-        </Tabs>
-      </DashboardSection>
-    </DashboardPageTransition>
+            {ordersError ? (
+              <DataError resource="lab orders" onRetry={() => refetchOrders()} />
+            ) : ordersLoading ? (
+              <div role="status" aria-label="Loading lab orders" className="surface divide-y">
+                {Array.from({ length: 5 }, (_, row) => (
+                  <div key={row} className="flex items-center gap-4 p-4">
+                    <Skeleton className="h-6 w-20" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-4 w-1/3" />
+                      <Skeleton className="h-3 w-1/4" />
+                    </div>
+                    <Skeleton className="h-8 w-28" />
+                  </div>
+                ))}
+              </div>
+            ) : orderCount > 0 ? (
+              <>
+                <ul className="surface divide-y">
+                  {orders.slice(0, VISIBLE_ORDERS).map((order) => {
+                    const age = ageOf(order.patient?.date_of_birth);
+                    const patient = `${order.patient?.first_name ?? ''} ${order.patient?.last_name ?? ''}`;
+                    const forOrder = (
+                      <span className="sr-only">
+                        {' '}
+                        for {order.test_name}, {patient}
+                      </span>
+                    );
+                    return (
+                      <li
+                        key={order.id}
+                        className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm"
+                      >
+                        <span className="flex w-24 flex-wrap gap-1">
+                          <PriorityBadge priority={order.priority} />
+                          {order.is_critical && <Badge variant="emergency">Critical</Badge>}
+                        </span>
+                        <div className="min-w-0 flex-1 basis-44">
+                          <p className="break-words font-medium">{patient}</p>
+                          <p className="text-muted-foreground">
+                            <span className="identifier">{order.patient?.mrn}</span>
+                            {age && <span className="ml-2">{age}</span>}
+                          </p>
+                        </div>
+                        <div className="min-w-0 flex-1 basis-44">
+                          <p className="break-words font-medium">{order.test_name}</p>
+                          <p className="text-muted-foreground">
+                            {STATUS_LABEL[order.status] ?? order.status}
+                            {order.specimen_type && `, ${order.specimen_type}`}
+                          </p>
+                        </div>
+                        <p className="w-28 min-w-0 text-muted-foreground">
+                          {formatDistanceToNowStrict(new Date(order.created_at), {
+                            addSuffix: true,
+                          })}
+                        </p>
+                        <div className="flex w-full min-w-0 sm:w-36 sm:justify-end">
+                          {order.status === 'pending' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                moveTo(order.id, 'sample_collected', 'Sample collected')
+                              }
+                              disabled={updateLabOrder.isPending}
+                            >
+                              Collect sample
+                              {forOrder}
+                            </Button>
+                          ) : order.status === 'in_progress' ? (
+                            <Button size="sm" variant="outline" asChild>
+                              <Link to="/laboratory?tab=in_progress">
+                                Enter results
+                                {forOrder}
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => moveTo(order.id, 'in_progress', 'Analysis started')}
+                              disabled={updateLabOrder.isPending}
+                            >
+                              Start analysis
+                              {forOrder}
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {orderCount > VISIBLE_ORDERS && (
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {VISIBLE_ORDERS} of {orderCount} shown.{' '}
+                    <Link to="/laboratory" className="text-primary hover:underline">
+                      View all orders
+                    </Link>
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="surface">
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="All caught up!"
+                  description="No pending lab orders"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Below a list of unknown length: shown once the list has its height. */}
+          <section aria-label="Lab figures" hidden={ordersLoading} className="space-y-2">
+            <StatGroup>
+              <Stat
+                label="Critical Values"
+                value={countOf(stats?.critical)}
+                hint="Not yet notified"
+                tone={critical > 0 ? 'critical' : 'neutral'}
+              />
+              <Stat
+                label="Pending Orders"
+                value={countOf(stats?.pending)}
+                hint="Awaiting collection"
+              />
+              <Stat
+                label="In Progress"
+                value={countOf(stats ? stats.collected + stats.inProgress : undefined)}
+                hint="Collected or in analysis"
+              />
+              <Stat label="Completed Today" value={countOf(stats?.completedToday)} />
+            </StatGroup>
+            {stats && !statsError && (
+              <p className="text-sm text-muted-foreground">
+                Tests ordered today: {stats.bloodTests} blood, {stats.urineAnalysis} urine,{' '}
+                {stats.other} other
+              </p>
+            )}
+          </section>
+        </TabsContent>
+
+        <TabsContent value="automation">
+          <LabAutomationPanel />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }

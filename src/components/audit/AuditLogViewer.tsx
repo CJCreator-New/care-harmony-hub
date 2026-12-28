@@ -1,9 +1,15 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { codeToWords, detailsText, STACKED_ON_PHONE } from '@/components/audit/auditFormat';
 import { Pagination } from '@/components/ui/pagination';
 import {
   Select,
@@ -20,9 +26,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Search, Download, Filter, Shield, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download, ScrollText } from 'lucide-react';
 import { format } from 'date-fns';
-import { sanitizeHtml, sanitizeForLog } from '@/utils/sanitize';
+import { sanitizeForLog } from '@/utils/sanitize';
 
 interface AuditLog {
   id: string;
@@ -52,15 +58,18 @@ const actionTypeLabels: Record<string, string> = {
   security_event: 'Security Event',
 };
 
-const severityColors: Record<string, string> = {
-  info: 'bg-info-subtle text-info',
-  warning: 'bg-warning-subtle text-warning',
-  error: 'bg-destructive-subtle text-destructive',
-  critical: 'bg-destructive-subtle text-destructive',
+const severityVariants: Record<string, 'secondary' | 'warning' | 'destructive'> = {
+  warning: 'warning',
+  error: 'destructive',
+  critical: 'destructive',
 };
+
+/** Phone numbers, emails and similar are masked on this page. */
+const maskedDetails = (log: AuditLog) => sanitizeForLog(detailsText(log.details));
 
 export function AuditLogViewer() {
   const { profile } = useAuth();
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState('all');
@@ -78,6 +87,7 @@ export function AuditLogViewer() {
     currentPage,
     pageSize,
     isLoading,
+    error,
     nextPage,
     prevPage,
     goToPage,
@@ -129,134 +139,168 @@ export function AuditLogViewer() {
     URL.revokeObjectURL(url);
   };
 
+  const isFiltered = Boolean(searchQuery) || actionFilter !== 'all' || severityFilter !== 'all';
+  const clearFilters = () => {
+    setSearchQuery('');
+    setActionFilter('all');
+    setSeverityFilter('all');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Shield className="h-6 w-6" />
-            Audit Trail
-          </h2>
-          <p className="text-muted-foreground">Security and activity monitoring</p>
-        </div>
-        <Button onClick={exportAuditLogs} disabled={filteredLogs.length === 0}>
-          <Download className="h-4 w-4" />
+    <section className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Audit Trail</h2>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={exportAuditLogs}
+          disabled={filteredLogs.length === 0}
+        >
+          <Download aria-hidden="true" />
           Export CSV
         </Button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="trail-search">Search this page</Label>
           <Input
-            placeholder="Search by user, action, or details..."
+            id="trail-search"
+            type="search"
+            placeholder="Search by user, action or details"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
           />
         </div>
-        <Select value={actionFilter} onValueChange={setActionFilter}>
-          <SelectTrigger className="w-[200px]">
-            <Filter className="h-4 w-4 mr-2" />
-            <SelectValue placeholder="Filter by action" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Actions</SelectItem>
-            <SelectItem value="login">Login</SelectItem>
-            <SelectItem value="patient_view">Patient Access</SelectItem>
-            <SelectItem value="security_event">Security Events</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={severityFilter} onValueChange={setSeverityFilter}>
-          <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="Severity" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Levels</SelectItem>
-            <SelectItem value="info">Info</SelectItem>
-            <SelectItem value="warning">Warning</SelectItem>
-            <SelectItem value="error">Error</SelectItem>
-            <SelectItem value="critical">Critical</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="space-y-1.5">
+          <Label htmlFor="trail-action">Action</Label>
+          <Select value={actionFilter} onValueChange={setActionFilter}>
+            <SelectTrigger id="trail-action">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All actions</SelectItem>
+              <SelectItem value="login">Logins</SelectItem>
+              <SelectItem value="patient_view">Patient access</SelectItem>
+              <SelectItem value="security_event">Security events</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="trail-severity">Severity</Label>
+          <Select value={severityFilter} onValueChange={setSeverityFilter}>
+            <SelectTrigger id="trail-severity">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All levels</SelectItem>
+              <SelectItem value="info">Info</SelectItem>
+              <SelectItem value="warning">Warning</SelectItem>
+              <SelectItem value="error">Error</SelectItem>
+              <SelectItem value="critical">Critical</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
-      <div className="rounded-xl border bg-card overflow-x-auto">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-          </div>
-        ) : filteredLogs.length === 0 ? (
-          <div className="text-center py-12">
-            <Shield className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-lg font-medium mb-1">No audit logs found</p>
-            <p className="text-muted-foreground">Try adjusting your search or filters</p>
-          </div>
-        ) : (
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Timestamp</TableHead>
-                  <TableHead>User</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead className="min-w-[90px]">Severity</TableHead>
-                  <TableHead>IP Address</TableHead>
-                  <TableHead>Details</TableHead>
+      {error ? (
+        <DataError
+          resource="the audit trail"
+          onRetry={() => void queryClient.invalidateQueries({ queryKey: ['activity_logs'] })}
+        />
+      ) : isLoading ? (
+        <div className="surface space-y-3 p-4" role="status" aria-label="Loading the audit trail">
+          {['a', 'b', 'c', 'd', 'e'].map((key) => (
+            <Skeleton key={key} className="h-8 w-full" />
+          ))}
+        </div>
+      ) : filteredLogs.length === 0 ? (
+        <div className="surface">
+          <EmptyState
+            icon={ScrollText}
+            title={isFiltered ? 'No entries match these choices' : 'No audit entries yet'}
+            action={
+              isFiltered && (
+                <Button variant="outline" onClick={clearFilters}>
+                  Show all entries
+                </Button>
+              )
+            }
+          />
+        </div>
+      ) : (
+        <div className="surface overflow-hidden">
+          <Table scrollLabel="Audit trail" className={STACKED_ON_PHONE}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Time</TableHead>
+                <TableHead>User</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Severity</TableHead>
+                <TableHead>IP address</TableHead>
+                <TableHead>Details</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredLogs.map((log) => (
+                <TableRow key={log.id}>
+                  <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                    {format(new Date(log.created_at), 'd MMM yyyy, HH:mm:ss')}
+                  </TableCell>
+                  <TableCell className="font-medium [overflow-wrap:anywhere]">
+                    {log.user_email ||
+                      (log.user_id ? (
+                        <span title={log.user_id}>
+                          User <span className="identifier">{log.user_id.slice(0, 8)}</span>
+                        </span>
+                      ) : (
+                        'System'
+                      ))}
+                  </TableCell>
+                  <TableCell>
+                    <p>{codeToWords(actionTypeLabels[log.action_type] || log.action_type)}</p>
+                    {log.entity_type && (
+                      <p className="text-xs text-muted-foreground">
+                        {codeToWords(log.entity_type)}
+                      </p>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={severityVariants[log.severity ?? 'info'] ?? 'secondary'}>
+                      {log.severity === 'critical' && <AlertTriangle aria-hidden="true" />}
+                      {codeToWords(log.severity || 'info')}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="identifier text-xs text-muted-foreground max-md:empty:hidden">
+                    {log.ip_address}
+                  </TableCell>
+                  <TableCell className="max-w-xs text-xs text-muted-foreground">
+                    <span
+                      className="line-clamp-2 [overflow-wrap:anywhere]"
+                      title={maskedDetails(log)}
+                    >
+                      {maskedDetails(log) || '—'}
+                    </span>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredLogs.map((log) => (
-                  <TableRow key={log.id}>
-                    <TableCell className="font-mono text-sm">
-                      {format(new Date(log.created_at), 'MMM d, HH:mm:ss')}
-                    </TableCell>
-                    <TableCell>{log.user_email || 'System'}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
-                        {actionTypeLabels[log.action_type] || log.action_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{log.entity_type || '—'}</TableCell>
-                    <TableCell>
-                      <Badge
-                        className={severityColors[log.severity ?? 'info'] || severityColors.info}
-                      >
-                        {log.severity === 'critical' && <AlertTriangle className="h-3 w-3" />}
-                        {log.severity || 'info'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">{log.ip_address || '—'}</TableCell>
-                    <TableCell className="max-w-xs">
-                      <span
-                        className="block truncate"
-                        title={log.details ? JSON.stringify(log.details) : ''}
-                      >
-                        {log.details ? sanitizeHtml(sanitizeForLog(log.details)) : '—'}
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-
-            {totalPages > 1 && (
-              <div className="p-4 border-t">
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  onPageChange={goToPage}
-                  onPrevious={prevPage}
-                  onNext={nextPage}
-                  pageSize={pageSize}
-                  totalCount={count}
-                />
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+              ))}
+            </TableBody>
+          </Table>
+          {totalPages > 1 && (
+            <div className="border-t p-4">
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={goToPage}
+                onPrevious={prevPage}
+                onNext={nextPage}
+                pageSize={pageSize}
+                totalCount={count}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

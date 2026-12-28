@@ -23,8 +23,8 @@ export function OfflineBanner() {
             `, ${pendingActionCount} ${pendingActionCount === 1 ? 'change' : 'changes'} waiting on this device`}
           .
         </strong>{' '}
-        Vitals and nursing notes are saved here and sync when the connection returns. Dispensing,
-        discharge release and billing finalisation need a connection for their safety checks.
+        Vitals are kept on this device until the connection returns. Dispensing, discharge release
+        and billing finalisation need a connection for their safety checks.
       </p>
     </div>
   );

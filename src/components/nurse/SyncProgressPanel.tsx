@@ -1,27 +1,18 @@
 import { useCallback, useState } from 'react';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { Upload, Database, Zap } from 'lucide-react';
 
 export function SyncProgressPanel() {
   const { cache, isOnline, syncData, pendingActionCount } = useOfflineSync();
   const { toast } = useToast();
   const [isSyncing, setIsSyncing] = useState(false);
 
-  const syncProgress =
-    pendingActionCount === 0
-      ? 100
-      : Math.max(10, Math.floor(100 * (1 - pendingActionCount / (pendingActionCount + 1))));
-
   const handleManualSync = useCallback(async () => {
     if (!isOnline) {
       toast({
-        title: 'Cannot sync offline',
-        description: 'You must be online to sync data',
+        title: 'Nothing synced',
+        description: 'You are offline. Records sync when the connection returns.',
         variant: 'destructive',
       });
       return;
@@ -31,107 +22,61 @@ export function SyncProgressPanel() {
     try {
       await syncData();
       toast({
-        title: 'Sync complete',
-        description: `Successfully synced ${pendingActionCount} actions`,
+        title: 'Sync finished',
+        description: 'Anything the server did not accept is still waiting on this device.',
       });
     } catch (error) {
       toast({
         title: 'Sync failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        description: error instanceof Error ? error.message : 'Try again.',
         variant: 'destructive',
       });
     } finally {
       setIsSyncing(false);
     }
-  }, [isOnline, syncData, pendingActionCount, toast]);
+  }, [isOnline, syncData, toast]);
 
   const totalRecords =
     (cache.vitals?.length || 0) +
     (cache.medications?.length || 0) +
     (cache.patientData?.length || 0);
 
+  const waiting = `${pendingActionCount} ${pendingActionCount === 1 ? 'action is' : 'actions are'} waiting to sync.`;
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <Zap className="h-4 w-4" />
-            Sync Status
-          </CardTitle>
-          {isOnline ? (
-            <Badge className="bg-success-subtle text-success">Online</Badge>
-          ) : (
-            <Badge variant="destructive">Offline</Badge>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Pending Actions */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Pending Actions</span>
-            <Badge variant={pendingActionCount > 0 ? 'secondary' : 'outline'}>
-              {pendingActionCount}
-            </Badge>
-          </div>
-          <Progress value={syncProgress} className="h-2" />
-          <p className="text-xs text-muted-foreground">
-            {syncProgress === 100
-              ? 'All data synced'
-              : `${pendingActionCount} action${pendingActionCount !== 1 ? 's' : ''} waiting to sync`}
-          </p>
-        </div>
-
-        {/* Storage Summary */}
-        <div className="grid grid-cols-3 gap-2 p-3 bg-muted rounded-lg">
-          <div className="text-center">
-            <div className="text-lg font-bold text-primary">{cache.vitals?.length || 0}</div>
-            <div className="text-xs text-muted-foreground">Vitals</div>
-          </div>
-          <div className="text-center">
-            <div className="text-lg font-bold text-primary">{cache.medications?.length || 0}</div>
-            <div className="text-xs text-muted-foreground">Medications</div>
-          </div>
-          <div className="text-center">
-            <div className="text-lg font-bold text-primary">{cache.patientData?.length || 0}</div>
-            <div className="text-xs text-muted-foreground">Patients</div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="flex gap-2">
-          <Button
-            onClick={handleManualSync}
-            disabled={!isOnline || isSyncing || pendingActionCount === 0}
-            className="flex-1"
-          >
-            <Upload className="h-4 w-4" />
-            {isSyncing ? 'Syncing...' : 'Sync Now'}
-          </Button>
-        </div>
-
-        {/* Storage Info */}
-        <div className="flex items-start gap-2 p-3 bg-info-subtle rounded-lg border border-info-border">
-          <Database className="h-4 w-4 mt-0.5 flex-shrink-0 text-info" />
-          <div className="text-xs text-info">
-            <p className="font-medium">Storage Information</p>
-            <p className="mt-1">{totalRecords} records cached locally • Auto-syncs when online</p>
-            <p className="mt-1">
-              Encrypted on this device for your signed-in session and erased when you sign out
-            </p>
-          </div>
-        </div>
-
-        {/* Offline Notice */}
-        {!isOnline && (
-          <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg">
-            <p className="text-xs font-medium text-warning">Offline Mode Active</p>
-            <p className="text-xs text-warning mt-1">
-              Your data will sync automatically once you reconnect to the internet
-            </p>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <section
+      aria-labelledby="sync-title"
+      className="flex flex-wrap items-start justify-between gap-4"
+    >
+      <div className="max-w-prose space-y-1">
+        <h2 id="sync-title" className="text-base font-semibold">
+          {isOnline ? 'Online' : 'Offline'}
+          {', '}
+          {pendingActionCount === 0
+            ? 'nothing is waiting to sync'
+            : `${pendingActionCount} waiting`}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {pendingActionCount === 0
+            ? `${totalRecords} records are kept on this device: ${cache.vitals?.length || 0} vitals, ${cache.medications?.length || 0} medications, ${cache.patientData?.length || 0} patients.`
+            : isOnline
+              ? waiting
+              : `${waiting} They sync automatically when you reconnect.`}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Encrypted on this device for your signed-in session and erased when you sign out.
+        </p>
+      </div>
+      {pendingActionCount > 0 && (
+        <Button
+          variant="outline"
+          onClick={handleManualSync}
+          loading={isSyncing}
+          disabled={!isOnline}
+        >
+          Sync now
+        </Button>
+      )}
+    </section>
   );
 }

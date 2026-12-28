@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -20,23 +20,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Pill,
-  ShieldAlert,
-  ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
-  HeartPulse,
-  UserCheck,
-  Syringe,
-  Loader2,
-} from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { OctagonAlert } from 'lucide-react';
+import { DoseSummary } from './DoseSummary';
 import {
   isHighAlertMedication,
   getPreconditionsForMedication,
   areFiveRightsSatisfied,
   FiveRightsChecklist,
 } from '@/lib/clinical/medicationAdministrationRules';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 export interface MedicationAdministrationModalProps {
@@ -161,7 +154,7 @@ export function MedicationAdministrationModal({
   const handleSubmit = async () => {
     if (!canSubmit) {
       toast.error(
-        'Please complete all 5 Rights, clinical vital checks, and high-alert witness requirements.'
+        'Complete all 5 Rights, clinical vital checks, and high-alert witness requirements.'
       );
       return;
     }
@@ -179,295 +172,255 @@ export function MedicationAdministrationModal({
     });
   };
 
+  const rights: { key: keyof FiveRightsChecklist; name: string; detail: string }[] = [
+    {
+      key: 'rightPatient',
+      name: 'Right Patient',
+      detail: `${patient.first_name} ${patient.last_name}`,
+    },
+    { key: 'rightDrug', name: 'Right Drug', detail: prescription.medication_name },
+    { key: 'rightDose', name: 'Right Dose', detail: prescription.dosage },
+    { key: 'rightRoute', name: 'Right Route', detail: selectedRoute },
+    {
+      key: 'rightTime',
+      name: 'Right Time',
+      detail: 'Within scheduled administration window (+/- 60 min)',
+    },
+  ];
+  // Mirrors `canSubmit`, so a disabled button always says what it is waiting for.
+  const rightsLeft = rights.filter(({ key }) => !fiveRights[key]).length;
+  const stillNeeded = [
+    isHighAlert && witnessName.trim().length < 3 && 'the witness name',
+    isHighAlert && !witnessConfirmed && 'the witness confirmation',
+    preconditionRule && isPreconditionMissing && preconditionRule.parameterName,
+    isPreconditionBreached &&
+      !(preconditionOverridden && overrideReason.trim().length >= 5) &&
+      'the override and its rationale',
+    rightsLeft > 0 && `${rightsLeft} of the 5 Rights`,
+  ].filter(Boolean);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-primary">
-              <Syringe className="h-5 w-5 text-success" />
-              <span>Inpatient Medication Administration (eMAR)</span>
-            </DialogTitle>
-            {isHighAlert ? (
-              <Badge variant="destructive" className="animate-pulse font-bold">
-                ISMP High Alert
-              </Badge>
-            ) : (
-              <Badge variant="outline">Standard Administration</Badge>
-            )}
-          </div>
+          <DialogTitle>Give medication</DialogTitle>
           <DialogDescription>
-            Verify the 5 Rights of Medication Administration, review pre-condition vitals, and log
-            clinical administration.
+            Verify the 5 Rights of Medication Administration, review pre-condition vitals, and sign.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient and Drug Header */}
-          <div className="rounded-lg border bg-muted/40 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <span className="text-muted-foreground block">Patient</span>
-              <strong className="text-foreground">
-                {patient.first_name} {patient.last_name}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">MRN</span>
-              <span className="font-mono">{patient.mrn || 'N/A'}</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Prescription</span>
-              <strong className="text-primary">{prescription.medication_name}</strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Prescribed Dose</span>
-              <span className="font-semibold">
-                {prescription.dosage} ({prescription.frequency})
-              </span>
-            </div>
-          </div>
-
-          {/* High-Alert Dual-Witness Banner (ISMP) */}
-          {isHighAlert && (
-            <div className="rounded-lg border-2 border-destructive bg-destructive/10 p-3.5 space-y-3">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <h4 className="text-xs font-bold text-destructive uppercase tracking-wide">
-                    Mandatory Dual-Nurse Independent Witness Verification
-                  </h4>
-                  <p className="text-xs text-destructive/90">
-                    High-alert medication protocol requires a secondary licensed nurse to
-                    independently verify the patient, vial/bag label, dosage calculation, and pump
-                    settings.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-destructive/20 text-xs">
-                <div className="space-y-1">
-                  <Label htmlFor="witness-name" className="text-xs font-semibold text-destructive">
-                    Witnessing Nurse Name / Staff ID *
-                  </Label>
-                  <Input
-                    id="witness-name"
-                    value={witnessName}
-                    onChange={(e) => setWitnessName(e.target.value)}
-                    placeholder="e.g. Nurse Brenda Davis, RN (#5512)"
-                    className="h-8 text-xs font-medium"
-                  />
-                </div>
-
-                <div className="flex items-center space-x-2 pt-5">
-                  <Checkbox
-                    id="witness-confirm"
-                    checked={witnessConfirmed}
-                    onCheckedChange={(c) => setWitnessConfirmed(Boolean(c))}
-                  />
-                  <label
-                    htmlFor="witness-confirm"
-                    className="text-xs font-semibold text-destructive cursor-pointer"
-                  >
-                    Witness verifies 5 Rights & syringe/pump calibration
-                  </label>
-                </div>
-              </div>
-            </div>
+        <DoseSummary
+          patient={patient}
+          medicationName={prescription.medication_name}
+          dosage={prescription.dosage}
+          frequency={prescription.frequency}
+          badge={isHighAlert && <Badge variant="emergency">ISMP High Alert</Badge>}
+        >
+          {prescription.instructions && (
+            <p className="break-words text-sm">{prescription.instructions}</p>
           )}
+        </DoseSummary>
 
-          {/* Clinical Precondition Vital Check */}
-          {preconditionRule && (
-            <div
-              className={`rounded-lg border p-3 space-y-2 text-xs ${
-                isPreconditionBreached
-                  ? 'border-destructive bg-destructive/10'
-                  : 'border-info bg-info/10'
-              }`}
+        {isHighAlert && (
+          <section
+            aria-labelledby="witness-title"
+            className="space-y-4 rounded-xl border-2 border-destructive bg-destructive-subtle p-4"
+          >
+            <div className="flex items-start gap-3">
+              <OctagonAlert
+                className="mt-0.5 size-5 shrink-0 text-destructive"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <h3 id="witness-title" className="text-sm font-semibold text-destructive">
+                  Mandatory Dual-Nurse Independent Witness Verification
+                </h3>
+                <p className="text-sm">
+                  High-alert medication protocol requires a secondary licensed nurse to
+                  independently verify the patient, vial/bag label, dosage calculation, and pump
+                  settings.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="witness-name">Witnessing nurse name or staff ID *</Label>
+              <Input
+                id="witness-name"
+                value={witnessName}
+                onChange={(e) => setWitnessName(e.target.value)}
+                autoComplete="off"
+                aria-required="true"
+              />
+            </div>
+            <label
+              htmlFor="witness-confirm"
+              className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
             >
-              <div className="flex items-center justify-between">
-                <span className="font-bold flex items-center gap-1.5">
-                  <HeartPulse className="h-4 w-4 text-primary" />
-                  Required Clinical Pre-Condition: {preconditionRule.parameterName}
-                </span>
-                <Badge
-                  variant={isPreconditionBreached ? 'destructive' : 'outline'}
-                  className="text-xs"
+              <Checkbox
+                id="witness-confirm"
+                checked={witnessConfirmed}
+                onCheckedChange={(c) => setWitnessConfirmed(Boolean(c))}
+              />
+              Witness verifies 5 Rights & syringe/pump calibration
+            </label>
+          </section>
+        )}
+
+        {preconditionRule && (
+          <section aria-labelledby="precondition-title" className="space-y-3">
+            <h3 id="precondition-title" className="text-base font-semibold">
+              Required clinical pre-condition
+            </h3>
+            <div className="space-y-2">
+              <Label htmlFor="precondition-value">{preconditionRule.parameterName} *</Label>
+              <div className="relative max-w-60">
+                <Input
+                  id="precondition-value"
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={preconditionInput}
+                  onChange={(e) => setPreconditionInput(e.target.value)}
+                  aria-required="true"
+                  aria-describedby="precondition-note"
+                  className={cn(
+                    'h-12 pr-16 text-lg font-medium tabular-nums [appearance:textfield] touch:h-12 [&::-webkit-inner-spin-button]:appearance-none',
+                    isPreconditionBreached && 'border-destructive bg-destructive-subtle'
+                  )}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
                 >
-                  Safe Minimum: &gt;= {preconditionRule.minAllowed} {preconditionRule.unit}
-                </Badge>
+                  {preconditionRule.unit}
+                </span>
               </div>
+              <p id="precondition-note" className="text-sm text-muted-foreground">
+                Safe Minimum: &gt;= {preconditionRule.minAllowed} {preconditionRule.unit}
+              </p>
+            </div>
 
-              <div className="flex items-center gap-3">
-                <div className="w-48">
-                  <Input
-                    type="number"
-                    step="any"
-                    placeholder={`Enter ${preconditionRule.parameterName}`}
-                    value={preconditionInput}
-                    onChange={(e) => setPreconditionInput(e.target.value)}
-                    className="h-8 text-xs font-mono font-semibold"
-                  />
-                </div>
-                <span className="text-muted-foreground font-medium">{preconditionRule.unit}</span>
-              </div>
-
-              {isPreconditionBreached && (
-                <div className="space-y-2 pt-2 border-t border-destructive/20 text-destructive">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <AlertTriangle className="h-4 w-4" />
-                    <span>{preconditionRule.warningMessage}</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
+            {isPreconditionBreached && (
+              <Alert variant="destructive">
+                <OctagonAlert />
+                <AlertTitle>{preconditionRule.warningMessage}</AlertTitle>
+                <AlertDescription className="space-y-3">
+                  <label
+                    htmlFor="override-precondition"
+                    className="flex min-h-11 cursor-pointer items-center gap-3"
+                  >
                     <Checkbox
                       id="override-precondition"
                       checked={preconditionOverridden}
                       onCheckedChange={(c) => setPreconditionOverridden(Boolean(c))}
                     />
-                    <label
-                      htmlFor="override-precondition"
-                      className="text-xs font-semibold cursor-pointer"
-                    >
-                      Physician verbal override obtained to administer despite low parameter
-                    </label>
-                  </div>
+                    Physician verbal override obtained to administer despite low parameter
+                  </label>
                   {preconditionOverridden && (
-                    <Input
-                      placeholder="Enter physician override rationale & ordering doctor name..."
-                      value={overrideReason}
-                      onChange={(e) => setOverrideReason(e.target.value)}
-                      className="h-7 text-xs"
-                    />
+                    <div className="space-y-2">
+                      <Label htmlFor="override-reason">
+                        Override rationale and ordering doctor's name *
+                      </Label>
+                      <Input
+                        id="override-reason"
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        aria-required="true"
+                      />
+                    </div>
                   )}
-                </div>
-              )}
-            </div>
-          )}
+                </AlertDescription>
+              </Alert>
+            )}
+          </section>
+        )}
 
-          {/* 5 Rights Checklist Matrix */}
-          <div className="space-y-2 rounded-lg border p-3.5 bg-card shadow-sm">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-success" />
-              The 5 Rights of Medication Administration
-            </h4>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
-              <div
-                onClick={() => handleToggleRight('rightPatient')}
-                className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightPatient ? 'bg-success/10 border-success' : 'bg-muted/20'
-                }`}
-              >
-                <Checkbox checked={fiveRights.rightPatient} />
-                <div>
-                  <strong>1. Right Patient:</strong> {patient.first_name} {patient.last_name}
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleToggleRight('rightDrug')}
-                className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightDrug ? 'bg-success/10 border-success' : 'bg-muted/20'
-                }`}
-              >
-                <Checkbox checked={fiveRights.rightDrug} />
-                <div>
-                  <strong>2. Right Drug:</strong> {prescription.medication_name}
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleToggleRight('rightDose')}
-                className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightDose ? 'bg-success/10 border-success' : 'bg-muted/20'
-                }`}
-              >
-                <Checkbox checked={fiveRights.rightDose} />
-                <div>
-                  <strong>3. Right Dose:</strong> {prescription.dosage}
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleToggleRight('rightRoute')}
-                className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors ${
-                  fiveRights.rightRoute ? 'bg-success/10 border-success' : 'bg-muted/20'
-                }`}
-              >
-                <Checkbox checked={fiveRights.rightRoute} />
-                <div>
-                  <strong>4. Right Route:</strong> {selectedRoute}
-                </div>
-              </div>
-
-              <div
-                onClick={() => handleToggleRight('rightTime')}
-                className={`p-2 rounded border flex items-center gap-2 cursor-pointer transition-colors sm:col-span-2 ${
-                  fiveRights.rightTime ? 'bg-success/10 border-success' : 'bg-muted/20'
-                }`}
-              >
-                <Checkbox checked={fiveRights.rightTime} />
-                <div>
-                  <strong>5. Right Time:</strong> Within scheduled administration window (+/- 60
-                  min)
-                </div>
-              </div>
-            </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="admin-route">Route *</Label>
+            <Select value={selectedRoute} onValueChange={setSelectedRoute}>
+              <SelectTrigger id="admin-route">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Oral">Oral (PO)</SelectItem>
+                <SelectItem value="Intravenous (IV Push)">Intravenous (IV Push)</SelectItem>
+                <SelectItem value="Intravenous (IV Piggyback)">
+                  Intravenous (IV Piggyback)
+                </SelectItem>
+                <SelectItem value="Subcutaneous (SubQ)">Subcutaneous (SubQ)</SelectItem>
+                <SelectItem value="Intramuscular (IM)">Intramuscular (IM)</SelectItem>
+                <SelectItem value="Sublingual">Sublingual</SelectItem>
+                <SelectItem value="Inhalation">Inhalation (Nebulizer / MDI)</SelectItem>
+                <SelectItem value="Topical / Transdermal">Topical / Transdermal</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-
-          {/* Route & Injection Site Selection */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Administration Route *</Label>
-              <Select value={selectedRoute} onValueChange={setSelectedRoute}>
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Oral">Oral (PO)</SelectItem>
-                  <SelectItem value="Intravenous (IV Push)">Intravenous (IV Push)</SelectItem>
-                  <SelectItem value="Intravenous (IV Piggyback)">
-                    Intravenous (IV Piggyback)
-                  </SelectItem>
-                  <SelectItem value="Subcutaneous (SubQ)">Subcutaneous (SubQ)</SelectItem>
-                  <SelectItem value="Intramuscular (IM)">Intramuscular (IM)</SelectItem>
-                  <SelectItem value="Sublingual">Sublingual</SelectItem>
-                  <SelectItem value="Inhalation">Inhalation (Nebulizer / MDI)</SelectItem>
-                  <SelectItem value="Topical / Transdermal">Topical / Transdermal</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="admin-site" className="text-xs font-semibold">
-                Anatomical Site / Line
-              </Label>
-              <Input
-                id="admin-site"
-                placeholder="e.g. Left Antecubital IV, Right Upper Arm SubQ"
-                value={selectedSite}
-                onChange={(e) => setSelectedSite(e.target.value)}
-                className="h-8 text-xs"
-              />
-            </div>
-          </div>
-
-          {/* Nurse Notes */}
-          <div className="space-y-1">
-            <Label htmlFor="admin-notes" className="text-xs font-semibold">
-              Administration Remarks / Patient Response
-            </Label>
-            <Textarea
-              id="admin-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Dose tolerated well with water, no acute discomfort."
-              rows={2}
-              className="text-xs"
+          <div className="space-y-2">
+            <Label htmlFor="admin-site">Site or line</Label>
+            <Input
+              id="admin-site"
+              value={selectedSite}
+              onChange={(e) => setSelectedSite(e.target.value)}
+              aria-describedby="admin-site-hint"
             />
+            <p id="admin-site-hint" className="text-xs text-muted-foreground">
+              For example: left antecubital IV
+            </p>
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <fieldset>
+          <legend className="mb-2 text-base font-semibold">
+            The 5 Rights of Medication Administration
+          </legend>
+          <div className="divide-y rounded-xl border">
+            {rights.map(({ key, name, detail }, index) => (
+              <label
+                key={key}
+                htmlFor={`right-${key}`}
+                className="flex min-h-14 cursor-pointer items-center gap-4 px-4 py-2.5"
+              >
+                <Checkbox
+                  id={`right-${key}`}
+                  checked={fiveRights[key]}
+                  onCheckedChange={() => handleToggleRight(key)}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm text-muted-foreground">
+                    {index + 1}. {name}
+                  </span>
+                  <span
+                    className={cn(
+                      'block break-words text-base font-medium',
+                      key === 'rightDose' && 'identifier'
+                    )}
+                  >
+                    {detail}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="space-y-2">
+          <Label htmlFor="admin-notes">Remarks or patient response</Label>
+          <Textarea
+            id="admin-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+          />
+        </div>
+
+        {stillNeeded.length > 0 && (
+          <p id="admin-still-needed" className="text-sm font-medium">
+            Still needed: {stillNeeded.join(', ')}.
+          </p>
+        )}
+
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -478,21 +431,12 @@ export function MedicationAdministrationModal({
           </Button>
           <Button
             type="button"
-            className="bg-success hover:bg-success/90 text-success-foreground"
             onClick={handleSubmit}
-            disabled={isLoading || !canSubmit}
+            loading={isLoading}
+            disabled={!canSubmit}
+            aria-describedby={stillNeeded.length > 0 ? 'admin-still-needed' : undefined}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Recording...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Sign & Administer Dose
-              </>
-            )}
+            Sign and administer dose
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,38 +3,33 @@ import { supabase } from '@/integrations/supabase/client';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { DataError } from '@/components/common/DataStatus';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  User,
-  Stethoscope,
-  Pill,
-  FileText,
-  Send,
-  Loader2,
-  Keyboard,
-  Layers,
-  AlertTriangle,
-  Activity,
-  ShieldCheck,
-  PenTool,
-} from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton, SkeletonForm } from '@/components/ui/skeleton';
+import { Stepper } from '@/components/ui/stepper';
+import { Textarea } from '@/components/ui/textarea';
+import { Check, FileQuestion, MoreHorizontal, TriangleAlert } from 'lucide-react';
+import { format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   evaluateVitalSigns,
@@ -69,6 +64,7 @@ import { PhysicalExamStep } from '@/components/consultations/steps/PhysicalExamS
 import { DiagnosisStepEnhanced } from '@/components/consultations/steps/DiagnosisStepEnhanced';
 import { TreatmentPlanStep } from '@/components/consultations/steps/TreatmentPlanStep';
 import { SummaryStep } from '@/components/consultations/steps/SummaryStep';
+import { PatientContextBar } from '@/components/consultations/PatientContextBar';
 import { PatientSidebar } from '@/components/consultations/PatientSidebar';
 import { AIConsultationAssistant } from '@/components/consultations/AIConsultationAssistant';
 import {
@@ -79,7 +75,20 @@ import { EnhancedTaskManagement } from '@/components/workflow/EnhancedTaskManage
 import { usePermissions } from '@/hooks/usePermissions';
 import { toast } from 'sonner';
 
-const STEP_ICONS = [User, Stethoscope, Pill, FileText, Send];
+const STEP_TITLES = [
+  'Chief Complaint',
+  'Physical Exam',
+  'Diagnosis',
+  'Treatment Plan',
+  'Summary & Handoff',
+];
+
+const SHORTCUTS = [
+  { action: 'Save progress', keys: 'Ctrl + S' },
+  { action: 'Next step', keys: 'Ctrl + Enter' },
+  { action: 'Show shortcuts', keys: 'Ctrl + /' },
+  { action: 'New consultation', keys: 'Ctrl + Shift + N' },
+];
 
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) return error.message;
@@ -121,7 +130,7 @@ const normalizePrescriptionDrafts = (value: any): any[] => {
 export default function ConsultationWorkflowPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: consultation, isLoading, error } = useConsultation(id);
+  const { data: consultation, isLoading, error, refetch } = useConsultation(id);
   const { logActivity } = useActivityLog();
   const updateConsultation = useUpdateConsultation();
   const advanceStep = useAdvanceConsultationStep();
@@ -135,7 +144,6 @@ export default function ConsultationWorkflowPage() {
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [isCompleting, setIsCompleting] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
-  const [showStep1Errors, setShowStep1Errors] = useState(false);
   const [showKeyboardHelp, setShowKeyboardHelp] = useState(false);
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
@@ -928,7 +936,7 @@ ${formData.soap_plan || 'Not documented'}`;
         }
 
         setIsCompleted(true);
-        toast.success('Consultation completed successfully!');
+        toast.success('Consultation completed successfully');
 
         // Notify all receptionists so they can begin billing/checkout.
         // This fires unconditionally — whether or not an invoice was already
@@ -967,21 +975,27 @@ ${formData.soap_plan || 'Not documented'}`;
     }
   };
 
+  // A new step starts at its top, with focus on it, so nobody lands halfway down a form.
+  const stepRef = useRef<HTMLElement>(null);
+  const shownStepRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!stepRef.current || shownStepRef.current === activeStep) return;
+    if (shownStepRef.current !== null) {
+      stepRef.current.focus({ preventScroll: true });
+      window.scrollTo({ top: 0 });
+    }
+    shownStepRef.current = activeStep;
+  });
+
   if (isCompleted) {
     return (
       <DashboardLayout>
-        <div className="flex flex-col items-center justify-center h-96 gap-4">
-          <div className="rounded-full bg-success/10 p-6">
-            <Check className="h-16 w-16 text-success" />
-          </div>
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl font-bold">Consultation Completed!</h2>
-            <p className="text-muted-foreground">
-              Patient: {consultation?.patient?.first_name} {consultation?.patient?.last_name}
-            </p>
-            <p className="text-sm text-muted-foreground">Redirecting to consultations list...</p>
-          </div>
-        </div>
+        <EmptyState
+          size="lg"
+          icon={Check}
+          title="Consultation completed"
+          description={`${consultation?.patient?.first_name} ${consultation?.patient?.last_name}. Returning to the consultations list.`}
+        />
       </DashboardLayout>
     );
   }
@@ -989,8 +1003,13 @@ ${formData.soap_plan || 'Not documented'}`;
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="flex items-center justify-center h-96">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <div role="status" aria-label="Loading consultation" className="space-y-6">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-6 w-full" />
+          <div className="surface p-5">
+            <SkeletonForm fields={5} />
+          </div>
         </div>
       </DashboardLayout>
     );
@@ -999,327 +1018,214 @@ ${formData.soap_plan || 'Not documented'}`;
   if (error || !consultation) {
     return (
       <DashboardLayout>
-        <div className="flex flex-col items-center justify-center h-96 gap-4">
-          <p className="text-muted-foreground">Consultation not found</p>
-          <Button onClick={() => navigate('/consultations')}>Back to Consultations</Button>
+        <div className="space-y-6">
+          <PageHeader
+            title="Consultation Workflow"
+            actions={
+              <Button variant="outline" onClick={() => navigate('/consultations')}>
+                Back to Consultations
+              </Button>
+            }
+          />
+          {error ? (
+            <DataError resource="this consultation" onRetry={() => refetch()} />
+          ) : (
+            <EmptyState
+              className="surface"
+              icon={FileQuestion}
+              title="Consultation not found"
+              description="It may have been removed, or the link is incomplete."
+            />
+          )}
         </div>
       </DashboardLayout>
     );
   }
 
-  const stepTitles = [
-    'Chief Complaint',
-    'Physical Exam',
-    'Diagnosis',
-    'Treatment Plan',
-    'Summary & Handoff',
-  ];
+  const furthestStep = Math.min(consultation.current_step, STEP_TITLES.length);
+  const isFinalized = consultation.status === 'completed';
+  const updateField = canEditConsultation ? handleUpdateField : () => {};
+  const vitals = formData.vitals || consultation.vitals;
+  const saveState = {
+    saving: 'Saving…',
+    saved: lastSavedAt ? `Saved ${format(lastSavedAt, 'HH:mm')}` : null,
+    unsaved: 'Unsaved changes',
+  }[saveStatus];
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Main Content */}
-        <div className="flex-1 space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-4">
-              <Button variant="ghost" size="icon" onClick={() => navigate('/consultations')}>
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl font-bold text-foreground">Consultation Workflow</h1>
-                  {consultation?.status === 'completed' && (
-                    <Badge className="bg-success hover:bg-success/90 text-success-foreground flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Finalized Record
-                    </Badge>
-                  )}
-                  {vitalEval && (
-                    <Badge
-                      variant={
-                        vitalEval.news2.riskLevel === 'high'
-                          ? 'destructive'
-                          : vitalEval.news2.riskLevel === 'medium' ||
-                              vitalEval.news2.riskLevel === 'low_medium'
-                            ? 'secondary'
-                            : 'outline'
-                      }
-                      className={
-                        vitalEval.news2.riskLevel === 'high'
-                          ? 'bg-destructive text-destructive-foreground font-bold animate-pulse'
-                          : vitalEval.news2.riskLevel === 'medium' ||
-                              vitalEval.news2.riskLevel === 'low_medium'
-                            ? 'bg-warning-subtle text-warning border-warning-border  '
-                            : 'bg-success-subtle text-success border-success-border  '
-                      }
-                    >
-                      <Activity className="h-3 w-3" />
-                      NEWS2: {vitalEval.news2.totalScore} ({vitalEval.news2.riskLevel.toUpperCase()}
-                      )
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-3 text-sm text-muted-foreground flex-wrap">
-                  <span>
-                    {consultation.patient?.first_name} {consultation.patient?.last_name} • MRN:{' '}
-                    {consultation.patient?.mrn}
-                  </span>
-                  {!isReadOnly && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      {saveStatus === 'saving' && (
-                        <span className="flex items-center gap-1 text-primary">
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                          Autosaving draft...
-                        </span>
-                      )}
-                      {saveStatus === 'saved' && lastSavedAt && (
-                        <span className="flex items-center gap-1 text-success ">
-                          <Check className="h-3 w-3" />
-                          Draft saved
-                        </span>
-                      )}
-                      {saveStatus === 'unsaved' && (
-                        <span className="text-warning font-medium">Unsaved changes</span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-sm">
-                Step {activeStep} of 5
-              </Badge>
-            </div>
-          </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Consultation Workflow"
+          meta={isFinalized && <Badge variant="success">Finalized Record</Badge>}
+          actions={
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions">
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  disabled={!canEditConsultation}
+                  onSelect={() => setTemplateSelectorOpen(true)}
+                >
+                  Apply a template
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShowKeyboardHelp(true)}>
+                  Keyboard shortcuts
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
 
-          {/* Clinical Deterioration Alert Banner (A2) */}
-          {vitalEval && (vitalEval.news2.totalScore >= 5 || vitalEval.news2.hasRedFlag) && (
-            <div
-              role={vitalEval.news2.riskLevel === 'high' ? 'alert' : 'status'}
-              className="rounded-lg border border-destructive-border bg-destructive-subtle p-4  "
-            >
-              <div className="flex items-start gap-3">
-                <AlertTriangle
-                  className="h-5 w-5 text-destructive shrink-0 mt-0.5 animate-pulse motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-destructive ">
-                      CLINICAL DETERIORATION ALERT — NEWS2 Score: {vitalEval.news2.totalScore} (
-                      {vitalEval.news2.riskLevel.toUpperCase()} RISK)
-                    </span>
-                    <Badge variant="destructive" className="animate-pulse">
-                      URGENT ACTION
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-destructive ">
-                    <strong>Recommended Clinical Protocol:</strong>{' '}
-                    {vitalEval.news2.clinicalResponse}
-                  </p>
-                  <p className="text-xs text-destructive ">
-                    Immediate actions: Perform urgent sepsis screening protocol, continuous
-                    SpO₂/cardiac monitoring, order STAT ECG/labs if indicated, and alert senior
-                    attending physician / Rapid Response Team.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+        <PatientContextBar patient={consultation.patient} vitals={vitals} evaluation={vitalEval} />
 
-          {/* Step Progress */}
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                {CONSULTATION_STEPS.slice(0, 5).map((step, index) => {
-                  const StepIcon = STEP_ICONS[index];
-                  const isActive = index + 1 === activeStep;
-                  const isCompleted = index + 1 < activeStep;
-                  const stepNumber = index + 1;
+        {/* Clinical Deterioration Alert Banner (A2) */}
+        {vitalEval && (vitalEval.news2.totalScore >= 5 || vitalEval.news2.hasRedFlag) && (
+          <Alert
+            variant="destructive"
+            role={vitalEval.news2.riskLevel === 'high' ? 'alert' : 'status'}
+          >
+            <TriangleAlert aria-hidden="true" />
+            <AlertTitle className="flex flex-wrap items-center gap-2 text-base text-destructive">
+              CLINICAL DETERIORATION ALERT — NEWS2 Score: {vitalEval.news2.totalScore} (
+              {vitalEval.news2.riskLevel.toUpperCase()} RISK)
+              <Badge variant="emergency">URGENT ACTION</Badge>
+            </AlertTitle>
+            <AlertDescription className="space-y-1">
+              <p>
+                <strong>Recommended Clinical Protocol:</strong> {vitalEval.news2.clinicalResponse}
+              </p>
+              <p>
+                Immediate actions: Perform urgent sepsis screening protocol, continuous SpO₂/cardiac
+                monitoring, order STAT ECG/labs if indicated, and alert senior attending physician /
+                Rapid Response Team.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
 
-                  return (
-                    <div key={step.step} className="flex flex-col items-center flex-1">
-                      <div className="flex items-center w-full">
-                        {index > 0 && (
-                          <div
-                            className={`flex-1 h-0.5 ${isCompleted ? 'bg-primary' : 'bg-muted'}`}
-                          />
-                        )}
-                        <button
-                          onClick={() =>
-                            stepNumber <= consultation.current_step && setActiveStep(stepNumber)
-                          }
-                          disabled={stepNumber > consultation.current_step}
-                          className={`relative flex items-center justify-center w-10 h-10 rounded-full border-2 transition-colors ${
-                            isActive
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : isCompleted
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-muted bg-background text-muted-foreground'
-                          } ${stepNumber <= consultation.current_step ? 'cursor-pointer hover:opacity-80' : 'cursor-not-allowed'}`}
-                        >
-                          {isCompleted ? (
-                            <Check className="h-5 w-5" />
-                          ) : (
-                            <StepIcon className="h-5 w-5" />
-                          )}
-                        </button>
-                        {index < 4 && (
-                          <div
-                            className={`flex-1 h-0.5 ${isCompleted ? 'bg-primary' : 'bg-muted'}`}
-                          />
-                        )}
-                      </div>
-                      <span
-                        className={`mt-2 text-xs font-medium text-center hidden sm:block ${
-                          isActive ? 'text-primary' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {stepTitles[index]}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
+        {!canEditConsultation && (
+          <Alert variant="warning" role="status">
+            <AlertDescription>
+              Read-only mode: you can review this consultation, but only users with consultation
+              write access can change steps or complete the workflow.
+            </AlertDescription>
+          </Alert>
+        )}
 
-          {/* Step Content */}
-          <Card>
-            <CardContent className="pt-6">
-              {!canEditConsultation && (
-                <div className="mb-4 rounded-md border border-warning-border bg-warning-subtle px-4 py-3 text-sm text-warning">
-                  Read-only mode: you can review this consultation, but only users with consultation
-                  write access can change steps or complete the workflow.
-                </div>
-              )}
-              <Tabs value={String(activeStep)} className="w-full">
-                <TabsContent value="1" className="mt-0">
+        <Stepper
+          label="Consultation steps"
+          steps={STEP_TITLES.map((label, index) => ({ id: index + 1, label }))}
+          current={activeStep - 1}
+          onStepSelect={(index) => setActiveStep(index + 1)}
+        />
+
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0 space-y-6">
+            <div>
+              <section
+                ref={stepRef}
+                tabIndex={-1}
+                aria-label={STEP_TITLES[activeStep - 1]}
+                className="surface p-4 focus:outline-none sm:p-6 [&_:is(input,textarea,button,a)]:scroll-mb-20 [&_:is(input,textarea,button,a)]:scroll-mt-28"
+              >
+                {activeStep === 1 && (
                   <ChiefComplaintStep
                     data={formData}
-                    onUpdate={canEditConsultation ? handleUpdateField : () => {}}
+                    onUpdate={updateField}
                     patient={consultation.patient}
                   />
-                </TabsContent>
-                <TabsContent value="2" className="mt-0">
-                  <PhysicalExamStep
-                    data={formData}
-                    onUpdate={canEditConsultation ? handleUpdateField : () => {}}
-                  />
-                </TabsContent>
-                <TabsContent value="3" className="mt-0">
+                )}
+                {activeStep === 2 && <PhysicalExamStep data={formData} onUpdate={updateField} />}
+                {activeStep === 3 && (
                   <DiagnosisStepEnhanced
                     data={formData}
-                    onUpdate={canEditConsultation ? handleUpdateField : () => {}}
+                    onUpdate={updateField}
                     patientId={consultation.patient_id}
                   />
-                </TabsContent>
-                <TabsContent value="4" className="mt-0">
+                )}
+                {activeStep === 4 && (
                   <TreatmentPlanStep
                     data={formData}
-                    onUpdate={canEditConsultation ? handleUpdateField : () => {}}
+                    onUpdate={updateField}
                     patientId={consultation.patient_id}
                     consultationId={consultation.id}
                     orderSafety={orderSafety}
                     patientContext={safetyContext.context}
                   />
-                </TabsContent>
-                <TabsContent value="5" className="mt-0">
-                  <SummaryStep
-                    data={formData}
-                    onUpdate={canEditConsultation ? handleUpdateField : () => {}}
-                    consultation={consultation}
-                  />
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
+                )}
+                {activeStep === 5 && (
+                  <SummaryStep data={formData} onUpdate={updateField} consultation={consultation} />
+                )}
+              </section>
 
-          {/* Navigation Buttons */}
-          <div className="flex justify-between">
-            <Button variant="outline" onClick={handlePrevStep} disabled={activeStep === 1}>
-              <ArrowLeft className="h-4 w-4" />
-              Previous
-            </Button>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setTemplateSelectorOpen(true)}
-                className="px-3"
-                disabled={!canEditConsultation}
-              >
-                <Layers className="h-4 w-4" />
-                Template
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowKeyboardHelp(true)}
-                className="px-3"
-              >
-                <Keyboard className="h-4 w-4" />
-              </Button>
-              {consultation?.status === 'completed' ? (
-                <Button
-                  variant="default"
-                  onClick={() => setAddendumOpen(true)}
-                  className="bg-primary hover:bg-primary-hover text-primary-foreground font-medium shadow-sm"
-                >
-                  <PenTool className="h-4 w-4" />
-                  Add Signed Addendum
+              {/* Back, save and forward stay in one place. They return to the flow on a short window. */}
+              <div className="flex flex-wrap items-center gap-2 bg-background py-3 [@media(min-height:44rem)]:sticky [@media(min-height:44rem)]:bottom-[calc(var(--dock-height)+var(--tabbar-height))] [@media(min-height:44rem)]:z-20">
+                <Button variant="outline" onClick={handlePrevStep} disabled={activeStep === 1}>
+                  Previous
                 </Button>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={handleSaveStep}
-                    disabled={!canEditConsultation || updateConsultation.isPending}
-                  >
-                    {updateConsultation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Save Progress
+                {activeStep < furthestStep && (
+                  <Button variant="ghost" onClick={() => setActiveStep(furthestStep)}>
+                    Go to {STEP_TITLES[furthestStep - 1]}
                   </Button>
-                  <Button
-                    onClick={handleNextStep}
-                    disabled={
-                      !canEditConsultation ||
-                      updateConsultation.isPending ||
-                      advanceStep.isPending ||
-                      isCompleting ||
-                      isCompleted
-                    }
-                  >
-                    {(updateConsultation.isPending || advanceStep.isPending || isCompleting) && (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    )}
-                    {activeStep === 5
-                      ? isCompleting
-                        ? 'Completing...'
-                        : 'Complete Consultation'
-                      : 'Next'}
-                    {activeStep < 5 && <ArrowRight className="h-4 w-4" />}
-                  </Button>
-                </>
-              )}
+                )}
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  {!isReadOnly && saveState && (
+                    <span
+                      role="status"
+                      className={
+                        saveStatus === 'unsaved'
+                          ? 'px-1 text-sm font-medium'
+                          : 'px-1 text-sm text-muted-foreground'
+                      }
+                    >
+                      {saveState}
+                    </span>
+                  )}
+                  {isReadOnly && activeStep < furthestStep && (
+                    <Button variant="outline" onClick={() => setActiveStep((step) => step + 1)}>
+                      Next
+                    </Button>
+                  )}
+                  {isFinalized ? (
+                    <Button onClick={() => setAddendumOpen(true)}>Add Signed Addendum</Button>
+                  ) : (
+                    canEditConsultation && (
+                      <>
+                        <Button
+                          variant="outline"
+                          onClick={handleSaveStep}
+                          disabled={updateConsultation.isPending}
+                        >
+                          Save Progress
+                        </Button>
+                        <Button
+                          onClick={handleNextStep}
+                          loading={advanceStep.isPending || isCompleting}
+                          disabled={updateConsultation.isPending || isCompleted}
+                        >
+                          {activeStep === 5 ? 'Complete Consultation' : 'Next'}
+                        </Button>
+                      </>
+                    )
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        {/* Sidebars */}
-        <div className="w-full xl:w-80 xl:min-w-[20rem] space-y-6">
-          <PatientSidebar
-            patient={consultation?.patient}
-            vitals={formData.vitals || consultation?.vitals}
-          />
-          <EnhancedTaskManagement patientId={consultation?.patient_id} />
-          <div className="hidden xl:block">
+            <EnhancedTaskManagement patientId={consultation.patient_id} />
+          </div>
+
+          <aside aria-label="Patient details and suggestions" className="min-w-0 space-y-6">
+            <PatientSidebar patient={consultation.patient} vitals={vitals} />
             <AIConsultationAssistant
               formData={formData}
               onApplyRecommendation={handleApplyAIRecommendation}
             />
-          </div>
+          </aside>
         </div>
       </div>
 
@@ -1327,30 +1233,26 @@ ${formData.soap_plan || 'Not documented'}`;
       <Dialog open={addendumOpen} onOpenChange={setAddendumOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-primary ">
-              <PenTool className="h-5 w-5" />
-              Add Signed Clinical Addendum
-            </DialogTitle>
+            <DialogTitle>Add Signed Clinical Addendum</DialogTitle>
             <DialogDescription>
               This consultation is finalized. All amendments are appended as an immutable,
               audit-stamped addendum signed with your clinical credentials.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="rounded-md border border-primary-border bg-primary-subtle p-3 text-xs  ">
-              <div className="flex justify-between font-mono text-primary ">
-                <span>
-                  Signer: Dr.{' '}
-                  {profile
-                    ? `${profile.first_name || ''} ${profile.last_name || ''}`.trim()
-                    : 'Attending Physician'}
-                </span>
-                <span>Encounter: #{id?.slice(0, 8)}</span>
-              </div>
-              <p className="mt-1 text-muted-foreground">
-                Timestamp: {new Date().toLocaleString()} (Auto-recorded on submission)
-              </p>
-            </div>
+          <div className="space-y-4">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+              <dt className="text-muted-foreground">Signer</dt>
+              <dd>
+                Dr.{' '}
+                {profile
+                  ? `${profile.first_name || ''} ${profile.last_name || ''}`.trim()
+                  : 'Attending Physician'}
+              </dd>
+              <dt className="text-muted-foreground">Encounter</dt>
+              <dd className="identifier">{id?.slice(0, 8)}</dd>
+              <dt className="text-muted-foreground">Time</dt>
+              <dd>{format(new Date(), 'd MMM yyyy, HH:mm')}, recorded again when you sign</dd>
+            </dl>
             <div className="space-y-2">
               <Label htmlFor="addendum-reason">Clinical Rationale for Amendment</Label>
               <Input
@@ -1365,14 +1267,13 @@ ${formData.soap_plan || 'Not documented'}`;
               <Textarea
                 id="addendum-text"
                 rows={5}
-                placeholder="Enter detailed clinical addendum note here..."
+                required
                 value={addendumText}
                 onChange={(e) => setAddendumText(e.target.value)}
-                className="font-sans"
               />
             </div>
           </div>
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter>
             <Button
               variant="outline"
               onClick={() => setAddendumOpen(false)}
@@ -1382,55 +1283,35 @@ ${formData.soap_plan || 'Not documented'}`;
             </Button>
             <Button
               onClick={handleSaveAddendum}
-              disabled={isSavingAddendum || !addendumText.trim()}
-              className="bg-primary hover:bg-primary-hover text-primary-foreground"
+              loading={isSavingAddendum}
+              disabled={!addendumText.trim()}
             >
-              {isSavingAddendum && <Loader2 className="h-4 w-4 animate-spin" />}
               Sign & Append Addendum
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Keyboard Shortcuts Help Modal */}
       <Dialog open={showKeyboardHelp} onOpenChange={setShowKeyboardHelp}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Keyboard className="h-5 w-5" />
-              Keyboard Shortcuts
-            </DialogTitle>
+            <DialogTitle>Keyboard shortcuts</DialogTitle>
             <DialogDescription>
-              Quick keyboard actions for saving progress and moving through the consultation
-              workflow.
+              Save progress and move through the consultation from the keyboard.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Save Draft</span>
-                <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">Ctrl + S</kbd>
+          <dl className="divide-y">
+            {SHORTCUTS.map((shortcut) => (
+              <div key={shortcut.keys} className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-sm">{shortcut.action}</dt>
+                <dd>
+                  <kbd className="rounded-md border bg-muted px-2 py-1 font-mono text-xs">
+                    {shortcut.keys}
+                  </kbd>
+                </dd>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Next Step</span>
-                <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">Ctrl + Enter</kbd>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm">Show Shortcuts</span>
-                <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">Ctrl + /</kbd>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm">New Consultation</span>
-                <kbd className="px-2 py-1 bg-muted rounded text-xs font-mono">Ctrl + Shift + N</kbd>
-              </div>
-            </div>
-            <div className="pt-2 border-t">
-              <p className="text-xs text-muted-foreground">
-                Use keyboard shortcuts to navigate and save your work efficiently during
-                consultations.
-              </p>
-            </div>
-          </div>
+            ))}
+          </dl>
         </DialogContent>
       </Dialog>
       <ConsultationTemplateSelector

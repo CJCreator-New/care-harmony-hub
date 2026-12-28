@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Video, VideoOff, Mic, MicOff, PhoneOff, Phone, Maximize2, Minimize2 } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
+import { CallControl, CallControlBar, CallHeader, CallStage } from './CallControls';
 
 interface PatientVideoCallModalProps {
   /** Set to true to keep the component mounted and listening for incoming calls */
@@ -214,135 +214,71 @@ export function PatientVideoCallModal({
         if (!o) cleanup();
       }}
     >
-      <DialogContent className={`${isFullscreen ? 'max-w-full h-full' : 'max-w-3xl'} p-0`}>
-        <div className="flex flex-col h-full">
-          {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b bg-background">
-            <div className="flex items-center gap-3">
-              <Video className="h-5 w-5 text-primary" />
-              <div>
-                <h3 className="font-medium">Telemedicine Consultation</h3>
-                {doctorName && <p className="text-sm text-muted-foreground">Dr. {doctorName}</p>}
-              </div>
+      <DialogContent
+        className={`dark flex flex-col gap-0 bg-card p-0 text-foreground sm:pb-0 ${
+          isFullscreen
+            ? 'h-full sm:h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)]'
+            : 'sm:max-w-3xl'
+        }`}
+      >
+        <CallHeader
+          description={doctorName ? `Dr. ${doctorName}` : 'Video call with your doctor'}
+          duration={isConnected ? formatDuration(callDuration) : undefined}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => setIsFullscreen(!isFullscreen)}
+        />
+
+        {incomingCall && !isConnected && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-6 border-t px-6 py-16 text-center">
+            <div role="alert">
+              <h3 className="text-xl font-semibold">Incoming Video Call</h3>
+              <p className="mt-1 text-muted-foreground">
+                {doctorName ? `Dr. ${doctorName}` : 'Your doctor'} is calling
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              {isConnected && (
-                <Badge variant="outline" className="text-success border-success">
-                  <span className="w-2 h-2 bg-success rounded-full mr-2 animate-pulse" />
-                  {formatDuration(callDuration)}
-                </Badge>
-              )}
-              <Button variant="ghost" size="icon" onClick={() => setIsFullscreen(!isFullscreen)}>
-                {isFullscreen ? (
-                  <Minimize2 className="h-4 w-4" />
-                ) : (
-                  <Maximize2 className="h-4 w-4" />
-                )}
+            <div className="flex flex-wrap justify-center gap-6">
+              <Button size="xl" onClick={handleAnswerCall} data-primary-action="true">
+                <Phone aria-hidden="true" />
+                Answer
+              </Button>
+              <Button size="xl" variant="destructive" onClick={handleDeclineCall}>
+                <PhoneOff aria-hidden="true" />
+                Decline
               </Button>
             </div>
+            <p className="max-w-[44ch] text-sm text-muted-foreground">
+              Your browser asks for your camera and microphone when you answer. Choose Allow.
+            </p>
           </div>
+        )}
 
-          {/* Body */}
-          <div className="flex-1 bg-muted p-4">
-            {incomingCall && !isConnected ? (
-              /* Incoming call banner */
-              <div className="flex items-center justify-center h-full min-h-[320px]">
-                <div className="text-center space-y-6">
-                  <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center mx-auto animate-pulse">
-                    <Phone className="h-8 w-8 text-primary" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold">Incoming Video Call</h3>
-                    <p className="text-muted-foreground mt-1">
-                      {doctorName ? `Dr. ${doctorName}` : 'Your doctor'} is calling
-                    </p>
-                  </div>
-                  <div className="flex gap-4 justify-center">
-                    <Button
-                      size="lg"
-                      onClick={handleAnswerCall}
-                      className="gap-2 bg-success hover:bg-success/90"
-                    >
-                      <Phone className="h-5 w-5" />
-                      Answer
-                    </Button>
-                    <Button
-                      size="lg"
-                      variant="destructive"
-                      onClick={handleDeclineCall}
-                      className="gap-2"
-                    >
-                      <PhoneOff className="h-5 w-5" />
-                      Decline
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ) : isConnected ? (
-              /* Active call — show remote + local video */
-              <div className="relative h-full min-h-[400px]">
-                <div className="w-full h-full bg-black rounded-lg overflow-hidden flex items-center justify-center">
-                  <video
-                    ref={remoteVideoRef}
-                    autoPlay
-                    playsInline
-                    className={`w-full h-full object-cover ${!remoteConnected ? 'hidden' : ''}`}
-                  />
-                  {!remoteConnected && (
-                    <div className="text-center text-white">
-                      <p className="text-lg">Connecting to doctor...</p>
-                    </div>
-                  )}
-                </div>
-                {/* Local PiP */}
-                <div className="absolute bottom-4 right-4 w-40 h-28 rounded-lg overflow-hidden shadow-lg border-2 border-background">
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className={`w-full h-full object-cover ${!isVideoEnabled ? 'hidden' : ''}`}
-                  />
-                  {!isVideoEnabled && (
-                    <div className="w-full h-full bg-muted flex items-center justify-center">
-                      <VideoOff className="h-6 w-6 text-muted-foreground" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {/* Controls (shown only when connected) */}
-          {isConnected && (
-            <div className="flex items-center justify-center gap-4 p-4 border-t bg-background">
-              <Button
-                variant={isAudioEnabled ? 'outline' : 'destructive'}
-                size="icon"
-                className="h-12 w-12 rounded-full"
+        {isConnected && (
+          <>
+            <div className="flex min-h-0 flex-1 border-t p-4">
+              <CallStage
+                remoteVideoRef={remoteVideoRef}
+                localVideoRef={localVideoRef}
+                remoteConnected={remoteConnected}
+                isVideoEnabled={isVideoEnabled}
+                waiting={<p className="text-lg font-medium">Connecting to doctor…</p>}
+              />
+            </div>
+            <CallControlBar onEndCall={cleanup}>
+              <CallControl
+                icon={isAudioEnabled ? Mic : MicOff}
+                label={isAudioEnabled ? 'Mute' : 'Unmute'}
+                active={!isAudioEnabled}
                 onClick={toggleAudio}
-              >
-                {isAudioEnabled ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
-              </Button>
-              <Button
-                variant={isVideoEnabled ? 'outline' : 'destructive'}
-                size="icon"
-                className="h-12 w-12 rounded-full"
+              />
+              <CallControl
+                icon={isVideoEnabled ? Video : VideoOff}
+                label={isVideoEnabled ? 'Stop video' : 'Start video'}
+                active={!isVideoEnabled}
                 onClick={toggleVideo}
-              >
-                {isVideoEnabled ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
-              </Button>
-              <Button
-                variant="destructive"
-                size="icon"
-                className="h-14 w-14 rounded-full"
-                onClick={cleanup}
-              >
-                <PhoneOff className="h-6 w-6" />
-              </Button>
-            </div>
-          )}
-        </div>
+              />
+            </CallControlBar>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

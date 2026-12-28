@@ -4,7 +4,11 @@ import { DischargeQueueSection } from './DischargeQueueSection';
 import { FinancialClearanceModal } from './FinancialClearanceModal';
 import { toast } from 'sonner';
 
-export function BillingDischargeQueue() {
+export function BillingDischargeQueue({
+  onViewHistory,
+}: {
+  onViewHistory?: (workflowId: string) => void;
+}) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedWorkflow, setSelectedWorkflow] = useState<DischargeWorkflow | null>(null);
 
@@ -25,7 +29,7 @@ export function BillingDischargeQueue() {
     });
     setModalOpen(false);
     setSelectedWorkflow(null);
-    toast.success('Financial clearance approved! Forwarded to Nursing for physical discharge.');
+    toast.success('Financial clearance approved');
   };
 
   const handleRejectBilling = async (
@@ -40,20 +44,21 @@ export function BillingDischargeQueue() {
     });
     setModalOpen(false);
     setSelectedWorkflow(null);
-    toast.warning('Discharge workflow returned to Pharmacy.');
+    toast.warning('Discharge returned to pharmacy');
   };
 
   return (
     <>
       <DischargeQueueSection
-        title="Billing Discharge Finalization Queue"
-        description="Audit itemized inpatient stay charges, verify insurance copay, and settle patient balance prior to physical discharge."
+        step="billing"
+        title="Billing finalization queue"
+        description="Check the charges and insurance, then settle the balance before the patient leaves."
         workflows={myQueue}
         isLoading={isLoadingQueue}
-        approveLabel="Audit & Settle Account"
-        emptyLabel="No discharge workflows are currently waiting on billing clearance."
-        onOpenModal={handleOpenModal}
-        modalButtonLabel="Audit & Finalize Bill"
+        emptyLabel="No discharge workflows are waiting on billing."
+        actionLabel="Review the bill"
+        onOpen={handleOpenModal}
+        onViewHistory={onViewHistory}
         isMutating={isMutating}
       />
 

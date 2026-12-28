@@ -1,85 +1,62 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useRecharts, ChartSkeleton } from '@/components/ui/lazy-chart';
 import { useMonthlyTrends } from '@/hooks/useReports';
+import {
+  axisProps,
+  CHART_COLOR,
+  ChartPanel,
+  gridProps,
+  legendProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
+
+const SERIES = [
+  { key: 'appointments', name: 'Appointments' },
+  { key: 'consultations', name: 'Consultations' },
+  { key: 'patients', name: 'Unique patients' },
+] as const;
 
 export function MonthlyTrendsChart() {
-  const { data: trends, isLoading } = useMonthlyTrends();
-  const { components: Recharts, loading: chartsLoading } = useRecharts();
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Monthly Trends</CardTitle>
-          <CardDescription>6-month performance overview</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
+  const { data: trends, isLoading, isError, refetch } = useMonthlyTrends();
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Monthly Trends</CardTitle>
-        <CardDescription>6-month performance overview</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {!trends || trends.length === 0 ? (
-          <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-            No trend data available
-          </div>
-        ) : chartsLoading ? (
-          <ChartSkeleton />
-        ) : Recharts ? (
-          <Recharts.ResponsiveContainer width="100%" height={300}>
-            <Recharts.LineChart data={trends}>
-              <Recharts.CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-              <Recharts.XAxis dataKey="month" className="text-xs" />
-              <Recharts.YAxis className="text-xs" />
-              <Recharts.Tooltip
-                contentStyle={{
-                  backgroundColor: 'hsl(var(--card))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '8px',
-                }}
-              />
-              <Recharts.Legend />
-              <Recharts.Line
-                type="monotone"
-                dataKey="appointments"
-                stroke="hsl(var(--primary))"
-                strokeWidth={2}
-                dot={{ fill: 'hsl(var(--primary))' }}
-                name="Appointments"
-              />
-              <Recharts.Line
-                type="monotone"
-                dataKey="consultations"
-                stroke="hsl(var(--chart-2))"
-                strokeWidth={2}
-                dot={{ fill: 'hsl(var(--chart-2))' }}
-                name="Consultations"
-              />
-              <Recharts.Line
-                type="monotone"
-                dataKey="patients"
-                stroke="hsl(var(--chart-3))"
-                strokeWidth={2}
-                dot={{ fill: 'hsl(var(--chart-3))' }}
-                name="Unique Patients"
-              />
-            </Recharts.LineChart>
-          </Recharts.ResponsiveContainer>
-        ) : (
-          <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-            Failed to load charts
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <ChartPanel
+      title="Monthly trends"
+      description="Last 6 months"
+      resource="monthly trends"
+      isLoading={isLoading}
+      isError={isError}
+      onRetry={() => void refetch()}
+      isEmpty={!trends || trends.length === 0}
+      empty="No trend data available"
+      table={{
+        columns: ['Month', ...SERIES.map((series) => series.name)],
+        rows: (trends ?? []).map((row) => [
+          row.month,
+          row.appointments,
+          row.consultations,
+          row.patients,
+        ]),
+      }}
+    >
+      {(R) => (
+        <R.LineChart data={trends} margin={{ right: 16 }}>
+          <R.CartesianGrid {...gridProps} />
+          <R.XAxis dataKey="month" {...axisProps} />
+          <R.YAxis allowDecimals={false} width={40} {...axisProps} />
+          <R.Tooltip {...tooltipProps} />
+          <R.Legend {...legendProps} />
+          {SERIES.map((series) => (
+            <R.Line
+              key={series.key}
+              type="linear"
+              dataKey={series.key}
+              name={series.name}
+              stroke={CHART_COLOR[series.key]}
+              strokeWidth={2}
+              dot={{ fill: CHART_COLOR[series.key], r: 3 }}
+            />
+          ))}
+        </R.LineChart>
+      )}
+    </ChartPanel>
   );
 }

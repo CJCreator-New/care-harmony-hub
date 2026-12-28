@@ -2,15 +2,23 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { MessageSquare, Send, Bell, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { DataStatus } from '@/components/common/DataStatus';
+import { MessageSquare } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'unread', label: 'Unread' },
+  { value: 'task_assignment', label: 'Tasks' },
+  { value: 'alert', label: 'Alerts' },
+  { value: 'message', label: 'Messages' },
+];
 
 export function UnifiedCommunicationHub() {
   const { profile } = useAuth();
@@ -18,18 +26,26 @@ export function UnifiedCommunicationHub() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('all');
   const [replyText, setReplyText] = useState<Record<string, string>>({});
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
 
-  const { data: messages = [], isLoading } = useQuery({
+  const {
+    data: messages = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['unified-messages', profile?.user_id, activeTab],
     queryFn: async () => {
       if (!profile?.user_id) return [];
 
       let query = supabase
         .from('notifications')
-        .select(`
+        .select(
+          `
           *,
           sender:profiles!notifications_sender_id_fkey(first_name, last_name, role)
-        `)
+        `
+        )
         .eq('recipient_id', profile.user_id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -61,11 +77,18 @@ export function UnifiedCommunicationHub() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['unified-messages'] });
     },
+    onError: (error) => {
+      toast({
+        title: 'Message not marked as read',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const sendReply = useMutation({
     mutationFn: async ({ messageId, text }: { messageId: string; text: string }) => {
-      const message = messages.find(m => m.id === messageId);
+      const message = messages.find((m) => m.id === messageId);
       if (!message?.sender_id) return;
 
       const { error } = await supabase.from('notifications').insert({
@@ -79,133 +102,132 @@ export function UnifiedCommunicationHub() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast({ title: 'Reply sent successfully' });
+      toast({ title: 'Reply sent' });
       setReplyText({});
+      setReplyingTo(null);
+    },
+    onError: (error) => {
+      toast({ title: 'Reply not sent', description: error.message, variant: 'destructive' });
     },
   });
 
-  const getPriorityColor = (priority?: string) => {
-    switch (priority) {
-      case 'urgent': return 'destructive';
-      case 'high': return 'warning';
-      default: return 'secondary';
-    }
-  };
-
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case 'task_assignment': return <Clock className="h-4 w-4" />;
-      case 'alert': return <AlertCircle className="h-4 w-4" />;
-      default: return <MessageSquare className="h-4 w-4" />;
-    }
-  };
-
-  const unreadCount = messages.filter(m => !m.read).length;
+  const unreadCount = messages.filter((m) => !m.read).length;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Unified Communication Hub
-          </div>
-          {unreadCount > 0 && (
-            <Badge variant="destructive">{unreadCount} unread</Badge>
+    <section aria-labelledby="hub-title" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 id="hub-title" className="text-base font-semibold">
+            Messages
+          </h2>
+          {!isLoading && !isError && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {unreadCount === 0 ? 'Nothing unread.' : `${unreadCount} unread.`}
+            </p>
           )}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-5">
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="unread">Unread</TabsTrigger>
-            <TabsTrigger value="task_assignment">Tasks</TabsTrigger>
-            <TabsTrigger value="alert">Alerts</TabsTrigger>
-            <TabsTrigger value="message">Messages</TabsTrigger>
-          </TabsList>
+        </div>
+        <SegmentedControl
+          label="Show messages"
+          value={activeTab}
+          onValueChange={setActiveTab}
+          options={FILTERS}
+        />
+      </div>
 
-          <TabsContent value={activeTab} className="mt-4">
-            {isLoading ? (
-              <div className="text-center py-8">Loading...</div>
-            ) : messages.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <CheckCircle2 className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                <p>No messages</p>
-              </div>
-            ) : (
-              <ScrollArea className="h-[500px]">
-                <div className="space-y-3">
-                  {messages.map((msg: any) => (
-                    <div
-                      key={msg.id}
-                      className={`p-4 border rounded-lg space-y-3 ${
-                        !msg.read ? 'bg-primary/5 border-primary/20' : ''
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 space-y-2">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {getTypeIcon(msg.type)}
-                            <span className="font-medium">{msg.title}</span>
-                            {msg.priority && (
-                              <Badge variant={getPriorityColor(msg.priority)}>
-                                {msg.priority}
-                              </Badge>
-                            )}
-                            {!msg.read && <Badge className="bg-[hsl(var(--accent-vivid))] text-[hsl(220_35%_8%)] border-none hover:bg-[hsl(var(--accent-vivid)/0.9)]">New</Badge>}
-                          </div>
-                          <p className="text-sm text-muted-foreground">{msg.message}</p>
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            {msg.sender && (
-                              <span>
-                                From: {msg.sender.first_name} {msg.sender.last_name} ({msg.sender.role})
-                              </span>
-                            )}
-                            <span>•</span>
-                            <span>{formatDistanceToNow(new Date(msg.created_at), { addSuffix: true })}</span>
-                          </div>
-                        </div>
-                        {!msg.read && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => markAsRead.mutate(msg.id)}
-                          >
-                            <CheckCircle2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-
-                      {msg.sender_id && (
-                        <div className="flex gap-2">
-                          <Input
-                            placeholder="Type a reply..."
-                            value={replyText[msg.id] || ''}
-                            onChange={(e) => setReplyText({ ...replyText, [msg.id]: e.target.value })}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && replyText[msg.id]?.trim()) {
-                                sendReply.mutate({ messageId: msg.id, text: replyText[msg.id] });
-                              }
-                            }}
-                          />
-                          <Button
-                            size="sm"
-                            disabled={!replyText[msg.id]?.trim()}
-                            onClick={() => sendReply.mutate({ messageId: msg.id, text: replyText[msg.id] })}
-                          >
-                            <Send className="h-4 w-4" />
-                          </Button>
-                        </div>
+      <DataStatus
+        isLoading={isLoading}
+        isError={isError}
+        resource="messages"
+        onRetry={() => void refetch()}
+        loadingClassName="h-48"
+      >
+        {messages.length === 0 ? (
+          <EmptyState
+            icon={MessageSquare}
+            title={activeTab === 'all' ? 'No messages' : 'No messages match this filter'}
+            action={
+              activeTab !== 'all' && (
+                <Button variant="outline" onClick={() => setActiveTab('all')}>
+                  Show all messages
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <ul className="surface divide-y">
+            {messages.map((msg: any) => (
+              <li key={msg.id} className="space-y-3 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1 basis-64 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="min-w-0 break-words text-sm font-semibold">{msg.title}</h3>
+                      {!msg.read && <Badge>New</Badge>}
+                      {(msg.priority === 'urgent' || msg.priority === 'high') && (
+                        <Badge variant={msg.priority === 'urgent' ? 'emergency' : 'warning'}>
+                          {msg.priority === 'urgent' ? 'Urgent' : 'High'}
+                        </Badge>
                       )}
                     </div>
-                  ))}
+                    <p className="max-w-measure break-words text-sm">{msg.message}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {msg.sender &&
+                        `${msg.sender.first_name} ${msg.sender.last_name} (${msg.sender.role}), `}
+                      {formatDistanceToNow(new Date(msg.created_at), { addSuffix: true })}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    {msg.sender_id && replyingTo !== msg.id && (
+                      <Button size="sm" variant="ghost" onClick={() => setReplyingTo(msg.id)}>
+                        Reply
+                      </Button>
+                    )}
+                    {!msg.read && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        loading={markAsRead.isPending && markAsRead.variables === msg.id}
+                        onClick={() => markAsRead.mutate(msg.id)}
+                      >
+                        Mark as read
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </ScrollArea>
-            )}
-          </TabsContent>
-        </Tabs>
-      </CardContent>
-    </Card>
+
+                {replyingTo === msg.id && (
+                  <form
+                    className="flex flex-wrap gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (replyText[msg.id]?.trim()) {
+                        sendReply.mutate({ messageId: msg.id, text: replyText[msg.id] });
+                      }
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      aria-label={`Reply to ${msg.title}`}
+                      className="min-w-0 flex-1 basis-56"
+                      value={replyText[msg.id] || ''}
+                      onChange={(e) => setReplyText({ ...replyText, [msg.id]: e.target.value })}
+                    />
+                    <Button
+                      type="submit"
+                      loading={sendReply.isPending}
+                      disabled={!replyText[msg.id]?.trim()}
+                    >
+                      Send reply
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => setReplyingTo(null)}>
+                      Cancel
+                    </Button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataStatus>
+    </section>
   );
 }

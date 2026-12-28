@@ -2,79 +2,63 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
+import { Stepper } from '@/components/ui/stepper';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import {
-  UserPlus,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  Shield,
-  Mail,
-  Loader2,
-  Users,
-  Stethoscope,
-  ClipboardList,
-  Pill,
-  TestTube2,
-  UserCog,
-} from 'lucide-react';
+import { Check, UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getRoleLabel } from '@/types/rbac';
 
 type Role = 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'lab_technician';
 
-const roleDetails: Record<
-  Role,
-  { icon: typeof Users; label: string; description: string; permissions: string[] }
-> = {
+const roleDetails: Record<Role, { label: string; description: string; permissions: string[] }> = {
   admin: {
-    icon: UserCog,
     label: getRoleLabel('admin'),
     description: 'Full system access and management',
     permissions: ['Manage staff', 'System settings', 'View all reports', 'Full data access'],
   },
   doctor: {
-    icon: Stethoscope,
     label: getRoleLabel('doctor'),
     description: 'Clinical care and patient management',
     permissions: ['View patients', 'Consultations', 'Prescriptions', 'Lab orders'],
   },
   nurse: {
-    icon: Users,
     label: getRoleLabel('nurse'),
     description: 'Patient care and clinical support',
     permissions: ['View patients', 'Record vitals', 'Triage', 'Assist consultations'],
   },
   receptionist: {
-    icon: ClipboardList,
     label: getRoleLabel('receptionist'),
     description: 'Front desk operations',
     permissions: ['Patient registration', 'Appointments', 'Check-in', 'Billing'],
   },
   pharmacist: {
-    icon: Pill,
     label: getRoleLabel('pharmacist'),
     description: 'Medication dispensing and management',
     permissions: ['View prescriptions', 'Dispense medications', 'Inventory', 'Drug interactions'],
   },
   lab_technician: {
-    icon: TestTube2,
     label: getRoleLabel('lab_technician'),
     description: 'Laboratory operations',
     permissions: ['Process lab orders', 'Enter results', 'Sample collection', 'QC'],
   },
 };
+
+const STEPS = [
+  { id: 'person', label: 'Person' },
+  { id: 'role', label: 'Role' },
+  { id: 'review', label: 'Review' },
+];
 
 interface StaffOnboardingWizardProps {
   onComplete?: () => void;
@@ -110,7 +94,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
         if (!formData.firstName || !formData.lastName || !formData.email) {
           toast({
             title: 'Missing fields',
-            description: 'Please fill in all required fields.',
+            description: 'Enter the first name, last name and email address.',
             variant: 'destructive',
           });
           return false;
@@ -119,7 +103,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
         if (!emailRegex.test(formData.email)) {
           toast({
             title: 'Invalid email',
-            description: 'Please enter a valid email address.',
+            description: 'Enter a valid email address.',
             variant: 'destructive',
           });
           return false;
@@ -128,8 +112,8 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
       case 2:
         if (formData.roles.length === 0) {
           toast({
-            title: 'No roles selected',
-            description: 'Please select at least one role.',
+            title: 'No role selected',
+            description: 'Choose a role.',
             variant: 'destructive',
           });
           return false;
@@ -210,7 +194,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
       onComplete?.();
     } catch (error: any) {
       toast({
-        title: 'Error',
+        title: 'Could not create the invitation',
         description: error.message || 'Failed to send invitation',
         variant: 'destructive',
       });
@@ -222,218 +206,128 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
   const allPermissions = formData.roles.flatMap((role) => roleDetails[role].permissions);
   const uniquePermissions = [...new Set(allPermissions)];
 
+  const personName = `${formData.firstName} ${formData.lastName}`;
+
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button>
-          <UserPlus className="h-4 w-4" />
-          Invite Staff Member
+          <UserPlus aria-hidden="true" />
+          Invite staff member
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Invite New Staff Member</DialogTitle>
+          <DialogTitle>Invite staff member</DialogTitle>
+          <DialogDescription>
+            No email is sent yet. You will share a join link with this person from Staff Management.
+          </DialogDescription>
         </DialogHeader>
 
-        {/* Progress Indicator */}
-        <div className="flex items-center justify-between mb-6 px-4">
-          {[1, 2, 3].map((s) => (
-            <div key={s} className="flex items-center">
-              <div
-                className={cn(
-                  'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors',
-                  step >= s
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground'
-                )}
-              >
-                {step > s ? <CheckCircle2 className="h-4 w-4" /> : s}
-              </div>
-              {s < 3 && (
-                <div className={cn('w-20 h-0.5 mx-2', step > s ? 'bg-primary' : 'bg-muted')} />
-              )}
-            </div>
-          ))}
-        </div>
+        <Stepper label="Invitation steps" steps={STEPS} current={step - 1} />
 
-        {/* Step 1: Basic Info */}
         {step === 1 && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Enter the staff member's basic information.
-            </p>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="firstName">First Name *</Label>
-                <Input
-                  id="firstName"
-                  value={formData.firstName}
-                  onChange={(e) => setFormData((p) => ({ ...p, firstName: e.target.value }))}
-                  placeholder="John"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName">Last Name *</Label>
-                <Input
-                  id="lastName"
-                  value={formData.lastName}
-                  onChange={(e) => setFormData((p) => ({ ...p, lastName: e.target.value }))}
-                  placeholder="Doe"
-                />
-              </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="firstName">First name (required)</Label>
+              <Input
+                id="firstName"
+                autoComplete="off"
+                value={formData.firstName}
+                onChange={(e) => setFormData((p) => ({ ...p, firstName: e.target.value }))}
+              />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">Email Address *</Label>
+              <Label htmlFor="lastName">Last name (required)</Label>
+              <Input
+                id="lastName"
+                autoComplete="off"
+                value={formData.lastName}
+                onChange={(e) => setFormData((p) => ({ ...p, lastName: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="email">Email address (required)</Label>
               <Input
                 id="email"
                 type="email"
+                autoComplete="off"
                 value={formData.email}
                 onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))}
-                placeholder="john.doe@hospital.com"
               />
-              <p className="text-xs text-muted-foreground">
-                No email is sent yet. You will share a join link with this person from Staff
-                Management.
-              </p>
             </div>
           </div>
         )}
 
-        {/* Step 2: Role Selection */}
         {step === 2 && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Select the role(s) for {formData.firstName}. Multiple roles can be assigned.
-            </p>
-            <div className="grid grid-cols-2 gap-3">
+          <fieldset className="space-y-3">
+            <legend className="mb-1 text-sm font-medium">
+              Role for {personName}. One role per invitation.
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
               {(Object.entries(roleDetails) as [Role, (typeof roleDetails)[Role]][]).map(
                 ([role, details]) => {
                   const isSelected = formData.roles.includes(role);
                   return (
-                    <Card
+                    <button
                       key={role}
-                      className={cn(
-                        'cursor-pointer transition-all',
-                        isSelected
-                          ? 'border-primary ring-1 ring-primary'
-                          : 'hover:border-muted-foreground/30'
-                      )}
+                      type="button"
+                      aria-pressed={isSelected}
                       onClick={() => toggleRole(role)}
+                      className={cn(
+                        'flex items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors duration-press hover:bg-muted',
+                        isSelected && 'border-primary bg-primary-subtle'
+                      )}
                     >
-                      <CardContent className="p-4">
-                        <div className="flex items-start gap-3">
-                          <div
-                            className={cn(
-                              'p-2 rounded-lg',
-                              isSelected
-                                ? 'bg-primary/10 text-primary'
-                                : 'bg-muted text-muted-foreground'
-                            )}
-                          >
-                            <details.icon className="h-5 w-5" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <h4 className="font-medium text-sm">{details.label}</h4>
-                              {isSelected && <CheckCircle2 className="h-4 w-4 text-primary" />}
-                            </div>
-                            <p className="text-xs text-muted-foreground line-clamp-2">
-                              {details.description}
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{details.label}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {details.description}
+                        </span>
+                      </span>
+                      {isSelected && (
+                        <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      )}
+                    </button>
                   );
                 }
               )}
             </div>
-          </div>
+          </fieldset>
         )}
 
-        {/* Step 3: Review & Confirm */}
         {step === 3 && (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Review and confirm the invitation details.
-            </p>
-
-            <Card>
-              <CardContent className="p-4 space-y-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-                    <span className="text-lg font-bold text-primary">
-                      {formData.firstName[0]}
-                      {formData.lastName[0]}
-                    </span>
-                  </div>
-                  <div>
-                    <h4 className="font-medium">
-                      {formData.firstName} {formData.lastName}
-                    </h4>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1">
-                      <Mail className="h-3 w-3" />
-                      {formData.email}
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-medium mb-2">Assigned Roles</p>
-                  <div className="flex flex-wrap gap-2">
-                    {formData.roles.map((role) => (
-                      <Badge key={role} variant="secondary">
-                        {roleDetails[role].label}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-medium mb-2 flex items-center gap-1">
-                    <Shield className="h-3 w-3" />
-                    Permissions
-                  </p>
-                  <div className="flex flex-wrap gap-1">
-                    {uniquePermissions.map((perm) => (
-                      <Badge key={perm} variant="outline" className="text-xs">
-                        {perm}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <dl className="divide-y rounded-lg border text-sm">
+            {[
+              ['Name', personName],
+              ['Email', formData.email],
+              ['Role', formData.roles.map((role) => roleDetails[role].label).join(', ')],
+              ['Will be able to', uniquePermissions.join(', ')],
+            ].map(([label, value]) => (
+              <div key={label} className="px-4 py-2.5 sm:grid sm:grid-cols-[8rem,1fr] sm:gap-4">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 break-words font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
         )}
 
-        {/* Navigation */}
-        <div className="flex justify-between mt-6">
-          <Button variant="outline" onClick={prevStep} disabled={step === 1}>
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Button>
+        <DialogFooter>
+          {step > 1 && (
+            <Button variant="outline" onClick={prevStep}>
+              Back
+            </Button>
+          )}
           {step < 3 ? (
             <Button onClick={nextStep} disabled={step === 2 && formData.roles.length === 0}>
               Next
-              <ArrowRight className="h-4 w-4" />
             </Button>
           ) : (
-            <Button onClick={handleSubmit} disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                <>
-                  <Mail className="h-4 w-4" />
-                  Send Invitation
-                </>
-              )}
+            <Button onClick={handleSubmit} loading={isLoading}>
+              Create invitation
             </Button>
           )}
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

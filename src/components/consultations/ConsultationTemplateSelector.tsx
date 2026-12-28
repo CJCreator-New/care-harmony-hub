@@ -3,32 +3,20 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
-import {
-  Heart,
-  Baby,
-  Bone,
-  Brain,
-  Stethoscope,
-  Eye,
-  Ear,
-  Wind,
-  Syringe,
-  Activity,
-  Search,
-  Layers,
-} from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { SearchX } from 'lucide-react';
 
 export interface ConsultationTemplate {
   id: string;
   specialty: string;
-  icon: React.ReactNode;
   description: string;
   chiefComplaint: string;
   hpi: string;
@@ -42,7 +30,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'cardiology',
     specialty: 'Cardiology',
-    icon: <Heart className="h-5 w-5" />,
     description: 'Chest pain, palpitations, dyspnea, hypertension',
     chiefComplaint: 'Patient presents with chest pain',
     hpi: 'Patient reports chest pain. Describe: onset, character (pressure/sharp/burning), radiation, severity (1-10), associated symptoms (dyspnea, diaphoresis, nausea, palpitations).',
@@ -72,7 +59,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'pediatrics',
     specialty: 'Pediatrics',
-    icon: <Baby className="h-5 w-5" />,
     description: 'Well-child visits, fever, infections, developmental',
     chiefComplaint: 'Child presents for evaluation',
     hpi: 'Parent/guardian reports concern about child. Describe: symptom onset, duration, fever (temperature), feeding tolerance, activity level, immunization status, developmental milestones.',
@@ -95,7 +81,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'orthopedics',
     specialty: 'Orthopedics',
-    icon: <Bone className="h-5 w-5" />,
     description: 'Joint pain, fractures, musculoskeletal injuries',
     chiefComplaint: 'Patient presents with musculoskeletal complaint',
     hpi: 'Patient reports pain/injury to [location]. Describe: mechanism of injury, onset, severity, swelling/bruising, range of motion limitation, exacerbating/relieving factors, prior injuries.',
@@ -123,7 +108,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'neurology',
     specialty: 'Neurology',
-    icon: <Brain className="h-5 w-5" />,
     description: 'Headache, seizures, stroke, neuropathy',
     chiefComplaint: 'Patient presents with neurological symptoms',
     hpi: 'Patient reports neurological symptoms. Describe: headache (location, character, severity, duration, aura, triggers), seizure activity, weakness/numbness, vision changes, speech difficulties, changes in cognition.',
@@ -145,7 +129,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'general',
     specialty: 'General Medicine',
-    icon: <Stethoscope className="h-5 w-5" />,
     description: 'Annual physicals, chronic disease management',
     chiefComplaint: 'Patient presents for general evaluation',
     hpi: 'Patient presents for evaluation of [complaint]. Describe onset, duration, severity, associated symptoms, past medical history, medications, allergies, family history, social history.',
@@ -168,7 +151,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'pulmonology',
     specialty: 'Pulmonology',
-    icon: <Wind className="h-5 w-5" />,
     description: 'Asthma, COPD, respiratory infections, dyspnea',
     chiefComplaint: 'Patient presents with respiratory complaint',
     hpi: 'Patient reports respiratory symptoms. Describe: dyspnea (exertional/rest), cough (productive/dry), wheezing, chest tightness, fever, sputum production, oxygen requirement, smoking history, exposures.',
@@ -197,7 +179,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'ophthalmology',
     specialty: 'Ophthalmology',
-    icon: <Eye className="h-5 w-5" />,
     description: 'Vision changes, eye pain, glaucoma, cataracts',
     chiefComplaint: 'Patient presents with ocular complaint',
     hpi: 'Patient reports eye symptoms. Describe: visual acuity changes, pain, redness, discharge, photophobia, diplopia, floaters, flashes of light, trauma history.',
@@ -217,7 +198,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'ent',
     specialty: 'ENT',
-    icon: <Ear className="h-5 w-5" />,
     description: 'Ear, nose, throat conditions and infections',
     chiefComplaint: 'Patient presents with ENT complaint',
     hpi: 'Patient reports ear/nose/throat symptoms. Describe: hearing loss, tinnitus, vertigo, ear pain/discharge, nasal congestion/discharge, epistaxis, sore throat, dysphagia, hoarseness.',
@@ -237,7 +217,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'endocrinology',
     specialty: 'Endocrinology',
-    icon: <Syringe className="h-5 w-5" />,
     description: 'Diabetes, thyroid disorders, hormonal conditions',
     chiefComplaint: 'Patient presents for endocrine evaluation',
     hpi: 'Patient reports endocrine-related symptoms. Describe: fatigue, weight changes, polyuria/polydipsia (diabetes), temperature intolerance, tremor, hair/skin changes, menstrual irregularities, medication changes.',
@@ -266,7 +245,6 @@ const TEMPLATES: ConsultationTemplate[] = [
   {
     id: 'emergency',
     specialty: 'Emergency Medicine',
-    icon: <Activity className="h-5 w-5" />,
     description: 'Acute illness, trauma, urgent conditions',
     chiefComplaint: 'Patient presents with urgent/acute complaint',
     hpi: 'Patient presents acutely ill/injured. Describe: mechanism of injury or acute onset, current status, vital signs, pain level, pertinent positives and negatives, last oral intake, allergies, current medications.',
@@ -329,89 +307,82 @@ export function ConsultationTemplateSelector({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-primary" />
-            Consultation Templates by Specialty
-          </DialogTitle>
+          <DialogTitle>Consultation templates by specialty</DialogTitle>
           <DialogDescription>
             Apply a specialty template to prefill the consultation with common complaint, history,
             exam, and note patterns.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="relative">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+        <div className="space-y-1.5">
+          <Label htmlFor="template-search">Search by specialty or symptom</Label>
           <Input
-            placeholder="Search specialty..."
-            className="pl-9"
+            id="template-search"
+            type="search"
+            autoComplete="off"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto grid grid-cols-2 gap-3 pr-1">
-          {filtered.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              onClick={() => setSelected(template)}
-              className={cn(
-                'text-left p-4 rounded-lg border-2 transition-all hover:border-primary/50 hover:bg-primary/5',
-                selected?.id === template.id
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border bg-card'
-              )}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-primary">{template.icon}</span>
-                <span className="font-semibold text-sm">{template.specialty}</span>
-              </div>
-              <p className="text-xs text-muted-foreground">{template.description}</p>
-              <div className="flex flex-wrap gap-1 mt-2">
-                {template.suggestedLabOrders.slice(0, 2).map((lab) => (
-                  <Badge key={lab} variant="outline" className="text-xs px-1.5 py-0">
-                    {lab}
-                  </Badge>
-                ))}
-                {template.suggestedLabOrders.length > 2 && (
-                  <Badge variant="outline" className="text-xs px-1.5 py-0">
-                    +{template.suggestedLabOrders.length - 2} more
-                  </Badge>
-                )}
-              </div>
-            </button>
-          ))}
-        </div>
-
-        {selected && (
-          <div className="border-t pt-4 space-y-2">
-            <p className="text-sm font-medium">
-              Apply <span className="text-primary">{selected.specialty}</span> template?
-            </p>
-            <p className="text-xs text-muted-foreground">
-              This will pre-fill chief complaint, HPI, physical exam structure, and suggested
-              orders. You can edit all fields after applying.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" onClick={() => setSelected(null)} size="sm">
-                Cancel
+        {filtered.length === 0 ? (
+          <EmptyState
+            size="sm"
+            icon={SearchX}
+            title="No template matches this search"
+            action={
+              <Button variant="outline" size="sm" onClick={() => setSearch('')}>
+                Clear search
               </Button>
-              <Button onClick={handleApply} size="sm">
-                Apply Template
-              </Button>
-            </div>
-          </div>
+            }
+          />
+        ) : (
+          <RadioGroup
+            aria-label="Template"
+            value={selected?.id ?? ''}
+            onValueChange={(id) => setSelected(TEMPLATES.find((t) => t.id === id) ?? null)}
+            className="gap-0 divide-y border-y"
+          >
+            {filtered.map((template) => (
+              <label
+                key={template.id}
+                htmlFor={`template-${template.id}`}
+                className="flex cursor-pointer items-start gap-3 py-3"
+              >
+                <RadioGroupItem
+                  id={`template-${template.id}`}
+                  value={template.id}
+                  className="mt-0.5 shrink-0"
+                />
+                <span className="min-w-0 text-sm">
+                  <span className="block font-medium">{template.specialty}</span>
+                  <span className="block text-muted-foreground">{template.description}</span>
+                  <span className="block text-muted-foreground">
+                    Suggested tests: {template.suggestedLabOrders.join(', ')}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </RadioGroup>
         )}
 
-        {!selected && (
-          <div className="border-t pt-4 flex justify-end">
-            <Button variant="ghost" onClick={() => onOpenChange(false)} size="sm">
-              Skip — Start Blank
+        <div className="sticky -bottom-6 -mx-6 -mb-6 space-y-3 border-t bg-popover px-6 py-4 [@media(max-height:30rem)]:static">
+          <p className="text-sm text-muted-foreground">
+            {selected
+              ? `${selected.specialty}: this will pre-fill chief complaint, HPI, physical exam structure, and suggested orders. You can edit all fields after applying.`
+              : 'Choose a template, or start with a blank consultation.'}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Start blank
             </Button>
-          </div>
-        )}
+            <Button onClick={handleApply} disabled={!selected}>
+              Apply template
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

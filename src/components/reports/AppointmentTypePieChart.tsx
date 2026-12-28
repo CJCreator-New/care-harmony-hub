@@ -1,80 +1,53 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { useRecharts, ChartSkeleton } from '@/components/ui/lazy-chart';
 import { useAppointmentTypeBreakdown } from '@/hooks/useStaffAnalytics';
+import {
+  axisProps,
+  CHART_COLOR,
+  ChartPanel,
+  gridProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
 
-const COLORS = [
-  'hsl(var(--primary))',
-  'hsl(var(--chart-2))',
-  'hsl(var(--chart-3))',
-  'hsl(var(--chart-4))',
-  'hsl(var(--chart-5))',
-];
-
+/** Sorted bars, not a pie: a hospital has more appointment types than a pie can show. */
 export function AppointmentTypePieChart() {
-  const { data: breakdown, isLoading } = useAppointmentTypeBreakdown();
-  const { components: Recharts, loading: chartsLoading } = useRecharts();
-
-  if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Appointment Types</CardTitle>
-          <CardDescription>Distribution this month</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-[300px] w-full" />
-        </CardContent>
-      </Card>
-    );
-  }
+  const { data, isLoading, isError, refetch } = useAppointmentTypeBreakdown();
+  const breakdown = [...(data ?? [])].sort((a, b) => b.value - a.value);
+  const total = breakdown.reduce((sum, type) => sum + type.value, 0);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Appointment Types</CardTitle>
-        <CardDescription>Distribution this month</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {!breakdown || breakdown.length === 0 ? (
-          <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-            No appointment data available
-          </div>
-        ) : chartsLoading ? (
-          <ChartSkeleton />
-        ) : Recharts ? (
-          <Recharts.ResponsiveContainer width="100%" height={300}>
-            <Recharts.PieChart>
-              <Recharts.Pie
-                data={breakdown}
-                cx="50%"
-                cy="50%"
-                labelLine={false}
-                label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-                outerRadius={100}
-                fill="#8884d8"
-                dataKey="value"
-              >
-                {breakdown.map((_, index) => (
-                  <Recharts.Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Recharts.Pie>
-              <Recharts.Tooltip
-                contentStyle={{
-                  backgroundColor: 'hsl(var(--card))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '8px',
-                }}
-              />
-              <Recharts.Legend />
-            </Recharts.PieChart>
-          </Recharts.ResponsiveContainer>
-        ) : (
-          <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-            Failed to load charts
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <ChartPanel
+      title="Appointment types"
+      description="Appointments this month, most common first"
+      resource="appointment types"
+      isLoading={isLoading}
+      isError={isError}
+      onRetry={() => void refetch()}
+      isEmpty={breakdown.length === 0}
+      empty="No appointments this month"
+      height={Math.max(160, breakdown.length * 44 + 40)}
+      table={{
+        columns: ['Type', 'Appointments', 'Share'],
+        rows: breakdown.map((type) => [
+          type.name,
+          type.value,
+          `${((type.value / total) * 100).toFixed(0)}%`,
+        ]),
+      }}
+    >
+      {(R) => (
+        <R.BarChart data={breakdown} layout="vertical" margin={{ right: 24 }}>
+          <R.CartesianGrid {...gridProps} vertical horizontal={false} />
+          <R.XAxis type="number" allowDecimals={false} {...axisProps} />
+          <R.YAxis type="category" dataKey="name" width={110} {...axisProps} />
+          <R.Tooltip {...tooltipProps} />
+          <R.Bar
+            dataKey="value"
+            name="Appointments"
+            fill={CHART_COLOR.appointments}
+            maxBarSize={24}
+            radius={[0, 4, 4, 0]}
+          />
+        </R.BarChart>
+      )}
+    </ChartPanel>
   );
 }

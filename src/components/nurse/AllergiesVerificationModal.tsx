@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -10,8 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { AlertTriangle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { focusFirstInvalid } from './focusFirstInvalid';
 
 interface AllergiesVerificationModalProps {
   open: boolean;
@@ -31,54 +32,74 @@ export function AllergiesVerificationModal({
   const [hasAllergies, setHasAllergies] = useState(false);
   const [allergies, setAllergies] = useState('');
   const [notes, setNotes] = useState('');
+  const [showError, setShowError] = useState(false);
 
   const handleSubmit = () => {
     if (hasAllergies && !allergies.trim()) {
-      toast.error('Please specify allergies');
+      setShowError(true);
+      toast.error('List the allergies');
+      focusFirstInvalid();
       return;
     }
     onComplete({ hasAllergies, allergies: allergies.trim(), notes: notes.trim() });
     setHasAllergies(false);
     setAllergies('');
     setNotes('');
+    setShowError(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-warning" />
-            Verify Allergies - {patientName}
-          </DialogTitle>
+          <DialogTitle>Verify allergies</DialogTitle>
+          <DialogDescription>
+            Ask {patientName} directly, then record what they say.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="flex items-center gap-3">
+          <label
+            htmlFor="hasAllergies"
+            className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+          >
             <Checkbox
               id="hasAllergies"
               checked={hasAllergies}
               onCheckedChange={(checked) => setHasAllergies(checked === true)}
             />
-            <Label htmlFor="hasAllergies">Patient has known allergies</Label>
-          </div>
+            Patient has known allergies
+          </label>
 
           {hasAllergies && (
             <div className="space-y-2">
-              <Label>Allergies *</Label>
+              <Label htmlFor="verified-allergies">Allergies *</Label>
               <Textarea
-                placeholder="List all known allergies (medications, food, environmental)..."
+                id="verified-allergies"
                 value={allergies}
                 onChange={(e) => setAllergies(e.target.value)}
                 rows={3}
+                aria-required="true"
+                aria-invalid={(showError && !allergies.trim()) || undefined}
+                aria-describedby="verified-allergies-note"
               />
+              <p
+                id="verified-allergies-note"
+                className={
+                  showError && !allergies.trim()
+                    ? 'text-sm text-destructive'
+                    : 'text-sm text-muted-foreground'
+                }
+              >
+                List all known allergies: medications, food, environmental.
+              </p>
             </div>
           )}
 
           <div className="space-y-2">
-            <Label>Notes</Label>
+            <Label htmlFor="allergy-notes">Notes</Label>
             <Textarea
-              placeholder="Additional notes about allergy verification..."
+              id="allergy-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
@@ -90,9 +111,8 @@ export function AllergiesVerificationModal({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={isLoading}>
-            {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-            Verify Allergies
+          <Button onClick={handleSubmit} loading={isLoading}>
+            Verify allergies
           </Button>
         </DialogFooter>
       </DialogContent>

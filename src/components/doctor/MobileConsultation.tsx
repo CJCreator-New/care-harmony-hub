@@ -1,14 +1,24 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import { useVoiceTranscription } from '@/hooks/useVoiceTranscription';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { supabase } from '@/integrations/supabase/client';
-import { Mic, MicOff, Save, Wifi, WifiOff, Loader2 } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDraftState } from '@/hooks/useDraftState';
+
+/** Headings the doctor can add to the note with one tap. */
+const NOTE_HEADINGS = [
+  'Chief Complaint',
+  'History',
+  'Examination',
+  'Diagnosis',
+  'Plan',
+  'Follow-up',
+];
 
 interface MobileConsultationProps {
   patientId: string;
@@ -49,7 +59,7 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
           .eq('id', consultationId);
         if (error) throw error;
         clearDraft();
-        toast.success('Consultation notes saved successfully');
+        toast.success('Consultation notes saved');
       } else {
         queueAction('update', 'consultations', {
           id: consultationId,
@@ -68,119 +78,77 @@ export function MobileConsultation({ patientId, consultationId }: MobileConsulta
   };
 
   return (
-    <div className="space-y-4">
-      {/* Status Bar */}
-      <div className="flex items-center justify-between">
-        <Badge variant={isOnline ? 'default' : 'secondary'}>
-          {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-          {isOnline ? 'Online' : 'Offline'}
-        </Badge>
-        {pendingActionCount > 0 && (
-          <Badge variant="outline">{pendingActionCount} pending sync</Badge>
-        )}
+    <section aria-labelledby="mobile-notes-heading" className="surface space-y-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="mobile-notes-heading" className="text-base font-semibold">
+          Consultation Notes
+        </h2>
+        <div role="status" className="flex flex-wrap gap-2">
+          {pendingActionCount > 0 && (
+            <Badge variant="outline">{pendingActionCount} waiting to sync</Badge>
+          )}
+          <Badge variant={isOnline ? 'outline' : 'warning'}>
+            {isOnline ? 'Online' : 'Offline'}
+          </Badge>
+        </div>
       </div>
 
-      {/* Voice Input Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span>Consultation Notes</span>
-            {isSupported && (
-              <Button
-                size="sm"
-                variant={isListening ? 'destructive' : 'default'}
-                onClick={handleVoiceToggle}
-              >
-                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                {isListening ? 'Stop' : 'Voice Input'}
-              </Button>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {isListening && transcript && (
-            <div className="p-3 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground">Live transcription:</p>
-              <p className="text-sm">{transcript}</p>
-            </div>
-          )}
+      {!isOnline && (
+        <p className="text-sm text-muted-foreground">
+          Notes you save now are kept on this device and sent when you are online again.
+        </p>
+      )}
 
-          <Textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Type or use voice input to add consultation notes..."
-            rows={10}
-            className="resize-none"
-          />
+      <div className="space-y-1.5">
+        <Label htmlFor="mobile-notes">Notes</Label>
+        <Textarea
+          id="mobile-notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={10}
+        />
+      </div>
 
-          <div className="flex gap-2">
-            <Button onClick={handleSave} disabled={isSaving || !notes.trim()} className="flex-1">
-              {isSaving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Saving...
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4" /> Save Notes
-                </>
-              )}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      {isListening && (
+        <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+          <span className="font-medium">Listening. </span>
+          {transcript || 'Start speaking.'}
+        </p>
+      )}
 
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Quick Actions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nChief Complaint: ')}
-            >
-              Chief Complaint
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nHistory: ')}
-            >
-              History
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nExamination: ')}
-            >
-              Examination
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nDiagnosis: ')}
-            >
-              Diagnosis
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nPlan: ')}
-            >
-              Plan
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setNotes((prev) => prev + '\n\nFollow-up: ')}
-            >
-              Follow-up
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+      <div role="group" aria-label="Add a heading to the notes" className="flex flex-wrap gap-2">
+        {NOTE_HEADINGS.map((heading) => (
+          <Button
+            key={heading}
+            variant="outline"
+            size="sm"
+            onClick={() => setNotes((prev) => `${prev}\n\n${heading}: `)}
+          >
+            {heading}
+          </Button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap gap-2 border-t pt-4">
+        <Button
+          onClick={handleSave}
+          loading={isSaving}
+          disabled={!notes.trim()}
+          className="flex-1 sm:flex-none"
+        >
+          Save Notes
+        </Button>
+        {isSupported && (
+          <Button
+            variant={isListening ? 'destructive' : 'outline'}
+            onClick={handleVoiceToggle}
+            className="flex-1 sm:flex-none"
+          >
+            {isListening ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
+            {isListening ? 'Stop' : 'Voice Input'}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }

@@ -1,17 +1,39 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AlertCircle } from 'lucide-react';
+import { AuthField, AuthLayout } from '@/components/auth/AuthLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Progress } from '@/components/ui/progress';
-import { Badge } from '@/components/ui/badge';
+import { PhoneInput } from '@/components/ui/phone-input';
+import { SkeletonForm } from '@/components/ui/skeleton';
+import { Stepper } from '@/components/ui/stepper';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { Building2, User, CheckCircle2, ArrowRight, ArrowLeft, Users } from 'lucide-react';
 
-type SetupStep = 'profile' | 'hospital' | 'role' | 'complete';
+type SetupStep = 'profile' | 'hospital' | 'role';
+
+const STEPS: { id: SetupStep; label: string; title: string; description: string }[] = [
+  {
+    id: 'profile',
+    label: 'Profile',
+    title: 'Your Profile',
+    description: 'Colleagues see this name on orders, notes and messages.',
+  },
+  {
+    id: 'hospital',
+    label: 'Hospital',
+    title: 'Hospital Details',
+    description: 'Only the name is required. You can add the rest later in settings.',
+  },
+  {
+    id: 'role',
+    label: 'Role',
+    title: 'Role Assignment Required',
+    description: 'Roles are assigned by hospital administrators.',
+  },
+];
 
 export default function AccountSetupPage() {
   const navigate = useNavigate();
@@ -20,6 +42,8 @@ export default function AccountSetupPage() {
 
   const [currentStep, setCurrentStep] = useState<SetupStep>('profile');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Profile form state
   const [firstName, setFirstName] = useState('');
@@ -76,21 +100,15 @@ export default function AccountSetupPage() {
     }
   }, [user, profile, hospital, roles]);
 
-  const stepProgress = {
-    profile: 25,
-    hospital: 50,
-    role: 75,
-    complete: 100,
-  };
-
   const handleProfileSubmit = async () => {
     if (!user) return;
-    if (!firstName.trim() || !lastName.trim()) {
-      toast({
-        title: 'Error',
-        description: 'First and last name are required',
-        variant: 'destructive',
-      });
+    const missing: Record<string, string> = {};
+    if (!firstName.trim()) missing.firstName = 'Enter your first name';
+    if (!lastName.trim()) missing.lastName = 'Enter your last name';
+    setErrors(missing);
+    setSubmitError(null);
+    if (Object.keys(missing).length > 0) {
+      document.getElementById(Object.keys(missing)[0])?.focus();
       return;
     }
 
@@ -128,15 +146,11 @@ export default function AccountSetupPage() {
         if (error && error.code !== '23505') throw error;
       }
 
-      toast({ title: 'Profile saved', description: 'Your profile has been updated.' });
+      toast({ title: 'Profile saved' });
       setCurrentStep('hospital');
     } catch (error) {
       console.error('Profile error:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to save profile. Please try again.',
-        variant: 'destructive',
-      });
+      setSubmitError('Your profile was not saved. Try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -144,10 +158,13 @@ export default function AccountSetupPage() {
 
   const handleHospitalSubmit = async () => {
     if (!user) return;
+    setSubmitError(null);
     if (!hospitalName.trim()) {
-      toast({ title: 'Error', description: 'Hospital name is required', variant: 'destructive' });
+      setErrors({ hospitalName: 'Enter the hospital name' });
+      document.getElementById('hospitalName')?.focus();
       return;
     }
+    setErrors({});
 
     setIsSubmitting(true);
     try {
@@ -164,15 +181,11 @@ export default function AccountSetupPage() {
 
       if (error) throw error;
 
-      toast({ title: 'Hospital created', description: 'Your hospital has been registered.' });
+      toast({ title: 'Hospital registered' });
       navigate('/hospital/role-setup');
     } catch (error) {
       console.error('Hospital error:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to create hospital. Please try again.',
-        variant: 'destructive',
-      });
+      setSubmitError('The hospital was not registered. Try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -189,252 +202,161 @@ export default function AccountSetupPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
+      <AuthLayout title="Loading your account">
+        <SkeletonForm fields={3} />
+      </AuthLayout>
     );
   }
 
+  const stepIndex = STEPS.findIndex((step) => step.id === currentStep);
+  const { title, description } = STEPS[stepIndex];
+  const errorAlert = submitError && (
+    <Alert variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertDescription>{submitError}</AlertDescription>
+    </Alert>
+  );
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/30 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl">
-        {/* Progress Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h1 className="text-2xl font-bold text-foreground">Account Setup</h1>
-            <Badge variant="outline" className="text-sm">
-              Step{' '}
-              {currentStep === 'profile'
-                ? 1
-                : currentStep === 'hospital'
-                  ? 2
-                  : currentStep === 'role'
-                    ? 3
-                    : 4}{' '}
-              of 4
-            </Badge>
+    <AuthLayout
+      title={title}
+      description={description}
+      progress={<Stepper label="Account setup" steps={STEPS} current={stepIndex} />}
+      topLink={
+        <Button variant="ghost" size="sm" onClick={handleSignOut}>
+          Sign out
+        </Button>
+      }
+    >
+      {currentStep === 'profile' && (
+        <form
+          noValidate
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleProfileSubmit();
+          }}
+        >
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+            <AuthField id="firstName" label="First Name *" error={errors.firstName}>
+              <Input
+                autoComplete="given-name"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+              />
+            </AuthField>
+            <AuthField id="lastName" label="Last Name *" error={errors.lastName}>
+              <Input
+                autoComplete="family-name"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+              />
+            </AuthField>
           </div>
-          <Progress value={stepProgress[currentStep]} className="h-2" />
-          <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-            <span className={currentStep === 'profile' ? 'text-primary font-medium' : ''}>
-              Profile
-            </span>
-            <span className={currentStep === 'hospital' ? 'text-primary font-medium' : ''}>
-              Hospital
-            </span>
-            <span className={currentStep === 'role' ? 'text-primary font-medium' : ''}>Role</span>
-            <span className={currentStep === 'complete' ? 'text-primary font-medium' : ''}>
-              Complete
-            </span>
+          <AuthField id="phone" label="Phone number (optional)" hint="For example +91 98400 12345">
+            <PhoneInput autoComplete="tel" value={phone} onChange={setPhone} />
+          </AuthField>
+          {errorAlert}
+          <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
+            Continue
+          </Button>
+        </form>
+      )}
+
+      {currentStep === 'hospital' && (
+        <form
+          noValidate
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleHospitalSubmit();
+          }}
+        >
+          <AuthField id="hospitalName" label="Hospital Name *" error={errors.hospitalName}>
+            <Input
+              autoComplete="organization"
+              value={hospitalName}
+              onChange={(e) => setHospitalName(e.target.value)}
+            />
+          </AuthField>
+          <AuthField id="hospitalAddress" label="Address">
+            <Input
+              autoComplete="street-address"
+              value={hospitalAddress}
+              onChange={(e) => setHospitalAddress(e.target.value)}
+            />
+          </AuthField>
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+            <AuthField id="hospitalCity" label="City">
+              <Input
+                autoComplete="address-level2"
+                value={hospitalCity}
+                onChange={(e) => setHospitalCity(e.target.value)}
+              />
+            </AuthField>
+            <AuthField id="hospitalState" label="State">
+              <Input
+                autoComplete="address-level1"
+                value={hospitalState}
+                onChange={(e) => setHospitalState(e.target.value)}
+              />
+            </AuthField>
+            <AuthField id="hospitalZip" label="PIN code">
+              <Input
+                autoComplete="postal-code"
+                value={hospitalZip}
+                onChange={(e) => setHospitalZip(e.target.value)}
+              />
+            </AuthField>
+            <AuthField id="hospitalPhone" label="Phone">
+              <PhoneInput autoComplete="tel" value={hospitalPhone} onChange={setHospitalPhone} />
+            </AuthField>
           </div>
+          <AuthField id="hospitalEmail" label="Email">
+            <Input
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={hospitalEmail}
+              onChange={(e) => setHospitalEmail(e.target.value)}
+            />
+          </AuthField>
+          <AuthField id="licenseNumber" label="Licence number">
+            <Input
+              autoComplete="off"
+              value={licenseNumber}
+              onChange={(e) => setLicenseNumber(e.target.value)}
+            />
+          </AuthField>
+          {errorAlert}
+          <div className="flex gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={() => setCurrentStep('profile')}
+            >
+              Back
+            </Button>
+            <Button type="submit" size="lg" className="flex-1" loading={isSubmitting}>
+              Continue
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {currentStep === 'role' && (
+        <div className="space-y-5">
+          <p className="text-sm">
+            Your account is ready, but it has no role yet, so there is nothing to open. If you
+            registered this hospital, continue to role setup. Otherwise ask your administrator to
+            assign your role.
+          </p>
+          <Button size="lg" className="w-full" onClick={handleGoToRoleSetup}>
+            Continue to role setup
+          </Button>
         </div>
-
-        {/* Step Content */}
-        {currentStep === 'profile' && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <User className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <CardTitle>Your Profile</CardTitle>
-                  <CardDescription>Tell us a bit about yourself</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First Name *</Label>
-                  <Input
-                    id="firstName"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="John"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last Name *</Label>
-                  <Input
-                    id="lastName"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="Doe"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone Number (Optional)</Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+1 (555) 000-0000"
-                />
-              </div>
-              <div className="flex justify-end pt-4">
-                <Button onClick={handleProfileSubmit} disabled={isSubmitting}>
-                  {isSubmitting ? 'Saving...' : 'Continue'}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {currentStep === 'hospital' && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <Building2 className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <CardTitle>Hospital Details</CardTitle>
-                  <CardDescription>Register your healthcare facility</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="hospitalName">Hospital Name *</Label>
-                <Input
-                  id="hospitalName"
-                  value={hospitalName}
-                  onChange={(e) => setHospitalName(e.target.value)}
-                  placeholder="General Hospital"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="hospitalAddress">Address</Label>
-                <Input
-                  id="hospitalAddress"
-                  value={hospitalAddress}
-                  onChange={(e) => setHospitalAddress(e.target.value)}
-                  placeholder="123 Medical Drive"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalCity">City</Label>
-                  <Input
-                    id="hospitalCity"
-                    value={hospitalCity}
-                    onChange={(e) => setHospitalCity(e.target.value)}
-                    placeholder="Springfield"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalState">State</Label>
-                  <Input
-                    id="hospitalState"
-                    value={hospitalState}
-                    onChange={(e) => setHospitalState(e.target.value)}
-                    placeholder="IL"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalZip">ZIP</Label>
-                  <Input
-                    id="hospitalZip"
-                    value={hospitalZip}
-                    onChange={(e) => setHospitalZip(e.target.value)}
-                    placeholder="62701"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalPhone">Phone</Label>
-                  <Input
-                    id="hospitalPhone"
-                    value={hospitalPhone}
-                    onChange={(e) => setHospitalPhone(e.target.value)}
-                    placeholder="+1 (555) 000-0000"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="hospitalEmail">Email</Label>
-                  <Input
-                    id="hospitalEmail"
-                    type="email"
-                    value={hospitalEmail}
-                    onChange={(e) => setHospitalEmail(e.target.value)}
-                    placeholder="contact@hospital.com"
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="licenseNumber">License Number</Label>
-                <Input
-                  id="licenseNumber"
-                  value={licenseNumber}
-                  onChange={(e) => setLicenseNumber(e.target.value)}
-                  placeholder="HC-12345"
-                />
-              </div>
-              <div className="flex justify-between pt-4">
-                <Button variant="outline" onClick={() => setCurrentStep('profile')}>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
-                <Button onClick={handleHospitalSubmit} disabled={isSubmitting}>
-                  {isSubmitting ? 'Creating...' : 'Continue'}
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {currentStep === 'role' && (
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <Users className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <CardTitle>Role Assignment Required</CardTitle>
-                  <CardDescription>Roles are assigned by hospital administrators</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-                Your account is ready, but role assignment is still pending. Continue to role setup
-                to complete onboarding.
-              </div>
-              <div className="flex justify-end gap-3 pt-4">
-                <Button variant="outline" onClick={handleSignOut}>
-                  Sign out
-                </Button>
-                <Button onClick={handleGoToRoleSetup}>
-                  Continue to Role Setup
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {currentStep === 'complete' && (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <div className="mx-auto w-16 h-16 bg-success-subtle rounded-full flex items-center justify-center mb-4">
-                <CheckCircle2 className="h-8 w-8 text-success " />
-              </div>
-              <h2 className="text-2xl font-bold mb-2">All Set!</h2>
-              <p className="text-muted-foreground mb-6">
-                Your account is ready. Redirecting to dashboard...
-              </p>
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto" />
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
+      )}
+    </AuthLayout>
   );
 }

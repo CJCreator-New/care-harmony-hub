@@ -1,22 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Progress } from '@/components/ui/progress';
-import {
-  Users,
-  Clock,
-  ChevronRight,
-  Stethoscope,
-  AlertTriangle,
-  LayoutGrid,
-  List,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { CircleAlert, TriangleAlert, Users } from 'lucide-react';
 import { TriageChecklist } from './TriageChecklist';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 
 interface PrepPatient {
   id: string;
@@ -34,8 +35,7 @@ export function PatientPrepStation() {
   const { hospital } = useAuth();
   const [patients, setPatients] = useState<PrepPatient[]>([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [selectedAppointment, setSelectedAppointment] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     fetchPrepPatients();
@@ -112,164 +112,143 @@ export function PatientPrepStation() {
       });
 
       setPatients(formatted);
+      setLoadError(false);
     } catch (error) {
       console.error('Error fetching prep patients:', error);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return 'bg-destructive-subtle text-destructive border-destructive-border';
-      case 'high':
-        return 'bg-warning-subtle text-warning border-warning-border';
-      default:
-        return 'bg-info-subtle text-info border-info-border';
-    }
-  };
+  const isOverdue = (patient: PrepPatient) =>
+    patient.wait_time > 20 && patient.checklist_progress < 50;
+  // Overdue first, then the longest wait; finished checklists last.
+  const rank = (patient: PrepPatient) =>
+    isOverdue(patient) ? 0 : patient.checklist_progress === 100 ? 2 : 1;
+  const sortedPatients = [...patients].sort(
+    (a, b) => rank(a) - rank(b) || b.wait_time - a.wait_time
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Stethoscope className="h-5 w-5 text-primary" />
-            Patient Prep Monitoring
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Monitor triage progress across all active stations
-          </p>
-        </div>
-        <div className="flex items-center bg-muted p-1 rounded-lg">
-          <Button
-            variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('grid')}
-            className="h-8 w-8 p-0"
-          >
-            <LayoutGrid className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('list')}
-            className="h-8 w-8 p-0"
-          >
-            <List className="h-4 w-4" />
-          </Button>
-        </div>
+    <section aria-labelledby="prep-station-title" className="space-y-4">
+      <div>
+        <h2 id="prep-station-title" className="text-base font-semibold">
+          Checked in, prep not finished
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Work through each checklist, then mark the patient ready for the doctor.
+        </p>
       </div>
 
+      {patients.some(isOverdue) && (
+        <Alert variant="warning" role="status">
+          <TriangleAlert />
+          <AlertDescription>
+            <strong>Protocol alert:</strong> Some patients have been waiting over 20 minutes with
+            minimal triage progress. Consider re-prioritizing prep stations.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {loadError && (
+        <DataError
+          resource="the patients in prep"
+          onRetry={() => {
+            setLoading(true);
+            void fetchPrepPatients();
+          }}
+        />
+      )}
+
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {['prep-1', 'prep-2', 'prep-3'].map((key) => (
-            <Card key={key} className="h-48 animate-pulse bg-muted/50" />
+        <div role="status" aria-label="Loading patients in prep" className="surface divide-y">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="space-y-2 p-4">
+              <Skeleton className="h-5 w-48 max-w-full" />
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </div>
           ))}
         </div>
       ) : patients.length === 0 ? (
-        <Card className="border-dashed flex flex-col items-center justify-center p-12 text-center">
-          <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center mb-4">
-            <Users className="h-8 w-8 text-muted-foreground" />
+        !loadError && (
+          <div className="surface">
+            <EmptyState
+              icon={Users}
+              title="No patients in the prep station"
+              description="New check-ins will appear here."
+            />
           </div>
-          <CardTitle>All Clear</CardTitle>
-          <CardDescription className="max-w-[250px] mt-2">
-            No patients currently in the prep station. New check-ins will appear here.
-          </CardDescription>
-        </Card>
+        )
       ) : (
-        <div
-          className={cn(
-            viewMode === 'grid'
-              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
-              : 'space-y-3'
-          )}
-        >
-          {patients.map((patient) => (
-            <Card
+        <ul className="surface divide-y">
+          {sortedPatients.map((patient) => (
+            <li
               key={patient.id}
-              className={cn(
-                'overflow-hidden transition-all hover:shadow-md border-l-4',
-                patient.checklist_progress === 100
-                  ? 'border-l-success'
-                  : patient.priority === 'urgent'
-                    ? 'border-l-destructive'
-                    : 'border-l-primary'
-              )}
+              className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-center"
             >
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex flex-col">
-                    <span className="font-bold text-lg leading-tight">{patient.patient_name}</span>
-                    <span className="text-xs text-muted-foreground">{patient.doctor_name}</span>
-                  </div>
-                  <Badge
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="min-w-0 break-words text-base font-semibold">
+                    {patient.patient_name}
+                  </h3>
+                  {patient.priority === 'urgent' && <Badge variant="urgent">Urgent</Badge>}
+                  {patient.priority === 'high' && <Badge variant="outline">High</Badge>}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {patient.doctor_name},{' '}
+                  {patient.room_number ? `room ${patient.room_number}` : 'no room yet'}
+                </p>
+                <p
+                  className={
+                    isOverdue(patient)
+                      ? 'flex items-center gap-1 text-sm font-medium text-destructive'
+                      : 'text-sm text-muted-foreground'
+                  }
+                >
+                  {isOverdue(patient) && <CircleAlert className="size-4" aria-hidden="true" />}
+                  Waiting {patient.wait_time} min
+                  {isOverdue(patient) && ', over 20 min'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-sm tabular-nums">{patient.checklist_progress}% of prep done</p>
+                <Progress
+                  value={patient.checklist_progress}
+                  className="h-1.5"
+                  aria-label={`Prep progress for ${patient.patient_name}`}
+                />
+              </div>
+
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
                     variant="outline"
-                    className={cn('text-xs uppercase', getPriorityColor(patient.priority))}
+                    aria-label={`Open checklist for ${patient.patient_name}`}
                   >
-                    {patient.priority}
-                  </Badge>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {patient.wait_time}m waiting
-                    </span>
-                    <span className="font-bold">{patient.checklist_progress}% Prep</span>
-                  </div>
-                  <Progress value={patient.checklist_progress} className="h-1.5" />
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {patient.room_number ? (
-                      <Badge variant="secondary" className="text-xs py-0 px-2">
-                        Room {patient.room_number}
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="text-xs py-0 px-2 text-warning bg-warning-subtle"
-                      >
-                        Station Pending
-                      </Badge>
-                    )}
-                  </div>
-
-                  <Dialog>
-                    <DialogTrigger asChild>
-                      <Button size="sm" variant="outline" className="h-8 text-xs">
-                        Open Checklist
-                        <ChevronRight className="h-3 w-3" />
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-2xl">
-                      <TriageChecklist
-                        patientId={patient.patient_id}
-                        appointmentId={patient.appointment_id}
-                        onComplete={() => fetchPrepPatients()}
-                      />
-                    </DialogContent>
-                  </Dialog>
-                </div>
-              </CardContent>
-            </Card>
+                    Open checklist
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Triage checklist</DialogTitle>
+                    <DialogDescription>
+                      <span className="font-semibold text-foreground">{patient.patient_name}</span>,{' '}
+                      {patient.doctor_name}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <TriageChecklist
+                    patientId={patient.patient_id}
+                    appointmentId={patient.appointment_id}
+                    onComplete={() => fetchPrepPatients()}
+                  />
+                </DialogContent>
+              </Dialog>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      {patients.some((p) => p.wait_time > 20 && p.checklist_progress < 50) && (
-        <div className="bg-warning-subtle border border-warning-border p-3 rounded-lg flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 text-warning" />
-          <p className="text-sm text-warning">
-            <span className="font-bold">Protocol Alert:</span> Some patients have been waiting over
-            20 minutes with minimal triage progress. Consider re-prioritizing prep stations.
-          </p>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }

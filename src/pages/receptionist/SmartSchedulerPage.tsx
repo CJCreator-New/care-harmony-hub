@@ -1,61 +1,45 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { PatientCombobox } from '@/components/patients/PatientCombobox';
 import { SmartScheduler } from '@/components/receptionist/SmartScheduler';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import { usePatients } from '@/lib/hooks/patients';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
 
 export default function SmartSchedulerPage() {
   const navigate = useNavigate();
-  const [selectedPatient, setSelectedPatient] = useState<string>('');
-  const { data: patientsData } = usePatients();
-  const patients = patientsData?.patients || [];
+  const [selectedPatient, setSelectedPatient] = useState('');
+  const patients = usePatients();
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label="Go back">
-            <ArrowLeft className="h-5 w-5" />
+      <div className="mx-auto max-w-2xl space-y-6">
+        <div className="space-y-2">
+          <Button variant="ghost" size="sm" className="-ml-3 w-fit" onClick={() => navigate(-1)}>
+            <ArrowLeft />
+            Back
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold">Smart Appointment Scheduler</h1>
-            <p className="text-muted-foreground">AI-powered appointment optimization</p>
-          </div>
+          <PageHeader
+            title="Smart scheduler"
+            description="Book one of today's free times. Choose the patient first."
+          />
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Select Patient</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-              <SelectTrigger>
-                <SelectValue placeholder="Choose a patient..." />
-              </SelectTrigger>
-              <SelectContent>
-                {patients.length > 0 ? (
-                  patients.map((patient) => (
-                    <SelectItem key={patient.id} value={patient.id}>
-                      {patient.first_name} {patient.last_name} - MRN: {patient.mrn}
-                    </SelectItem>
-                  ))
-                ) : (
-                  <div className="p-2 text-sm text-center text-muted-foreground">
-                    No patients available
-                  </div>
-                )}
-              </SelectContent>
-            </Select>
-          </CardContent>
-        </Card>
+        <div className="space-y-2">
+          <Label htmlFor="scheduler-patient">Patient</Label>
+          <PatientCombobox
+            id="scheduler-patient"
+            patients={patients}
+            value={selectedPatient}
+            onValueChange={setSelectedPatient}
+          />
+        </div>
 
-        {selectedPatient && (
-          <SmartScheduler patientId={selectedPatient} />
-        )}
+        {selectedPatient && <SmartScheduler key={selectedPatient} patientId={selectedPatient} />}
       </div>
     </DashboardLayout>
   );

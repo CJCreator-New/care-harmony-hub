@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -16,15 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
-import { MessageSquare, Send, Plus, Loader2, User } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { ArrowLeft, MessageSquare, Plus } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   useMessages,
@@ -40,7 +33,6 @@ import { cn } from '@/lib/utils';
 
 export default function PatientMessagesPage() {
   const { user } = useAuth();
-  const skeletonKeys = ['msg-1', 'msg-2', 'msg-3'];
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
   const [newMessage, setNewMessage] = useState('');
   const [isNewMessageDialogOpen, setIsNewMessageDialogOpen] = useState(false);
@@ -49,10 +41,24 @@ export default function PatientMessagesPage() {
   const [newConvoMessage, setNewConvoMessage] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { data: allMessages = [], isLoading: messagesLoading } = useMessages();
-  const { data: conversation = [], isLoading: conversationLoading } =
-    useConversation(selectedContactId);
-  const { data: contacts = [], isLoading: contactsLoading } = useMessageContacts();
+  const {
+    data: allMessages = [],
+    isLoading: messagesLoading,
+    isError: messagesError,
+    refetch: refetchMessages,
+  } = useMessages();
+  const {
+    data: conversation = [],
+    isLoading: conversationLoading,
+    isError: conversationError,
+    refetch: refetchConversation,
+  } = useConversation(selectedContactId);
+  const {
+    data: contacts = [],
+    isLoading: contactsLoading,
+    isError: contactsError,
+    refetch: refetchContacts,
+  } = useMessageContacts();
   const sendMessage = useSendMessage();
   const markAsRead = useMarkAsRead();
 
@@ -86,7 +92,7 @@ export default function PatientMessagesPage() {
 
   // Auto scroll to bottom when conversation changes
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [conversation]);
 
   // Mark messages as read when viewing conversation
@@ -130,232 +136,253 @@ export default function PatientMessagesPage() {
   };
 
   const conversationsList = Array.from(conversations.values());
+  const unreadTotal = conversationsList.reduce((sum, convo) => sum + convo.unreadCount, 0);
+  const contactOptions = contacts.map((contact: any) => ({
+    value: contact.user_id,
+    label: `${contact.first_name} ${contact.last_name}`,
+  }));
+  const selectedName = selectedContactId
+    ? (conversations.get(selectedContactId)?.contactName ??
+      contactOptions.find((option) => option.value === selectedContactId)?.label ??
+      'Conversation')
+    : null;
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Messages</h1>
-            <p className="text-muted-foreground">Communicate with your healthcare providers</p>
-          </div>
-          <Button onClick={() => setIsNewMessageDialogOpen(true)}>
-            <Plus className="h-4 w-4" />
-            New Message
-          </Button>
-        </div>
+      <div className="space-y-6 text-base">
+        <PageHeader
+          title="Messages"
+          description={
+            messagesLoading || messagesError
+              ? undefined
+              : unreadTotal > 0
+                ? `${unreadTotal} new`
+                : 'No new messages'
+          }
+          actions={
+            <Button onClick={() => setIsNewMessageDialogOpen(true)}>
+              <Plus aria-hidden="true" />
+              New message
+            </Button>
+          }
+        />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[calc(100vh-220px)]">
-          {/* Conversations List */}
-          <Card className="lg:col-span-1">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Conversations</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <ScrollArea className="h-[calc(100vh-340px)]">
-                {messagesLoading ? (
-                  <div className="space-y-2 p-4">
-                    {skeletonKeys.map((key) => (
-                      <Skeleton key={key} className="h-16 w-full" />
-                    ))}
+        <div className="grid grid-cols-1 gap-4 lg:h-[max(24rem,calc(100dvh-16rem))] lg:grid-cols-3">
+          {/* On a phone, one of the two is on screen at a time. */}
+          <section
+            aria-label="Conversations"
+            className={cn(
+              'surface min-w-0 lg:overflow-y-auto',
+              selectedContactId && 'hidden lg:block'
+            )}
+          >
+            {messagesError ? (
+              <div className="p-4">
+                <DataError resource="your messages" onRetry={() => void refetchMessages()} />
+              </div>
+            ) : messagesLoading ? (
+              <div className="divide-y" role="status" aria-label="Loading your messages">
+                {['a', 'b', 'c'].map((key) => (
+                  <div key={key} className="space-y-2 p-4">
+                    <Skeleton className="h-5 w-40" />
+                    <Skeleton className="h-4 w-full" />
                   </div>
-                ) : conversationsList.length === 0 ? (
-                  <div className="p-6 text-center text-muted-foreground">
-                    <MessageSquare className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                    <p>No conversations yet</p>
-                    <p className="text-sm">Start a new message to begin</p>
-                  </div>
-                ) : (
-                  <div className="divide-y">
-                    {conversationsList.map((convo) => (
-                      <button
-                        key={convo.contactId}
-                        className={cn(
-                          'w-full p-4 text-left hover:bg-muted/50 transition-colors',
-                          selectedContactId === convo.contactId && 'bg-muted'
+                ))}
+              </div>
+            ) : conversationsList.length === 0 ? (
+              <EmptyState
+                icon={MessageSquare}
+                title="No conversations yet"
+                description="Ask your care team a question. Their reply will appear here."
+                action={
+                  <Button variant="outline" onClick={() => setIsNewMessageDialogOpen(true)}>
+                    Write a message
+                  </Button>
+                }
+              />
+            ) : (
+              <ul className="divide-y">
+                {conversationsList.map((convo) => (
+                  <li key={convo.contactId}>
+                    <button
+                      type="button"
+                      aria-current={selectedContactId === convo.contactId || undefined}
+                      className={cn(
+                        'w-full px-4 py-3 text-left transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2',
+                        selectedContactId === convo.contactId && 'bg-primary-subtle'
+                      )}
+                      onClick={() => setSelectedContactId(convo.contactId)}
+                    >
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span
+                          className={cn(
+                            'min-w-0 truncate',
+                            convo.unreadCount > 0 ? 'font-semibold' : 'font-medium'
+                          )}
+                        >
+                          {convo.contactName}
+                        </span>
+                        <time className="shrink-0 text-xs text-muted-foreground">
+                          {format(parseISO(convo.lastMessage.created_at), 'd MMM, HH:mm')}
+                        </time>
+                      </span>
+                      <span className="mt-0.5 flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-sm text-muted-foreground">
+                          {convo.lastMessage.content}
+                        </span>
+                        {convo.unreadCount > 0 && (
+                          <span className="shrink-0 text-sm font-semibold text-primary">
+                            {convo.unreadCount} new
+                          </span>
                         )}
-                        onClick={() => setSelectedContactId(convo.contactId)}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Avatar className="h-10 w-10">
-                            <AvatarFallback>
-                              {convo.contactName
-                                .split(' ')
-                                .map((n) => n[0])
-                                .join('')}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <p className="font-medium truncate">{convo.contactName}</p>
-                              {convo.unreadCount > 0 && (
-                                <Badge variant="default" className="ml-2">
-                                  {convo.unreadCount}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="text-sm text-muted-foreground truncate">
-                              {convo.lastMessage.content.substring(0, 50)}
-                              {convo.lastMessage.content.length > 50 && '...'}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {format(parseISO(convo.lastMessage.created_at), 'MMM d, h:mm a')}
-                            </p>
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-          {/* Conversation View */}
-          <Card className="lg:col-span-2 flex flex-col">
+          <section
+            aria-label={selectedName ? `Conversation with ${selectedName}` : 'Conversation'}
+            className={cn(
+              'surface min-w-0 flex-col lg:col-span-2 lg:flex lg:overflow-hidden',
+              selectedContactId ? 'flex' : 'hidden'
+            )}
+          >
             {selectedContactId ? (
               <>
-                <CardHeader className="pb-3 border-b">
-                  <div className="flex items-center gap-3">
-                    <Avatar>
-                      <AvatarFallback>
-                        <User className="h-4 w-4" />
-                      </AvatarFallback>
-                    </Avatar>
-                    <CardTitle className="text-lg">
-                      {conversations.get(selectedContactId)?.contactName || 'Conversation'}
-                    </CardTitle>
-                  </div>
-                </CardHeader>
-                <CardContent className="flex-1 flex flex-col p-0">
-                  <ScrollArea className="flex-1 p-4">
-                    {conversationLoading ? (
-                      <div className="space-y-4">
-                        {skeletonKeys.map((key) => (
-                          <Skeleton key={key} className="h-16 w-3/4" />
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        {conversation.map((msg) => {
-                          const isOwn = msg.sender_id === user?.id;
-                          return (
-                            <div
-                              key={msg.id}
-                              className={cn('flex', isOwn ? 'justify-end' : 'justify-start')}
-                            >
-                              <div
-                                className={cn(
-                                  'max-w-[75%] rounded-lg px-4 py-2',
-                                  isOwn ? 'bg-primary text-primary-foreground' : 'bg-muted'
-                                )}
-                              >
-                                {msg.subject && (
-                                  <p className="font-medium text-sm mb-1">{msg.subject}</p>
-                                )}
-                                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                                <p
-                                  className={cn(
-                                    'text-xs mt-1',
-                                    isOwn ? 'text-primary-foreground/70' : 'text-muted-foreground'
-                                  )}
-                                >
-                                  {format(parseISO(msg.created_at), 'MMM d, h:mm a')}
-                                </p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                        <div ref={messagesEndRef} />
-                      </div>
-                    )}
-                  </ScrollArea>
-                  <div className="p-4 border-t">
-                    <div className="flex gap-2">
-                      <Textarea
-                        placeholder="Type your message..."
-                        value={newMessage}
-                        onChange={(e) => setNewMessage(e.target.value)}
-                        className="min-h-[80px] resize-none"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            handleSendMessage();
-                          }
-                        }}
-                      />
-                      <Button
-                        onClick={handleSendMessage}
-                        disabled={!newMessage.trim() || sendMessage.isPending}
-                        className="self-end"
-                      >
-                        {sendMessage.isPending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Send className="h-4 w-4" />
-                        )}
-                      </Button>
+                <div className="flex items-center gap-2 border-b px-4 py-2">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="-ml-2 lg:hidden"
+                    aria-label="Back to all conversations"
+                    onClick={() => setSelectedContactId(null)}
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                  </Button>
+                  <h2 className="min-w-0 truncate py-1.5 text-base font-semibold">
+                    {selectedName}
+                  </h2>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {conversationError ? (
+                    <DataError
+                      resource="this conversation"
+                      onRetry={() => void refetchConversation()}
+                    />
+                  ) : conversationLoading ? (
+                    <div className="space-y-4" role="status" aria-label="Loading this conversation">
+                      <Skeleton className="h-16 w-3/4" />
+                      <Skeleton className="ml-auto h-16 w-3/4" />
                     </div>
+                  ) : (
+                    <ol className="space-y-4">
+                      {conversation.map((msg) => {
+                        const isOwn = msg.sender_id === user?.id;
+                        return (
+                          <li key={msg.id} className={cn('flex', isOwn && 'justify-end')}>
+                            <div
+                              className={cn(
+                                'max-w-[85%] rounded-xl px-4 py-2 sm:max-w-[75%]',
+                                isOwn ? 'bg-primary-subtle' : 'bg-muted'
+                              )}
+                            >
+                              <p className="text-xs text-muted-foreground">
+                                {isOwn ? 'You' : selectedName},{' '}
+                                <time>{format(parseISO(msg.created_at), 'd MMM yyyy, HH:mm')}</time>
+                              </p>
+                              {msg.subject && <p className="font-semibold">{msg.subject}</p>}
+                              <p className="whitespace-pre-wrap break-words">{msg.content}</p>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                <div className="space-y-2 border-t p-4">
+                  <Label htmlFor="reply">Your reply</Label>
+                  <Textarea
+                    id="reply"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    className="min-h-20 text-base"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      onClick={handleSendMessage}
+                      disabled={!newMessage.trim()}
+                      loading={sendMessage.isPending}
+                    >
+                      Send
+                    </Button>
                   </div>
-                </CardContent>
+                </div>
               </>
             ) : (
-              <CardContent className="flex-1 flex items-center justify-center">
-                <div className="text-center text-muted-foreground">
-                  <MessageSquare className="h-16 w-16 mx-auto mb-4 opacity-50" />
-                  <h3 className="text-lg font-medium mb-1">Select a conversation</h3>
-                  <p>Choose a conversation from the list or start a new one</p>
-                </div>
-              </CardContent>
+              <EmptyState
+                icon={MessageSquare}
+                title="Choose a conversation"
+                description="Pick one from the list, or write a new message."
+                className="m-auto"
+              />
             )}
-          </Card>
+          </section>
         </div>
 
-        {/* New Message Dialog */}
         <Dialog open={isNewMessageDialogOpen} onOpenChange={setIsNewMessageDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>New Message</DialogTitle>
-              <DialogDescription>Send a message to your healthcare provider</DialogDescription>
+              <DialogTitle>New message</DialogTitle>
+              <DialogDescription>Write to someone in your care team..</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label>To *</Label>
-                <Select value={newConvoRecipient} onValueChange={setNewConvoRecipient}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a provider" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {contactsLoading ? (
-                      <div className="p-2">Loading...</div>
-                    ) : (
-                      contacts.map((contact: any) => (
-                        <SelectItem key={contact.user_id} value={contact.user_id}>
-                          {contact.first_name} {contact.last_name}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="new-message-to">To (required)</Label>
+                <Combobox
+                  id="new-message-to"
+                  options={contactOptions}
+                  value={newConvoRecipient}
+                  onValueChange={setNewConvoRecipient}
+                  placeholder={contactsLoading ? 'Loading names' : 'Choose a person'}
+                  searchPlaceholder="Type a name"
+                  emptyMessage="No one by that name."
+                  disabled={contactsLoading || contactsError}
+                  aria-required
+                />
+                {contactsError && (
+                  <DataError resource="the list of people" onRetry={() => void refetchContacts()} />
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label>Subject</Label>
+                <Label htmlFor="new-message-subject">Subject</Label>
                 <Input
-                  placeholder="Message subject (optional)"
+                  id="new-message-subject"
                   value={newConvoSubject}
                   onChange={(e) => setNewConvoSubject(e.target.value)}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label>Message *</Label>
+                <Label htmlFor="new-message-body">Message (required)</Label>
                 <Textarea
-                  placeholder="Type your message..."
+                  id="new-message-body"
                   value={newConvoMessage}
                   onChange={(e) => setNewConvoMessage(e.target.value)}
-                  className="min-h-[120px]"
+                  className="min-h-32"
                 />
               </div>
             </div>
@@ -366,10 +393,10 @@ export default function PatientMessagesPage() {
               </Button>
               <Button
                 onClick={handleStartNewConversation}
-                disabled={!newConvoRecipient || !newConvoMessage.trim() || sendMessage.isPending}
+                disabled={!newConvoRecipient || !newConvoMessage.trim()}
+                loading={sendMessage.isPending}
               >
-                {sendMessage.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Send Message
+                Send message
               </Button>
             </DialogFooter>
           </DialogContent>

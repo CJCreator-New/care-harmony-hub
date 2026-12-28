@@ -24,27 +24,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  UserPlus,
-  Search,
-  MoreHorizontal,
-  Mail,
-  RefreshCw,
-  XCircle,
-  Users,
-  Clock,
-  CheckCircle2,
-  Loader2,
-  Edit,
-  UserX,
-  Copy,
-  Check,
-  ExternalLink,
-} from 'lucide-react';
+import { MoreHorizontal, UserPlus, Users } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { STACKED_ON_PHONE } from '@/components/audit/auditFormat';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EditStaffModal } from '@/components/staff/EditStaffModal';
 import { DeactivateStaffDialog } from '@/components/staff/DeactivateStaffDialog';
 import { UserRole } from '@/types/auth';
-import { format, formatDistanceToNow } from 'date-fns';
+import { format, isPast } from 'date-fns';
 import { getRoleLabel } from '@/types/rbac';
 
 interface StaffMember {
@@ -59,22 +49,12 @@ interface StaffMember {
   created_at: string;
 }
 
-const roleColors: Record<UserRole, string> = {
-  admin: 'bg-primary/10 text-primary border-primary',
-  doctor: 'bg-info/10 text-info border-info',
-  nurse: 'bg-success/10 text-success border-success',
-  receptionist: 'bg-warning/10 text-warning border-warning',
-  pharmacist: 'bg-primary/10 text-primary border-primary',
-  lab_technician: 'bg-info/10 text-info border-info',
-  patient: 'bg-muted-foreground text-foreground border-border-strong',
-};
-
-const invitationStatusColors = {
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  accepted: 'bg-success/10 text-success border-success/20',
-  expired: 'bg-muted text-muted-foreground border-border',
-  cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
-};
+const invitationStatus = {
+  pending: { label: 'Waiting', variant: 'warning' },
+  accepted: { label: 'Accepted', variant: 'success' },
+  expired: { label: 'Expired', variant: 'secondary' },
+  cancelled: { label: 'Cancelled', variant: 'secondary' },
+} as const;
 
 function StaffManagementPageContent() {
   const { profile } = useAuth();
@@ -83,7 +63,7 @@ function StaffManagementPageContent() {
     fetchInvitations,
     cancelInvitation,
     resendInvitation,
-    isLoading: invitationsLoading,
+    error: invitationsError,
   } = useStaffInvitations();
 
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
@@ -96,18 +76,17 @@ function StaffManagementPageContent() {
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [invitations, setInvitations] = useState<StaffInvitation[]>([]);
   const [isLoadingStaff, setIsLoadingStaff] = useState(true);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [staffFailed, setStaffFailed] = useState(false);
+  const [invitationsLoaded, setInvitationsLoaded] = useState(false);
 
   const getJoinLink = (token: string) => `${window.location.origin}/hospital/join/${token}`;
 
   const copyInviteLink = async (token: string) => {
     try {
       await navigator.clipboard.writeText(getJoinLink(token));
-      setCopiedToken(token);
-      toast({ title: 'Link copied!', description: 'Share this link with the staff member.' });
-      setTimeout(() => setCopiedToken(null), 2000);
+      toast({ title: 'Link copied', description: 'Share it with the person you invited.' });
     } catch {
-      toast({ title: 'Failed to copy', variant: 'destructive' });
+      toast({ title: 'Could not copy the link', variant: 'destructive' });
     }
   };
 
@@ -122,6 +101,7 @@ function StaffManagementPageContent() {
     if (!profile?.hospital_id) return;
 
     setIsLoadingStaff(true);
+    setStaffFailed(false);
     try {
       // Staff are the accounts that hold at least one non-patient role in this
       // hospital. This is derived from user_roles, not profiles.is_staff: the
@@ -166,11 +146,7 @@ function StaffManagementPageContent() {
       setStaffMembers(staffWithRoles);
     } catch (error) {
       console.error('Error loading staff:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load staff members',
-        variant: 'destructive',
-      });
+      setStaffFailed(true);
     } finally {
       setIsLoadingStaff(false);
     }
@@ -179,6 +155,7 @@ function StaffManagementPageContent() {
   const loadInvitations = async () => {
     const data = await fetchInvitations();
     setInvitations(data);
+    setInvitationsLoaded(true);
   };
 
   // Throws on failure so the confirmation stays open and the reason is not lost.
@@ -186,7 +163,7 @@ function StaffManagementPageContent() {
     const result = await cancelInvitation(id, reason);
     if (result.error) {
       toast({
-        title: 'Error',
+        title: 'Could not cancel the invitation',
         description: result.error,
         variant: 'destructive',
       });
@@ -194,7 +171,7 @@ function StaffManagementPageContent() {
     }
     toast({
       title: 'Invitation cancelled',
-      description: 'The invitation has been cancelled',
+      description: 'Its join link no longer works.',
     });
     setInviteToCancel(null);
     loadInvitations();
@@ -204,7 +181,7 @@ function StaffManagementPageContent() {
     const result = await resendInvitation(id);
     if (result.error) {
       toast({
-        title: 'Error',
+        title: 'Could not resend the invitation',
         description: result.error,
         variant: 'destructive',
       });
@@ -229,249 +206,249 @@ function StaffManagementPageContent() {
   );
 
   const pendingCount = invitations.filter((i) => i.status === 'pending').length;
+  const acceptedCount = invitations.filter((i) => i.status === 'accepted').length;
+  const invitationsFailed = Boolean(invitationsError) && invitations.length === 0;
+  const staffReady = !isLoadingStaff && !staffFailed;
+  const invitationsReady = invitationsLoaded && !invitationsFailed;
+
+  const summary = [
+    staffReady && `${staffMembers.length} staff`,
+    invitationsReady &&
+      `${pendingCount} ${pendingCount === 1 ? 'invitation' : 'invitations'} waiting`,
+    invitationsReady && `${acceptedCount} accepted`,
+  ].filter(Boolean);
+
+  const emptyResult = (nothing: string) =>
+    searchQuery ? (
+      <EmptyState
+        icon={Users}
+        title={`No match for "${searchQuery}"`}
+        action={
+          <Button variant="outline" onClick={() => setSearchQuery('')}>
+            Clear search
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState icon={Users} title={nothing} />
+    );
+
+  const loading = (resource: string) => (
+    <div className="space-y-3 p-4" role="status" aria-label={`Loading ${resource}`}>
+      {['a', 'b', 'c', 'd'].map((key) => (
+        <Skeleton key={key} className="h-10 w-full" />
+      ))}
+    </div>
+  );
+
+  const staffList = isLoadingStaff ? (
+    loading('staff')
+  ) : filteredStaff.length === 0 ? (
+    emptyResult('No staff yet. Invite the first person.')
+  ) : (
+    <Table scrollLabel="Staff" className={STACKED_ON_PHONE}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Name</TableHead>
+          <TableHead>Email</TableHead>
+          <TableHead>Roles</TableHead>
+          <TableHead>Joined</TableHead>
+          <TableHead>
+            <span className="sr-only">Options</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {filteredStaff.map((member) => (
+          <TableRow key={member.id} className="relative">
+            <TableCell className="break-words font-medium max-md:pr-12">
+              {member.first_name} {member.last_name}
+            </TableCell>
+            <TableCell className="text-muted-foreground [overflow-wrap:anywhere] max-md:pr-12">
+              {member.email}
+            </TableCell>
+            <TableCell>{member.roles.map((role) => getRoleLabel(role)).join(', ')}</TableCell>
+            <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+              <span className="md:hidden">Joined </span>
+              {format(new Date(member.created_at), 'd MMM yyyy')}
+            </TableCell>
+            <TableCell className="text-right max-md:absolute max-md:right-2 max-md:top-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Options for ${member.first_name} ${member.last_name}`}
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setSelectedStaff(member);
+                      setEditModalOpen(true);
+                    }}
+                  >
+                    Edit details and roles
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setSelectedStaff(member);
+                      setDeactivateDialogOpen(true);
+                    }}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    Deactivate
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+
+  const invitationList = !invitationsLoaded ? (
+    loading('invitations')
+  ) : filteredInvitations.length === 0 ? (
+    emptyResult('No invitations yet')
+  ) : (
+    <Table scrollLabel="Invitations" className={STACKED_ON_PHONE}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Email</TableHead>
+          <TableHead>Role</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead>Sent</TableHead>
+          <TableHead>
+            <span className="sr-only">Options</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {filteredInvitations.map((invitation) => (
+          <TableRow key={invitation.id} className="relative">
+            <TableCell className="font-medium [overflow-wrap:anywhere] max-md:pr-12">
+              {invitation.email}
+            </TableCell>
+            <TableCell>{getRoleLabel(invitation.role)}</TableCell>
+            <TableCell>
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge variant={invitationStatus[invitation.status].variant}>
+                  {invitationStatus[invitation.status].label}
+                </Badge>
+                {invitation.status === 'pending' && invitation.expires_at && (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    Link {isPast(new Date(invitation.expires_at)) ? 'expired' : 'expires'}{' '}
+                    {format(new Date(invitation.expires_at), 'd MMM yyyy')}
+                  </span>
+                )}
+              </span>
+            </TableCell>
+            <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+              <span className="md:hidden">Sent </span>
+              {format(new Date(invitation.created_at), 'd MMM yyyy')}
+            </TableCell>
+            <TableCell className="text-right empty:hidden max-md:absolute max-md:right-2 max-md:top-1 md:empty:table-cell">
+              {invitation.status === 'pending' && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Options for the invite to ${invitation.email}`}
+                    >
+                      <MoreHorizontal aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => copyInviteLink(invitation.token)}>
+                      Copy link
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => window.open(getJoinLink(invitation.token), '_blank')}
+                    >
+                      Open link
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleResendInvitation(invitation.id)}>
+                      Resend with a new link
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() =>
+                        setInviteToCancel({ id: invitation.id, email: invitation.email })
+                      }
+                      className="text-destructive focus:text-destructive"
+                    >
+                      Cancel invitation
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+
+  const listFailed = activeTab === 'staff' ? staffFailed : invitationsFailed;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Staff Management</h1>
-            <p className="text-muted-foreground">Manage your hospital staff and invitations</p>
-          </div>
-          <Button onClick={() => setInviteModalOpen(true)}>
-            <UserPlus className="h-4 w-4" />
-            Invite Staff
-          </Button>
-        </div>
+        <PageHeader
+          title="Staff management"
+          description={summary.join(', ')}
+          actions={
+            <Button onClick={() => setInviteModalOpen(true)}>
+              <UserPlus aria-hidden="true" />
+              Invite staff
+            </Button>
+          }
+        />
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
-            <div className="p-3 rounded-lg bg-primary/10">
-              <Users className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{staffMembers.length}</p>
-              <p className="text-sm text-muted-foreground">Total Staff</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
-            <div className="p-3 rounded-lg bg-warning/10">
-              <Clock className="h-6 w-6 text-warning" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{pendingCount}</p>
-              <p className="text-sm text-muted-foreground">Pending Invitations</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border">
-            <div className="p-3 rounded-lg bg-success/10">
-              <CheckCircle2 className="h-6 w-6 text-success" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">
-                {invitations.filter((i) => i.status === 'accepted').length}
-              </p>
-              <p className="text-sm text-muted-foreground">Accepted This Month</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Tabs & Search */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div className="flex gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="List">
             <Button
-              variant={activeTab === 'staff' ? 'default' : 'outline'}
-              size="sm"
+              variant={activeTab === 'staff' ? 'secondary' : 'ghost'}
+              aria-pressed={activeTab === 'staff'}
               onClick={() => setActiveTab('staff')}
             >
-              <Users className="h-4 w-4" />
-              Staff ({staffMembers.length})
+              Staff{staffReady && ` (${staffMembers.length})`}
             </Button>
             <Button
-              variant={activeTab === 'invitations' ? 'default' : 'outline'}
-              size="sm"
+              variant={activeTab === 'invitations' ? 'secondary' : 'ghost'}
+              aria-pressed={activeTab === 'invitations'}
               onClick={() => setActiveTab('invitations')}
             >
-              <Mail className="h-4 w-4" />
-              Invitations ({pendingCount})
+              Invitations{invitationsReady && ` (${pendingCount} waiting)`}
             </Button>
           </div>
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <div className="w-full space-y-1.5 sm:max-w-xs">
+            <Label htmlFor="staff-search">
+              {activeTab === 'staff' ? 'Search by name or email' : 'Search by email'}
+            </Label>
             <Input
-              placeholder="Search..."
+              id="staff-search"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
             />
           </div>
         </div>
 
-        {/* Content */}
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
-          {activeTab === 'staff' ? (
-            isLoadingStaff ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-              </div>
-            ) : filteredStaff.length === 0 ? (
-              <div className="text-center py-12">
-                <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground">No staff members found</p>
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Roles</TableHead>
-                    <TableHead>Joined</TableHead>
-                    <TableHead className="w-[50px]"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredStaff.map((member) => (
-                    <TableRow key={member.id}>
-                      <TableCell className="font-medium">
-                        {member.first_name} {member.last_name}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{member.email}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {member.roles.map((role) => (
-                            <Badge key={role} variant="outline" className={roleColors[role]}>
-                              {getRoleLabel(role)}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {format(new Date(member.created_at), 'MMM d, yyyy')}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="Staff member options">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setSelectedStaff(member);
-                                setEditModalOpen(true);
-                              }}
-                            >
-                              <Edit className="h-4 w-4" />
-                              Edit Details
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => {
-                                setSelectedStaff(member);
-                                setDeactivateDialogOpen(true);
-                              }}
-                              className="text-destructive focus:text-destructive"
-                            >
-                              <UserX className="h-4 w-4" />
-                              Deactivate
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )
-          ) : invitationsLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : filteredInvitations.length === 0 ? (
-            <div className="text-center py-12">
-              <Mail className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-              <p className="text-muted-foreground">No invitations found</p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Sent</TableHead>
-                  <TableHead className="w-[50px]"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredInvitations.map((invitation) => (
-                  <TableRow key={invitation.id}>
-                    <TableCell className="font-medium">{invitation.email}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={roleColors[invitation.role]}>
-                        {getRoleLabel(invitation.role)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={invitationStatusColors[invitation.status]}
-                      >
-                        {invitation.status.charAt(0).toUpperCase() + invitation.status.slice(1)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {formatDistanceToNow(new Date(invitation.created_at), { addSuffix: true })}
-                    </TableCell>
-                    <TableCell>
-                      {invitation.status === 'pending' && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="Invitation options">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => copyInviteLink(invitation.token)}>
-                              {copiedToken === invitation.token ? (
-                                <Check className="h-4 w-4 text-success" />
-                              ) : (
-                                <Copy className="h-4 w-4" />
-                              )}
-                              Copy Link
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => window.open(getJoinLink(invitation.token), '_blank')}
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                              Open Link
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleResendInvitation(invitation.id)}>
-                              <RefreshCw className="h-4 w-4" />
-                              Resend
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                setInviteToCancel({ id: invitation.id, email: invitation.email })
-                              }
-                              className="text-destructive"
-                            >
-                              <XCircle className="h-4 w-4" />
-                              Cancel
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+        {listFailed ? (
+          <DataError
+            resource={activeTab === 'staff' ? 'the staff list' : 'the invitations'}
+            onRetry={() => void (activeTab === 'staff' ? loadStaffMembers() : loadInvitations())}
+          />
+        ) : (
+          <div className="surface overflow-hidden">
+            {activeTab === 'staff' ? staffList : invitationList}
+          </div>
+        )}
       </div>
 
       <StaffInviteModal

@@ -4,30 +4,39 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { PriorityLevel } from '@/hooks/useQueue';
 import { useUnifiedCheckIn } from '@/hooks/useUnifiedCheckIn';
+import { DataError } from '@/components/common/DataStatus';
+import { SearchField } from '@/components/patients/SearchField';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Search, UserCheck, AlertTriangle, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 
+/** Search and check in on one line, for a patient who is standing at the desk. */
 export function EnhancedCheckIn() {
   const [searchTerm, setSearchTerm] = useState('');
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInData, setWalkInData] = useState({ firstName: '', lastName: '', phone: '', dob: '' });
   const { hospital } = useAuth();
-  const { checkIn } = useUnifiedCheckIn();
+  const { checkIn, isPending: isCheckingIn } = useUnifiedCheckIn();
 
-  const { data: patients, isLoading } = useQuery({
+  const {
+    data: patients,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['patients-search', searchTerm, hospital?.id],
     queryFn: async () => {
       if (!hospital?.id || !searchTerm || searchTerm.length < 2) return [];
@@ -89,7 +98,7 @@ export function EnhancedCheckIn() {
         isWalkIn: true,
       });
 
-      toast.success(`${patient.first_name} ${patient.last_name} checked in successfully`);
+      toast.success(`${patient.first_name} ${patient.last_name} checked in`);
       setSearchTerm('');
     } catch (error) {
       toast.error('Check-in failed');
@@ -97,143 +106,156 @@ export function EnhancedCheckIn() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Patient Check-In</CardTitle>
-          <Dialog open={walkInOpen} onOpenChange={setWalkInOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm">
-                <UserPlus className="h-4 w-4" />
-                Walk-In
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <UserPlus className="h-5 w-5" />
-                  Register Walk-In Patient
-                </DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="firstName">First Name *</Label>
-                    <Input
-                      id="firstName"
-                      value={walkInData.firstName}
-                      onChange={(e) => setWalkInData({ ...walkInData, firstName: e.target.value })}
-                      placeholder="e.g. Rajesh"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="lastName">Last Name *</Label>
-                    <Input
-                      id="lastName"
-                      value={walkInData.lastName}
-                      onChange={(e) => setWalkInData({ ...walkInData, lastName: e.target.value })}
-                      placeholder="e.g. Kumar"
-                    />
-                  </div>
-                </div>
+    <section aria-labelledby="quick-check-in" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="quick-check-in" className="text-base font-semibold">
+          Patient check-in
+        </h2>
+        <Dialog
+          open={walkInOpen}
+          onOpenChange={(open) => {
+            setWalkInOpen(open);
+            createWalkInMutation.reset();
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="sm">
+              <UserPlus />
+              New patient
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Register a walk-in patient</DialogTitle>
+              <DialogDescription>
+                Creates the record and adds the patient to the queue with normal priority.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              id="quick-walk-in"
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                createWalkInMutation.mutate();
+              }}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="phone">Phone Number</Label>
+                  <Label htmlFor="quick-first-name">First name</Label>
                   <Input
-                    id="phone"
-                    value={walkInData.phone}
-                    onChange={(e) => setWalkInData({ ...walkInData, phone: e.target.value })}
-                    placeholder="+91 98765 43210"
+                    id="quick-first-name"
+                    autoComplete="off"
+                    aria-required
+                    value={walkInData.firstName}
+                    onChange={(e) => setWalkInData({ ...walkInData, firstName: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="dob">Date of Birth</Label>
+                  <Label htmlFor="quick-last-name">Last name</Label>
                   <Input
-                    id="dob"
+                    id="quick-last-name"
+                    autoComplete="off"
+                    aria-required
+                    value={walkInData.lastName}
+                    onChange={(e) => setWalkInData({ ...walkInData, lastName: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="quick-dob">Date of birth</Label>
+                  <Input
+                    id="quick-dob"
                     type="date"
                     value={walkInData.dob}
                     onChange={(e) => setWalkInData({ ...walkInData, dob: e.target.value })}
                   />
                 </div>
-              </div>
-              <div className="flex gap-3 mt-4 border-t pt-4">
-                <Button variant="outline" onClick={() => setWalkInOpen(false)} className="flex-1">
-                  Cancel
-                </Button>
-                <Button
-                  onClick={() => createWalkInMutation.mutate()}
-                  disabled={
-                    createWalkInMutation.isPending || !walkInData.firstName || !walkInData.lastName
-                  }
-                  className="flex-1"
-                >
-                  {createWalkInMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Register & Check In
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by MRN, Name, or Phone"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-
-        {isLoading && <div className="text-sm text-muted-foreground">Searching...</div>}
-
-        {patients && patients.length > 0 && (
-          <div className="space-y-2">
-            {patients.map((patient) => (
-              <div
-                key={patient.id}
-                className="flex items-center justify-between p-3 border rounded-lg"
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <div className="font-medium">
-                      {patient.first_name} {patient.last_name}
-                    </div>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    MRN: {patient.mrn} | Phone: {patient.phone}
-                  </div>
-                  {patient.insurance_provider && (
-                    <div className="flex items-center gap-2 mt-1">
-                      <Badge variant="secondary" className="text-xs">
-                        {patient.insurance_provider}
-                      </Badge>
-                    </div>
-                  )}
+                <div className="space-y-2">
+                  <Label htmlFor="quick-phone">Phone (optional)</Label>
+                  <PhoneInput
+                    id="quick-phone"
+                    autoComplete="off"
+                    placeholder="98400 12345"
+                    value={walkInData.phone}
+                    onChange={(phone) => setWalkInData((data) => ({ ...data, phone }))}
+                  />
                 </div>
-                <div className="flex gap-2">
+              </div>
+              {createWalkInMutation.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  Could not register the patient. Check the date of birth, then try again.
+                </p>
+              )}
+            </form>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setWalkInOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="quick-walk-in"
+                loading={createWalkInMutation.isPending}
+                disabled={!walkInData.firstName || !walkInData.lastName}
+              >
+                Register and check in
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <SearchField
+        label="Search patients by MRN, name or phone"
+        placeholder="MRN, name or phone"
+        value={searchTerm}
+        onChange={setSearchTerm}
+      />
+
+      {isError ? (
+        <DataError resource="matching patients" onRetry={() => void refetch()} />
+      ) : isLoading ? (
+        <div role="status" aria-label="Searching patients" className="space-y-2">
+          <Skeleton className="h-14" />
+          <Skeleton className="h-14" />
+        </div>
+      ) : patients && patients.length > 0 ? (
+        <ul className="surface divide-y">
+          {patients.map((patient) => {
+            const name = `${patient.first_name} ${patient.last_name}`;
+            return (
+              <li
+                key={patient.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm"
+              >
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="break-words font-medium">{name}</p>
+                  <p className="break-words text-muted-foreground">
+                    <span className="identifier">{patient.mrn}</span>
+                    {patient.phone && `, ${patient.phone}`}
+                    {patient.insurance_provider && `, ${patient.insurance_provider}`}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <Button
-                    onClick={() => handleCheckIn(patient, 'urgent')}
                     size="sm"
                     variant="outline"
+                    disabled={isCheckingIn}
+                    onClick={() => handleCheckIn(patient, 'urgent')}
                   >
-                    <AlertTriangle className="h-4 w-4" />
-                    Urgent
+                    Check in as urgent<span className="sr-only"> for {name}</span>
                   </Button>
-                  <Button onClick={() => handleCheckIn(patient)} size="sm">
-                    <UserCheck className="h-4 w-4" />
-                    Check In
+                  <Button size="sm" disabled={isCheckingIn} onClick={() => handleCheckIn(patient)}>
+                    Check in<span className="sr-only"> for {name}</span>
                   </Button>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {searchTerm.length >= 2 && !isLoading && patients?.length === 0 && (
-          <div className="text-sm text-muted-foreground text-center py-4">No patients found</div>
-        )}
-      </CardContent>
-    </Card>
+              </li>
+            );
+          })}
+        </ul>
+      ) : searchTerm.length >= 2 ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          No patient matches &quot;{searchTerm}&quot;.
+        </p>
+      ) : null}
+    </section>
   );
 }

@@ -1,16 +1,18 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -18,20 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Heart,
-  Thermometer,
-  Activity,
-  Droplets,
-  Scale,
-  Ruler,
-  AlertCircle,
-  Users,
-  Search,
-  Mic,
-  FileText,
-  AlertTriangle,
-} from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -40,7 +29,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useActiveQueue } from '@/hooks/useQueue';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { usePatients } from '@/lib/hooks/patients';
+import { focusFirstInvalid } from './focusFirstInvalid';
 import { PredictiveAlerts } from './PredictiveAlerts';
+import { VitalField } from './VitalField';
 
 interface Patient {
   id: string;
@@ -84,6 +75,29 @@ interface VitalsData {
   requires_followup: boolean;
 }
 
+const VITAL_FIELDS = [
+  { field: 'blood_pressure_systolic', vital: 'bloodPressureSystolic', id: 'systolic-input' },
+  { field: 'blood_pressure_diastolic', vital: 'bloodPressureDiastolic', id: 'diastolic-input' },
+  { field: 'heart_rate', vital: 'heartRate', id: 'heart_rate_input' },
+  { field: 'oxygen_saturation', vital: 'oxygenSaturation', id: 'spo2-input' },
+  { field: 'temperature', vital: 'temperature', id: 'temp-input' },
+  { field: 'respiratory_rate', vital: 'respiratoryRate', id: 'resp-input' },
+] as const;
+
+const OBSERVATIONS = [
+  { field: 'patient_anxious', label: 'Patient anxious or nervous' },
+  { field: 'language_barrier', label: 'Language barrier present' },
+  { field: 'family_present', label: 'Family member present' },
+  { field: 'requires_assistance', label: 'Requires special assistance' },
+  { field: 'pain_management_needed', label: 'Pain management needed' },
+  { field: 'mobility_concerns', label: 'Mobility concerns' },
+] as const;
+
+const FLAGS = [
+  { field: 'mark_critical', label: 'Mark as critical for doctor review' },
+  { field: 'requires_followup', label: 'Requires follow-up documentation' },
+] as const;
+
 export function RecordVitalsModal({
   open,
   onOpenChange,
@@ -95,7 +109,7 @@ export function RecordVitalsModal({
   const { profile } = useAuth();
   const queryClient = useQueryClient();
   const { data: queueEntries } = useActiveQueue();
-  const { data: patientsData } = usePatients();
+  const { data: patientsData, isError: patientsError } = usePatients();
   const allPatients = patientsData?.patients || [];
   const { isOnline, queueAction } = useOfflineSync();
 
@@ -103,7 +117,6 @@ export function RecordVitalsModal({
   const [patientSelectionError, setPatientSelectionError] = useState(false);
   const [chiefComplaintError, setChiefComplaintError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
   const [vitals, setVitals] = useState<VitalsData>({
     blood_pressure_systolic: '',
     blood_pressure_diastolic: '',
@@ -138,23 +151,6 @@ export function RecordVitalsModal({
     }
   }, [initialPatient]);
 
-  // Focus management for accessibility
-  // Set focus to first focusable element when modal opens
-  useEffect(() => {
-    if (open) {
-      // Delay to allow modal to render
-      const timer = setTimeout(() => {
-        const firstInput = document.querySelector(
-          '[role="dialog"] input, [role="dialog"] [role="combobox"], [role="dialog"] textarea'
-        ) as HTMLElement;
-        if (firstInput) {
-          firstInput.focus();
-        }
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [open]);
-
   // Get unique patients from queue
   const patientsInQueue =
     queueEntries
@@ -176,15 +172,6 @@ export function RecordVitalsModal({
   const queuePatientIds = new Set(patientsInQueue.map((p) => p.id));
   const otherPatients = allPatientsMapped.filter((p) => !queuePatientIds.has(p.id));
   const availablePatients = [...patientsInQueue, ...otherPatients];
-
-  // Filter patients based on search term
-  const filteredPatients = searchTerm
-    ? availablePatients.filter(
-        (p) =>
-          `${p.first_name} ${p.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          p.mrn.toLowerCase().includes(searchTerm.toLowerCase())
-      )
-    : availablePatients;
 
   const handleChange = (field: keyof VitalsData, value: string | boolean) => {
     setVitals((prev) => ({ ...prev, [field]: value }));
@@ -231,7 +218,8 @@ export function RecordVitalsModal({
   const handleSubmit = async () => {
     if (!selectedPatient) {
       setPatientSelectionError(true);
-      toast.error('Please select a patient');
+      toast.error('Choose a patient');
+      focusFirstInvalid();
       return;
     }
     setPatientSelectionError(false);
@@ -239,6 +227,7 @@ export function RecordVitalsModal({
     if (!vitals.chief_complaint.trim()) {
       setChiefComplaintError(true);
       toast.error('Chief complaint is required');
+      focusFirstInvalid();
       return;
     }
     setChiefComplaintError(false);
@@ -297,7 +286,9 @@ export function RecordVitalsModal({
           ...vitalsPayload,
           client_recorded_at: new Date().toISOString(),
         });
-        toast.success('Vitals saved offline — they will sync when the connection returns');
+        toast('Vitals waiting to sync', {
+          description: 'They sync when the connection returns.',
+        });
         resetForm();
         onComplete?.();
         onOpenChange(false);
@@ -341,547 +332,294 @@ export function RecordVitalsModal({
 
   const bmi = calculateBMI();
 
+  const clinicalAlerts = [
+    parseFloat(vitals.temperature) > 38.0 &&
+      'Temperature elevated - consider documenting associated symptoms',
+    parseInt(vitals.heart_rate) > 100 && 'Heart rate elevated - assess for tachycardia causes',
+    parseInt(vitals.blood_pressure_systolic) > 140 &&
+      'Blood pressure elevated - monitor for hypertension',
+    parseInt(vitals.oxygen_saturation) < 95 && 'Oxygen saturation low - assess respiratory status',
+    parseInt(vitals.pain_level) > 7 &&
+      'Severe pain reported - pain management interventions needed',
+  ].filter((alert): alert is string => Boolean(alert));
+
+  const renderCheckbox = ({ field, label }: { field: keyof VitalsData; label: string }) => (
+    <label
+      key={field}
+      htmlFor={field}
+      className="flex min-h-9 cursor-pointer items-center gap-3 text-sm touch:min-h-11"
+    >
+      <Checkbox
+        id={field}
+        checked={vitals[field] as boolean}
+        onCheckedChange={(checked) => handleChange(field, checked === true)}
+      />
+      {label}
+    </label>
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="sm:max-w-2xl"
+        initialFocusSelector={
+          showPatientSelector && !selectedPatient ? '#record-vitals-patient' : undefined
+        }
+      >
         <DialogHeader>
-          <DialogTitle>Patient Preparation</DialogTitle>
-          {selectedPatient && !showPatientSelector && (
-            <p className="text-sm text-muted-foreground">
-              Patient: {selectedPatient.first_name} {selectedPatient.last_name} (
-              {selectedPatient.mrn})
-            </p>
-          )}
+          <DialogTitle>Record vitals</DialogTitle>
+          <DialogDescription>
+            {selectedPatient && !showPatientSelector ? (
+              <>
+                Patient:{' '}
+                <span className="font-semibold text-foreground">
+                  {selectedPatient.first_name} {selectedPatient.last_name}
+                </span>{' '}
+                <span className="identifier text-foreground">{selectedPatient.mrn}</span>
+              </>
+            ) : (
+              'Choose the patient, then enter what you measured. Leave a field empty if it was not taken.'
+            )}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* Predictive Intelligence Integration */}
-          {selectedPatient && (
-            <PredictiveAlerts
-              patientId={selectedPatient.id}
-              vitals={{
-                blood_pressure: `${vitals.blood_pressure_systolic}/${vitals.blood_pressure_diastolic}`,
-                heart_rate: vitals.heart_rate,
-                temperature: vitals.temperature,
-                resp_rate: vitals.respiratory_rate,
-                oxygen_sat: vitals.oxygen_saturation,
-              }}
-            />
-          )}
-
-          {/* Clinical Decision Support Alerts */}
-          {(parseFloat(vitals.temperature) > 38.0 ||
-            parseInt(vitals.heart_rate) > 100 ||
-            parseInt(vitals.blood_pressure_systolic) > 140 ||
-            parseInt(vitals.oxygen_saturation) < 95 ||
-            parseInt(vitals.pain_level) > 7) && (
-            <Card className="border-warning-border bg-warning-subtle">
-              <CardContent className="pt-4">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
-                  <div className="space-y-2">
-                    <h4 className="font-medium text-warning">Clinical Alerts</h4>
-                    <ul className="text-sm text-warning space-y-1">
-                      {parseFloat(vitals.temperature) > 38.0 && (
-                        <li>• Temperature elevated - consider documenting associated symptoms</li>
-                      )}
-                      {parseInt(vitals.heart_rate) > 100 && (
-                        <li>• Heart rate elevated - assess for tachycardia causes</li>
-                      )}
-                      {parseInt(vitals.blood_pressure_systolic) > 140 && (
-                        <li>• Blood pressure elevated - monitor for hypertension</li>
-                      )}
-                      {parseInt(vitals.oxygen_saturation) < 95 && (
-                        <li>• Oxygen saturation low - assess respiratory status</li>
-                      )}
-                      {parseInt(vitals.pain_level) > 7 && (
-                        <li>• Severe pain reported - pain management interventions needed</li>
-                      )}
-                    </ul>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Patient Selector */}
           {showPatientSelector && (
-            <Card>
-              <CardContent className="pt-4">
-                <div className="flex items-center gap-2 mb-4">
-                  <Users className="h-5 w-5 text-primary" />
-                  <h3 className="font-medium">Select Patient</h3>
-                  {patientsInQueue.length > 0 && (
-                    <span className="text-xs text-muted-foreground">(from queue)</span>
-                  )}
-                </div>
-                <div className="space-y-3">
-                  <div className="relative">
-                    <Search
-                      className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <Input
-                      placeholder="Search by name or MRN..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      aria-label="Search patients by name or medical record number"
-                      className="pl-9"
-                    />
-                  </div>
-                  <Select
-                    value={selectedPatient?.id || ''}
-                    onValueChange={(value) => {
-                      const patient = availablePatients.find((p) => p.id === value);
-                      setSelectedPatient(patient || null);
-                      setPatientSelectionError(false);
-                    }}
-                  >
-                    <SelectTrigger
-                      className={patientSelectionError ? 'border-destructive ' : undefined}
-                    >
-                      <SelectValue placeholder="Select a patient..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredPatients.length === 0 ? (
-                        <div className="px-2 py-4 text-sm text-muted-foreground text-center">
-                          {searchTerm ? 'No matching patients' : 'No patients available'}
-                        </div>
-                      ) : (
-                        filteredPatients.map((patient) => (
-                          <SelectItem key={patient.id} value={patient.id}>
-                            {patient.first_name} {patient.last_name} ({patient.mrn})
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                  {patientSelectionError && (
-                    <p className="text-sm text-destructive">
-                      Please select a patient before submitting.
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+            <div className="space-y-2">
+              <Label htmlFor="record-vitals-patient">Patient *</Label>
+              <Combobox
+                id="record-vitals-patient"
+                options={availablePatients.map((patient) => ({
+                  value: patient.id,
+                  label: `${patient.first_name} ${patient.last_name}`,
+                  detail: queuePatientIds.has(patient.id)
+                    ? `${patient.mrn}, in queue`
+                    : patient.mrn,
+                }))}
+                value={selectedPatient?.id || ''}
+                onValueChange={(value) => {
+                  const patient = availablePatients.find((p) => p.id === value);
+                  setSelectedPatient(patient || null);
+                  setPatientSelectionError(false);
+                }}
+                placeholder="Choose a patient"
+                searchPlaceholder="Name or MRN"
+                emptyMessage="No matching patients"
+                aria-required
+                aria-invalid={patientSelectionError}
+                aria-describedby="record-vitals-patient-note"
+              />
+              <p
+                id="record-vitals-patient-note"
+                className={
+                  patientSelectionError || patientsError
+                    ? 'text-sm text-destructive'
+                    : 'text-sm text-muted-foreground'
+                }
+              >
+                {patientSelectionError
+                  ? 'Choose a patient before you save.'
+                  : patientsError
+                    ? 'The patient list could not be loaded. Only patients in the queue are shown.'
+                    : 'Patients in the queue are listed first.'}
+              </p>
+            </div>
           )}
-          {/* Blood Pressure & Heart Rate */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Heart className="h-5 w-5 text-destructive" />
-                <h3 className="font-medium">Cardiovascular</h3>
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="systolic-input">Systolic (mmHg)</Label>
-                  <Input
-                    id="systolic-input"
-                    type="number"
-                    placeholder="120"
-                    value={vitals.blood_pressure_systolic}
-                    onChange={(e) => handleChange('blood_pressure_systolic', e.target.value)}
-                    aria-label="Systolic blood pressure in millimeters of mercury"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="diastolic-input">Diastolic (mmHg)</Label>
-                  <Input
-                    id="diastolic-input"
-                    type="number"
-                    placeholder="80"
-                    value={vitals.blood_pressure_diastolic}
-                    onChange={(e) => handleChange('blood_pressure_diastolic', e.target.value)}
-                    aria-label="Diastolic blood pressure in millimeters of mercury"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="heart_rate_input">Heart Rate (bpm)</Label>
-                  <Input
-                    id="heart_rate_input"
-                    type="number"
-                    placeholder="72"
-                    value={vitals.heart_rate}
-                    onChange={(e) => handleChange('heart_rate', e.target.value)}
-                    aria-label="Heart rate in beats per minute"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
 
-          {/* Temperature & Respiratory */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Thermometer className="h-5 w-5 text-warning" />
-                <h3 className="font-medium">Temperature & Respiratory</h3>
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="temp-input">Temperature (°C)</Label>
-                  <Input
-                    id="temp-input"
-                    type="number"
-                    step="0.1"
-                    placeholder="36.5"
-                    value={vitals.temperature}
-                    onChange={(e) => handleChange('temperature', e.target.value)}
-                    aria-label="Temperature in degrees Celsius"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="resp-input">Respiratory Rate (/min)</Label>
-                  <Input
-                    id="resp-input"
-                    type="number"
-                    placeholder="16"
-                    value={vitals.respiratory_rate}
-                    onChange={(e) => handleChange('respiratory_rate', e.target.value)}
-                    aria-label="Respiratory rate in breaths per minute"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="spo2-input">SpO2 (%)</Label>
-                  <Input
-                    id="spo2-input"
-                    type="number"
-                    placeholder="98"
-                    value={vitals.oxygen_saturation}
-                    onChange={(e) => handleChange('oxygen_saturation', e.target.value)}
-                    aria-label="Oxygen saturation percentage"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Anthropometrics */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Scale className="h-5 w-5 text-info" />
-                <h3 className="font-medium">Anthropometrics</h3>
-              </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="weight-input">Weight (kg)</Label>
-                  <Input
-                    id="weight-input"
-                    type="number"
-                    step="0.1"
-                    placeholder="70"
-                    value={vitals.weight}
-                    onChange={(e) => handleChange('weight', e.target.value)}
-                    aria-label="Patient weight in kilograms"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="height-input">Height (cm)</Label>
-                  <Input
-                    id="height-input"
-                    type="number"
-                    placeholder="170"
-                    value={vitals.height}
-                    onChange={(e) => handleChange('height', e.target.value)}
-                    aria-label="Patient height in centimeters"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="bmi-display">BMI</Label>
-                  <Input
-                    id="bmi-display"
-                    type="text"
-                    value={bmi || '-'}
-                    disabled
-                    aria-label="Calculated body mass index"
-                    className="bg-muted"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Pain Level */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <AlertCircle className="h-5 w-5 text-warning" />
-                <h3 className="font-medium">Pain Assessment</h3>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="pain-input">Pain Level (0-10)</Label>
-                <Input
-                  id="pain-input"
-                  type="number"
-                  min="0"
-                  max="10"
-                  placeholder="0"
-                  value={vitals.pain_level}
-                  onChange={(e) => handleChange('pain_level', e.target.value)}
-                  aria-label="Pain level on a scale of 0 (no pain) to 10 (worst pain)"
+          <section aria-labelledby="record-vitals-signs" className="space-y-3">
+            <div>
+              <h3 id="record-vitals-signs" className="text-base font-semibold">
+                Vital signs
+              </h3>
+              <p className="text-sm text-muted-foreground">Normal ranges are for adults.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-4 min-[360px]:grid-cols-2 sm:grid-cols-3">
+              {VITAL_FIELDS.map(({ field, vital, id }) => (
+                <VitalField
+                  key={id}
+                  id={id}
+                  vital={vital}
+                  value={vitals[field]}
+                  onValueChange={(value) => handleChange(field, value)}
                 />
-              </div>
-            </CardContent>
-          </Card>
+              ))}
+              <VitalField
+                id="pain-input"
+                vital="painScale"
+                min="0"
+                max="10"
+                value={vitals.pain_level}
+                onValueChange={(value) => handleChange('pain_level', value)}
+              />
+              <VitalField
+                id="weight-input"
+                vital="weightKg"
+                value={vitals.weight}
+                onValueChange={(value) => handleChange('weight', value)}
+              />
+              <VitalField
+                id="height-input"
+                vital="heightCm"
+                value={vitals.height}
+                onValueChange={(value) => handleChange('height', value)}
+              />
+            </div>
+            {bmi && (
+              <p className="text-sm text-muted-foreground">
+                BMI <span className="font-semibold tabular-nums text-foreground">{bmi}</span>
+              </p>
+            )}
 
-          {/* Patient Information */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <Users className="h-5 w-5 text-info" />
-                <h3 className="font-medium">Patient Information</h3>
-              </div>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="chief_complaint">Chief Complaint *</Label>
-                  <Textarea
-                    id="chief_complaint"
-                    placeholder="What brings the patient in today?"
-                    value={vitals.chief_complaint}
-                    onChange={(e) => {
-                      handleChange('chief_complaint', e.target.value);
-                      if (e.target.value.trim()) setChiefComplaintError(false);
-                    }}
-                    aria-invalid={chiefComplaintError}
-                    aria-describedby={chiefComplaintError ? 'chief_complaint_error' : undefined}
-                    rows={2}
-                    className={chiefComplaintError ? 'border-destructive' : ''}
-                  />
-                  {chiefComplaintError && (
-                    <span
-                      id="chief_complaint_error"
-                      role="alert"
-                      className="text-sm text-destructive"
-                    >
-                      Chief complaint is required
-                    </span>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="allergies">Known Allergies</Label>
-                  <Textarea
-                    id="allergies"
-                    placeholder="List any known allergies (NKDA if none)"
-                    value={vitals.allergies}
-                    onChange={(e) => handleChange('allergies', e.target.value)}
-                    rows={2}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="current_medications">Current Medications</Label>
-                  <Textarea
-                    id="current_medications"
-                    placeholder="List current medications and dosages"
-                    value={vitals.current_medications}
-                    onChange={(e) => handleChange('current_medications', e.target.value)}
-                    rows={2}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+            {clinicalAlerts.length > 0 && (
+              <Alert variant="warning">
+                <AlertTriangle />
+                <AlertTitle>Clinical alerts</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-1 pl-4">
+                    {clinicalAlerts.map((alert) => (
+                      <li key={alert}>{alert}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
 
-          {/* Enhanced Nurse Notes */}
-          <Card>
-            <CardContent className="pt-4">
-              <div className="flex items-center gap-2 mb-4">
-                <FileText className="h-5 w-5 text-success" />
-                <h3 className="font-medium">Nurse Notes</h3>
-              </div>
+            {selectedPatient && (
+              <PredictiveAlerts
+                patientId={selectedPatient.id}
+                vitals={{
+                  blood_pressure: `${vitals.blood_pressure_systolic}/${vitals.blood_pressure_diastolic}`,
+                  heart_rate: vitals.heart_rate,
+                  temperature: vitals.temperature,
+                  resp_rate: vitals.respiratory_rate,
+                  oxygen_sat: vitals.oxygen_saturation,
+                }}
+              />
+            )}
+          </section>
 
-              {/* Quick Templates */}
-              <div className="space-y-3 mb-4">
-                <Label className="text-sm font-medium">Quick Templates</Label>
-                <Select
-                  onValueChange={(value) => {
-                    const templates = {
-                      stable:
-                        'Patient alert and oriented x3. Vital signs stable. No acute distress noted.',
-                      anxious:
-                        'Patient appears anxious about procedure. Provided reassurance and education.',
-                      family: "Family member present and updated on patient's condition and plan.",
-                      assistance:
-                        'Patient requires assistance with ambulation. Fall risk assessment completed.',
-                      pain: 'Patient reporting pain. Pain management interventions initiated.',
-                      language: 'Language barrier identified. Interpreter services requested.',
-                    };
-                    if (templates[value as keyof typeof templates]) {
-                      handleChange(
-                        'nurse_notes',
-                        vitals.nurse_notes +
-                          (vitals.nurse_notes ? '\n\n' : '') +
-                          templates[value as keyof typeof templates]
-                      );
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Insert common note template..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="stable">Patient stable - no concerns</SelectItem>
-                    <SelectItem value="anxious">Patient anxious about procedure</SelectItem>
-                    <SelectItem value="family">Family member present and updated</SelectItem>
-                    <SelectItem value="assistance">Requires special assistance</SelectItem>
-                    <SelectItem value="pain">Pain management needed</SelectItem>
-                    <SelectItem value="language">Language barrier present</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+          <section aria-labelledby="record-vitals-history" className="space-y-4 border-t pt-6">
+            <h3 id="record-vitals-history" className="text-base font-semibold">
+              Reason and history
+            </h3>
+            <div className="space-y-2">
+              <Label htmlFor="chief_complaint">Chief complaint *</Label>
+              <Textarea
+                id="chief_complaint"
+                placeholder="What brings the patient in today?"
+                value={vitals.chief_complaint}
+                onChange={(e) => {
+                  handleChange('chief_complaint', e.target.value);
+                  if (e.target.value.trim()) setChiefComplaintError(false);
+                }}
+                aria-required="true"
+                aria-invalid={chiefComplaintError}
+                aria-describedby={chiefComplaintError ? 'chief_complaint_error' : undefined}
+                rows={2}
+              />
+              {chiefComplaintError && (
+                <p id="chief_complaint_error" role="alert" className="text-sm text-destructive">
+                  Chief complaint is required
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="allergies">Known allergies</Label>
+              <Textarea
+                id="allergies"
+                placeholder="List any known allergies (NKDA if none)"
+                value={vitals.allergies}
+                onChange={(e) => handleChange('allergies', e.target.value)}
+                rows={2}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="current_medications">Current medications</Label>
+              <Textarea
+                id="current_medications"
+                placeholder="List current medications and dosages"
+                value={vitals.current_medications}
+                onChange={(e) => handleChange('current_medications', e.target.value)}
+                rows={2}
+              />
+            </div>
+          </section>
 
-              {/* Structured Observations */}
-              <div className="space-y-3 mb-4">
-                <Label className="text-sm font-medium">Structured Observations</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="patient_anxious"
-                      checked={vitals.patient_anxious}
-                      onChange={(e) => handleChange('patient_anxious', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="patient_anxious" className="text-sm">
-                      Patient anxious/nervous
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="language_barrier"
-                      checked={vitals.language_barrier}
-                      onChange={(e) => handleChange('language_barrier', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="language_barrier" className="text-sm">
-                      Language barrier present
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="family_present"
-                      checked={vitals.family_present}
-                      onChange={(e) => handleChange('family_present', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="family_present" className="text-sm">
-                      Family member present
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="requires_assistance"
-                      checked={vitals.requires_assistance}
-                      onChange={(e) => handleChange('requires_assistance', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="requires_assistance" className="text-sm">
-                      Requires special assistance
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="pain_management_needed"
-                      checked={vitals.pain_management_needed}
-                      onChange={(e) => handleChange('pain_management_needed', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="pain_management_needed" className="text-sm">
-                      Pain management needed
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="mobility_concerns"
-                      checked={vitals.mobility_concerns}
-                      onChange={(e) => handleChange('mobility_concerns', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="mobility_concerns" className="text-sm">
-                      Mobility concerns
-                    </Label>
-                  </div>
-                </div>
-              </div>
+          <section aria-labelledby="record-vitals-notes" className="space-y-4 border-t pt-6">
+            <h3 id="record-vitals-notes" className="text-base font-semibold">
+              Observations and notes
+            </h3>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium">Observations</legend>
+              <div className="grid gap-x-4 sm:grid-cols-2">{OBSERVATIONS.map(renderCheckbox)}</div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium">Flags for the doctor</legend>
+              <div className="grid gap-x-4 sm:grid-cols-2">{FLAGS.map(renderCheckbox)}</div>
+            </fieldset>
 
-              {/* Critical Flags */}
-              <div className="space-y-3 mb-4">
-                <Label className="text-sm font-medium">Critical Flags</Label>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="mark_critical"
-                      checked={vitals.mark_critical}
-                      onChange={(e) => handleChange('mark_critical', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="mark_critical" className="text-sm text-warning">
-                      Mark as critical for doctor review
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input
-                      type="checkbox"
-                      id="requires_followup"
-                      checked={vitals.requires_followup}
-                      onChange={(e) => handleChange('requires_followup', e.target.checked)}
-                      className="rounded"
-                    />
-                    <Label htmlFor="requires_followup" className="text-sm text-info">
-                      Requires follow-up documentation
-                    </Label>
-                  </div>
-                </div>
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="note-template">Add a note template</Label>
+              <Select
+                onValueChange={(value) => {
+                  const templates = {
+                    stable:
+                      'Patient alert and oriented x3. Vital signs stable. No acute distress noted.',
+                    anxious:
+                      'Patient appears anxious about procedure. Provided reassurance and education.',
+                    family: "Family member present and updated on patient's condition and plan.",
+                    assistance:
+                      'Patient requires assistance with ambulation. Fall risk assessment completed.',
+                    pain: 'Patient reporting pain. Pain management interventions initiated.',
+                    language: 'Language barrier identified. Interpreter services requested.',
+                  };
+                  if (templates[value as keyof typeof templates]) {
+                    handleChange(
+                      'nurse_notes',
+                      vitals.nurse_notes +
+                        (vitals.nurse_notes ? '\n\n' : '') +
+                        templates[value as keyof typeof templates]
+                    );
+                  }
+                }}
+              >
+                <SelectTrigger id="note-template">
+                  <SelectValue placeholder="Choose a template" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="stable">Patient stable - no concerns</SelectItem>
+                  <SelectItem value="anxious">Patient anxious about procedure</SelectItem>
+                  <SelectItem value="family">Family member present and updated</SelectItem>
+                  <SelectItem value="assistance">Requires special assistance</SelectItem>
+                  <SelectItem value="pain">Pain management needed</SelectItem>
+                  <SelectItem value="language">Language barrier present</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-              {/* Nurse Notes Textarea */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="nurse_notes">Additional Observations</Label>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 px-2"
-                      onClick={() => {
-                        // Voice-to-text placeholder - would integrate with Web Speech API
-                        toast.info('Voice-to-text feature coming soon');
-                      }}
-                    >
-                      <Mic className="h-3 w-3" />
-                      Voice
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      {vitals.nurse_notes.length}/2000
-                    </span>
-                  </div>
-                </div>
-                <Textarea
-                  id="nurse_notes"
-                  placeholder="Additional observations or notes for the doctor..."
-                  value={vitals.nurse_notes}
-                  onChange={(e) => handleChange('nurse_notes', e.target.value)}
-                  rows={4}
-                  maxLength={2000}
-                />
-              </div>
-            </CardContent>
-          </Card>
+            <div className="space-y-2">
+              <Label htmlFor="nurse_notes">Notes for the doctor</Label>
+              <Textarea
+                id="nurse_notes"
+                value={vitals.nurse_notes}
+                onChange={(e) => handleChange('nurse_notes', e.target.value)}
+                rows={4}
+                maxLength={2000}
+                aria-describedby="nurse_notes_count"
+              />
+              <p id="nurse_notes_count" className="text-xs tabular-nums text-muted-foreground">
+                {vitals.nurse_notes.length} of 2000 characters
+              </p>
+            </div>
+          </section>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={isSubmitting}>
-            {isSubmitting ? 'Saving...' : 'Complete Preparation'}
+          <Button onClick={handleSubmit} loading={isSubmitting}>
+            Save vitals
           </Button>
         </DialogFooter>
       </DialogContent>

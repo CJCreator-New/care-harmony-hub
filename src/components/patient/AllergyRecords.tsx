@@ -1,7 +1,6 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { AlertTriangle, Pill, Leaf, Bug, Utensils } from 'lucide-react';
+import { formatDate } from '@/components/patient/patientFormat';
+import { AlertTriangle } from 'lucide-react';
 
 interface Allergy {
   id: string;
@@ -16,79 +15,54 @@ interface AllergyRecordsProps {
   allergies: Allergy[];
 }
 
-const ALLERGY_ICONS = {
-  medication: Pill,
-  food: Utensils,
-  environmental: Leaf,
-  other: Bug,
-};
-
-const SEVERITY_COLORS = {
-  mild: 'bg-warning-subtle text-warning border-warning-border',
-  moderate: 'bg-warning-subtle text-warning border-warning-border',
-  severe: 'bg-destructive-subtle text-destructive border-destructive-border',
-};
+const SEVERITY = {
+  mild: { label: 'Mild', variant: 'warning' },
+  moderate: { label: 'Moderate', variant: 'warning' },
+  severe: { label: 'Severe', variant: 'emergency' },
+} as const;
 
 export function AllergyRecords({ allergies }: AllergyRecordsProps) {
-  if (!allergies || allergies.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5" />
-            Allergies
-          </CardTitle>
-          <CardDescription>Your allergy information</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground text-center py-8">No allergies recorded</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const count = allergies?.length ?? 0;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <AlertTriangle className="h-5 w-5 text-destructive" />
+    <section className="surface min-w-0">
+      <div className="border-b px-4 py-3">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          {count > 0 && <AlertTriangle className="size-4 text-destructive" aria-hidden="true" />}
           Allergies
-        </CardTitle>
-        <CardDescription>
-          {allergies.length} {allergies.length === 1 ? 'allergy' : 'allergies'} on record
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {allergies.map((allergy) => {
-          const Icon = ALLERGY_ICONS[allergy.type];
-          return (
-            <Alert key={allergy.id} className={SEVERITY_COLORS[allergy.severity]}>
-              <Icon className="h-4 w-4" />
-              <AlertDescription>
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <p className="font-semibold">{allergy.allergen}</p>
-                    <p className="text-sm mt-1">
-                      <span className="font-medium">Reaction:</span> {allergy.reaction}
-                    </p>
-                    <p className="text-xs mt-1 opacity-75">
-                      Diagnosed: {new Date(allergy.diagnosed_date).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-1 items-end">
-                    <Badge variant="outline" className="capitalize">
-                      {allergy.type}
-                    </Badge>
-                    <Badge variant="outline" className="capitalize">
-                      {allergy.severity}
-                    </Badge>
-                  </div>
+        </h2>
+        {count > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {count} {count === 1 ? 'allergy' : 'allergies'} on record
+          </p>
+        )}
+      </div>
+      {count === 0 ? (
+        <p className="p-4 text-muted-foreground">No allergies recorded</p>
+      ) : (
+        <ul className="divide-y">
+          {allergies.map((allergy) => {
+            const severity = SEVERITY[allergy.severity];
+            return (
+              <li key={allergy.id} className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <p className="min-w-0 break-words font-semibold text-destructive">
+                    {allergy.allergen}
+                  </p>
+                  <Badge variant={severity?.variant ?? 'warning'}>
+                    {severity?.label ?? allergy.severity}
+                  </Badge>
                 </div>
-              </AlertDescription>
-            </Alert>
-          );
-        })}
-      </CardContent>
-    </Card>
+                <p className="break-words">Reaction: {allergy.reaction}</p>
+                <p className="text-sm text-muted-foreground">
+                  <span className="inline-block first-letter:uppercase">{allergy.type}</span>, on
+                  record since {formatDate(allergy.diagnosed_date)}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

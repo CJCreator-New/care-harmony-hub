@@ -12,11 +12,11 @@ const MIN_REASON = 10;
 
 const severityStyle: Record<
   SafetyFinding['severity'],
-  { label: string; variant: 'destructive' | 'default'; Icon: typeof Info }
+  { label: string; variant: 'destructive' | 'warning' | 'default'; Icon: typeof Info }
 > = {
   CRITICAL: { label: 'Critical', variant: 'destructive', Icon: XCircle },
   SERIOUS: { label: 'Serious', variant: 'destructive', Icon: AlertTriangle },
-  MODERATE: { label: 'Moderate', variant: 'default', Icon: AlertTriangle },
+  MODERATE: { label: 'Moderate', variant: 'warning', Icon: AlertTriangle },
   INFORMATIONAL: { label: 'Info', variant: 'default', Icon: Info },
 };
 
@@ -61,18 +61,18 @@ export function OrderSafetyPanel({
     <section aria-label="Medication safety checks" className={cn('space-y-3', className)}>
       {safety.status === 'checking' && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           Running medication safety checks…
         </p>
       )}
 
       {safety.errorMessage && (
         <Alert variant="destructive">
-          <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+          <ShieldAlert aria-hidden="true" />
           <AlertTitle>Safety screening unavailable: order blocked</AlertTitle>
           <AlertDescription>
             <p>{safety.errorMessage}</p>
-            <p className="mt-1 text-xs">
+            <p className="mt-1">
               Orders cannot be sent until allergies and medications can be checked. Retry, or reload
               the page.
             </p>
@@ -91,20 +91,20 @@ export function OrderSafetyPanel({
             key={f.code}
             variant={f.isHardStop || f.severity === 'CRITICAL' ? 'destructive' : style.variant}
           >
-            <style.Icon className="h-4 w-4" aria-hidden="true" />
-            <AlertTitle className="flex flex-wrap items-center gap-2">
+            <style.Icon aria-hidden="true" />
+            <AlertTitle className="flex flex-wrap items-center gap-2 text-base">
               {f.title}
-              <Badge variant={style.variant === 'destructive' ? 'destructive' : 'outline'}>
+              <Badge variant={style.variant === 'default' ? 'outline' : style.variant}>
                 {style.label}
               </Badge>
-              {f.isHardStop && <Badge variant="destructive">Cannot be overridden</Badge>}
+              {f.isHardStop && <Badge variant="emergency">Cannot be overridden</Badge>}
             </AlertTitle>
             <AlertDescription className="space-y-2">
-              <p className="text-sm">{f.detail}</p>
-              <p className="text-xs text-muted-foreground">{f.clinicalRecommendation}</p>
+              <p>{f.detail}</p>
+              <p>{f.clinicalRecommendation}</p>
 
               {prior && (
-                <p className="rounded border bg-muted/40 p-2 text-xs">
+                <p className="border-t pt-2">
                   <span className="font-semibold">
                     Prescriber override{prior.by ? ` (${prior.by})` : ''}:
                   </span>{' '}
@@ -113,14 +113,15 @@ export function OrderSafetyPanel({
               )}
 
               {f.isHardStop ? (
-                <p className="text-xs font-semibold">
-                  Change or remove this medication to continue.
-                </p>
+                <p className="font-semibold">Change or remove this medication to continue.</p>
               ) : f.requiresPhysicianOverride && !readOnly ? (
                 documented ? (
-                  <div className="flex flex-wrap items-start gap-2 text-xs">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 text-success" aria-hidden="true" />
-                    <span className="flex-1">
+                  <div className="flex flex-wrap items-start gap-2 border-t pt-2">
+                    <CheckCircle2
+                      className="mt-0.5 size-4 shrink-0 text-success"
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 break-words">
                       <span className="font-semibold">Documented:</span> {documented.overrideReason}
                     </span>
                     <Button
@@ -133,8 +134,8 @@ export function OrderSafetyPanel({
                     </Button>
                   </div>
                 ) : (
-                  <div className="space-y-1">
-                    <Label htmlFor={fieldId} className="text-xs font-semibold">
+                  <div className="space-y-2 border-t pt-3">
+                    <Label htmlFor={fieldId}>
                       {overrideLabel} <span className="text-destructive">*</span>
                     </Label>
                     <Textarea
@@ -142,10 +143,9 @@ export function OrderSafetyPanel({
                       value={draft}
                       onChange={(e) => setDrafts((d) => ({ ...d, [f.code]: e.target.value }))}
                       placeholder="Why the benefit outweighs this risk, and how it will be monitored"
-                      className="text-xs"
                       aria-describedby={`${fieldId}-hint`}
                     />
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span id={`${fieldId}-hint`} className="text-xs text-muted-foreground">
                         At least {MIN_REASON} characters ({draft.trim().length}/{MIN_REASON}).
                       </span>

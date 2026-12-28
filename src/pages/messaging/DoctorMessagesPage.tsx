@@ -1,25 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataError } from '@/components/common/DataStatus';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton, SkeletonList } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { 
-  Send, 
-  MessageSquare, 
-  Search,
-  User,
-  ArrowLeft,
-} from 'lucide-react';
+import { ArrowLeft, MessageSquare, SearchX } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
-import { 
-  useMessages, 
-  useConversation, 
-  useSendMessage, 
+import {
+  useMessages,
+  useConversation,
+  useSendMessage,
   useMarkAsRead,
   useMessagesRealtime,
   useMessageContacts,
@@ -27,26 +23,39 @@ import {
 
 export default function DoctorMessagesPage() {
   const { user } = useAuth();
-  const [selectedContact, setSelectedContact] = useState<{ id: string; name: string; type: string } | null>(null);
+  const [selectedContact, setSelectedContact] = useState<{
+    id: string;
+    name: string;
+    type: string;
+  } | null>(null);
   const [newMessage, setNewMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { data: allMessages } = useMessages();
-  const { data: conversationMessages } = useConversation(selectedContact?.id || '');
-  const { data: contacts } = useMessageContacts({ includePatients: true, includeStaff: false });
+  const {
+    data: allMessages,
+    isLoading: messagesLoading,
+    isError: messagesError,
+    refetch: refetchMessages,
+  } = useMessages();
+  const {
+    data: conversationMessages,
+    isLoading: conversationLoading,
+    isError: conversationError,
+    refetch: refetchConversation,
+  } = useConversation(selectedContact?.id || '');
+  useMessageContacts({ includePatients: true, includeStaff: false });
   const sendMessage = useSendMessage();
   const markAsRead = useMarkAsRead();
-  
+
   useMessagesRealtime();
 
   // Group messages by contact to show conversations
   const conversations = allMessages?.reduce((acc, msg) => {
     const contactId = msg.sender_id === user?.id ? msg.recipient_id : msg.sender_id;
-    const contactName = msg.sender_id === user?.id 
-      ? `${msg.recipient?.first_name} ${msg.recipient?.last_name}`
-      : `${msg.sender?.first_name} ${msg.sender?.last_name}`;
-    
+    const contact = msg.sender_id === user?.id ? msg.recipient : msg.sender;
+    const contactName = contact ? `${contact.first_name} ${contact.last_name}` : 'Unknown sender';
+
     if (!acc.has(contactId)) {
       acc.set(contactId, {
         contactId,
@@ -55,7 +64,7 @@ export default function DoctorMessagesPage() {
         unreadCount: 0,
       });
     }
-    
+
     const existing = acc.get(contactId)!;
     if (new Date(msg.created_at) > new Date(existing.lastMessage.created_at)) {
       existing.lastMessage = msg;
@@ -63,27 +72,27 @@ export default function DoctorMessagesPage() {
     if (!msg.is_read && msg.recipient_id === user?.id) {
       existing.unreadCount++;
     }
-    
+
     return acc;
   }, new Map<string, { contactId: string; contactName: string; lastMessage: any; unreadCount: number }>());
 
   const conversationsList = conversations ? Array.from(conversations.values()) : [];
-  
-  const filteredConversations = conversationsList.filter(conv => 
+
+  const filteredConversations = conversationsList.filter((conv) =>
     conv.contactName.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   // Scroll to bottom when messages change
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [conversationMessages]);
 
   // Mark messages as read when selecting a conversation
   useEffect(() => {
     if (selectedContact && conversationMessages) {
       const unreadIds = conversationMessages
-        .filter(m => !m.is_read && m.recipient_id === user?.id)
-        .map(m => m.id);
+        .filter((m) => !m.is_read && m.recipient_id === user?.id)
+        .map((m) => m.id);
       if (unreadIds.length > 0) {
         markAsRead.mutate(unreadIds);
       }
@@ -100,177 +109,222 @@ export default function DoctorMessagesPage() {
     setNewMessage('');
   };
 
+  const unreadTotal = conversationsList.reduce((sum, conv) => sum + conv.unreadCount, 0);
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Messages</h1>
-          <p className="text-muted-foreground">Communicate with patients securely</p>
-        </div>
+        <PageHeader
+          title="Messages"
+          description={
+            messagesLoading || messagesError
+              ? 'Messages from patients'
+              : `Messages from patients, ${unreadTotal} unread`
+          }
+        />
 
-        <div className="grid lg:grid-cols-3 gap-6 h-[calc(100vh-220px)]">
-          {/* Conversations List */}
-          <Card className="lg:col-span-1">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <MessageSquare className="h-5 w-5" />
-                  Conversations
-                </CardTitle>
-              </div>
-              <div className="relative mt-2">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <div className="grid grid-cols-1 gap-4 lg:h-[max(24rem,calc(100dvh-14rem-var(--dock-height,0px)))] lg:grid-cols-3">
+          {/* On a phone, one of the two is on screen at a time. */}
+          <section
+            aria-label="Conversations"
+            className={cn('surface min-w-0 lg:overflow-y-auto', selectedContact && 'max-lg:hidden')}
+          >
+            {(conversationsList.length > 0 || searchTerm) && (
+              <div className="space-y-1.5 border-b p-4">
+                <Label htmlFor="conversation-search">Search by patient name</Label>
                 <Input
-                  placeholder="Search conversations..."
-                  className="pl-9"
+                  id="conversation-search"
+                  type="search"
+                  autoComplete="off"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <ScrollArea className="h-[calc(100vh-380px)]">
-                {filteredConversations.length === 0 ? (
-                  <div className="p-4 text-center text-muted-foreground">
-                    No conversations yet
-                  </div>
-                ) : (
-                  <div className="divide-y">
-                    {filteredConversations.map((conv) => (
-                      <div
-                        key={conv.contactId}
-                        className={`p-4 cursor-pointer hover:bg-muted/50 transition-colors ${
-                          selectedContact?.id === conv.contactId ? 'bg-muted' : ''
-                        }`}
-                        onClick={() => setSelectedContact({ 
-                          id: conv.contactId, 
-                          name: conv.contactName,
-                          type: 'patient'
-                        })}
+            )}
+            {messagesError ? (
+              <DataError
+                resource="your messages"
+                onRetry={() => refetchMessages()}
+                className="m-4 w-auto"
+              />
+            ) : messagesLoading ? (
+              <div className="p-4">
+                <SkeletonList items={5} />
+              </div>
+            ) : filteredConversations.length > 0 ? (
+              <ul className="divide-y">
+                {filteredConversations.map((conv) => {
+                  const isSelected = selectedContact?.id === conv.contactId;
+                  return (
+                    <li key={conv.contactId}>
+                      <button
+                        type="button"
+                        aria-current={isSelected || undefined}
+                        onClick={() =>
+                          setSelectedContact({
+                            id: conv.contactId,
+                            name: conv.contactName,
+                            type: 'patient',
+                          })
+                        }
+                        className={cn(
+                          'w-full space-y-0.5 px-4 py-3 text-left transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2',
+                          isSelected && 'bg-primary-subtle'
+                        )}
                       >
-                        <div className="flex items-start gap-3">
-                          <Avatar className="h-10 w-10">
-                            <AvatarFallback>
-                              {conv.contactName.split(' ').map(n => n[0]).join('')}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <p className="font-medium truncate">{conv.contactName}</p>
-                              {conv.unreadCount > 0 && (
-                                <Badge variant="default" className="ml-2">
-                                  {conv.unreadCount}
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="text-sm text-muted-foreground truncate">
-                              {conv.lastMessage.content}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {format(parseISO(conv.lastMessage.created_at), 'MMM d, h:mm a')}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span
+                            className={cn(
+                              'min-w-0 break-words',
+                              conv.unreadCount > 0 ? 'font-semibold' : 'font-medium'
+                            )}
+                          >
+                            {conv.contactName}
+                          </span>
+                          <time className="shrink-0 text-xs text-muted-foreground">
+                            {format(parseISO(conv.lastMessage.created_at), 'd MMM, HH:mm')}
+                          </time>
+                        </span>
+                        <span className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="min-w-0 truncate text-muted-foreground">
+                            {conv.lastMessage.content}
+                          </span>
+                          {conv.unreadCount > 0 && (
+                            <span className="shrink-0 font-semibold text-primary">
+                              {conv.unreadCount} unread
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : searchTerm ? (
+              <EmptyState
+                size="sm"
+                icon={SearchX}
+                title="No conversations match this name"
+                action={
+                  <Button variant="outline" size="sm" onClick={() => setSearchTerm('')}>
+                    Clear search
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                size="sm"
+                icon={MessageSquare}
+                title="No conversations yet"
+                description="Messages from your patients appear here."
+              />
+            )}
+          </section>
 
-          {/* Message Thread */}
-          <Card className="lg:col-span-2 flex flex-col">
+          <section
+            aria-label={
+              selectedContact ? `Conversation with ${selectedContact.name}` : 'Conversation'
+            }
+            className={cn(
+              'surface min-w-0 flex-col lg:col-span-2 lg:flex lg:overflow-hidden',
+              selectedContact ? 'flex' : 'hidden'
+            )}
+          >
             {selectedContact ? (
               <>
-                <CardHeader className="border-b pb-3">
-                  <div className="flex items-center gap-3">
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      className="lg:hidden"
-                      onClick={() => setSelectedContact(null)}
-                    >
-                      <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback>
-                        {selectedContact.name.split(' ').map(n => n[0]).join('')}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <CardTitle className="text-lg">{selectedContact.name}</CardTitle>
-                      <p className="text-sm text-muted-foreground capitalize">{selectedContact.type}</p>
-                    </div>
-                  </div>
-                </CardHeader>
+                <div className="flex items-center gap-2 border-b px-4 py-2">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="-ml-2 lg:hidden"
+                    aria-label="Back to all conversations"
+                    onClick={() => setSelectedContact(null)}
+                  >
+                    <ArrowLeft aria-hidden="true" />
+                  </Button>
+                  <h2 className="min-w-0 break-words py-1.5 text-base font-semibold">
+                    {selectedContact.name}
+                  </h2>
+                </div>
 
-                <CardContent className="flex-1 overflow-hidden p-0">
-                  <ScrollArea className="h-[calc(100vh-420px)] p-4">
-                    <div className="space-y-4">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {conversationError ? (
+                    <DataError resource="this conversation" onRetry={() => refetchConversation()} />
+                  ) : conversationLoading ? (
+                    <div role="status" aria-label="Loading this conversation" className="space-y-4">
+                      <Skeleton className="h-14 w-3/4" />
+                      <Skeleton className="ml-auto h-14 w-3/4" />
+                    </div>
+                  ) : (
+                    <ol className="space-y-4">
                       {conversationMessages?.map((message) => {
                         const isOwnMessage = message.sender_id === user?.id;
                         return (
-                          <div
+                          <li
                             key={message.id}
-                            className={`flex ${isOwnMessage ? 'justify-end' : 'justify-start'}`}
+                            className={cn('flex', isOwnMessage && 'justify-end')}
                           >
                             <div
-                              className={`max-w-[70%] rounded-lg px-4 py-2 ${
-                                isOwnMessage
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'bg-muted'
-                              }`}
+                              className={cn(
+                                'max-w-[85%] rounded-xl px-4 py-2 text-sm sm:max-w-[75%]',
+                                isOwnMessage ? 'bg-primary-subtle' : 'bg-muted'
+                              )}
                             >
-                              <p className="text-sm">{message.content}</p>
-                              <p className={`text-xs mt-1 ${
-                                isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground'
-                              }`}>
-                                {format(parseISO(message.created_at), 'h:mm a')}
+                              <p className="text-xs text-muted-foreground">
+                                {isOwnMessage ? 'You' : selectedContact.name},{' '}
+                                <time>
+                                  {format(parseISO(message.created_at), 'd MMM yyyy, HH:mm')}
+                                </time>
                               </p>
+                              <p className="whitespace-pre-wrap break-words">{message.content}</p>
                             </div>
-                          </div>
+                          </li>
                         );
                       })}
-                      <div ref={messagesEndRef} />
-                    </div>
-                  </ScrollArea>
-                </CardContent>
+                    </ol>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
 
-                <div className="p-4 border-t">
-                  <div className="flex gap-2">
-                    <Textarea
-                      placeholder="Type your message..."
-                      value={newMessage}
-                      onChange={(e) => setNewMessage(e.target.value)}
-                      className="min-h-[60px] resize-none"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSendMessage();
-                        }
-                      }}
-                    />
-                    <Button 
-                      onClick={handleSendMessage} 
-                      disabled={!newMessage.trim() || sendMessage.isPending}
-                      className="self-end"
-                      aria-label="Send message"
+                <div className="space-y-1.5 border-t p-4">
+                  <Label htmlFor="message-reply">Your message</Label>
+                  <Textarea
+                    id="message-reply"
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    aria-describedby="message-reply-hint"
+                    className="min-h-16"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <p id="message-reply-hint" className="text-xs text-muted-foreground">
+                      Enter sends. Shift and Enter adds a line.
+                    </p>
+                    <Button
+                      onClick={handleSendMessage}
+                      disabled={!newMessage.trim()}
+                      loading={sendMessage.isPending}
                     >
-                      <Send className="h-4 w-4" />
+                      Send
+                      <span className="sr-only"> message</span>
                     </Button>
                   </div>
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-muted-foreground">
-                <div className="text-center">
-                  <User className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Select a conversation to view messages</p>
-                </div>
-              </div>
+              <EmptyState
+                icon={MessageSquare}
+                title="No conversation open"
+                description="Choose a conversation from the list to read and reply."
+                className="m-auto"
+              />
             )}
-          </Card>
+          </section>
         </div>
       </div>
     </DashboardLayout>

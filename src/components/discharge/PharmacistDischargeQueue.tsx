@@ -4,7 +4,11 @@ import { DischargeQueueSection } from './DischargeQueueSection';
 import { MedicationReconciliationModal } from './MedicationReconciliationModal';
 import { toast } from 'sonner';
 
-export function PharmacistDischargeQueue() {
+export function PharmacistDischargeQueue({
+  onViewHistory,
+}: {
+  onViewHistory?: (workflowId: string) => void;
+}) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedWorkflow, setSelectedWorkflow] = useState<DischargeWorkflow | null>(null);
 
@@ -28,7 +32,7 @@ export function PharmacistDischargeQueue() {
     });
     setModalOpen(false);
     setSelectedWorkflow(null);
-    toast.success('Medication reconciliation approved! Forwarded to Billing.');
+    toast.success('Medication reconciliation approved');
   };
 
   const handleRejectReconciliation = async (
@@ -43,20 +47,21 @@ export function PharmacistDischargeQueue() {
     });
     setModalOpen(false);
     setSelectedWorkflow(null);
-    toast.warning('Discharge workflow returned to Doctor for medication correction.');
+    toast.warning('Discharge returned to the doctor for medication correction');
   };
 
   return (
     <>
       <DischargeQueueSection
-        title="Pharmacy Medication Reconciliation Queue"
-        description="Review active inpatient MAR medications, take-home prescriptions, and in-flight orders before billing finalization."
+        step="pharmacist"
+        title="Pharmacy clearance queue"
+        description="Reconcile inpatient medications, take-home prescriptions and orders still in progress."
         workflows={myQueue}
         isLoading={isLoadingQueue}
-        approveLabel="Perform Medication Reconciliation"
-        emptyLabel="No discharge workflows are currently waiting on pharmacy review."
-        onOpenModal={handleOpenModal}
-        modalButtonLabel="Reconcile Medications"
+        emptyLabel="No discharge workflows are waiting on pharmacy."
+        actionLabel="Reconcile medications"
+        onOpen={handleOpenModal}
+        onViewHistory={onViewHistory}
         isMutating={isMutating}
       />
 

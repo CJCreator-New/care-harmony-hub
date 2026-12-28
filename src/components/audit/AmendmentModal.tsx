@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +23,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { sanitizeForLog } from '@/utils/sanitize';
 import { type PrescriptionItem } from '@/lib/hooks/pharmacy';
 
@@ -59,6 +60,19 @@ interface AmendmentFormData {
   changeReason: string; // e.g., "Dosage reduction"
   amendmentJustification: string; // e.g., "Patient has Stage 2 CKD; reduced per renal function guidelines"
 }
+
+const CHANGE_REASONS = [
+  'Drug interaction detected',
+  'Renal function adjustment',
+  'Hepatic function adjustment',
+  'Adverse reaction',
+  'Clinical deterioration',
+  'Clinical improvement',
+  'Patient tolerance issue',
+  'Dosage calculation error',
+  'Insurance restriction',
+  'Other',
+];
 
 export function AmendmentModal({
   isOpen,
@@ -190,29 +204,23 @@ export function AmendmentModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Amend Prescription Dosage</DialogTitle>
-          <DialogDescription>
-            Correct prescription dosage with audit trail. Patient: {patientName}
-          </DialogDescription>
+          <DialogTitle>Amend prescription dosage</DialogTitle>
+          <DialogDescription>Patient: {patientName}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* Alert: Amendment creates audit record */}
-          <div className="flex gap-2 p-3 bg-warning-subtle rounded-lg border border-warning-border">
-            <AlertCircle className="w-5 h-5 text-warning flex-shrink-0 mt-0.5" />
-            <div className="text-sm text-warning">
+          <Alert variant="warning">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>
               Amendment creates immutable audit record linked to original prescription. Original
               prescription is not modified.
-            </div>
-          </div>
+            </AlertDescription>
+          </Alert>
 
-          {/* Item selector */}
-          <div className="space-y-2">
-            <Label htmlFor="item-select" className="text-sm font-medium">
-              Select Medication
-            </Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="item-select">Medicine</Label>
             <Select value={selectedItemIndex.toString()} onValueChange={handleItemChange}>
               <SelectTrigger id="item-select">
                 <SelectValue />
@@ -225,47 +233,31 @@ export function AmendmentModal({
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-sm">
+              Current dosage <strong>{currentItem?.dosage || 'not recorded'}</strong>, quantity{' '}
+              <strong>
+                {currentItem?.quantity ? `${currentItem.quantity} units` : 'not recorded'}
+              </strong>
+            </p>
           </div>
 
-          {/* Current State */}
-          <div className="grid grid-cols-2 gap-4 p-3 bg-muted rounded-lg">
-            <div>
-              <Label className="text-xs font-medium text-muted-foreground">Current Dosage</Label>
-              <p className="text-sm font-semibold mt-1">{currentItem?.dosage || 'N/A'}</p>
-            </div>
-            <div>
-              <Label className="text-xs font-medium text-muted-foreground">Current Quantity</Label>
-              <p className="text-sm font-semibold mt-1">{currentItem?.quantity || 'N/A'} units</p>
-            </div>
-          </div>
-
-          {/* Amendment Fields */}
-          <div className="space-y-4 border-t pt-4">
-            {/* Corrected Dosage */}
-            <div className="space-y-2">
-              <Label htmlFor="corrected-dosage" className="text-sm font-medium">
-                Corrected Dosage <span className="text-destructive">*</span>
-              </Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="corrected-dosage">Corrected dosage</Label>
               <Input
                 id="corrected-dosage"
                 placeholder="e.g., 250mg BID"
                 value={formData.correctedDosage}
                 onChange={(e) => handleInputChange('correctedDosage', e.target.value)}
-                className="text-sm"
+                aria-required="true"
               />
-              <p className="text-xs text-muted-foreground">
-                Example: 500mg BID → 250mg BID (for renal function)
-              </p>
             </div>
-
-            {/* Corrected Quantity (Optional) */}
-            <div className="space-y-2">
-              <Label htmlFor="corrected-quantity" className="text-sm font-medium">
-                Corrected Quantity (optional)
-              </Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="corrected-quantity">Corrected quantity (optional)</Label>
               <Input
                 id="corrected-quantity"
                 type="number"
+                inputMode="numeric"
                 placeholder="e.g., 28"
                 value={formData.correctedQuantity || ''}
                 onChange={(e) =>
@@ -274,94 +266,77 @@ export function AmendmentModal({
                     e.target.value ? parseInt(e.target.value, 10) : undefined
                   )
                 }
-                className="text-sm"
+                aria-describedby="corrected-quantity-help"
               />
-              <p className="text-xs text-muted-foreground">Leave blank if quantity unchanged</p>
-            </div>
-
-            {/* Change Reason */}
-            <div className="space-y-2">
-              <Label htmlFor="change-reason" className="text-sm font-medium">
-                Change Reason <span className="text-destructive">*</span>
-              </Label>
-              <Select
-                value={formData.changeReason}
-                onValueChange={(value) => handleInputChange('changeReason', value)}
-              >
-                <SelectTrigger id="change-reason">
-                  <SelectValue placeholder="Select reason..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Drug interaction detected">
-                    Drug interaction detected
-                  </SelectItem>
-                  <SelectItem value="Renal function adjustment">
-                    Renal function adjustment
-                  </SelectItem>
-                  <SelectItem value="Hepatic function adjustment">
-                    Hepatic function adjustment
-                  </SelectItem>
-                  <SelectItem value="Adverse reaction">Adverse reaction</SelectItem>
-                  <SelectItem value="Clinical deterioration">Clinical deterioration</SelectItem>
-                  <SelectItem value="Clinical improvement">Clinical improvement</SelectItem>
-                  <SelectItem value="Patient tolerance issue">Patient tolerance issue</SelectItem>
-                  <SelectItem value="Dosage calculation error">Dosage calculation error</SelectItem>
-                  <SelectItem value="Insurance restriction">Insurance restriction</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Amendment Justification */}
-            <div className="space-y-2">
-              <Label htmlFor="justification" className="text-sm font-medium">
-                Clinical Justification <span className="text-destructive">*</span>
-              </Label>
-              <Textarea
-                id="justification"
-                placeholder="Detailed clinical reason for amendment (for audit trail and compliance)..."
-                value={formData.amendmentJustification}
-                onChange={(e) => handleInputChange('amendmentJustification', e.target.value)}
-                rows={4}
-                className="text-sm resize-none"
-              />
-              <p className="text-xs text-muted-foreground">
-                Required for audit trail. Example: "Patient has Stage 2 CKD (eGFR 45); reduced
-                dosage per renal function guidelines. Standard dose 500mg BID would exceed safe
-                exposure."
+              <p id="corrected-quantity-help" className="text-xs text-muted-foreground">
+                Leave blank if quantity unchanged
               </p>
             </div>
           </div>
 
-          {/* Summary */}
-          <div className="p-3 bg-info-subtle rounded-lg border border-info-border">
-            <p className="text-sm font-semibold text-info mb-2">Amendment Summary</p>
-            <ul className="text-sm text-info space-y-1">
-              <li>• Original: {formData.originalDosage}</li>
-              <li>• Corrected: {formData.correctedDosage || 'N/A'}</li>
-              <li>• Reason: {formData.changeReason || 'None selected'}</li>
-              <li>• Creates immutable audit record</li>
-              <li>• Pharmacist notified for review</li>
-            </ul>
+          <div className="space-y-1.5">
+            <Label htmlFor="change-reason">Reason for the change</Label>
+            <Select
+              value={formData.changeReason}
+              onValueChange={(value) => handleInputChange('changeReason', value)}
+            >
+              <SelectTrigger id="change-reason" aria-required="true">
+                <SelectValue placeholder="Choose a reason" />
+              </SelectTrigger>
+              <SelectContent>
+                {CHANGE_REASONS.map((reason) => (
+                  <SelectItem key={reason} value={reason}>
+                    {reason}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="justification">Clinical justification</Label>
+            <Textarea
+              id="justification"
+              value={formData.amendmentJustification}
+              onChange={(e) => handleInputChange('amendmentJustification', e.target.value)}
+              rows={4}
+              aria-required="true"
+              aria-describedby="justification-help"
+            />
+            <p id="justification-help" className="text-xs text-muted-foreground">
+              Required for audit trail. Example: "Patient has Stage 2 CKD (eGFR 45); reduced dosage
+              per renal function guidelines. Standard dose 500mg BID would exceed safe exposure."
+            </p>
+          </div>
+
+          <section className="rounded-lg bg-muted p-3 text-sm">
+            <h3 className="font-semibold">What will be recorded</h3>
+            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+              <dt className="text-muted-foreground">Original</dt>
+              <dd className="break-words">{formData.originalDosage || 'Not recorded'}</dd>
+              <dt className="text-muted-foreground">Corrected</dt>
+              <dd className="break-words">{formData.correctedDosage || 'Not entered yet'}</dd>
+              <dt className="text-muted-foreground">Reason</dt>
+              <dd className="break-words">{formData.changeReason || 'Not chosen yet'}</dd>
+            </dl>
+            <p className="mt-2">Pharmacist notified for review</p>
+          </section>
         </div>
 
-        <DialogFooter className="flex gap-2 pt-4">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={amendmentMutation.isPending}>
             Cancel
           </Button>
           <Button
             onClick={() => amendmentMutation.mutate()}
+            loading={amendmentMutation.isPending}
             disabled={
-              amendmentMutation.isPending ||
               !formData.correctedDosage ||
               !formData.changeReason ||
               !formData.amendmentJustification
             }
-            className="gap-2"
           >
-            {amendmentMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-            Submit Amendment
+            Submit amendment
           </Button>
         </DialogFooter>
       </DialogContent>

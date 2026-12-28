@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Plus, RotateCcw, ShieldAlert } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useDischargeWorkflow, DischargeWorkflow } from '@/hooks/useDischargeWorkflow';
 import { DischargeQueueSection } from './DischargeQueueSection';
 import { InitiateDischargeModal } from './InitiateDischargeModal';
 import { DischargeResubmissionModal } from './DischargeResubmissionModal';
 import { toast } from 'sonner';
 
-export function DoctorDischargeQueue() {
+export function DoctorDischargeQueue({
+  onViewHistory,
+}: {
+  onViewHistory?: (workflowId: string) => void;
+}) {
   const [initiateModalOpen, setInitiateModalOpen] = useState(false);
   const [resubmissionModalOpen, setResubmissionModalOpen] = useState(false);
   const [selectedWorkflow, setSelectedWorkflow] = useState<DischargeWorkflow | null>(null);
@@ -48,7 +51,11 @@ export function DoctorDischargeQueue() {
           reason: 'Against Medical Advice discharge requested by patient with verified capacity.',
           metadata: data.metadata,
         });
-        toast.success('Against Medical Advice (AMA) discharge executed successfully.');
+        toast.success('Against Medical Advice (AMA) discharge recorded');
+      } else {
+        toast.error(
+          'The discharge order was started, but it was not recorded as Against Medical Advice (AMA).'
+        );
       }
     } else {
       await initiateDischarge({
@@ -56,7 +63,7 @@ export function DoctorDischargeQueue() {
         consultationId: data.consultationId,
         metadata: data.metadata,
       });
-      toast.success('Discharge workflow initiated and forwarded to Pharmacy.');
+      toast.success('Discharge started. Pharmacy and billing have been told.');
     }
     setInitiateModalOpen(false);
   };
@@ -69,7 +76,7 @@ export function DoctorDischargeQueue() {
     });
     setResubmissionModalOpen(false);
     setSelectedWorkflow(null);
-    toast.success('Workflow remediated and resubmitted to Pharmacy.');
+    toast.success('Discharge resubmitted to pharmacy');
   };
 
   const handleCancelWorkflow = async (workflowId: string, reason: string) => {
@@ -78,42 +85,30 @@ export function DoctorDischargeQueue() {
     await cancelWorkflow(payload);
     setResubmissionModalOpen(false);
     setSelectedWorkflow(null);
-    toast.info('Discharge workflow cancelled.');
+    toast.info('Discharge cancelled');
   };
 
   return (
-    <div className="space-y-6">
-      <Card className="border-primary/20 bg-primary/5">
-        <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <CardTitle className="text-xl">Inpatient Clinical Discharge Initiation</CardTitle>
-              <CardDescription>
-                Select an admitted patient, prepare the clinical summary, and launch the sequential
-                multi-disciplinary clearance chain.
-              </CardDescription>
-            </div>
-            <Button onClick={() => setInitiateModalOpen(true)} className="h-9 font-semibold">
-              <Plus className="h-4 w-4" />
-              New Discharge Order
-            </Button>
-          </div>
-        </CardHeader>
-      </Card>
-
+    <>
       <DischargeQueueSection
-        title="Returned to Doctor (Remediation Required)"
-        description="Discharge workflows returned by pharmacy, billing, or nursing requiring clinical adjustment."
+        step="doctor"
+        title="Returned to the doctor"
+        description="Pharmacy, billing or nursing sent these back for a clinical change."
         workflows={myQueue}
         isLoading={isLoadingQueue}
-        approveLabel="Remediate & Resubmit"
-        emptyLabel="No discharge workflows are currently waiting on doctor action."
-        onOpenModal={handleOpenRemediate}
-        modalButtonLabel="Review & Remediate"
+        emptyLabel="No discharge workflows are waiting on the doctor."
+        actionLabel="Review and resubmit"
+        onOpen={handleOpenRemediate}
+        onViewHistory={onViewHistory}
         isMutating={isMutating}
+        action={
+          <Button onClick={() => setInitiateModalOpen(true)}>
+            <Plus aria-hidden="true" />
+            New discharge order
+          </Button>
+        }
       />
 
-      {/* Initiation Modal */}
       <InitiateDischargeModal
         open={initiateModalOpen}
         onOpenChange={setInitiateModalOpen}
@@ -121,7 +116,6 @@ export function DoctorDischargeQueue() {
         isLoading={isMutating}
       />
 
-      {/* Resubmission Modal */}
       <DischargeResubmissionModal
         open={resubmissionModalOpen}
         onOpenChange={setResubmissionModalOpen}
@@ -130,6 +124,6 @@ export function DoctorDischargeQueue() {
         onCancel={handleCancelWorkflow}
         isLoading={isMutating}
       />
-    </div>
+    </>
   );
 }

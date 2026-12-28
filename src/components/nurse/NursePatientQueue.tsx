@@ -1,26 +1,20 @@
 // @ts-nocheck
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import {
-  Users,
-  Clock,
-  Search,
-  Loader2,
-  CheckCircle,
-  AlertCircle,
-  Activity,
-  Heart,
-} from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { CircleCheck, OctagonAlert, Search, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { PatientPrepModal } from './PatientPrepModal';
-import { format, differenceInMinutes } from 'date-fns';
+import { format, differenceInMinutes, differenceInYears } from 'date-fns';
 import { DataError } from '@/components/common/DataStatus';
+
+/** Rows shown before "Show all", so the sections below stay reachable on a phone. */
+const PREVIEW_ROWS = 10;
 
 export function NursePatientQueue({
   onRecordVitals,
@@ -28,6 +22,7 @@ export function NursePatientQueue({
   const { hospital } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<any>(null);
+  const [showAll, setShowAll] = useState(false);
 
   // Fetch patients in queue assigned to nurses
   const {
@@ -59,7 +54,11 @@ export function NursePatientQueue({
   });
 
   // Fetch prep status for patients
-  const { data: prepStatuses = [] } = useQuery<any[]>({
+  const {
+    data: prepStatuses = [],
+    isError: prepStatusError,
+    refetch: refetchPrepStatuses,
+  } = useQuery<any[]>({
     queryKey: ['prep-statuses', hospital?.id],
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -163,182 +162,230 @@ export function NursePatientQueue({
     return prepStatuses.some((status: any) => status.queue_entry_id === queueId);
   };
 
-  const getStatusBadge = (entry: any) => {
-    if (isPrepCompleted(entry.id)) {
-      return <Badge className="bg-success">Ready for Doctor</Badge>;
-    }
-    if (entry.status === 'in_prep') {
-      return <Badge className="bg-info">In Prep</Badge>;
-    }
-    if (entry.status === 'called') {
-      return <Badge className="bg-warning">Called</Badge>;
-    }
-    return <Badge variant="secondary">Waiting</Badge>;
-  };
+  const needsPrep = prioritizedPatients.filter((entry) => !isPrepCompleted(entry.id));
+  const readyForDoctor = prioritizedPatients.filter((entry) => isPrepCompleted(entry.id));
+  const visibleNeedsPrep = showAll ? needsPrep : needsPrep.slice(0, PREVIEW_ROWS);
 
-  const getPriorityBadge = (priority: string) => {
-    if (priority === 'emergency') {
-      return <Badge variant="destructive">Emergency</Badge>;
-    }
-    if (priority === 'urgent') {
-      return <Badge className="bg-warning">Urgent</Badge>;
-    }
-    return null;
+  const patientName = (entry: any) =>
+    `${entry.patient?.first_name || 'Unknown'} ${entry.patient?.last_name || 'Patient'}`;
+
+  const renderEntry = (entry: any, position: number) => {
+    const isReady = isPrepCompleted(entry.id);
+    const needsIsolation = entry.notes?.includes('[ISOLATION REQUIRED]');
+    const facts = [
+      entry.patient?.date_of_birth &&
+        `${differenceInYears(new Date(), new Date(entry.patient.date_of_birth))} yrs`,
+      entry.patient?.gender,
+      entry.triage_acuity && `triage ${entry.triage_acuity}`,
+    ].filter(Boolean);
+
+    return (
+      <li key={entry.id}>
+        <div className="grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="min-w-0 break-words text-base font-semibold">{patientName(entry)}</h3>
+              {(entry.priority === 'emergency' || entry.priority === 'urgent') && (
+                <Badge variant={entry.priority}>
+                  {entry.priority === 'emergency' ? 'Emergency' : 'Urgent'}
+                </Badge>
+              )}
+              {entry.priority === 'high' && <Badge variant="outline">High</Badge>}
+              {needsIsolation && (
+                <Badge variant="emergency">
+                  <OctagonAlert aria-hidden="true" />
+                  Isolation required
+                </Badge>
+              )}
+              {!isReady && entry.status === 'in_prep' && <Badge variant="info">In prep</Badge>}
+              {!isReady && entry.status === 'called' && <Badge variant="secondary">Called</Badge>}
+            </div>
+
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+              <span>Queue #{getDisplayQueueNumber(entry, prioritizedPatients.indexOf(entry))}</span>
+              <span>
+                MRN: <span className="identifier text-foreground">{entry.patient?.mrn}</span>
+              </span>
+              <span className="first-letter:uppercase">{facts.join(', ')}</span>
+            </div>
+
+            {entry.patient?.allergies && entry.patient.allergies.length > 0 && (
+              <p className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+                <OctagonAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  Allergies: {entry.patient.allergies.join(', ')}
+                </span>
+              </p>
+            )}
+
+            {entry.appointment?.reason_for_visit && (
+              <p className="break-words text-sm">Reason: {entry.appointment.reason_for_visit}</p>
+            )}
+
+            {entry.notes && (
+              <p
+                className={
+                  needsIsolation
+                    ? 'break-words rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-sm font-medium text-warning'
+                    : 'break-words text-sm'
+                }
+              >
+                Note: {entry.notes}
+              </p>
+            )}
+
+            <p className="text-sm text-muted-foreground">
+              Waiting{' '}
+              <span className="font-medium tabular-nums text-foreground">
+                {getSafeWaitMinutes(entry)} min
+              </span>
+              {entry.check_in_time && (
+                <>, checked in {format(new Date(entry.check_in_time), 'HH:mm')}</>
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-start gap-2 sm:flex-col sm:items-stretch">
+            {!isReady && (
+              <Button
+                variant={position === 0 ? 'default' : 'outline'}
+                className="flex-1 sm:flex-none"
+                aria-label={`Start prep for ${patientName(entry)}`}
+                onClick={() => setSelectedPatient(entry)}
+              >
+                Start prep
+              </Button>
+            )}
+            {onRecordVitals && (
+              <Button
+                variant="ghost"
+                className="flex-1 sm:flex-none"
+                aria-label={`Record vitals for ${patientName(entry)}`}
+                onClick={() => onRecordVitals(entry.patient)}
+              >
+                Record vitals
+              </Button>
+            )}
+          </div>
+        </div>
+      </li>
+    );
   };
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Patient Queue
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {/* Search */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by name or MRN..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
+    <section aria-labelledby="patient-queue-title">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <h2 id="patient-queue-title" className="text-base font-semibold">
+            Patient queue
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Sorted by priority, isolation, wait and age
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label="Search the queue by name or MRN"
+            placeholder="Name or MRN"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+      </div>
+
+      {prepStatusError && !queueError && (
+        <DataError
+          resource="the prep status, so ready patients may still be listed as needing prep"
+          onRetry={() => void refetchPrepStatuses()}
+          className="mb-3"
+        />
+      )}
+
+      {queueError ? (
+        <DataError resource="the patient queue" onRetry={() => void refetch()} />
+      ) : isLoading ? (
+        <div role="status" aria-label="Loading the patient queue" className="surface divide-y">
+          {/* Same height as a real row, so nothing below moves when the queue arrives. */}
+          {[0, 1, 2, 3, 4, 5].map((row) => (
+            <div
+              key={row}
+              className="grid gap-x-6 gap-y-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_7rem]"
+            >
+              <div className="min-w-0 space-y-2.5">
+                <Skeleton className="h-6 w-48 max-w-full" />
+                <Skeleton className="h-4 w-64 max-w-full" />
+                <Skeleton className="h-4 w-full max-w-md" />
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-4 w-40 max-w-full" />
+              </div>
+              <Skeleton className="h-9 touch:h-11" />
+            </div>
+          ))}
+        </div>
+      ) : prioritizedPatients.length === 0 ? (
+        <div className="surface">
+          {searchTerm ? (
+            <EmptyState
+              icon={Search}
+              title={`No patient in the queue matches "${searchTerm}"`}
+              action={
+                <Button variant="outline" onClick={() => setSearchTerm('')}>
+                  Clear search
+                </Button>
+              }
             />
-          </div>
+          ) : (
+            <EmptyState
+              icon={Users}
+              title="No patients in queue"
+              description="Patients appear here after check-in."
+            />
+          )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {needsPrep.length > 0 ? (
+            <div className="surface">
+              <ul className="divide-y">{visibleNeedsPrep.map(renderEntry)}</ul>
+              {needsPrep.length > visibleNeedsPrep.length && (
+                <div className="border-t p-2">
+                  <Button variant="ghost" className="w-full" onClick={() => setShowAll(true)}>
+                    Show all {needsPrep.length} patients
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="surface">
+              <EmptyState
+                icon={CircleCheck}
+                size="sm"
+                title="Everyone in the queue is prepared"
+                description="New check-ins appear here."
+              />
+            </div>
+          )}
 
-          {/* Queue List */}
-          <ScrollArea className="h-[600px]">
-            {queueError ? (
-              <DataError resource="the patient queue" onRetry={() => void refetch()} />
-            ) : isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : prioritizedPatients && prioritizedPatients.length > 0 ? (
-              <div className="space-y-3">
-                {prioritizedPatients.map((entry, index) => (
-                  <div
-                    key={entry.id}
-                    className={`p-4 rounded-lg border transition-colors ${
-                      isPrepCompleted(entry.id)
-                        ? 'bg-success/5 border-success/20'
-                        : 'bg-card hover:bg-accent/50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-2 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-lg">
-                            #{getDisplayQueueNumber(entry, index)}
-                          </span>
-                          <span className="font-medium">
-                            {entry.patient?.first_name || 'Unknown'}{' '}
-                            {entry.patient?.last_name || 'Patient'}
-                          </span>
-                          {getStatusBadge(entry)}
-                          {getPriorityBadge(entry.priority)}
-                          {entry.notes?.includes('[ISOLATION REQUIRED]') && (
-                            <Badge
-                              variant="destructive"
-                              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground animate-pulse flex items-center gap-1 font-semibold"
-                            >
-                              <AlertCircle className="h-3 w-3" />
-                              ISOLATION REQUIRED
-                            </Badge>
-                          )}
-                          <Badge
-                            variant="outline"
-                            className="text-xs bg-primary-subtle text-primary border-primary-border"
-                          >
-                            <Activity className="h-3 w-3" />
-                            AI Prioritized
-                          </Badge>
-                        </div>
+          {readyForDoctor.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">
+                Ready for doctor{' '}
+                <span className="font-normal text-muted-foreground">{readyForDoctor.length}</span>
+              </h3>
+              <ul className="surface divide-y">
+                {readyForDoctor.map((entry) => renderEntry(entry, -1))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <span>MRN: {entry.patient?.mrn}</span>
-                          <span>
-                            {entry.patient?.date_of_birth
-                              ? new Date().getFullYear() -
-                                new Date(entry.patient.date_of_birth).getFullYear()
-                              : 'N/A'}{' '}
-                            yrs
-                          </span>
-                          <span className="capitalize">{entry.patient?.gender}</span>
-                        </div>
-
-                        {entry.notes && (
-                          <div className="p-2 rounded bg-warning-subtle border border-warning-border text-xs font-medium text-warning ">
-                            {entry.notes}
-                          </div>
-                        )}
-
-                        {entry.appointment?.reason_for_visit && (
-                          <p className="text-sm text-muted-foreground">
-                            Reason: {entry.appointment.reason_for_visit}
-                          </p>
-                        )}
-
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3" />
-                          Waiting {getSafeWaitMinutes(entry)} min
-                          {entry.check_in_time && (
-                            <> • Checked in at {format(new Date(entry.check_in_time), 'h:mm a')}</>
-                          )}
-                        </div>
-
-                        {entry.patient?.allergies && entry.patient.allergies.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 text-destructive" />
-                            <span className="text-sm text-destructive">
-                              Allergies: {entry.patient.allergies.join(', ')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="ml-4 flex flex-col gap-2">
-                        {onRecordVitals && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onRecordVitals(entry.patient)}
-                          >
-                            <Heart className="h-4 w-4" />
-                            Record Vitals
-                          </Button>
-                        )}
-                        {isPrepCompleted(entry.id) ? (
-                          <Button disabled className="bg-success">
-                            <CheckCircle className="h-4 w-4" />
-                            Completed
-                          </Button>
-                        ) : (
-                          <Button onClick={() => setSelectedPatient(entry)} className="bg-primary">
-                            <Activity className="h-4 w-4" />
-                            Start Prep
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <Users className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-muted-foreground">No patients in queue</p>
-                <p className="text-sm text-muted-foreground">
-                  Patients will appear here after check-in
-                </p>
-              </div>
-            )}
-          </ScrollArea>
-        </CardContent>
-      </Card>
-
-      {/* Patient Prep Modal */}
       {selectedPatient && (
         <PatientPrepModal
           patient={selectedPatient.patient}
@@ -351,6 +398,6 @@ export function NursePatientQueue({
           }}
         />
       )}
-    </div>
+    </section>
   );
 }

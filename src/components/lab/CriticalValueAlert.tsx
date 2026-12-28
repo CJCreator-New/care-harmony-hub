@@ -21,14 +21,11 @@ export function CriticalValueAlert() {
         },
         (payload) => {
           const alert = payload.new as any;
-          
-          toast.error(
-            `🚨 CRITICAL VALUE: ${alert.test_name} = ${alert.critical_value}`,
-            {
-              description: 'Patient requires immediate attention',
-              duration: 10000,
-            }
-          );
+
+          toast.error(`Critical value: ${alert.test_name} = ${alert.critical_value}`, {
+            description: 'Patient requires immediate attention',
+            duration: 10000,
+          });
         }
       )
       .subscribe();

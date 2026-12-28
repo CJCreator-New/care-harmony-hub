@@ -27,6 +27,17 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+/**
+ * Records what had focus when the dialog opens. It reads during the first render because a child
+ * with `autoFocus` takes focus as soon as it mounts, before Radix calls `onOpenAutoFocus`.
+ */
+function RememberFocus({ target }: { target: React.MutableRefObject<HTMLElement | null> }) {
+  React.useState(() => {
+    target.current = document.activeElement as HTMLElement | null;
+  });
+  return null;
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
@@ -58,7 +69,6 @@ const DialogContent = React.forwardRef<
         <DialogPrimitive.Content
           ref={ref}
           onOpenAutoFocus={(event) => {
-            lastFocusedElementRef.current = document.activeElement as HTMLElement;
             onOpenAutoFocus?.(event);
             if (event.defaultPrevented) return;
 
@@ -99,6 +109,7 @@ const DialogContent = React.forwardRef<
           )}
           {...props}
         >
+          <RememberFocus target={lastFocusedElementRef} />
           {children}
           <DialogPrimitive.Close
             aria-label="Close dialog"

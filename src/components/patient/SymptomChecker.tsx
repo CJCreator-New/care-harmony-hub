@@ -204,7 +204,7 @@ export function SymptomChecker() {
     // Check for emergency symptoms
     if (checkForEmergency(selectedSymptoms)) {
       alert(
-        'EMERGENCY: Your symptoms suggest a medical emergency. Please call 911 or go to the nearest emergency room immediately!'
+        'EMERGENCY: Your symptoms suggest a medical emergency. Call 112 (or 108 for an ambulance) or go to the nearest emergency room immediately!'
       );
       return;
     }

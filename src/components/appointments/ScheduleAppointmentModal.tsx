@@ -3,32 +3,22 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
-import { CalendarIcon, Search, Loader2 } from 'lucide-react';
-
-/** Converts "HH:MM" to 12-hour format: "8:00 AM" */
-function formatTime12h(time: string): string {
-  const [h, m] = time.split(':').map(Number);
-  const period = h < 12 ? 'AM' : 'PM';
-  const hour = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return `${hour}:${String(m).padStart(2, '0')} ${period}`;
-}
+import { CalendarIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Form,
-  FormField as RHFFormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
+import { Form, FormField as RHFFormField, FormItem, FormMessage } from '@/components/ui/form';
+import { DataError } from '@/components/common/DataStatus';
 import { FormField } from '@/components/common/FormField';
+import { SearchField } from '@/components/patients/SearchField';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -41,17 +31,8 @@ import {
 } from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { cn } from '@/lib/utils';
 import { useSearchPatients, usePatients } from '@/lib/hooks/patients';
-import { useCreateAppointment, useAppointments } from '@/lib/hooks/appointments';
+import { useCreateAppointment } from '@/lib/hooks/appointments';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
@@ -88,9 +69,17 @@ const APPOINTMENT_TYPES = [
   'Other',
 ];
 
-const TIME_SLOTS = Array.from({ length: 24 }, (_, hour) =>
-  ['00', '30'].map((min) => `${String(hour).padStart(2, '0')}:${min}`)
-).flat();
+/** Half-hour slots from 07:00 up to, not including, 20:00. */
+const TIME_GROUPS = [
+  { label: 'Morning', from: 7, to: 12 },
+  { label: 'Afternoon', from: 12, to: 17 },
+  { label: 'Evening', from: 17, to: 20 },
+].map(({ label, from, to }) => ({
+  label,
+  slots: Array.from({ length: to - from }, (_, index) =>
+    String(from + index).padStart(2, '0')
+  ).flatMap((hour) => [`${hour}:00`, `${hour}:30`]),
+}));
 
 export function ScheduleAppointmentModal({
   open,
@@ -107,9 +96,19 @@ export function ScheduleAppointmentModal({
   } | null>(null);
 
   // Load all active patients for initial display
-  const { data: allPatientsData, isLoading: allPatientsLoading } = usePatients({ limit: 100 });
+  const {
+    data: allPatientsData,
+    isLoading: allPatientsLoading,
+    isError: allPatientsFailed,
+    refetch: retryAllPatients,
+  } = usePatients({ limit: 100 });
   // Search patients when user types
-  const { data: searchResults, isLoading: searchLoading } = useSearchPatients(patientSearch);
+  const {
+    data: searchResults,
+    isLoading: searchLoading,
+    isError: searchFailed,
+    refetch: retrySearch,
+  } = useSearchPatients(patientSearch);
 
   // Use search results when searching (≥2 chars), otherwise show all patients
   const filteredPatients =
@@ -118,10 +117,16 @@ export function ScheduleAppointmentModal({
   const patientsLoading =
     !hospital?.id || (patientSearch.length >= 2 ? searchLoading : allPatientsLoading);
 
+  const patientsFailed = patientSearch.length >= 2 ? searchFailed : allPatientsFailed;
+
   const createAppointment = useCreateAppointment();
 
   // Fetch doctors
-  const { data: doctors } = useQuery({
+  const {
+    data: doctors,
+    isError: doctorsFailed,
+    refetch: retryDoctors,
+  } = useQuery({
     queryKey: ['doctors', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
@@ -198,202 +203,123 @@ export function ScheduleAppointmentModal({
     }
   };
 
+  const renderPatientPicker = () => {
+    if (selectedPatient)
+      return (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
+          <div className="min-w-0">
+            <p className="break-words font-medium">{selectedPatient.name}</p>
+            <p className="identifier text-muted-foreground">{selectedPatient.mrn}</p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelectedPatient(null);
+              form.setValue('patient_id', '');
+            }}
+          >
+            Change patient
+          </Button>
+        </div>
+      );
+    return (
+      <div className="space-y-2">
+        <SearchField
+          label="Patient"
+          placeholder="Search patient by name or MRN"
+          aria-required
+          aria-invalid={!!form.formState.errors.patient_id}
+          value={patientSearch}
+          onChange={setPatientSearch}
+        />
+        {patientsFailed ? (
+          <DataError
+            resource="patients"
+            onRetry={() => void (patientSearch.length >= 2 ? retrySearch() : retryAllPatients())}
+          />
+        ) : patientsLoading ? (
+          <div role="status" aria-label="Loading patients" className="space-y-2">
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+          </div>
+        ) : filteredPatients.length === 0 ? (
+          <p role="status" className="py-2 text-sm text-muted-foreground">
+            {patientSearch
+              ? `No patient matches "${patientSearch}".`
+              : 'No patients on record yet.'}
+          </p>
+        ) : (
+          <div className="max-h-48 overflow-y-auto rounded-xl border">
+            <table className="w-full text-sm">
+              <thead className="sr-only">
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">MRN</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filteredPatients.slice(0, 10).map((patient) => (
+                  <tr
+                    key={patient.id}
+                    className="cursor-pointer transition-colors duration-press hover:bg-accent"
+                    onClick={() => handlePatientSelect(patient)}
+                  >
+                    <td className="px-3 py-2">
+                      <button type="button" className="break-words text-left font-medium">
+                        {patient.first_name} {patient.last_name}
+                      </button>
+                    </td>
+                    <td className="identifier px-3 py-2 text-right text-muted-foreground">
+                      {patient.mrn}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Schedule New Appointment</DialogTitle>
-          <DialogDescription>Create a new appointment for a patient</DialogDescription>
+          <DialogTitle>Schedule an appointment</DialogTitle>
+          <DialogDescription>Who it is for, what it is, then when.</DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* Patient Selection */}
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             <RHFFormField
               control={form.control}
               name="patient_id"
               render={() => (
                 <FormItem>
-                  <FormLabel>Patient *</FormLabel>
-                  {selectedPatient ? (
-                    <div className="flex items-center justify-between p-3 bg-muted rounded-md">
-                      <div>
-                        <p className="font-medium">{selectedPatient.name}</p>
-                        <p className="text-sm text-muted-foreground">MRN: {selectedPatient.mrn}</p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedPatient(null);
-                          form.setValue('patient_id', '');
-                        }}
-                      >
-                        Change
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          placeholder="Search patient by name or MRN..."
-                          className="pl-9"
-                          value={patientSearch}
-                          onChange={(e) => setPatientSearch(e.target.value)}
-                        />
-                      </div>
-                      <div className="border rounded-md max-h-48 overflow-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Name</TableHead>
-                              <TableHead>MRN</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {patientsLoading ? (
-                              <TableRow>
-                                <TableCell colSpan={2} className="text-center py-4">
-                                  <Loader2 className="h-4 w-4 animate-spin mx-auto" />
-                                </TableCell>
-                              </TableRow>
-                            ) : filteredPatients?.length === 0 ? (
-                              <TableRow>
-                                <TableCell
-                                  colSpan={2}
-                                  className="text-center py-4 text-muted-foreground"
-                                >
-                                  {patientSearch ? 'No patients found' : 'No patients available'}
-                                </TableCell>
-                              </TableRow>
-                            ) : (
-                              filteredPatients
-                                .slice(0, 10)
-                                .map((patient: (typeof filteredPatients)[number]) => (
-                                  <TableRow
-                                    key={patient.id}
-                                    className="cursor-pointer hover:bg-muted/50"
-                                    onClick={() => handlePatientSelect(patient)}
-                                  >
-                                    <TableCell>
-                                      {patient.first_name} {patient.last_name}
-                                    </TableCell>
-                                    <TableCell>{patient.mrn}</TableCell>
-                                  </TableRow>
-                                ))
-                            )}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
-                  )}
+                  <p className="text-sm font-medium" aria-hidden="true">
+                    Patient
+                  </p>
+                  {renderPatientPicker()}
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            {/* Date and Time */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="scheduled_date"
-                label="Date"
-                required
-                className="flex flex-col"
-              >
-                {(field, controlProps) => (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        id={controlProps.id}
-                        aria-describedby={controlProps['aria-describedby']}
-                        aria-invalid={controlProps['aria-invalid']}
-                        variant="outline"
-                        className={cn(
-                          'pl-3 text-left font-normal',
-                          !field.value && 'text-muted-foreground'
-                        )}
-                      >
-                        {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={field.value}
-                        onSelect={field.onChange}
-                        disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
-                        initialFocus
-                        className={cn('p-3 pointer-events-auto')}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                )}
-              </FormField>
-
-              <FormField control={form.control} name="scheduled_time" label="Time" required>
-                {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select time" />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-60">
-                      {(() => {
-                        const slots = TIME_SLOTS.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 7 && h < 20;
-                        });
-                        const morning = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 7 && h < 12;
-                        });
-                        const afternoon = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 12 && h < 17;
-                        });
-                        const evening = slots.filter((t) => {
-                          const h = parseInt(t);
-                          return h >= 17 && h < 20;
-                        });
-                        const groups = [
-                          { label: 'Morning', items: morning },
-                          { label: 'Afternoon', items: afternoon },
-                          { label: 'Evening', items: evening },
-                        ];
-                        return groups
-                          .filter((g) => g.items.length > 0)
-                          .map((group) => (
-                            <SelectGroup key={group.label}>
-                              <SelectLabel>{group.label}</SelectLabel>
-                              {group.items.map((time) => (
-                                <SelectItem key={time} value={time}>
-                                  {formatTime12h(time)}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          ));
-                      })()}
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
-            </div>
-
-            {/* Appointment Type and Doctor */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="appointment_type"
-                label="Appointment Type"
+                label="Appointment type"
                 required
               >
                 {(field, controlProps) => (
                   <Select onValueChange={field.onChange} value={field.value}>
                     <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select type" />
+                      <SelectValue placeholder="Choose a type" />
                     </SelectTrigger>
                     <SelectContent>
                       {APPOINTMENT_TYPES.map((type) => (
@@ -406,27 +332,81 @@ export function ScheduleAppointmentModal({
                 )}
               </FormField>
 
-              <FormField control={form.control} name="doctor_id" label="Doctor">
+              <FormField control={form.control} name="doctor_id" label="Doctor (optional)">
+                {(field, controlProps) => (
+                  <Combobox
+                    {...controlProps}
+                    value={field.value ?? ''}
+                    onValueChange={field.onChange}
+                    placeholder="Choose a doctor"
+                    searchPlaceholder="Type a name"
+                    options={[
+                      { value: '', label: 'No doctor yet' },
+                      ...(doctors ?? []).map((doctor) => ({
+                        value: doctor.id,
+                        label: `Dr. ${doctor.first_name} ${doctor.last_name}`,
+                      })),
+                    ]}
+                  />
+                )}
+              </FormField>
+            </div>
+            {doctorsFailed && (
+              <DataError resource="the list of doctors" onRetry={() => void retryDoctors()} />
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField control={form.control} name="scheduled_date" label="Date" required>
+                {(field, controlProps) => (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id={controlProps.id}
+                        aria-describedby={controlProps['aria-describedby']}
+                        aria-invalid={controlProps['aria-invalid']}
+                        variant="outline"
+                        className="w-full justify-between font-normal"
+                      >
+                        {field.value ? format(field.value, 'd MMM yyyy') : 'Choose a date'}
+                        <CalendarIcon className="text-muted-foreground" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={field.onChange}
+                        disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </FormField>
+
+              <FormField control={form.control} name="scheduled_time" label="Time" required>
                 {(field, controlProps) => (
                   <Select onValueChange={field.onChange} value={field.value}>
                     <SelectTrigger {...controlProps}>
-                      <SelectValue placeholder="Select doctor (optional)" />
+                      <SelectValue placeholder="Choose a time" />
                     </SelectTrigger>
-                    <SelectContent>
-                      {doctors?.map((doctor) => (
-                        <SelectItem key={doctor.id} value={doctor.id}>
-                          Dr. {doctor.first_name} {doctor.last_name}
-                        </SelectItem>
+                    <SelectContent className="max-h-60">
+                      {TIME_GROUPS.map(({ label, slots }) => (
+                        <SelectGroup key={label}>
+                          <SelectLabel>{label}</SelectLabel>
+                          {slots.map((time) => (
+                            <SelectItem key={time} value={time}>
+                              {time}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
               </FormField>
-            </div>
 
-            {/* Duration and Priority */}
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="duration_minutes" label="Duration (minutes)">
+              <FormField control={form.control} name="duration_minutes" label="Duration">
                 {(field, controlProps) => (
                   <Select
                     onValueChange={(v) => field.onChange(parseInt(v))}
@@ -436,9 +416,9 @@ export function ScheduleAppointmentModal({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="15">15 minutes</SelectItem>
-                      <SelectItem value="30">30 minutes</SelectItem>
-                      <SelectItem value="45">45 minutes</SelectItem>
+                      <SelectItem value="15">15 min</SelectItem>
+                      <SelectItem value="30">30 min</SelectItem>
+                      <SelectItem value="45">45 min</SelectItem>
                       <SelectItem value="60">1 hour</SelectItem>
                       <SelectItem value="90">1.5 hours</SelectItem>
                       <SelectItem value="120">2 hours</SelectItem>
@@ -446,59 +426,45 @@ export function ScheduleAppointmentModal({
                   </Select>
                 )}
               </FormField>
-
-              <FormField control={form.control} name="priority" label="Priority">
-                {(field, controlProps) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger {...controlProps}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="normal">Normal</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                      <SelectItem value="emergency">Emergency</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              </FormField>
             </div>
 
-            {/* Reason for Visit */}
-            <FormField control={form.control} name="reason_for_visit" label="Reason for Visit">
+            <FormField control={form.control} name="priority" label="Priority">
               {(field, controlProps) => (
-                <Textarea
-                  placeholder="Brief description of the reason for this appointment..."
-                  className="min-h-20"
-                  {...field}
-                  {...controlProps}
-                />
+                <Select onValueChange={field.onChange} value={field.value}>
+                  <SelectTrigger {...controlProps}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="normal">Normal</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                    <SelectItem value="urgent">Urgent</SelectItem>
+                    <SelectItem value="emergency">Emergency</SelectItem>
+                  </SelectContent>
+                </Select>
               )}
             </FormField>
 
-            {/* Notes */}
-            <FormField control={form.control} name="notes" label="Additional Notes">
-              {(field, controlProps) => (
-                <Textarea
-                  placeholder="Any additional notes for this appointment..."
-                  className="min-h-20"
-                  {...field}
-                  {...controlProps}
-                />
-              )}
+            <FormField
+              control={form.control}
+              name="reason_for_visit"
+              label="Reason for visit (optional)"
+            >
+              {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
             </FormField>
 
-            {/* Submit */}
-            <div className="flex justify-end gap-2">
+            <FormField control={form.control} name="notes" label="Additional notes (optional)">
+              {(field, controlProps) => <Textarea rows={2} {...field} {...controlProps} />}
+            </FormField>
+
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createAppointment.isPending}>
-                {createAppointment.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Schedule Appointment
+              <Button type="submit" loading={createAppointment.isPending}>
+                Schedule appointment
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>

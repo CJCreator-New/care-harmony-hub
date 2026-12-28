@@ -1,32 +1,21 @@
-import { useState } from 'react';
-import { usePrescriptionStats } from '@/lib/hooks/pharmacy';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+
 import { DataError, StatValue } from '@/components/common/DataStatus';
-import { cn } from '@/lib/utils';
-import { useInventoryAutomation } from '@/hooks/useInventoryAutomation';
-import { useConsultations } from '@/hooks/useConsultations';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PrescriptionQueue } from './PrescriptionQueue';
+import { useConsultations } from '@/hooks/useConsultations';
+import { useInventoryAutomation } from '@/hooks/useInventoryAutomation';
+import { usePrescriptionStats } from '@/lib/hooks/pharmacy';
+
 import { ClinicalServices } from './ClinicalServices';
+import { InventoryDashboard } from './InventoryDashboard';
+import { PrescriptionQueue } from './PrescriptionQueue';
 import { RefillRequests } from './RefillRequests';
 import { WorkflowTasks } from './WorkflowTasks';
-import {
-  Pill,
-  Settings,
-  ClipboardList,
-  BarChart3,
-  Zap,
-  AlertCircle,
-  Activity,
-  Package,
-  Clock,
-  CheckCircle2,
-  RefreshCcw,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { InventoryDashboard } from './InventoryDashboard';
-import { useSearchParams } from 'react-router-dom';
-import { useEffect } from 'react';
+
+const TABS = ['queue', 'refills', 'tasks', 'clinical', 'inventory'];
 
 export default function PharmacistDashboard() {
   const [searchParams] = useSearchParams();
@@ -65,16 +54,9 @@ export default function PharmacistDashboard() {
 
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (
-      tab === 'refills' ||
-      tab === 'queue' ||
-      tab === 'tasks' ||
-      tab === 'clinical' ||
-      tab === 'inventory' ||
-      tab === 'analytics'
-    ) {
-      setActiveTab(tab);
-    }
+    // The old "analytics" tab repeated the figures that are now under the queue.
+    if (tab === 'analytics') setActiveTab('queue');
+    else if (tab && TABS.includes(tab)) setActiveTab(tab);
   }, [searchParams]);
 
   // Each metric carries its own loading/error flags. A failed or pending query
@@ -86,9 +68,7 @@ export default function PharmacistDashboard() {
       value: stats?.pending ?? 0,
       loading: statsLoading,
       error: statsError,
-      icon: <Clock className="h-4 w-4 text-warning" />,
-      description: 'Waiting for dispensing',
-      okTrend: stats?.pending ? `${stats.pending} awaiting` : 'Up to date',
+      hint: stats?.pending ? 'Waiting for dispensing' : 'Up to date',
     },
     {
       title: 'Dispensed Today',
@@ -96,9 +76,7 @@ export default function PharmacistDashboard() {
       value: stats?.dispensed ?? 0,
       loading: statsLoading,
       error: statsError,
-      icon: <CheckCircle2 className="h-4 w-4 text-success" />,
-      description: 'Completed orders',
-      okTrend: stats?.dispensed ? `${stats.dispensed} total today` : 'None today',
+      hint: stats?.dispensed ? 'Completed orders' : 'None today',
     },
     {
       title: 'Active Consultations',
@@ -106,9 +84,7 @@ export default function PharmacistDashboard() {
       value: activeConsultationCount,
       loading: consultationsLoading,
       error: consultationsError,
-      icon: <Zap className="h-4 w-4 text-info" />,
-      description: 'Requiring pharmacy review',
-      okTrend: activeConsultationCount > 0 ? `${activeConsultationCount} open` : 'None pending',
+      hint: activeConsultationCount > 0 ? 'Requiring pharmacy review' : 'None pending',
     },
     {
       title: 'Inventory Alerts',
@@ -116,144 +92,71 @@ export default function PharmacistDashboard() {
       value: inventoryAlertCount,
       loading: inventoryLoading,
       error: inventoryError,
-      icon: <AlertCircle className="h-4 w-4 text-destructive" />,
-      description: 'Items below threshold',
-      okTrend: inventoryAlertCount > 0 ? `${inventoryAlertCount} unresolved` : 'Stock levels OK',
+      hint: inventoryAlertCount > 0 ? 'Unresolved' : 'Stock levels OK',
     },
-  ].map((m) => ({
-    ...m,
-    trend: m.error ? 'Could not load' : m.loading ? '' : m.okTrend,
-  }));
+  ];
 
   return (
-    <div className="space-y-6 container mx-auto px-4 py-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold">Pharmacist Command Center</h1>
-          <p className="text-muted-foreground">
-            Manage prescriptions, inventory, and clinical pharmacy services.
-          </p>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Pharmacy"
+        description={
+          statsError
+            ? 'Prescription counts unavailable'
+            : stats
+              ? `${stats.pending} waiting, ${stats.dispensed} dispensed today`
+              : 'Counting prescriptions'
+        }
+      />
 
-      {/* Metrics Section */}
-      {anyError && <DataError resource="pharmacy figures" onRetry={retryAll} />}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {metrics.map((metric) => (
-          <Card key={metric.title}>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">{metric.title}</p>
-                  {/* div instead of p: Skeleton renders a <div> which cannot be a descendant of <p> */}
-                  <div className="text-2xl font-bold">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="queue">Prescription queue</TabsTrigger>
+          <TabsTrigger value="refills">Refill requests</TabsTrigger>
+          <TabsTrigger value="tasks">Workflow tasks</TabsTrigger>
+          <TabsTrigger value="clinical">Clinical services</TabsTrigger>
+          <TabsTrigger value="inventory">Inventory & stock</TabsTrigger>
+        </TabsList>
+
+        {/* The figures sit under a list of unknown length, so they wait for its height. */}
+        <TabsContent value="queue" className="space-y-6 [&:has([aria-busy=true])>*+*]:hidden">
+          <PrescriptionQueue />
+          <div className="space-y-3">
+            {anyError && <DataError resource="pharmacy figures" onRetry={retryAll} />}
+            <StatGroup aria-label="Pharmacy figures">
+              {metrics.map((metric) => (
+                <Stat
+                  key={metric.title}
+                  label={metric.title}
+                  value={
                     <StatValue
                       isLoading={metric.loading}
                       isError={metric.error}
                       value={metric.value}
                       resource={metric.resource}
                     />
-                  </div>
-                </div>
-                <div className="p-2 bg-muted rounded-full">{metric.icon}</div>
-              </div>
-              <div className="mt-4 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">{metric.description}</span>
-                <span
-                  className={cn('font-medium', metric.error ? 'text-destructive' : 'text-success')}
-                >
-                  {metric.trend}
-                </span>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <div className="overflow-x-auto">
-          <TabsList className="grid min-w-[980px] w-full grid-cols-6">
-            <TabsTrigger value="queue" className="flex gap-2">
-              <ClipboardList className="h-4 w-4" />
-              Prescription Queue
-              {(stats?.pending || 0) > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="ml-2 h-5 w-5 p-0 flex items-center justify-center rounded-full text-xs"
-                >
-                  {stats?.pending}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="tasks" className="flex gap-2">
-              <Zap className="h-4 w-4" />
-              Workflow Tasks
-            </TabsTrigger>
-            <TabsTrigger value="refills" className="flex gap-2">
-              <RefreshCcw className="h-4 w-4" />
-              Refill Requests
-            </TabsTrigger>
-            <TabsTrigger value="clinical" className="flex gap-2">
-              <Activity className="h-4 w-4" />
-              Clinical Services
-            </TabsTrigger>
-            <TabsTrigger value="inventory" className="flex gap-2">
-              <Package className="h-4 w-4" />
-              Inventory & Stock
-            </TabsTrigger>
-            <TabsTrigger value="analytics" className="flex gap-2">
-              <BarChart3 className="h-4 w-4" />
-              Pharmacy Insights
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="queue" className="space-y-4">
-          <PrescriptionQueue />
+                  }
+                  hint={metric.error ? 'Could not load' : metric.loading ? undefined : metric.hint}
+                />
+              ))}
+            </StatGroup>
+          </div>
         </TabsContent>
 
-        <TabsContent value="tasks" className="space-y-4">
-          <WorkflowTasks />
-        </TabsContent>
-
-        <TabsContent value="refills" className="space-y-4">
+        <TabsContent value="refills">
           <RefillRequests />
         </TabsContent>
 
-        <TabsContent value="clinical" className="space-y-4">
+        <TabsContent value="tasks">
+          <WorkflowTasks />
+        </TabsContent>
+
+        <TabsContent value="clinical">
           <ClinicalServices />
         </TabsContent>
 
-        <TabsContent value="inventory" className="space-y-4">
+        <TabsContent value="inventory">
           <InventoryDashboard />
-        </TabsContent>
-
-        <TabsContent value="analytics" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pharmacy Analytics</CardTitle>
-              <CardDescription>
-                Performance metrics and medication utilization trends
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {metrics.map((metric) => (
-                  <div key={metric.title} className="p-4 rounded-lg border bg-muted/20">
-                    <p className="text-sm text-muted-foreground">{metric.title}</p>
-                    <div className="text-2xl font-bold">
-                      <StatValue
-                        isLoading={metric.loading}
-                        isError={metric.error}
-                        value={metric.value}
-                        resource={metric.resource}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
       </Tabs>
     </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -19,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CheckCircle2, AlertTriangle, Clock, HeartPulse, Sparkles, Loader2 } from 'lucide-react';
+import { DoseSummary } from './DoseSummary';
 import { toast } from 'sonner';
 
 export interface PRNEffectivenessModalProps {
@@ -62,7 +61,7 @@ export function PRNEffectivenessModal({
 
   const handleSubmit = async () => {
     if (!postDoseScore.trim()) {
-      toast.error('Please record the post-administration symptom/pain score.');
+      toast.error('Record the post-administration symptom/pain score.');
       return;
     }
 
@@ -76,94 +75,73 @@ export function PRNEffectivenessModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary">
-            <HeartPulse className="h-5 w-5 text-info" />
-            <span>Document PRN Medication Effectiveness</span>
-          </DialogTitle>
-          <DialogDescription>
-            Record post-administration symptom reassessment to close the clinical outcome loop.
-          </DialogDescription>
+          <DialogTitle>Reassess PRN dose</DialogTitle>
+          <DialogDescription>Record how the patient responded to the dose.</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Dose Info */}
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1 text-xs">
-            <div className="flex justify-between items-center">
-              <strong className="text-foreground text-sm">
-                {administrationRecord.medication_name}
-              </strong>
-              <Badge variant="secondary">{administrationRecord.dosage}</Badge>
-            </div>
-            <div className="text-muted-foreground">
-              Patient:{' '}
-              <strong>
-                {patient.first_name} {patient.last_name}
-              </strong>
-            </div>
-            {administrationRecord.notes && (
-              <div className="text-xs text-muted-foreground pt-1 border-t">
-                Baseline Note: {administrationRecord.notes}
-              </div>
-            )}
-          </div>
+        <DoseSummary
+          patient={patient}
+          medicationName={administrationRecord.medication_name}
+          dosage={administrationRecord.dosage}
+        >
+          {administrationRecord.notes && (
+            <p className="break-words text-sm">Baseline note: {administrationRecord.notes}</p>
+          )}
+        </DoseSummary>
 
-          {/* Post-Dose Score Input */}
-          <div className="space-y-1.5">
-            <Label htmlFor="post-score" className="text-xs font-semibold">
-              Post-Dose Symptom Score (Current Reassessment) *
-            </Label>
-            <Input
-              id="post-score"
-              value={postDoseScore}
-              onChange={(e) => setPostDoseScore(e.target.value)}
-              placeholder="e.g. Pain 2/10 (Mild), Nausea Resolved, Temp 37.1C"
-              className="h-8 text-xs font-medium"
-            />
-          </div>
-
-          {/* Response Selector */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Clinical Therapeutic Outcome *</Label>
-            <Select value={outcomeResponse} onValueChange={(val: any) => setOutcomeResponse(val)}>
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="effective">
-                  Effective — Significant Relief (&gt; 50% improvement)
-                </SelectItem>
-                <SelectItem value="partially_effective">
-                  Partially Effective — Mild Relief (Acceptable)
-                </SelectItem>
-                <SelectItem value="ineffective">
-                  Ineffective — Refractory (No Change in Symptoms)
-                </SelectItem>
-                <SelectItem value="adverse_reaction">
-                  Adverse Reaction / Excessive Sedation
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Outcome Notes */}
-          <div className="space-y-1">
-            <Label htmlFor="outcome-notes" className="text-xs">
-              Reassessment Remarks
-            </Label>
-            <Textarea
-              id="outcome-notes"
-              value={outcomeNotes}
-              onChange={(e) => setOutcomeNotes(e.target.value)}
-              placeholder="e.g. Patient states pain is well tolerated now, resting comfortably in bed."
-              rows={2}
-              className="text-xs"
-            />
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="post-score">Symptom score now *</Label>
+          <Input
+            id="post-score"
+            value={postDoseScore}
+            onChange={(e) => setPostDoseScore(e.target.value)}
+            aria-required="true"
+            aria-describedby="post-score-hint"
+          />
+          <p id="post-score-hint" className="text-sm text-muted-foreground">
+            For example: pain 2/10 (mild), nausea resolved, temp 37.1 °C.
+          </p>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <div className="space-y-2">
+          <Label htmlFor="prn-outcome">Response *</Label>
+          <Select value={outcomeResponse} onValueChange={(val: any) => setOutcomeResponse(val)}>
+            <SelectTrigger
+              id="prn-outcome"
+              className="h-auto min-h-9 text-left touch:min-h-11 [&>span]:line-clamp-none [&>span]:whitespace-normal"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="effective">
+                Effective — Significant Relief (&gt; 50% improvement)
+              </SelectItem>
+              <SelectItem value="partially_effective">
+                Partially Effective — Mild Relief (Acceptable)
+              </SelectItem>
+              <SelectItem value="ineffective">
+                Ineffective — Refractory (No Change in Symptoms)
+              </SelectItem>
+              <SelectItem value="adverse_reaction">
+                Adverse Reaction / Excessive Sedation
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="outcome-notes">Remarks</Label>
+          <Textarea
+            id="outcome-notes"
+            value={outcomeNotes}
+            onChange={(e) => setOutcomeNotes(e.target.value)}
+            rows={2}
+          />
+        </div>
+
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -174,21 +152,11 @@ export function PRNEffectivenessModal({
           </Button>
           <Button
             type="button"
-            className="bg-info hover:bg-info/90 text-info-foreground"
             onClick={handleSubmit}
-            disabled={isLoading || !postDoseScore.trim()}
+            loading={isLoading}
+            disabled={!postDoseScore.trim()}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Save Outcome Reassessment
-              </>
-            )}
+            Save reassessment
           </Button>
         </DialogFooter>
       </DialogContent>

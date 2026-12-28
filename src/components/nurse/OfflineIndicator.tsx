@@ -1,7 +1,6 @@
-import { AlertCircle, Wifi, WifiOff } from 'lucide-react';
+import { RefreshCw, WifiOff } from 'lucide-react';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 
 export function OfflineIndicator() {
   const { isOnline, pendingActionCount } = useOfflineSync();
@@ -10,41 +9,25 @@ export function OfflineIndicator() {
     return null; // Online and no pending actions — hide banner
   }
 
+  const actions = `${pendingActionCount} offline ${pendingActionCount === 1 ? 'action' : 'actions'}`;
+
   if (!isOnline) {
     return (
-      <Alert
-        variant="destructive"
-        className="mb-4 border-destructive bg-destructive-subtle"
-        role="alert"
-        aria-label={`Offline mode active. ${pendingActionCount} pending actions.`}
-      >
-        <WifiOff className="h-4 w-4 flex-shrink-0" />
-        <AlertDescription className="flex items-center justify-between">
-          <span>
-            <strong>Offline Mode</strong>: Changes will sync when you reconnect
-          </span>
-          {pendingActionCount > 0 && (
-            <Badge variant="secondary">{pendingActionCount} pending</Badge>
-          )}
+      <Alert variant="destructive">
+        <WifiOff />
+        <AlertDescription>
+          <strong>You are offline.</strong> Changes sync when you reconnect.
+          {pendingActionCount > 0 && ` ${actions} waiting.`}
         </AlertDescription>
       </Alert>
     );
   }
 
-  // Online but with pending actions
   return (
-    <Alert
-      variant="default"
-      className="mb-4 border-warning bg-warning-subtle"
-      role="alert"
-      aria-label={`${pendingActionCount} offline actions syncing.`}
-    >
-      <AlertCircle className="h-4 w-4 flex-shrink-0" />
-      <AlertDescription className="flex items-center justify-between">
-        <span>
-          <strong>Syncing</strong>: {pendingActionCount} offline actions being uploaded
-        </span>
-        <Wifi className="h-4 w-4 animate-pulse" />
+    <Alert variant="warning" role="status">
+      <RefreshCw />
+      <AlertDescription>
+        <strong>Syncing.</strong> {actions} being uploaded.
       </AlertDescription>
     </Alert>
   );

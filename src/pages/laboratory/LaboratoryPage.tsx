@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -16,35 +16,27 @@ import {
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { DataError, DATA_UNAVAILABLE } from '@/components/common/DataStatus';
 import {
-  TestTube2,
-  Search,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Play,
-  Upload,
-  Eye,
-  Loader2,
-  Plus,
-  AlertTriangle,
-  XCircle,
-  PhoneCall,
-  ShieldCheck,
-  QrCode,
-} from 'lucide-react';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { PageHeader } from '@/components/ui/page-header';
+import { SkeletonTable } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { TestTube2, Search, Plus, AlertTriangle, PhoneCall, ShieldCheck } from 'lucide-react';
 import {
-  useLabOrders,
   useLabOrderStats,
   useUpdateLabOrder,
   useCreateLabOrder,
@@ -56,7 +48,7 @@ import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { resolveAuthUserIdByProfileId } from '@/services/identityResolver';
-import { format } from 'date-fns';
+import { format, formatDistanceToNowStrict } from 'date-fns';
 import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { LAB_ORDER_COLUMNS } from '@/lib/queryColumns';
@@ -68,6 +60,7 @@ import { StructuredResultEntryModal } from '@/components/lab/StructuredResultEnt
 import { SpecimenRejectionModal } from '@/components/lab/SpecimenRejectionModal';
 import { CriticalLabAlertBanner } from '@/components/lab/CriticalLabAlertBanner';
 import { CriticalAlertAcknowledgmentModal } from '@/components/lab/CriticalAlertAcknowledgmentModal';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
 import { AuditTimeline } from '@/components/audit/AuditTimeline';
 import { ForensicTimeline } from '@/components/audit/ForensicTimeline';
 import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';
@@ -85,27 +78,15 @@ import { toast } from 'sonner';
 
 const statusConfig: Record<
   string,
-  {
-    label: string;
-    variant: 'default' | 'secondary' | 'warning' | 'info' | 'success' | 'destructive';
-  }
+  { label: string; variant: 'secondary' | 'info' | 'success' | 'destructive' }
 > = {
-  pending: { label: 'Pending Collection', variant: 'warning' },
-  sample_collected: { label: 'Sample Accessioned', variant: 'info' },
-  in_progress: { label: 'Analyzing', variant: 'default' },
+  pending: { label: 'To collect', variant: 'secondary' },
+  collected: { label: 'Sample collected', variant: 'info' },
+  sample_collected: { label: 'Sample collected', variant: 'info' },
+  in_progress: { label: 'In analysis', variant: 'info' },
   completed: { label: 'Completed', variant: 'success' },
-  cancelled: { label: 'Cancelled', variant: 'destructive' },
-  sample_rejected: { label: 'Specimen Rejected', variant: 'destructive' },
-};
-
-const priorityConfig: Record<
-  string,
-  { label: string; variant: 'default' | 'secondary' | 'warning' | 'destructive' }
-> = {
-  low: { label: 'Low', variant: 'secondary' },
-  normal: { label: 'Normal', variant: 'default' },
-  high: { label: 'High', variant: 'warning' },
-  urgent: { label: 'Urgent', variant: 'destructive' },
+  cancelled: { label: 'Cancelled', variant: 'secondary' },
+  sample_rejected: { label: 'Sample rejected', variant: 'destructive' },
 };
 
 const LAB_CATEGORY_BY_TEST: Record<string, string> = {
@@ -165,9 +146,33 @@ function getLabCategory(order: Pick<LabOrder, 'test_name' | 'test_category'>) {
   return match?.[1] || 'General';
 }
 
+/** The list query joins the patient. Rows without the join look the name up. */
 function PatientName({ patientId }: { patientId: string }) {
   const { data: patient } = usePatient(patientId);
-  return <span>{patient ? `${patient.first_name} ${patient.last_name}` : '...'}</span>;
+  return <>{patient ? `${patient.first_name} ${patient.last_name}` : 'Loading name'}</>;
+}
+
+type OrderWithPatient = LabOrder & {
+  patient?: { first_name: string; last_name: string; mrn: string } | null;
+};
+
+function OrderPatient({ order }: { order: OrderWithPatient }) {
+  return (
+    <>
+      <span className="block break-words font-medium">
+        {order.patient ? (
+          `${order.patient.first_name} ${order.patient.last_name}`
+        ) : (
+          <PatientName patientId={order.patient_id} />
+        )}
+      </span>
+      {order.patient?.mrn && (
+        <span className="identifier block font-normal text-muted-foreground">
+          {order.patient.mrn}
+        </span>
+      )}
+    </>
+  );
 }
 
 export default function LaboratoryPage() {
@@ -322,7 +327,7 @@ export default function LaboratoryPage() {
 
     setCollectionModalOpen(false);
     setOrderForCollection(null);
-    toast.success(`Specimen accessioned successfully. Barcode: ${data.barcode}`);
+    toast.success(`Sample collected. Barcode ${data.barcode}`);
   };
 
   const handleStartProcessing = (order: LabOrder) => {
@@ -401,11 +406,9 @@ export default function LaboratoryPage() {
         status: 'pending',
         result_notes: `AUTOMATED REDRAW for rejected specimen (${data.reasonLabel}). Notes: ${data.clinicalNotes}`,
       });
-      toast.success(
-        `Specimen rejected. Urgent replacement redraw order automatically dispatched to phlebotomy.`
-      );
+      toast.success(`Sample rejected. A replacement order for a redraw was sent to phlebotomy.`);
     } else {
-      toast.info(`Specimen rejected without redraw request.`);
+      toast.info(`Sample rejected. No redraw was requested.`);
     }
 
     setRejectionModalOpen(false);
@@ -587,7 +590,7 @@ export default function LaboratoryPage() {
         { duration: 20000 }
       );
     } else {
-      toast.success('Lab results finalized and uploaded successfully.');
+      toast.success('Result saved and order completed.');
     }
   };
 
@@ -665,388 +668,314 @@ export default function LaboratoryPage() {
     }
   };
 
-  const openViewDialog = (order: LabOrder) => {
-    setViewOrder(order);
+  const needsReadBack = (order: LabOrder) =>
+    order.is_critical && !getLabWorkflowMeta(order.results).acknowledgment?.verbalReadBackConfirmed;
+
+  const renderStatus = (status: string) => (
+    <Badge variant={statusConfig[status]?.variant ?? 'secondary'}>
+      {statusConfig[status]?.label ?? status}
+    </Badge>
+  );
+
+  const renderTest = (order: LabOrder) => (
+    <>
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-medium">{order.test_name}</span>
+        {order.is_critical && <Badge variant="emergency">Critical</Badge>}
+      </span>
+      <span className="block text-xs text-muted-foreground">{getLabCategory(order)}</span>
+    </>
+  );
+
+  const renderSample = (order: LabOrder) => {
+    const { accession } = getLabWorkflowMeta(order.results);
+    return (
+      <>
+        {renderStatus(order.status)}
+        {accession?.barcode && (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            <span className="identifier break-all text-foreground">{accession.barcode}</span>
+            <span className="block">
+              {accession.containerType || order.specimen_type || 'Standard tube'}
+            </span>
+          </span>
+        )}
+      </>
+    );
   };
+
+  const renderAge = (order: LabOrder) => (
+    <>
+      <span className="block">
+        {formatDistanceToNowStrict(new Date(order.ordered_at), { addSuffix: true })}
+      </span>
+      <span className="block text-xs text-muted-foreground">
+        {format(new Date(order.ordered_at), 'd MMM yyyy, HH:mm')}
+      </span>
+    </>
+  );
+
+  /** The next step is the only strong button of a row. */
+  const renderActions = (order: OrderWithPatient) => {
+    // Every row repeats the same verbs: say which order the button acts on.
+    const forOrder = (
+      <span className="sr-only">
+        {' '}
+        for {order.test_name}
+        {order.patient && `, ${order.patient.first_name} ${order.patient.last_name}`}
+      </span>
+    );
+    return (
+      <>
+        {(order.status === 'sample_collected' || order.status === 'in_progress') && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => handleOpenRejectionModal(order)}
+            disabled={!canManageLabOrders}
+          >
+            Reject sample
+            {forOrder}
+          </Button>
+        )}
+        {(order.status === 'completed' || order.status === 'sample_rejected') && (
+          <Button size="sm" variant="ghost" onClick={() => setViewOrder(order)}>
+            {order.status === 'completed' ? 'View result' : 'View details'}
+            {forOrder}
+          </Button>
+        )}
+        {order.status === 'pending' && (
+          <Button
+            size="sm"
+            onClick={() => handleOpenCollectionModal(order)}
+            disabled={!canManageLabOrders}
+          >
+            Collect sample
+            {forOrder}
+          </Button>
+        )}
+        {order.status === 'sample_collected' && (
+          <Button
+            size="sm"
+            onClick={() => handleStartProcessing(order)}
+            disabled={!canManageLabOrders}
+          >
+            Start analysis
+            {forOrder}
+          </Button>
+        )}
+        {order.status === 'in_progress' && (
+          <Button
+            size="sm"
+            onClick={() => handleOpenStructuredResultEntry(order)}
+            disabled={!canManageLabOrders}
+          >
+            Enter results
+            {forOrder}
+          </Button>
+        )}
+        {order.status === 'completed' && needsReadBack(order) && (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => handleOpenAcknowledgmentModal(order)}
+          >
+            <PhoneCall aria-hidden="true" />
+            Record read-back
+            {forOrder}
+          </Button>
+        )}
+      </>
+    );
+  };
+
+  const isFiltered = Boolean(searchTerm) || statusFilter !== 'all';
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold">Laboratory Operations</h1>
-            <p className="text-muted-foreground">
-              Specimen accessioning, structured analytical testing, automated panic evaluation &
-              rapid escalation
-            </p>
-          </div>
-          <Button onClick={() => setNewLabOrderOpen(true)} disabled={!canManageLabOrders}>
-            <Plus className="h-4 w-4" />
-            New Lab Order
-          </Button>
-        </div>
-
-        {/* Live Closed-Loop Critical Lab Escalation Banner */}
-        <CriticalLabAlertBanner
-          criticalOrders={typedOrders.filter((o) => o.is_critical)}
-          onAcknowledgeClick={handleOpenAcknowledgmentModal}
+        <PageHeader
+          title="Laboratory"
+          description={
+            statsError
+              ? 'Order counts unavailable'
+              : stats
+                ? `${stats.pending} to collect, ${stats.inProgress} in progress, ${stats.completedToday} completed today`
+                : 'Counting orders'
+          }
+          actions={
+            <Button
+              variant="outline"
+              onClick={() => setNewLabOrderOpen(true)}
+              disabled={!canManageLabOrders}
+            >
+              <Plus aria-hidden="true" />
+              New lab order
+            </Button>
+          }
         />
 
-        {/* Stats */}
-        {statsError && (
-          <DataError
-            resource="lab order statistics"
-            onRetry={() => void refetchStats()}
-            className="mb-4"
-          />
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-warning/10">
-                  <FileText className="h-6 w-6 text-warning" />
-                </div>
-                <div>
-                  <p
-                    className="text-2xl font-bold"
-                    aria-label={statsError ? 'Pending collection unavailable' : undefined}
-                  >
-                    {statsError ? DATA_UNAVAILABLE : (stats?.pending ?? 0)}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Pending Collection</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-primary/10">
-                  <TestTube2 className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <p
-                    className="text-2xl font-bold"
-                    aria-label={statsError ? 'In progress unavailable' : undefined}
-                  >
-                    {statsError ? DATA_UNAVAILABLE : (stats?.inProgress ?? 0)}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Accessioned / In Progress</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <div className="p-3 rounded-full bg-success/10">
-                  <CheckCircle2 className="h-6 w-6 text-success" />
-                </div>
-                <div>
-                  <p
-                    className="text-2xl font-bold"
-                    aria-label={statsError ? 'Completed today unavailable' : undefined}
-                  >
-                    {statsError ? DATA_UNAVAILABLE : (stats?.completedToday ?? 0)}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Completed Today</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters and Search */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TestTube2 className="h-5 w-5 text-primary" />
-              Lab Order Queue & Analytical Manifest
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col md:flex-row gap-4 mb-6">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search by test name, category..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-56">
-                  <SelectValue placeholder="Filter by status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Orders</SelectItem>
-                  <SelectItem value="pending">Pending Collection</SelectItem>
-                  <SelectItem value="sample_collected">Sample Accessioned</SelectItem>
-                  <SelectItem value="in_progress">Analyzing / In Progress</SelectItem>
-                  <SelectItem value="completed">Completed Results</SelectItem>
-                  <SelectItem value="sample_rejected">Specimen Rejected</SelectItem>
-                </SelectContent>
-              </Select>
+        <section aria-label="Lab orders" className="space-y-4">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1 sm:max-w-md">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search lab orders by test or category"
+                placeholder="Test or category"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9"
+              />
             </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger aria-label="Status" className="w-36 shrink-0 sm:w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All orders</SelectItem>
+                <SelectItem value="pending">To collect</SelectItem>
+                <SelectItem value="sample_collected">Sample collected</SelectItem>
+                <SelectItem value="in_progress">In analysis</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="sample_rejected">Sample rejected</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-            {isLoading || isSearching ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <div className="flex justify-center items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>{isSearching ? 'Searching...' : 'Loading lab orders...'}</span>
-                </div>
-              </div>
-            ) : ordersError ? (
-              <div className="text-center py-12">
-                <AlertCircle className="h-12 w-12 mx-auto mb-4 text-destructive opacity-70" />
-                <p className="text-lg font-medium text-destructive mb-1">
-                  Failed to load lab orders
-                </p>
-                <p className="text-sm text-muted-foreground mb-4">
-                  There was a problem contacting the server. Please try again.
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => queryClient.invalidateQueries({ queryKey: ['lab_orders'] })}
-                >
-                  Retry
-                </Button>
-              </div>
-            ) : typedOrders.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <TestTube2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p className="text-lg font-medium mb-1">No lab orders found</p>
-                <p className="text-sm">
-                  {searchTerm
-                    ? 'No orders match your search'
-                    : 'Orders from consultations will appear here'}
-                </p>
-                {!searchTerm && (
-                  <Button className="mt-4" asChild>
-                    <Link to="/consultations">
-                      <Plus className="h-4 w-4" />
-                      Create Lab Order
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
+          {/* Arrives with the orders, so it sits on the list and never pushes the filters down. */}
+          <CriticalLabAlertBanner
+            criticalOrders={typedOrders.filter((o) => o.is_critical)}
+            onAcknowledgeClick={handleOpenAcknowledgmentModal}
+          />
+
+          {isLoading || isSearching ? (
+            <div role="status" aria-label={isSearching ? 'Searching' : 'Loading lab orders'}>
+              <SkeletonTable rows={6} columns={5} />
+            </div>
+          ) : ordersError ? (
+            <DataError
+              resource="lab orders"
+              onRetry={() => queryClient.invalidateQueries({ queryKey: ['lab_orders'] })}
+            />
+          ) : typedOrders.length === 0 ? (
+            <div className="surface">
+              {isFiltered ? (
+                <EmptyState
+                  icon={TestTube2}
+                  title="No lab orders match"
+                  description={
+                    searchTerm
+                      ? `Nothing found for "${searchTerm}". Search looks at test names and categories.`
+                      : 'No order has this status.'
+                  }
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setStatusFilter('all');
+                      }}
+                    >
+                      Show all orders
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={TestTube2}
+                  title="No lab orders"
+                  description="Orders from consultations appear here."
+                  action={
+                    <Button variant="outline" asChild>
+                      <Link to="/consultations">Open consultations</Link>
+                    </Button>
+                  }
+                />
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="surface hidden md:block">
+                <Table scrollLabel="Lab orders">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Patient</TableHead>
-                      <TableHead>Test / Panel</TableHead>
-                      <TableHead>Specimen Matrix</TableHead>
                       <TableHead>Priority</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead>Patient</TableHead>
+                      <TableHead>Test</TableHead>
+                      <TableHead>Sample</TableHead>
                       <TableHead>Ordered</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="text-right">Next step</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {typedOrders.map((order) => {
-                      const { accession, acknowledgment } = getLabWorkflowMeta(order.results);
-                      const isUnreadAck =
-                        order.is_critical && !acknowledgment?.verbalReadBackConfirmed;
-
-                      return (
-                        <TableRow
-                          key={order.id}
-                          className={isUnreadAck ? 'bg-destructive/5 font-medium' : undefined}
-                        >
-                          <TableCell className="font-medium">
-                            <PatientName patientId={order.patient_id} />
-                          </TableCell>
-                          <TableCell>
-                            <div>
-                              <div className="font-semibold flex items-center gap-1.5">
-                                {order.test_name}
-                                {order.is_critical && (
-                                  <Badge
-                                    variant="destructive"
-                                    className="text-xs px-1 py-0 uppercase animate-pulse font-bold"
-                                  >
-                                    Panic
-                                  </Badge>
-                                )}
-                              </div>
-                              <span className="text-xs text-muted-foreground">
-                                {getLabCategory(order)}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {accession?.barcode ? (
-                              <div className="space-y-0.5">
-                                <span className="text-xs font-mono font-medium flex items-center gap-1 text-primary">
-                                  <QrCode className="h-3 w-3" />
-                                  {accession.barcode}
-                                </span>
-                                <span className="text-xs text-muted-foreground block truncate max-w-[140px]">
-                                  {accession.containerType ||
-                                    order.specimen_type ||
-                                    'Standard Tube'}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground italic">
-                                Not Accessioned
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={
-                                order.priority
-                                  ? priorityConfig[order.priority]?.variant || 'default'
-                                  : 'default'
-                              }
-                            >
-                              {order.priority
-                                ? priorityConfig[order.priority]?.label || order.priority
-                                : '--'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={statusConfig[order.status]?.variant || 'default'}>
-                              {statusConfig[order.status]?.label || order.status}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {format(new Date(order.ordered_at), 'MMM d, h:mm a')}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1.5">
-                              {order.status === 'pending' && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleOpenCollectionModal(order)}
-                                  disabled={!canManageLabOrders}
-                                  className="h-8 text-xs font-medium"
-                                >
-                                  <TestTube2 className="h-3.5 w-3.5 text-primary" />
-                                  Accession
-                                </Button>
-                              )}
-
-                              {order.status === 'sample_collected' && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => handleStartProcessing(order)}
-                                    disabled={!canManageLabOrders}
-                                    className="h-8 text-xs font-medium"
-                                  >
-                                    <Play className="h-3.5 w-3.5 text-success" />
-                                    Start
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => handleOpenRejectionModal(order)}
-                                    disabled={!canManageLabOrders}
-                                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                                  >
-                                    <XCircle className="h-3.5 w-3.5" />
-                                    Reject
-                                  </Button>
-                                </>
-                              )}
-
-                              {order.status === 'in_progress' && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => handleOpenStructuredResultEntry(order)}
-                                    disabled={!canManageLabOrders}
-                                    className="h-8 text-xs font-semibold shadow-sm"
-                                  >
-                                    <Upload className="h-3.5 w-3.5" />
-                                    Results
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => handleOpenRejectionModal(order)}
-                                    disabled={!canManageLabOrders}
-                                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                                  >
-                                    <XCircle className="h-3.5 w-3.5" />
-                                    Reject
-                                  </Button>
-                                </>
-                              )}
-
-                              {order.status === 'completed' && (
-                                <>
-                                  {isUnreadAck && (
-                                    <Button
-                                      size="sm"
-                                      variant="destructive"
-                                      onClick={() => handleOpenAcknowledgmentModal(order)}
-                                      className="h-8 text-xs font-bold animate-pulse"
-                                    >
-                                      <PhoneCall className="h-3.5 w-3.5" />
-                                      Read-Back
-                                    </Button>
-                                  )}
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => openViewDialog(order)}
-                                    className="h-8 text-xs"
-                                  >
-                                    <Eye className="h-3.5 w-3.5" />
-                                    View
-                                  </Button>
-                                </>
-                              )}
-
-                              {order.status === 'sample_rejected' && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => openViewDialog(order)}
-                                  className="h-8 text-xs text-muted-foreground"
-                                >
-                                  <Eye className="h-3.5 w-3.5" />
-                                  Details
-                                </Button>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
+                    {typedOrders.map((order) => (
+                      <TableRow
+                        key={order.id}
+                        className={needsReadBack(order) ? 'bg-destructive-subtle' : undefined}
+                      >
+                        <TableCell>
+                          <PriorityBadge priority={order.priority} />
+                        </TableCell>
+                        <TableCell>
+                          <OrderPatient order={order} />
+                        </TableCell>
+                        <TableCell>{renderTest(order)}</TableCell>
+                        <TableCell>{renderSample(order)}</TableCell>
+                        <TableCell className="whitespace-nowrap">{renderAge(order)}</TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-2">{renderActions(order)}</div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
-
-                {totalPages > 1 && (
-                  <div className="mt-4">
-                    <Pagination
-                      currentPage={currentPage}
-                      totalPages={totalPages}
-                      onPageChange={goToPage}
-                      onPrevious={prevPage}
-                      onNext={nextPage}
-                      pageSize={50}
-                      totalCount={totalCount}
-                    />
-                  </div>
-                )}
               </div>
-            )}
-          </CardContent>
-        </Card>
+
+              <TableCardList>
+                {typedOrders.map((order) => (
+                  <TableCard
+                    key={order.id}
+                    className={
+                      needsReadBack(order)
+                        ? 'border-destructive-border bg-destructive-subtle'
+                        : undefined
+                    }
+                    title={<OrderPatient order={order} />}
+                    fields={[
+                      { label: 'Test', value: renderTest(order) },
+                      { label: 'Priority', value: <PriorityBadge priority={order.priority} /> },
+                      { label: 'Sample', value: renderSample(order) },
+                      { label: 'Ordered', value: renderAge(order) },
+                    ]}
+                    actions={renderActions(order)}
+                  />
+                ))}
+              </TableCardList>
+
+              {totalPages > 1 && (
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={goToPage}
+                  onPrevious={prevPage}
+                  onNext={nextPage}
+                  pageSize={50}
+                  totalCount={totalCount}
+                />
+              )}
+            </>
+          )}
+        </section>
+
+        {statsError && (
+          <DataError resource="lab order statistics" onRetry={() => void refetchStats()} />
+        )}
       </div>
 
-      {/* Workflow 4 Specimen Accessioning Modal */}
       <SpecimenCollectionModal
         open={collectionModalOpen}
         onOpenChange={setCollectionModalOpen}
@@ -1055,7 +984,6 @@ export default function LaboratoryPage() {
         isLoading={updateOrder.isPending}
       />
 
-      {/* Workflow 4 Structured Results Entry Modal with Automated Panic Evaluator */}
       <StructuredResultEntryModal
         open={structuredEntryOpen}
         onOpenChange={setStructuredEntryOpen}
@@ -1064,7 +992,6 @@ export default function LaboratoryPage() {
         isLoading={updateOrder.isPending}
       />
 
-      {/* Workflow 4 Specimen Rejection & Automated Redraw Modal */}
       <SpecimenRejectionModal
         open={rejectionModalOpen}
         onOpenChange={setRejectionModalOpen}
@@ -1073,7 +1000,6 @@ export default function LaboratoryPage() {
         isLoading={updateOrder.isPending || createOrder.isPending}
       />
 
-      {/* Workflow 4 Closed-Loop Verbal Read-Back Acknowledgment Modal */}
       <CriticalAlertAcknowledgmentModal
         open={acknowledgmentModalOpen}
         onOpenChange={setAcknowledgmentModalOpen}
@@ -1082,7 +1008,6 @@ export default function LaboratoryPage() {
         isLoading={updateOrder.isPending}
       />
 
-      {/* View Results / Audit Timeline Dialog */}
       <Dialog
         open={Boolean(viewOrder) || showAuditTimeline}
         onOpenChange={(open) => {
@@ -1092,74 +1017,67 @@ export default function LaboratoryPage() {
           }
         }}
       >
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>
               {showAuditTimeline
-                ? 'Lab Result Audit History'
+                ? 'Lab result audit history'
                 : viewOrder?.status === 'sample_rejected'
-                  ? 'Specimen Rejection Details'
-                  : 'Laboratory Result Report'}
+                  ? 'Sample rejection details'
+                  : 'Lab result report'}
             </DialogTitle>
+            <DialogDescription>{viewOrder?.test_name}</DialogDescription>
           </DialogHeader>
 
           {showAuditTimeline && viewOrder ? (
-            <div className="space-y-4 py-4">
+            <div className="space-y-6">
               {getRecentAmendment(viewOrder.id) && (
-                <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg flex gap-2">
-                  <AlertTriangle className="w-4 h-4 text-warning flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-warning">Critical value status was recently amended</p>
-                </div>
+                <Alert variant="warning">
+                  <AlertTriangle aria-hidden="true" />
+                  <AlertDescription>Critical value status was recently amended</AlertDescription>
+                </Alert>
               )}
               <AuditTimeline recordId={viewOrder.id} recordType="lab_result" />
-              <div className="mt-6 pt-4 border-t">
-                <h4 className="font-semibold mb-4">Complete Audit History</h4>
-                <div className="max-h-96 overflow-y-auto">
-                  <ForensicTimeline prescriptionId={viewOrder.id} />
-                </div>
-              </div>
-              <div className="flex gap-2 mt-6">
+              <section className="space-y-4 border-t pt-4">
+                <h3 className="text-sm font-semibold">Complete audit history</h3>
+                <ForensicTimeline prescriptionId={viewOrder.id} />
+              </section>
+              <DialogFooter>
                 <Button variant="outline" onClick={() => setShowAuditTimeline(false)}>
-                  Back to Results
+                  Back to result
                 </Button>
-              </div>
+              </DialogFooter>
             </div>
           ) : (
-            <div className="space-y-4 py-2">
-              <div className="grid grid-cols-2 gap-3 text-xs bg-muted/30 p-3 rounded-lg border">
+            <div className="space-y-4">
+              <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                 <div>
-                  <span className="text-muted-foreground block">Test Name:</span>
-                  <strong>{viewOrder?.test_name}</strong>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">Status:</span>
-                  <Badge variant={statusConfig[viewOrder?.status || '']?.variant || 'default'}>
-                    {statusConfig[viewOrder?.status || '']?.label || viewOrder?.status}
-                  </Badge>
+                  <dt className="text-xs text-muted-foreground">Status</dt>
+                  <dd className="mt-1">{viewOrder && renderStatus(viewOrder.status)}</dd>
                 </div>
                 {viewAccession && (
                   <div>
-                    <span className="text-muted-foreground block">Accession Barcode:</span>
-                    <span className="font-mono">{viewAccession.barcode}</span>
+                    <dt className="text-xs text-muted-foreground">Sample barcode</dt>
+                    <dd className="identifier mt-1 break-all">{viewAccession.barcode}</dd>
                   </div>
                 )}
                 {viewAcknowledgment && (
                   <div>
-                    <span className="text-muted-foreground block">Verbal Read-Back Clinician:</span>
-                    <strong className="text-success flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5 text-success" />
+                    <dt className="text-xs text-muted-foreground">Verbal read-back clinician</dt>
+                    <dd className="mt-1 flex items-center gap-1.5 font-medium">
+                      <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
                       {viewAcknowledgment.clinicianName} ({viewAcknowledgment.clinicianRole})
-                    </strong>
+                    </dd>
                   </div>
                 )}
-              </div>
+              </dl>
 
-              <div>
-                <Label className="text-xs font-semibold">Laboratory Findings & Remarks</Label>
-                <div className="mt-1 p-3 bg-muted/40 rounded-lg text-xs font-mono whitespace-pre-wrap border">
+              <section>
+                <h3 className="text-sm font-semibold">Laboratory findings and remarks</h3>
+                <p className="mt-1 whitespace-pre-wrap break-words rounded-lg border bg-muted p-3 font-mono text-sm">
                   {viewOrder?.result_notes || 'No notes documented.'}
-                </div>
-              </div>
+                </p>
+              </section>
 
               {viewOrder?.result_notes && (
                 <AIResultInterpretation
@@ -1172,14 +1090,14 @@ export default function LaboratoryPage() {
                 />
               )}
 
-              <div className="flex justify-between items-center pt-4 border-t">
-                <Button variant="ghost" size="sm" onClick={() => setShowAuditTimeline(true)}>
-                  View Audit History
+              <DialogFooter className="sm:justify-between">
+                <Button variant="ghost" onClick={() => setShowAuditTimeline(true)}>
+                  View audit history
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setViewOrder(null)}>
+                <Button variant="outline" onClick={() => setViewOrder(null)}>
                   Close
                 </Button>
-              </div>
+              </DialogFooter>
             </div>
           )}
         </DialogContent>

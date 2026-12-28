@@ -7,19 +7,10 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   Select,
   SelectContent,
@@ -27,18 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Receipt,
-  CreditCard,
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  Building,
-  Loader2,
-} from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { usePatient } from '@/lib/hooks/patients';
+import { formatCurrency } from '@/lib/format';
 import { toast } from 'sonner';
+import { DischargePatient, ReasonField } from './DischargeDialogParts';
 
 export interface FinancialClearanceModalProps {
   open: boolean;
@@ -131,318 +115,236 @@ export function FinancialClearanceModal({
 
   const handleConfirmReject = async () => {
     if (rejectReason.trim().length < 5) {
-      toast.error('Please enter a substantive rejection reason (at least 5 characters).');
+      toast.error('Enter a substantive rejection reason (at least 5 characters).');
       return;
     }
 
     await onReject(workflow.id, rejectReason.trim(), 'administrative');
   };
 
+  const charges = [
+    {
+      name: 'Room and board',
+      detail: `${bedDays} days at ${formatCurrency(dailyBedRate)} a day (general medical/surgical bed)`,
+      amount: roomTotal,
+    },
+    {
+      name: 'Pharmacy and dispensed medications',
+      detail: 'Inpatient and take-home medications',
+      amount: pharmacyTotal,
+    },
+    { name: 'Laboratory', detail: 'CBC, BMP, cardiac troponin', amount: labTotal },
+    {
+      name: 'Consultation fees',
+      detail: 'Attending inpatient daily visits',
+      amount: consultationTotal,
+    },
+  ];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
-            <DialogTitle className="flex items-center gap-2 text-primary">
-              <Receipt className="h-5 w-5 text-info" />
-              <span>Billing Discharge Clearance & Financial Audit</span>
-            </DialogTitle>
-            <Badge variant="outline">Stage 3 / 4</Badge>
-          </div>
+          <DialogTitle>
+            {showRejectForm ? 'Return discharge to pharmacy' : 'Clear the discharge bill'}
+          </DialogTitle>
           <DialogDescription>
-            Audit itemized inpatient hospital charges, confirm insurance adjudication, and record
-            patient balance settlement.
+            {showRejectForm
+              ? 'Document financial discrepancy or insurance formulary denial requiring adjustment of medication orders.'
+              : 'Check the charges and insurance, then record how the balance was settled.'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient Header */}
-          <div className="rounded-lg border bg-muted/30 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-              <span className="text-muted-foreground block">Patient</span>
-              <strong className="text-foreground">
-                {patient
-                  ? `${patient.first_name} ${patient.last_name}`
-                  : workflow.patient_id.slice(0, 8)}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">MRN</span>
-              <span className="font-mono">{patient?.mrn || 'N/A'}</span>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Primary Payer</span>
-              <strong className="text-primary">
-                {patient?.insurance_provider || 'Standard Health Insurance'}
-              </strong>
-            </div>
-            <div>
-              <span className="text-muted-foreground block">Policy #</span>
-              <span className="font-mono">{patient?.insurance_policy_number || 'POL-9923841'}</span>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <DischargePatient
+            patientId={workflow.patient_id}
+            facts={[
+              { label: 'Primary payer', value: patient?.insurance_provider || 'Not recorded' },
+              {
+                label: 'Policy number',
+                value: patient?.insurance_policy_number ? (
+                  <span className="identifier">{patient.insurance_policy_number}</span>
+                ) : (
+                  'Not recorded'
+                ),
+              },
+            ]}
+          />
 
           {!showRejectForm ? (
             <>
-              {/* Itemized Charge Manifest */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <CreditCard className="h-3.5 w-3.5 text-primary" />
-                  Itemized Hospital Stay Account
-                </h4>
-                <div className="rounded-md border overflow-hidden text-xs">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/40">
-                        <TableHead>Charge Category</TableHead>
-                        <TableHead>Details</TableHead>
-                        <TableHead className="text-right">Subtotal</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow>
-                        <TableCell className="font-medium">Inpatient Room & Board</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {bedDays} days @ ${dailyBedRate}/day (General Med/Surg Bed)
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          ${roomTotal.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell className="font-medium">
-                          Pharmacy & Dispensed Medications
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          Inpatient MAR + Take-Home Meds
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          ${pharmacyTotal.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell className="font-medium">Clinical Laboratory Assays</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          CBC, BMP, Cardiac Troponin
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          ${labTotal.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell className="font-medium">Physician & Consultation Fees</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          Attending Inpatient Daily Visits
-                        </TableCell>
-                        <TableCell className="text-right font-mono">
-                          ${consultationTotal.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow className="bg-muted/20 font-bold">
-                        <TableCell colSpan={2}>Gross Inpatient Total</TableCell>
-                        <TableCell className="text-right font-mono">
-                          ${totalGross.toFixed(2)}
-                        </TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
+              <Alert variant="warning">
+                <TriangleAlert />
+                <AlertTitle>These amounts are examples, not this patient's bill</AlertTitle>
+                <AlertDescription>
+                  The charges, the insurance share and the receipt number below are the same for
+                  every patient. Check the invoice before you clear the discharge.
+                </AlertDescription>
+              </Alert>
 
-              {/* Insurance Breakdown Banner */}
-              <div className="rounded-lg border p-3 bg-primary/5 space-y-2 text-xs">
-                <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground">
-                    Insurance Adjudication ({insuranceCoveragePercent}%):
-                  </span>
-                  <span className="font-mono text-success font-semibold">
-                    -${insuranceCoveredAmount.toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-sm font-bold pt-1 border-t border-primary/20">
-                  <span className="text-foreground">Patient Balance Due (Copay & Deductible):</span>
-                  <span className="font-mono text-primary text-base">
-                    ${patientBalanceDue.toFixed(2)}
-                  </span>
-                </div>
-              </div>
+              <section aria-labelledby="discharge-charges" className="space-y-2">
+                <h3 id="discharge-charges" className="text-base font-semibold">
+                  Charges
+                </h3>
+                <dl className="divide-y rounded-xl border text-sm">
+                  {charges.map((charge) => (
+                    <div
+                      key={charge.name}
+                      className="flex items-start justify-between gap-4 px-4 py-3"
+                    >
+                      <dt className="min-w-0">
+                        <span className="block font-medium">{charge.name}</span>
+                        <span className="block text-muted-foreground">{charge.detail}</span>
+                      </dt>
+                      <dd className="shrink-0 tabular-nums">{formatCurrency(charge.amount)}</dd>
+                    </div>
+                  ))}
+                  <div className="flex justify-between gap-4 px-4 py-3 font-semibold">
+                    <dt>Total</dt>
+                    <dd className="tabular-nums">{formatCurrency(totalGross)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-4 px-4 py-3">
+                    <dt>Insurance pays ({insuranceCoveragePercent}%)</dt>
+                    <dd className="tabular-nums">{formatCurrency(insuranceCoveredAmount * -1)}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4 px-4 py-3 font-semibold">
+                    <dt>Patient balance due (copay and deductible)</dt>
+                    <dd className="shrink-0 text-xl tabular-nums">
+                      {formatCurrency(patientBalanceDue)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
 
-              {/* Settlement Form */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Financial Settlement Status *</Label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="settlement-status">Settlement *</Label>
                   <Select
                     value={settlementStatus}
                     onValueChange={(val: any) => setSettlementStatus(val)}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger id="settlement-status" aria-describedby="settlement-note">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="paid_in_full">Paid in Full (Copay Collected)</SelectItem>
+                      <SelectItem value="paid_in_full">Paid in full (copay collected)</SelectItem>
                       <SelectItem value="guarantee_of_payment">
-                        Guaranteed by Secondary Payer
+                        Guaranteed by secondary payer
                       </SelectItem>
                       <SelectItem value="charity_hardship">
-                        Hospital Charity Care / Hardship Exemption
+                        Hospital charity care or hardship exemption
                       </SelectItem>
                       <SelectItem value="billing_hold">
-                        Billing Hold (Dispute / Pending Approval)
+                        Billing hold (dispute or pending approval)
                       </SelectItem>
                     </SelectContent>
                   </Select>
+                  {settlementStatus === 'billing_hold' && (
+                    <p id="settlement-note" className="text-sm font-medium text-destructive">
+                      Cannot approve discharge clearance while billing status is on Hold.
+                    </p>
+                  )}
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Payment Instrument</Label>
+                <div className="space-y-2">
+                  <Label htmlFor="payment-method">Payment method</Label>
                   <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger id="payment-method">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Credit Card">Credit / Debit Card (POS)</SelectItem>
-                      <SelectItem value="Cash">Cash at Billing Counter</SelectItem>
-                      <SelectItem value="Bank Transfer">Direct Electronic Bank Wire</SelectItem>
-                      <SelectItem value="Insurance Direct">
-                        100% Payer Direct Reimbursement
-                      </SelectItem>
+                      <SelectItem value="Credit Card">Credit or debit card</SelectItem>
+                      <SelectItem value="Cash">Cash at billing counter</SelectItem>
+                      <SelectItem value="Bank Transfer">Bank transfer</SelectItem>
+                      <SelectItem value="Insurance Direct">Paid in full by insurer</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="txn-ref" className="text-xs">
-                    Receipt / Transaction Reference #
-                  </Label>
+                <div className="space-y-2">
+                  <Label htmlFor="txn-ref">Receipt or transaction number</Label>
                   <Input
                     id="txn-ref"
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
-                    placeholder="e.g. TXN-9982-REC"
-                    className="h-8 text-xs font-mono"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="identifier"
                   />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="billing-notes" className="text-xs">
-                    Billing Notes & Financial Remarks
-                  </Label>
+                <div className="space-y-2">
+                  <Label htmlFor="billing-notes">Billing notes</Label>
                   <Input
                     id="billing-notes"
                     value={billingNotes}
                     onChange={(e) => setBillingNotes(e.target.value)}
-                    placeholder="e.g. Receipt given to patient's daughter."
-                    className="h-8 text-xs"
+                    placeholder="Receipt given to patient's daughter"
                   />
                 </div>
               </div>
             </>
           ) : (
-            /* Rejection / Hold Form */
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-destructive font-bold text-sm">
-                <XCircle className="h-5 w-5" />
-                <span>Return Workflow to Pharmacy</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Document financial discrepancy or insurance formulary denial requiring adjustment of
-                medication orders.
-              </p>
-
-              <div className="space-y-1">
-                <Label
-                  htmlFor="bill-reject-reason"
-                  className="text-xs font-semibold text-destructive"
-                >
-                  Return Rationale * (min 5 characters)
-                </Label>
-                <Textarea
-                  id="bill-reject-reason"
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="e.g. Prior authorization denied for brand name discharge anticoagulant; pharmacy must switch to formulary generic."
-                  rows={3}
-                  className="text-xs"
-                />
-              </div>
-            </div>
+            <ReasonField
+              id="bill-reject-reason"
+              label="Return rationale"
+              value={rejectReason}
+              onValueChange={setRejectReason}
+              example="Prior authorization denied for brand name discharge anticoagulant; pharmacy must switch to formulary generic."
+            />
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 justify-between">
-          {!showRejectForm ? (
-            <div className="flex justify-between w-full">
+        {!showRejectForm ? (
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-destructive"
+              onClick={() => setShowRejectForm(true)}
+              disabled={isLoading}
+            >
+              Return to pharmacy
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button
                 type="button"
                 variant="outline"
-                className="text-destructive hover:bg-destructive/10"
-                onClick={() => setShowRejectForm(true)}
+                onClick={() => onOpenChange(false)}
                 disabled={isLoading}
               >
-                <XCircle className="h-4 w-4" />
-                Return to Pharmacy
-              </Button>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onOpenChange(false)}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  className="bg-info hover:bg-info/90 text-info-foreground"
-                  onClick={handleConfirmApprove}
-                  disabled={isLoading || settlementStatus === 'billing_hold'}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Clearing...
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-4 w-4" />
-                      Clear Financials & Send to Nursing
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex justify-end gap-2 w-full">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowRejectForm(false)}
-                disabled={isLoading}
-              >
-                Back to Billing Review
+                Cancel
               </Button>
               <Button
                 type="button"
-                variant="destructive"
-                onClick={handleConfirmReject}
-                disabled={isLoading || rejectReason.trim().length < 5}
+                onClick={handleConfirmApprove}
+                loading={isLoading}
+                disabled={settlementStatus === 'billing_hold'}
               >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Returning...
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-4 w-4" />
-                    Confirm Return to Pharmacy
-                  </>
-                )}
+                Approve billing clearance
               </Button>
             </div>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        ) : (
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowRejectForm(false)}
+              disabled={isLoading}
+            >
+              Back to the bill
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmReject}
+              loading={isLoading}
+              disabled={rejectReason.trim().length < 5}
+            >
+              Return to pharmacy
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

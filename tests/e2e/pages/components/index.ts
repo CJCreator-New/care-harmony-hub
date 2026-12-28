@@ -272,30 +272,30 @@ export class NavigationComponent extends BaseComponent {
 
   async clickNavItem(itemName: string): Promise<void> {
     const aliasMap: Record<string, { label: string; group?: string; href?: string }> = {
-      users: { label: 'Staff Management', group: 'Administration', href: '/settings/staff' },
+      users: { label: 'Staff management', group: 'Administration', href: '/settings/staff' },
       'staff management': {
-        label: 'Staff Management',
+        label: 'Staff management',
         group: 'Administration',
         href: '/settings/staff',
       },
-      settings: { label: 'Hospital Settings', group: 'Administration', href: '/settings' },
+      settings: { label: 'Hospital settings', group: 'Administration', href: '/settings' },
       'hospital settings': {
-        label: 'Hospital Settings',
+        label: 'Hospital settings',
         group: 'Administration',
         href: '/settings',
       },
-      audit: { label: 'Audit Logs', group: 'Administration', href: '/settings/audit-logs' },
-      'audit logs': { label: 'Audit Logs', group: 'Administration', href: '/settings/audit-logs' },
-      analytics: { label: 'Reports', group: 'Business Operations', href: '/reports' },
-      reports: { label: 'Reports', group: 'Business Operations', href: '/reports' },
-      pharmacy: { label: 'Pharmacy', group: 'Pharmacy & Inventory', href: '/pharmacy' },
-      inventory: { label: 'Inventory', group: 'Pharmacy & Inventory', href: '/inventory' },
-      lab: { label: 'Lab Orders', group: 'Laboratory', href: '/laboratory' },
-      'lab results': { label: 'Lab Orders', group: 'Laboratory', href: '/laboratory' },
-      'lab orders': { label: 'Lab Orders', group: 'Laboratory', href: '/laboratory' },
-      laboratory: { label: 'Lab Orders', group: 'Laboratory', href: '/laboratory' },
-      billing: { label: 'Billing', group: 'Business Operations', href: '/billing' },
-      kiosk: { label: 'Kiosk', group: 'Business Operations', href: '/kiosk' },
+      audit: { label: 'Audit logs', group: 'Administration', href: '/settings/audit-logs' },
+      'audit logs': { label: 'Audit logs', group: 'Administration', href: '/settings/audit-logs' },
+      analytics: { label: 'Reports', group: 'Business operations', href: '/reports' },
+      reports: { label: 'Reports', group: 'Business operations', href: '/reports' },
+      pharmacy: { label: 'Pharmacy', group: 'Pharmacy & inventory', href: '/pharmacy' },
+      inventory: { label: 'Inventory', group: 'Pharmacy & inventory', href: '/inventory' },
+      lab: { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
+      'lab results': { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
+      'lab orders': { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
+      laboratory: { label: 'Lab orders', group: 'Laboratory', href: '/laboratory' },
+      billing: { label: 'Billing', group: 'Business operations', href: '/billing' },
+      kiosk: { label: 'Kiosk', group: 'Business operations', href: '/kiosk' },
     };
 
     const lower = itemName.toLowerCase().trim();

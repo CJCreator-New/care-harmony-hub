@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertTriangle, Loader2, Wrench, CheckCircle2, Building2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 interface AdminRepairToolProps {
   onSuccess?: () => void;
@@ -58,7 +58,7 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
     if (!user) {
       toast({
         title: 'Not authenticated',
-        description: 'Please log in first.',
+        description: 'Sign in first.',
         variant: 'destructive',
       });
       return;
@@ -73,8 +73,8 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
       if (error) throw error;
 
       toast({
-        title: 'Account repaired!',
-        description: 'Your hospital and admin access have been configured. Refreshing...',
+        title: 'Account repaired',
+        description: 'Your hospital and admin access have been configured. Refreshing.',
       });
 
       setDialogOpen(false);
@@ -101,103 +101,64 @@ export function AdminRepairTool({ onSuccess }: AdminRepairToolProps) {
 
   if (!needsRepair) {
     return (
-      <Card className="border-success bg-success/5">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-success">
-            <CheckCircle2 className="h-5 w-5" />
-            Account Configured
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            Your account is properly configured with hospital and admin access.
-          </p>
-        </CardContent>
-      </Card>
+      <Alert variant="success">
+        <CheckCircle2 aria-hidden="true" />
+        <AlertTitle>Account configured</AlertTitle>
+        <AlertDescription>Your account has a hospital and admin access.</AlertDescription>
+      </Alert>
     );
   }
 
   return (
-    <Card className="border-warning bg-warning/5">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-warning">
-          <AlertTriangle className="h-5 w-5" />
-          Account Setup Incomplete
-        </CardTitle>
-        <CardDescription>
+    <Alert variant="warning">
+      <AlertTriangle aria-hidden="true" />
+      <AlertTitle>Account setup incomplete</AlertTitle>
+      <AlertDescription className="space-y-3">
+        <p>
           {!hasHospital && !hasAdminRole
             ? 'Your account is missing hospital assignment and admin role.'
             : !hasHospital
               ? 'Your account is not assigned to a hospital.'
               : 'Your account is missing the admin role.'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+        </p>
         {!canSelfRepair ? (
-          <p className="text-sm text-muted-foreground">
+          <p>
             Roles are granted by an administrator of your hospital. Ask an existing admin to assign
             you the admin role from Staff Management.
           </p>
         ) : (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
-              <Button variant="default" className="w-full">
-                <Wrench className="h-4 w-4" />
-                Repair Account
-              </Button>
+              <Button>Repair account</Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Building2 className="h-5 w-5 text-primary" />
-                  Repair Admin Account
-                </DialogTitle>
+                <DialogTitle>Repair admin account</DialogTitle>
                 <DialogDescription>
-                  This will create a new hospital and make you its admin.
+                  This creates a new hospital, assigns your account to it and makes you its admin.
                 </DialogDescription>
               </DialogHeader>
-
-              <div className="space-y-2 py-4">
-                <Label htmlFor="hospitalName">Hospital Name</Label>
+              <div className="space-y-2">
+                <Label htmlFor="hospitalName">Hospital name</Label>
                 <Input
                   id="hospitalName"
+                  autoComplete="organization"
                   value={hospitalName}
                   onChange={(e) => setHospitalName(e.target.value)}
-                  placeholder="Enter hospital name"
                 />
               </div>
-
-              <div className="rounded-lg bg-muted p-3 text-sm space-y-1">
-                <p className="font-medium">This action will:</p>
-                <ul className="list-disc list-inside text-muted-foreground">
-                  <li>Create a new hospital</li>
-                  <li>Assign your account to this hospital</li>
-                  <li>Grant you the admin role for it</li>
-                </ul>
-              </div>
-
-              <DialogFooter className="gap-2 sm:gap-0">
+              <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleRepair} disabled={isRepairing}>
-                  {isRepairing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Repairing...
-                    </>
-                  ) : (
-                    <>
-                      <Wrench className="h-4 w-4" />
-                      Repair Now
-                    </>
-                  )}
+                <Button onClick={handleRepair} loading={isRepairing}>
+                  Create hospital
                 </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
         )}
-      </CardContent>
-    </Card>
+      </AlertDescription>
+    </Alert>
   );
 }

@@ -1,21 +1,9 @@
-import React, { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import {
-  Sparkles,
-  Brain,
-  Activity,
-  ArrowUpRight,
-  Droplets,
-  Zap,
-  Heart,
-  AlertCircle,
-  TrendingDown,
-  TrendingUp,
-  Info,
-} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -23,280 +11,170 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { toast } from 'sonner';
+import { Progress } from '@/components/ui/progress';
 
-interface InsightItem {
-  type: string;
-  title: string;
-  description: string;
-  severity: string;
-  icon: React.ComponentType<any>;
-  metric: string;
-  trend: string;
-}
+/*
+ * Everything below is fixed sample content. None of it is read from the patient's record, so the
+ * page says so before it shows a single figure.
+ */
+const INSIGHTS = [
+  {
+    title: 'Blood pressure trend',
+    description:
+      'Your blood pressure has shown a consistent 5% decrease over the last 3 months. This is a positive sign reflecting your medication adherence and lifestyle changes.',
+    metric: '128/82 mmHg',
+  },
+  {
+    title: 'Vitamin D levels',
+    description:
+      'Your recent blood work shows slightly low Vitamin D (22 ng/mL). We recommend daily supplement of 2000 IU and 15 mins of sun exposure.',
+    metric: '22 ng/mL',
+  },
+  {
+    title: 'Sleep quality',
+    description:
+      'Based on your reported data, increasing your deep sleep by 20 mins could improve your morning focus levels by up to 15%.',
+    metric: '6h 45m',
+  },
+];
+
+const SCORES = [
+  { label: 'Cardiovascular health', value: 88, note: 'Excellent (88/100), improving' },
+  { label: 'Metabolic stability', value: 72, note: 'Good (72/100), stable' },
+  { label: 'Bone density risk', value: 45, note: 'Moderate (45/100), monitor' },
+];
+
+const RECOMMENDATIONS = [
+  {
+    title: 'Schedule dental cleaning',
+    detail: 'It has been 7 months since your last visit. Optimal frequency is every 6 months.',
+    actions: ['Book', 'Remind me'],
+  },
+  {
+    title: 'Hydration goal',
+    detail: 'Increase daily water intake to 2.5L to improve kidney function metrics.',
+    actions: ['Mark done', 'Remind me'],
+  },
+  {
+    title: 'Meditation focus',
+    detail: 'Try 5 minutes of mindful breathing to lower resting heart rate.',
+    actions: ['Start now', 'Dismiss'],
+  },
+];
 
 export function PatientHealthInsights() {
-  const [selectedInsight, setSelectedInsight] = useState<InsightItem | null>(null);
-  // Mock AI generated insights
-  const insights: InsightItem[] = [
-    {
-      type: 'vital',
-      title: 'Blood Pressure Trend',
-      description:
-        'Your blood pressure has shown a consistent 5% decrease over the last 3 months. This is a positive sign reflecting your medication adherence and lifestyle changes.',
-      severity: 'success',
-      icon: Heart,
-      metric: '128/82 mmHg',
-      trend: 'down',
-    },
-    {
-      type: 'lab',
-      title: 'Vitamin D Levels',
-      description:
-        'Your recent blood work shows slightly low Vitamin D (22 ng/mL). We recommend daily supplement of 2000 IU and 15 mins of sun exposure.',
-      severity: 'warning',
-      icon: Droplets,
-      metric: '22 ng/mL',
-      trend: 'low',
-    },
-    {
-      type: 'wellness',
-      title: 'Sleep Quality',
-      description:
-        'Based on your reported data, increasing your deep sleep by 20 mins could improve your morning focus levels by up to 15%.',
-      severity: 'info',
-      icon: Activity,
-      metric: '6h 45m',
-      trend: 'stable',
-    },
-  ];
-
-  const handleRecommendationAction = (label: string) => {
-    toast.success(`${label} added to your action queue.`);
-  };
+  const [selected, setSelected] = useState<(typeof INSIGHTS)[number] | null>(null);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Health Insights Hub</h2>
-          <p className="text-muted-foreground">
-            AI-powered analysis of your medical data and wellness trends
+      <Alert className="border-warning-border bg-warning-subtle">
+        <TriangleAlert className="size-4 text-warning" aria-hidden="true" />
+        <AlertTitle>Example only. This is not your health data.</AlertTitle>
+        <AlertDescription>
+          The figures and advice on this page are samples. They do not come from your record. Do not
+          start, stop or change any medicine because of them. Your own results are under Lab
+          results.
+        </AlertDescription>
+      </Alert>
+
+      <section className="surface">
+        <h2 className="border-b px-4 py-3 text-base font-semibold">Health insights</h2>
+        <ul className="divide-y">
+          {INSIGHTS.map((insight) => (
+            <li key={insight.title} className="space-y-1 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h3 className="text-base font-semibold">{insight.title}</h3>
+                <Badge variant="warning">Example</Badge>
+              </div>
+              <p className="tabular-nums">{insight.metric}</p>
+              <p className="max-w-measure text-muted-foreground">{insight.description}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="!mt-3"
+                aria-label={`Read more about ${insight.title.toLowerCase()}`}
+                onClick={() => setSelected(insight)}
+              >
+                Read more
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="surface">
+        <div className="border-b px-4 py-3">
+          <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
+            Condition predictions
+            <Badge variant="warning">Example</Badge>
+          </h2>
+        </div>
+        <div className="space-y-4 p-4">
+          {SCORES.map((score) => (
+            <div key={score.label} className="space-y-2">
+              <div className="flex flex-wrap justify-between gap-x-4">
+                <span>{score.label}</span>
+                <span className="font-medium">{score.note}</span>
+              </div>
+              <Progress value={score.value} className="h-2" aria-label={score.label} />
+            </div>
+          ))}
+          <p className="text-sm text-muted-foreground">
+            Ranges: 80-100 low risk, 60-79 moderate risk, below 60 needs closer clinical follow-up.
+          </p>
+          <p className="text-sm">
+            These predictions are for informational purposes only and do not constitute a medical
+            diagnosis. Please consult with your physician.
           </p>
         </div>
-        <Badge
-          variant="outline"
-          className="gap-1.5 py-1 px-3 border-primary/50 bg-primary/5"
-          title="Generated from your latest trends and records"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-primary" />
-          AI Analysis Active
-        </Badge>
-      </div>
+      </section>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        {insights.map((insight) => (
-          <Card
-            key={insight.title}
-            className={`border-l-4 ${
-              insight.severity === 'success'
-                ? 'border-l-success'
-                : insight.severity === 'warning'
-                  ? 'border-l-warning'
-                  : 'border-l-info'
-            }`}
-          >
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between mb-2">
-                <div
-                  className={`p-2 rounded-lg ${
-                    insight.severity === 'success'
-                      ? 'bg-success-subtle text-success'
-                      : insight.severity === 'warning'
-                        ? 'bg-warning-subtle text-warning'
-                        : 'bg-info-subtle text-info'
-                  }`}
-                >
-                  <insight.icon className="h-5 w-5" />
-                </div>
-                <Badge variant="secondary" className="capitalize">
-                  {insight.type}
-                </Badge>
+      <section className="surface">
+        <h2 className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-base font-semibold">
+          Care recommendations
+          <Badge variant="warning">Example</Badge>
+        </h2>
+        <ul className="divide-y">
+          {RECOMMENDATIONS.map((item) => (
+            <li
+              key={item.title}
+              className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4"
+            >
+              <div className="min-w-0 basis-64 grow">
+                <h3 className="text-base font-semibold">{item.title}</h3>
+                <p className="text-muted-foreground">{item.detail}</p>
               </div>
-              <CardTitle className="text-lg">{insight.title}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground line-clamp-3">{insight.description}</p>
-              <div className="pt-2 flex items-center justify-between border-t border-muted">
-                <div className="space-y-0.5">
-                  <p className="text-xs text-muted-foreground font-medium uppercase">
-                    Current Value
-                  </p>
-                  <p className="text-lg font-bold">{insight.metric}</p>
-                </div>
-                {insight.trend === 'down' && <TrendingDown className="h-5 w-5 text-success" />}
-                {insight.trend === 'up' && <TrendingUp className="h-5 w-5 text-destructive" />}
-                {insight.trend === 'low' && <AlertCircle className="h-5 w-5 text-warning" />}
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full gap-2"
-                onClick={() => setSelectedInsight(insight)}
-              >
-                View Full Analysis
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5 text-primary" />
-              Condition Predictions
-            </CardTitle>
-            <CardDescription>Based on your family history and current vitals</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Cardiovascular Health</span>
-                <span className="font-medium">Excellent (88/100) - Improving</span>
-              </div>
-              <Progress value={88} className="h-2" />
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Metabolic Stability</span>
-                <span className="font-medium">Good (72/100) - Stable</span>
-              </div>
-              <Progress value={72} className="h-2" />
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span>Bone Density Risk</span>
-                <span className="font-medium">Moderate (45/100) - Monitor</span>
-              </div>
-              <Progress value={45} className="h-2 bg-warning-subtle" />
-            </div>
-            <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-              Scores are calculated from recent vitals, labs, medications, symptom trends, and
-              medical history. Ranges: 80-100 low risk, 60-79 moderate risk, below 60 needs closer
-              clinical follow-up.
-            </div>
-            <div className="pt-4 p-3 rounded-lg bg-primary/5 flex gap-3">
-              <Info className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-              <p className="text-xs text-muted-foreground italic">
-                These predictions are for informational purposes only and do not constitute a
-                medical diagnosis. Please consult with your physician.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Zap className="h-5 w-5 text-warning" />
-              Smart Care Recommendations
-            </CardTitle>
-            <CardDescription>Actions you can take today</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="p-4 rounded-lg border border-primary/20 bg-primary/5 flex items-start gap-4">
-              <div className="p-2 rounded-full bg-primary/20">
-                <ArrowUpRight className="h-4 w-4 text-primary" />
-              </div>
-              <div>
-                <p className="font-medium">Schedule Dental Cleaning</p>
-                <p className="text-xs text-muted-foreground">
-                  It has been 7 months since your last visit. Optimal frequency is every 6 months.
-                </p>
-                <div className="mt-2 flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {item.actions.map((action) => (
                   <Button
-                    size="sm"
-                    onClick={() => handleRecommendationAction('Dental cleaning appointment')}
-                  >
-                    Book
-                  </Button>
-                  <Button
+                    key={action}
                     size="sm"
                     variant="outline"
-                    onClick={() => handleRecommendationAction('Dental reminder')}
+                    aria-label={`${action}: ${item.title}`}
+                    onClick={() =>
+                      toast.info(`${item.title} is an example. Nothing was booked or saved.`)
+                    }
                   >
-                    Remind Me
+                    {action}
                   </Button>
-                </div>
+                ))}
               </div>
-            </div>
-            <div className="p-4 rounded-lg border flex items-start gap-4">
-              <div className="p-2 rounded-full bg-info-subtle">
-                <Droplets className="h-4 w-4 text-info" />
-              </div>
-              <div>
-                <p className="font-medium">Hydration Goal</p>
-                <p className="text-xs text-muted-foreground">
-                  Increase daily water intake to 2.5L to improve kidney function metrics.
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <Button size="sm" onClick={() => handleRecommendationAction('Hydration goal')}>
-                    Mark Done
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleRecommendationAction('Hydration reminder')}
-                  >
-                    Remind Me
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div className="p-4 rounded-lg border flex items-start gap-4">
-              <div className="p-2 rounded-full bg-warning-subtle">
-                <Activity className="h-4 w-4 text-warning" />
-              </div>
-              <div>
-                <p className="font-medium">Meditation Focus</p>
-                <p className="text-xs text-muted-foreground">
-                  Try 5 minutes of mindful breathing to lower resting heart rate.
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => handleRecommendationAction('Meditation session')}
-                  >
-                    Start Now
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleRecommendationAction('Meditation dismissed')}
-                  >
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <Dialog open={!!selectedInsight} onOpenChange={(open) => !open && setSelectedInsight(null)}>
+      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{selectedInsight?.title}</DialogTitle>
-            <DialogDescription>Detailed AI interpretation with context</DialogDescription>
+            <DialogTitle>{selected?.title}</DialogTitle>
+            <DialogDescription>Example only. This is not your health data.</DialogDescription>
           </DialogHeader>
-          {selectedInsight && (
-            <div className="space-y-3 text-sm">
-              <p>{selectedInsight.description}</p>
+          {selected && (
+            <div className="space-y-3">
+              <p>{selected.description}</p>
               <p>
-                <span className="font-medium">Current value:</span> {selectedInsight.metric}
+                <span className="font-medium">Current value:</span> {selected.metric}
               </p>
               <p className="text-muted-foreground">
                 This insight is informational and should be reviewed with your clinician for

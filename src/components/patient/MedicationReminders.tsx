@@ -1,28 +1,14 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Pill,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  AlertCircle,
-  Bell,
-  CalendarDays,
-  Play,
-  ArrowRight,
-  TrendingUp,
-  History,
-} from 'lucide-react';
-import { format, isToday, isPast, addHours } from 'date-fns';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { format, isPast } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface MedicationReminder {
   id: string;
@@ -41,7 +27,12 @@ export function MedicationReminders() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<'today' | 'history'>('today');
 
-  const { data: reminders, isLoading } = useQuery({
+  const {
+    data: reminders,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['medication-reminders', profile?.id, filter],
     queryFn: async () => {
       if (!profile?.id) return [];
@@ -91,19 +82,19 @@ export function MedicationReminders() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['medication-reminders'] });
-      toast.success('Medication status updated');
+      toast.success('Reminder updated');
     },
     onError: (error) => {
-      toast.error('Failed to update: ' + error.message);
+      toast.error('Could not update the reminder: ' + error.message);
     },
   });
 
   const adherenceRate = useMemo(() => {
-    if (!reminders || reminders.length === 0) return 100;
+    if (!reminders || reminders.length === 0) return null;
     const pastReminders = reminders.filter(
       (r) => isPast(new Date(r.scheduled_time)) || r.status !== 'pending'
     );
-    if (pastReminders.length === 0) return 100;
+    if (pastReminders.length === 0) return null;
 
     const taken = pastReminders.filter((r) => r.status === 'taken').length;
     return Math.round((taken / pastReminders.length) * 100);
@@ -116,176 +107,95 @@ export function MedicationReminders() {
     );
   }, [reminders]);
 
-  if (isLoading) {
-    return (
-      <Card className="animate-pulse">
-        <CardContent className="h-64 flex items-center justify-center">
-          <Pill className="h-8 w-8 text-muted-foreground/20 animate-bounce" />
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="shadow-lg border-2 border-primary/5 h-full">
-      <CardHeader className="bg-muted pb-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Bell className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <CardTitle className="text-lg">Medication Schedule</CardTitle>
-              <CardDescription className="text-xs">Never miss a dose, stay healthy</CardDescription>
-            </div>
-          </div>
-          <div className="flex bg-muted p-1 rounded-lg">
-            <Button
-              variant={filter === 'today' ? 'ghost' : 'ghost'}
-              size="sm"
-              className="h-7 text-xs uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-card data-[variant=white]:shadow-sm"
-              onClick={() => setFilter('today')}
-              data-variant={filter === 'today' ? 'white' : 'ghost'}
-            >
-              Today
-            </Button>
-            <Button
-              variant={filter === 'history' ? 'ghost' : 'ghost'}
-              size="sm"
-              className="h-7 text-xs uppercase font-bold px-3 shadow-none bg-transparent data-[variant=white]:bg-card data-[variant=white]:shadow-sm"
-              onClick={() => setFilter('history')}
-              data-variant={filter === 'history' ? 'white' : 'ghost'}
-            >
-              Recent
-            </Button>
-          </div>
+    <section className="surface min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Medication schedule</h2>
+          {adherenceRate !== null && (
+            <p className="text-sm tabular-nums text-muted-foreground">
+              {adherenceRate}% of these doses taken. Keep it above 90% for best treatment results.
+            </p>
+          )}
         </div>
-      </CardHeader>
-
-      <CardContent className="p-4 space-y-4">
-        {/* Adherence Overview */}
-        <div className="p-4 bg-primary/5 rounded-2xl border border-primary/10">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-primary uppercase tracking-wider">
-              Adherence Score
-            </span>
-            <span className="text-lg font-bold text-primary">{adherenceRate}%</span>
-          </div>
-          <Progress value={adherenceRate} className="h-2 bg-primary/10" />
-          <div className="flex items-center gap-2 mt-3 text-xs text-primary/60">
-            <TrendingUp className="h-3 w-3" />
-            <span>Keep it above 90% for best treatment results</span>
-          </div>
+        <SegmentedControl
+          label="Period"
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'today', label: 'Today' },
+            { value: 'history', label: 'Recent' },
+          ]}
+        />
+      </div>
+      {isError ? (
+        <div className="p-4">
+          <DataError resource="your medication schedule" onRetry={() => void refetch()} />
         </div>
-
-        <ScrollArea className="h-[320px] pr-4">
-          <div className="space-y-3">
-            <AnimatePresence mode="popLayout">
-              {sortedReminders.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground"
-                >
-                  <CalendarDays className="h-10 w-10 mb-2 opacity-20" />
-                  <p className="text-sm">No reminders set for this period</p>
-                </motion.div>
-              ) : (
-                sortedReminders.map((reminder) => (
-                  <motion.div
-                    key={reminder.id}
-                    layout
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 20 }}
-                    className={`p-4 rounded-xl border transition-all ${
+      ) : isLoading ? (
+        <div className="space-y-3 p-4" role="status" aria-label="Loading your medication schedule">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ) : sortedReminders.length === 0 ? (
+        <p className="p-4 text-muted-foreground">No reminders set for this period</p>
+      ) : (
+        <ul className="divide-y">
+          {sortedReminders.map((reminder) => {
+            const name = reminder.medication?.name || 'Medication';
+            return (
+              <li
+                key={reminder.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4"
+              >
+                <div className="min-w-0">
+                  <p className="break-words font-semibold">{name}</p>
+                  <p className="tabular-nums">
+                    {format(new Date(reminder.scheduled_time), 'HH:mm')}
+                    {reminder.medication?.dosage && `, ${reminder.medication.dosage}`}
+                  </p>
+                </div>
+                {reminder.status === 'pending' ? (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`${name}: skipped`}
+                      onClick={() =>
+                        updateStatusMutation.mutate({ id: reminder.id, status: 'skipped' })
+                      }
+                    >
+                      Skipped
+                    </Button>
+                    <Button
+                      size="sm"
+                      aria-label={`${name}: taken`}
+                      onClick={() =>
+                        updateStatusMutation.mutate({ id: reminder.id, status: 'taken' })
+                      }
+                    >
+                      Taken
+                    </Button>
+                  </div>
+                ) : (
+                  <Badge
+                    variant={
                       reminder.status === 'taken'
-                        ? 'bg-success/5 border-success/20 opacity-75'
-                        : reminder.status === 'missed'
-                          ? 'bg-destructive/5 border-destructive/20'
-                          : 'bg-card border-border hover:border-primary/30 shadow-sm'
-                    }`}
+                        ? 'success'
+                        : reminder.status === 'skipped'
+                          ? 'outline'
+                          : 'destructive'
+                    }
+                    className="first-letter:uppercase"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex gap-3">
-                        <div
-                          className={`p-2.5 rounded-lg shrink-0 ${
-                            reminder.status === 'taken'
-                              ? 'bg-success/10 text-success'
-                              : reminder.status === 'missed'
-                                ? 'bg-destructive/10 text-destructive'
-                                : 'bg-muted text-muted-foreground'
-                          }`}
-                        >
-                          <Pill className="h-5 w-5" />
-                        </div>
-                        <div className="space-y-1">
-                          <p className="font-bold text-sm leading-none">
-                            {reminder.medication?.name || 'Medication'}
-                          </p>
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
-                            <Clock className="h-3 w-3" />
-                            {format(new Date(reminder.scheduled_time), 'hh:mm a')}
-                            <span>•</span>
-                            <span className="text-primary/70">{reminder.medication?.dosage}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {reminder.status === 'pending' && (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-success hover:bg-success/10"
-                            onClick={() =>
-                              updateStatusMutation.mutate({ id: reminder.id, status: 'taken' })
-                            }
-                          >
-                            <CheckCircle2 className="h-5 w-5" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            onClick={() =>
-                              updateStatusMutation.mutate({ id: reminder.id, status: 'skipped' })
-                            }
-                          >
-                            <XCircle className="h-5 w-5" />
-                          </Button>
-                        </div>
-                      )}
-
-                      {reminder.status !== 'pending' && (
-                        <Badge
-                          variant={
-                            reminder.status === 'taken'
-                              ? 'success'
-                              : reminder.status === 'skipped'
-                                ? 'outline'
-                                : 'destructive'
-                          }
-                          className="capitalize text-xs h-5 px-2"
-                        >
-                          {reminder.status}
-                        </Badge>
-                      )}
-                    </div>
-                  </motion.div>
-                ))
-              )}
-            </AnimatePresence>
-          </div>
-        </ScrollArea>
-
-        <Button
-          variant="outline"
-          className="w-full text-xs h-9 gap-2 border-dashed border-primary/20 hover:bg-primary/5 font-bold uppercase tracking-wider"
-        >
-          <History className="h-3 w-3" /> View Full History
-        </Button>
-      </CardContent>
-    </Card>
+                    {reminder.status}
+                  </Badge>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

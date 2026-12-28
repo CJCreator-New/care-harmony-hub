@@ -18,6 +18,7 @@
 
     /* Shell geometry. Focus scrolling and sticky offsets read these. */
     --header-height: 3.5rem;
+    --header-offset: var(--header-height); /* how much of the top stays covered while scrolling */
     --sidebar-width: 15rem;
     --sidebar-width-collapsed: 4rem;
     --tabbar-height: 0rem;
@@ -56,6 +57,14 @@
     }
   }
 
+  @media (max-height: 26rem) {
+    :root,
+    :root:has(.shell-tabbar) {
+      --tabbar-height: 0rem;
+      --header-offset: 0rem;
+    }
+  }
+
   @supports (animation-timing-function: linear(0, 1)) {
     :root {
       --ease-spring: linear(
@@ -86,7 +95,7 @@
     font-size: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
-    scroll-padding-block: calc(var(--header-height) + 1rem)
+    scroll-padding-block: calc(var(--header-offset) + 1rem)
       calc(var(--dock-height) + var(--tabbar-height) + 1rem);
   }
 
@@ -147,6 +156,13 @@
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
+  }
+  /* On a solid colour the petrol ring disappears (1.2:1 on critical red), so use its text colour. */
+  .bg-critical :focus-visible {
+    outline-color: hsl(var(--critical-foreground));
+  }
+  .bg-primary :focus-visible {
+    outline-color: hsl(var(--primary-foreground));
   }
 
   /* iOS zooms the page when a focused field is under 16px. */
@@ -234,7 +250,7 @@
     forced-color-adjust: none;
   }
   .glyph-emergency {
-    clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+    border-radius: 1px;
   }
   .glyph-urgent {
     clip-path: polygon(50% 4%, 100% 96%, 0 96%);
@@ -259,10 +275,17 @@
   .shell-header {
     @apply sticky top-0 z-header;
   }
+  .shell-tabbar {
+    @apply fixed inset-x-0 bottom-0 z-header;
+  }
   .shell-dock {
     @apply fixed bottom-[var(--tabbar-height)] right-0 z-dock max-h-[45dvh] overflow-y-auto overscroll-contain;
     left: var(--shell-inset, 0rem);
     transition: left 240ms var(--ease-out);
+  }
+  /* Out of the layout until something arrives, so its arrival is not a shift of a zero-height strip. */
+  .shell-dock:empty {
+    display: none;
   }
   .shell-dock > :not(:empty) {
     box-shadow: 0 -8px 24px -8px hsl(var(--shadow-color) / 0.18);
@@ -274,15 +297,18 @@
   .shell-main {
     padding-bottom: calc(var(--dock-height) + var(--tabbar-height) + 2rem);
   }
+  /* Zoomed in, or a phone on its side: header and tabs scroll away so the page has room. The dock
+     stays pinned, because dropping it into the flow would push the page down when a result arrives. */
   @media (max-height: 26rem) {
     .shell-header,
-    .shell-dock,
     .shell-tabbar {
       position: static;
-      max-height: none;
     }
-    .shell-main {
-      padding-bottom: 2rem;
+    .shell-tabbar {
+      margin-bottom: var(--dock-height); /* so the last scroll position clears the dock */
+    }
+    .shell-dock {
+      max-height: 40dvh;
     }
   }
 

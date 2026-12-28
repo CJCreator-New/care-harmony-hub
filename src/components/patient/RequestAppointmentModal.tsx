@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2 } from 'lucide-react';
+import { Calendar as CalendarIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -15,12 +15,12 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Calendar } from '@/components/ui/calendar';
@@ -67,13 +67,30 @@ const TIME_SLOTS = [
 ];
 
 const formSchema = z.object({
-  preferred_date: z.date({ error: 'Please select a preferred date' }),
+  preferred_date: z.date({ error: 'Choose the date you prefer' }),
   preferred_time: z.string().optional(),
   alternate_date: z.date().optional(),
   alternate_time: z.string().optional(),
-  appointment_type: z.string().min(1, 'Please select appointment type'),
+  appointment_type: z.string().min(1, 'Choose what the appointment is for'),
   reason_for_visit: z.string().optional(),
 });
+
+const CHOICES = [
+  {
+    legend: 'First choice',
+    date: 'preferred_date',
+    time: 'preferred_time',
+    dateLabel: 'Preferred date (required)',
+    timeLabel: 'Preferred time',
+  },
+  {
+    legend: 'Second choice, if the first is full',
+    date: 'alternate_date',
+    time: 'alternate_time',
+    dateLabel: 'Alternate date',
+    timeLabel: 'Alternate time',
+  },
+] as const;
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -109,26 +126,26 @@ export function RequestAppointmentModal({ open, onOpenChange }: RequestAppointme
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>Request an Appointment</DialogTitle>
+          <DialogTitle>Request an appointment</DialogTitle>
           <DialogDescription>
-            Submit a request for an appointment. Our staff will review and confirm your appointment.
+            Choose a day and time. The hospital will check your request and confirm the appointment.
           </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
             <FormField
               control={form.control}
               name="appointment_type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Appointment Type *</FormLabel>
+                  <FormLabel>Appointment type (required)</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select appointment type" />
+                        <SelectValue placeholder="Choose a type" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -144,149 +161,90 @@ export function RequestAppointmentModal({ open, onOpenChange }: RequestAppointme
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="preferred_date"
-                render={({ field }) => (
-                  <FormItem className="flex flex-col">
-                    <FormLabel>Preferred Date *</FormLabel>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              'w-full pl-3 text-left font-normal',
-                              !field.value && 'text-muted-foreground'
-                            )}
-                          >
-                            {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
-                          mode="single"
-                          selected={field.value}
-                          onSelect={field.onChange}
-                          disabled={(date) =>
-                            date < new Date() || date.getDay() === 0 || date.getDay() === 6
-                          }
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="preferred_time"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Preferred Time</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Any time" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {TIME_SLOTS.map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {time}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <FormField
-                control={form.control}
-                name="alternate_date"
-                render={({ field }) => (
-                  <FormItem className="flex flex-col">
-                    <FormLabel>Alternate Date</FormLabel>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              'w-full pl-3 text-left font-normal',
-                              !field.value && 'text-muted-foreground'
-                            )}
-                          >
-                            {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
-                          mode="single"
-                          selected={field.value}
-                          onSelect={field.onChange}
-                          disabled={(date) =>
-                            date < new Date() || date.getDay() === 0 || date.getDay() === 6
-                          }
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="alternate_time"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Alternate Time</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Any time" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {TIME_SLOTS.map((time) => (
-                          <SelectItem key={time} value={time}>
-                            {time}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+            {CHOICES.map((choice) => (
+              <fieldset key={choice.date} className="space-y-3">
+                <legend className="text-sm font-semibold">{choice.legend}</legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name={choice.date}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{choice.dateLabel}</FormLabel>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <FormControl>
+                              <Button
+                                variant="outline"
+                                className={cn(
+                                  'w-full justify-between px-3 font-normal',
+                                  !field.value && 'text-muted-foreground'
+                                )}
+                              >
+                                {field.value
+                                  ? format(field.value, 'EEE d MMM yyyy')
+                                  : 'Pick a date'}
+                                <CalendarIcon aria-hidden="true" />
+                              </Button>
+                            </FormControl>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={field.value}
+                              onSelect={field.onChange}
+                              disabled={(date) =>
+                                date < new Date() || date.getDay() === 0 || date.getDay() === 6
+                              }
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name={choice.time}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{choice.timeLabel}</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Any time" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {TIME_SLOTS.map((time) => (
+                              <SelectItem key={time} value={time}>
+                                {time}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </fieldset>
+            ))}
 
             <FormField
               control={form.control}
               name="reason_for_visit"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Reason for Visit</FormLabel>
+                  <FormLabel>Reason for visit</FormLabel>
                   <FormControl>
-                    <Textarea
-                      placeholder="Briefly describe the reason for your visit..."
-                      className="resize-none"
-                      {...field}
-                    />
+                    <Textarea {...field} />
                   </FormControl>
+                  <FormDescription>
+                    What is troubling you, and since when. This helps the hospital book the right
+                    doctor.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -296,9 +254,8 @@ export function RequestAppointmentModal({ open, onOpenChange }: RequestAppointme
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createRequest.isPending}>
-                {createRequest.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Submit Request
+              <Button type="submit" loading={createRequest.isPending}>
+                Send request
               </Button>
             </DialogFooter>
           </form>

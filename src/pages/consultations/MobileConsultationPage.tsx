@@ -1,53 +1,65 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { MobileConsultation } from '@/components/doctor/MobileConsultation';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Combobox } from '@/components/ui/combobox';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { NotebookPen } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
 
 export default function MobileConsultationPage() {
-  const navigate = useNavigate();
   const [selectedPatient, setSelectedPatient] = useState<string>('');
-  const { data: patients } = usePatients();
+  const { data, isLoading, isError, refetch } = usePatients();
+  const patients: any[] = (data as any)?.patients ?? [];
 
   return (
-    <div className="container max-w-4xl mx-auto py-6 space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)} className="gap-2">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Consultations
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold">Mobile Consultation</h1>
-          <p className="text-muted-foreground">Voice-enabled documentation</p>
-        </div>
+    <DashboardLayout>
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader
+          title="Mobile Consultation"
+          description="Choose a patient, then type or dictate the notes."
+        />
+
+        {isError ? (
+          <DataError resource="patients" onRetry={() => refetch()} />
+        ) : (
+          <div className="space-y-1.5">
+            <Label htmlFor="mobile-patient">Patient</Label>
+            {isLoading ? (
+              <Skeleton className="h-10 w-full" />
+            ) : (
+              <Combobox
+                id="mobile-patient"
+                placeholder="Choose a patient"
+                searchPlaceholder="Name or MRN"
+                emptyMessage="No patient matches. Check the spelling or search by MRN."
+                value={selectedPatient}
+                onValueChange={setSelectedPatient}
+                options={patients.map((patient) => ({
+                  value: patient.id,
+                  label: `${patient.first_name} ${patient.last_name}`,
+                  detail: `MRN: ${patient.mrn}`,
+                }))}
+              />
+            )}
+          </div>
+        )}
+
+        {selectedPatient ? (
+          <MobileConsultation patientId={selectedPatient} />
+        ) : (
+          !isError && (
+            <EmptyState
+              icon={NotebookPen}
+              title="No patient chosen"
+              description="The notes open here once you choose a patient."
+            />
+          )
+        )}
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Select Patient</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-            <SelectTrigger>
-              <SelectValue placeholder="Choose a patient..." />
-            </SelectTrigger>
-            <SelectContent>
-              {(patients as any)?.patients?.map((patient: any) => (
-                <SelectItem key={patient.id} value={patient.id}>
-                  {patient.first_name} {patient.last_name} - MRN: {patient.mrn}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </CardContent>
-      </Card>
-
-      {selectedPatient && (
-        <MobileConsultation patientId={selectedPatient} />
-      )}
-    </div>
+    </DashboardLayout>
   );
 }

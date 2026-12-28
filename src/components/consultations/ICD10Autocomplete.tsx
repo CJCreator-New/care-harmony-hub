@@ -1,107 +1,95 @@
-import { useState, useRef, useEffect } from "react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Search, Plus, Loader2, X } from "lucide-react";
-import { useICD10Codes } from "@/hooks/useICD10Codes";
-import { ICD10Code } from "@/types/icd10";
-import { cn } from "@/lib/utils";
+import { useId, useState } from 'react';
+import { Loader2, Search } from 'lucide-react';
+
+import { DataError } from '@/components/common/DataStatus';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useICD10Codes } from '@/hooks/useICD10Codes';
+import { cn } from '@/lib/utils';
+import { ICD10Code } from '@/types/icd10';
 
 interface ICD10AutocompleteProps {
   onSelect: (code: ICD10Code) => void;
+  label?: string;
   placeholder?: string;
   className?: string;
 }
 
+/** Search box with the matching codes listed below it. The list stays in the flow, so it fits any width. */
 export function ICD10Autocomplete({
   onSelect,
-  placeholder = "Search ICD-10 codes...",
+  label = 'Find a diagnosis',
+  placeholder = 'Search ICD-10 codes...',
   className,
 }: ICD10AutocompleteProps) {
-  const [open, setOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  
-  const { data: codes, isLoading } = useICD10Codes(searchTerm);
+  const [searchTerm, setSearchTerm] = useState('');
+  const inputId = useId();
+  const { data: codes, isFetching, isError, refetch } = useICD10Codes(searchTerm);
+  const isSearching = searchTerm.length >= 2;
 
   const handleSelect = (code: ICD10Code) => {
     onSelect(code);
-    setSearchTerm("");
-    setOpen(false);
+    setSearchTerm('');
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <div className={cn("relative", className)}>
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={inputRef}
-            placeholder={placeholder}
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              if (e.target.value.length >= 2) {
-                setOpen(true);
-              }
-            }}
-            onFocus={() => {
-              if (searchTerm.length >= 2) {
-                setOpen(true);
-              }
-            }}
-            className="pl-10"
+    <div className={cn('space-y-2', className)}>
+      <Label htmlFor={inputId}>{label}</Label>
+      <div className="relative">
+        <Search
+          className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          id={inputId}
+          type="search"
+          autoComplete="off"
+          placeholder={placeholder}
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="px-9"
+        />
+        {isSearching && isFetching && (
+          <Loader2
+            role="status"
+            aria-label="Searching"
+            className="absolute right-9 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground"
           />
-          {isLoading && (
-            <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
-        </div>
-      </PopoverTrigger>
-      <PopoverContent className="w-[500px] p-0" align="start">
-        <ScrollArea className="h-[300px]">
-          {codes && codes.length > 0 ? (
-            <div className="p-1">
-              {codes.map((code) => (
-                <button
-                  key={code.id}
-                  onClick={() => handleSelect(code)}
-                  className="w-full flex items-start gap-3 p-2 hover:bg-accent rounded-md transition-colors text-left"
-                >
-                  <Badge variant="outline" className="font-mono shrink-0">
-                    {code.code}
-                  </Badge>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {code.short_description}
-                    </p>
-                    {code.long_description && code.long_description !== code.short_description && (
-                      <p className="text-xs text-muted-foreground truncate">
-                        {code.long_description}
-                      </p>
-                    )}
-                    {code.category && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {code.category}
-                      </p>
-                    )}
-                  </div>
-                  <Plus className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
-              ))}
-            </div>
-          ) : searchTerm.length >= 2 && !isLoading ? (
-            <div className="p-4 text-center text-sm text-muted-foreground">
-              No ICD-10 codes found for "{searchTerm}"
-            </div>
-          ) : (
-            <div className="p-4 text-center text-sm text-muted-foreground">
-              Type at least 2 characters to search
-            </div>
-          )}
-        </ScrollArea>
-      </PopoverContent>
-    </Popover>
+        )}
+      </div>
+
+      {isSearching && isError ? (
+        <DataError resource="ICD-10 codes" onRetry={() => refetch()} />
+      ) : isSearching && codes?.length ? (
+        <ul
+          aria-label="Matching ICD-10 codes"
+          className="max-h-72 divide-y overflow-y-auto rounded-lg border"
+        >
+          {codes.map((code) => (
+            <li key={code.id}>
+              <button
+                type="button"
+                onClick={() => handleSelect(code)}
+                className="flex w-full items-baseline gap-3 px-3 py-2.5 text-left hover:bg-accent focus-visible:-outline-offset-2"
+              >
+                <span className="identifier w-16 shrink-0">{code.code}</span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{code.short_description}</span>
+                  {code.long_description && code.long_description !== code.short_description && (
+                    <span className="block text-sm text-muted-foreground">
+                      {code.long_description}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : isSearching && !isFetching ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          No ICD-10 codes found for &quot;{searchTerm}&quot;
+        </p>
+      ) : null}
+    </div>
   );
 }

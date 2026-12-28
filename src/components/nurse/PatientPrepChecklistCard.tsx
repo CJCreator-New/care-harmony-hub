@@ -1,22 +1,19 @@
 import { useState, useEffect } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
 import {
-  Heart,
-  AlertTriangle,
-  Pill,
-  MessageSquare,
-  FileCheck,
-  CheckCircle2,
-  User,
-  Loader2,
-  Clock,
-  Star,
-  Shield,
-} from 'lucide-react';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { CircleCheck, OctagonAlert } from 'lucide-react';
 import {
   usePatientChecklist,
   useCreateChecklist,
@@ -53,7 +50,12 @@ export function PatientPrepChecklistCard({
   esiLevel,
   onComplete,
 }: PatientPrepChecklistCardProps) {
-  const { data: existingChecklist, isLoading } = usePatientChecklist(patientId);
+  const {
+    data: existingChecklist,
+    isLoading,
+    error: checklistError,
+    refetch: refetchChecklist,
+  } = usePatientChecklist(patientId);
   const createChecklist = useCreateChecklist();
   const updateChecklist = useUpdateChecklist();
   const updateQueueEntry = useUpdateQueueEntry();
@@ -109,7 +111,7 @@ export function PatientPrepChecklistCard({
         consent_obtained: result.consent_obtained ?? undefined,
         ready_for_doctor: result.ready_for_doctor ?? undefined,
       });
-      toast.success(`✅ Pre-consultation checklist started for ${patientName}`);
+      toast.success(`Pre-consultation checklist started for ${patientName}`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       toast.error(`Failed to start checklist: ${errorMessage}`);
@@ -150,52 +152,6 @@ export function PatientPrepChecklistCard({
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Update failed';
       toast.error(`Failed to update medications: ${errorMessage}`);
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'emergency':
-        return 'bg-destructive-subtle text-destructive border-destructive-border';
-      case 'urgent':
-        return 'bg-warning-subtle text-warning border-warning-border';
-      case 'high':
-        return 'bg-warning-subtle text-warning border-warning-border';
-      case 'normal':
-        return 'bg-info-subtle text-info border-info-border';
-      case 'low':
-        return 'bg-muted text-foreground border-border';
-      default:
-        return 'bg-info-subtle text-info border-info-border';
-    }
-  };
-
-  const getPriorityIcon = (priority: string) => {
-    switch (priority) {
-      case 'emergency':
-      case 'urgent':
-        return <AlertTriangle className="h-3 w-3" />;
-      case 'high':
-        return <Star className="h-3 w-3" />;
-      default:
-        return <Clock className="h-3 w-3" />;
-    }
-  };
-
-  const getESIColor = (level: number) => {
-    switch (level) {
-      case 1:
-        return 'bg-destructive';
-      case 2:
-        return 'bg-warning';
-      case 3:
-        return 'bg-warning';
-      case 4:
-        return 'bg-success';
-      case 5:
-        return 'bg-info';
-      default:
-        return 'bg-muted-foreground';
     }
   };
 
@@ -256,7 +212,7 @@ export function PatientPrepChecklistCard({
         },
       });
 
-      toast.success(`✅ ${patientName} is now ready for doctor consultation`);
+      toast.success(`${patientName} is ready for the doctor`);
       onComplete?.();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
@@ -275,240 +231,169 @@ export function PatientPrepChecklistCard({
     checklist.chief_complaint_recorded;
 
   if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="py-8 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </CardContent>
-      </Card>
-    );
+    return <Skeleton className="h-64 rounded-xl" role="status" aria-label="Loading checklist" />;
   }
 
   if (!existingChecklist) {
     return (
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <User className="h-4 w-4" />
-            {patientName}
-          </CardTitle>
+        <CardHeader>
+          <CardTitle as="h3">{patientName}</CardTitle>
         </CardHeader>
-        <CardContent>
-          <Button
-            onClick={handleCreateChecklist}
-            disabled={createChecklist.isPending}
-            className="w-full"
-          >
-            {createChecklist.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Start Pre-Consultation Checklist
+        <CardContent className="space-y-4">
+          {checklistError && (
+            <DataError
+              resource="this patient's checklist"
+              onRetry={() => void refetchChecklist()}
+            />
+          )}
+          <Button onClick={handleCreateChecklist} loading={createChecklist.isPending}>
+            Start pre-consultation checklist
           </Button>
         </CardContent>
       </Card>
     );
   }
 
+  const isUrgent = priority === 'emergency' || priority === 'urgent';
+  // Ticking a step opens its form. The step is marked done when that form is saved.
+  const steps: {
+    id: string;
+    label: string;
+    checked: boolean;
+    onTick: () => void;
+    onUntick?: () => void;
+    note?: string;
+  }[] = [
+    {
+      id: 'vitals',
+      label: 'Vitals recorded',
+      checked: !!checklist.vitals_completed,
+      onTick: () => setShowVitalsModal(true),
+      onUntick: () => handleCheckItem('vitals_completed', false),
+    },
+    {
+      id: 'allergies',
+      label: 'Allergies verified',
+      checked: !!checklist.allergies_verified,
+      onTick: () => setShowAllergiesModal(true),
+      onUntick: () => handleCheckItem('allergies_verified', false),
+    },
+    ...(isUrgent || priority === 'high'
+      ? [
+          {
+            id: 'triage',
+            label: 'Triage assessment complete',
+            checked: !!esiLevel,
+            onTick: () => setShowTriageModal(true),
+            note: 'Required',
+          },
+        ]
+      : []),
+    {
+      id: 'med_reconciliation',
+      label: 'Medication reconciliation',
+      checked: !!checklist.medications_reviewed,
+      onTick: () => setShowMedReconciliation(true),
+      onUntick: () => handleCheckItem('medications_reviewed', false),
+      note: priority !== 'low' ? 'Priority' : undefined,
+    },
+    {
+      id: 'complaint',
+      label: 'Chief complaint recorded',
+      checked: !!checklist.chief_complaint_recorded,
+      onTick: () => setShowComplaintModal(true),
+      onUntick: () => handleCheckItem('chief_complaint_recorded', false),
+      note: isUrgent ? 'Critical' : undefined,
+    },
+    {
+      id: 'consent',
+      label: 'Consent obtained (optional)',
+      checked: !!checklist.consent_obtained,
+      onTick: () => handleCheckItem('consent_obtained', true),
+      onUntick: () => handleCheckItem('consent_obtained', false),
+    },
+  ];
+
   return (
     <>
-      <Card className={checklist.ready_for_doctor ? 'border-success/50 bg-success/5' : ''}>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <FileCheck className="h-4 w-4" />
-              Pre-Consultation Checklist
-              {(priority === 'emergency' || priority === 'urgent') && (
-                <Shield className="h-4 w-4 text-destructive" />
-              )}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <CardTitle as="h3" className="min-w-0 break-words">
+              {patientName}
             </CardTitle>
-            <div className="flex items-center gap-2">
-              {esiLevel && (
-                <Badge className={`${getESIColor(esiLevel)} text-white text-xs`}>
-                  ESI {esiLevel}
-                </Badge>
-              )}
-              <Badge className={getPriorityColor(priority)}>
-                {getPriorityIcon(priority)}
-                {priority.toUpperCase()}
+            {isUrgent && (
+              <Badge variant={priority === 'emergency' ? 'emergency' : 'urgent'}>
+                {priority === 'emergency' ? 'Emergency' : 'Urgent'}
               </Badge>
-              {checklist.ready_for_doctor ? (
-                <Badge variant="success">Ready</Badge>
-              ) : isAllComplete ? (
-                <Badge variant="warning">Review Needed</Badge>
-              ) : (
-                <Badge variant="secondary">In Progress</Badge>
-              )}
-            </div>
+            )}
+            {priority === 'high' && <Badge variant="outline">High priority</Badge>}
+            {esiLevel && <Badge variant="outline">ESI {esiLevel}</Badge>}
           </div>
-          <p className="text-sm text-muted-foreground">{patientName}</p>
+          <p className="text-sm text-muted-foreground">
+            Pre-consultation checklist,{' '}
+            {checklist.ready_for_doctor ? 'ready' : isAllComplete ? 'review needed' : 'in progress'}
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Priority Alert */}
-          {(priority === 'emergency' || priority === 'urgent') && (
-            <div className="p-3 bg-destructive-subtle border border-destructive-border rounded-lg">
-              <div className="flex items-center gap-2 text-destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <span className="font-medium">
-                  {priority === 'emergency' ? 'EMERGENCY PRIORITY' : 'URGENT PRIORITY'}
-                </span>
-              </div>
-              <p className="text-sm text-destructive mt-1">
+          {isUrgent && (
+            <Alert variant="destructive">
+              <OctagonAlert />
+              <AlertTitle>
+                {priority === 'emergency' ? 'EMERGENCY PRIORITY' : 'URGENT PRIORITY'}
+              </AlertTitle>
+              <AlertDescription>
                 Complete preparation immediately. Patient requires expedited care.
-              </p>
-            </div>
+              </AlertDescription>
+            </Alert>
           )}
 
-          {/* Enhanced Checklist Items */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <Checkbox
-                id="vitals"
-                checked={checklist.vitals_completed}
-                onCheckedChange={(checked) => {
-                  if (checked) {
-                    setShowVitalsModal(true);
-                  } else {
-                    handleCheckItem('vitals_completed', false);
-                  }
-                }}
-                disabled={checklist.ready_for_doctor}
-              />
-              <Label htmlFor="vitals" className="flex items-center gap-2 cursor-pointer">
-                <Heart className="h-4 w-4 text-destructive" />
-                Vitals Recorded
-              </Label>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Checkbox
-                id="allergies"
-                checked={checklist.allergies_verified}
-                onCheckedChange={(checked) => {
-                  if (checked) {
-                    setShowAllergiesModal(true);
-                  } else {
-                    handleCheckItem('allergies_verified', false);
-                  }
-                }}
-                disabled={checklist.ready_for_doctor}
-              />
-              <Label htmlFor="allergies" className="flex items-center gap-2 cursor-pointer">
-                <AlertTriangle className="h-4 w-4 text-warning" />
-                Allergies Verified
-              </Label>
-            </div>
-
-            {/* Triage Assessment - High Priority Patients */}
-            {(priority === 'emergency' || priority === 'urgent' || priority === 'high') && (
-              <div className="flex items-center gap-3">
-                <Checkbox
-                  id="triage"
-                  checked={!!esiLevel}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      setShowTriageModal(true);
-                    }
-                  }}
-                  disabled={checklist.ready_for_doctor}
-                />
-                <Label htmlFor="triage" className="flex items-center gap-2 cursor-pointer">
-                  <Shield className="h-4 w-4 text-destructive" />
-                  Triage Assessment Complete
-                  <Badge variant="destructive" className="text-xs">
-                    Required
-                  </Badge>
-                </Label>
-              </div>
-            )}
-
-            {/* Medication Reconciliation */}
-            <div className="flex items-center gap-3">
-              <Checkbox
-                id="med_reconciliation"
-                checked={checklist.medications_reviewed}
-                onCheckedChange={(checked) => {
-                  if (checked) {
-                    setShowMedReconciliation(true);
-                  } else {
-                    handleCheckItem('medications_reviewed', false);
-                  }
-                }}
-                disabled={checklist.ready_for_doctor}
-              />
-              <Label
-                htmlFor="med_reconciliation"
-                className="flex items-center gap-2 cursor-pointer"
-              >
-                <Pill className="h-4 w-4 text-primary" />
-                Medication Reconciliation
-                {priority !== 'low' && (
-                  <Badge variant="outline" className="text-xs">
-                    Priority
-                  </Badge>
-                )}
-              </Label>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Checkbox
-                id="complaint"
-                checked={checklist.chief_complaint_recorded}
-                onCheckedChange={(checked) => {
-                  if (checked) {
-                    setShowComplaintModal(true);
-                  } else {
-                    handleCheckItem('chief_complaint_recorded', false);
-                  }
-                }}
-                disabled={checklist.ready_for_doctor}
-              />
-              <Label htmlFor="complaint" className="flex items-center gap-2 cursor-pointer">
-                <MessageSquare className="h-4 w-4 text-info" />
-                Chief Complaint Recorded
-                {(priority === 'emergency' || priority === 'urgent') && (
-                  <Badge variant="destructive" className="text-xs">
-                    Critical
-                  </Badge>
-                )}
-              </Label>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Checkbox
-                id="consent"
-                checked={checklist.consent_obtained}
-                onCheckedChange={(checked) =>
-                  handleCheckItem('consent_obtained', checked as boolean)
-                }
-                disabled={checklist.ready_for_doctor}
-              />
-              <Label htmlFor="consent" className="flex items-center gap-2 cursor-pointer">
-                <FileCheck className="h-4 w-4 text-success" />
-                Consent Obtained (Optional)
-              </Label>
-            </div>
-          </div>
+          <ul className="divide-y border-y">
+            {steps.map((step) => (
+              <li key={step.id}>
+                <label
+                  htmlFor={step.id}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 py-2.5 text-sm"
+                >
+                  <Checkbox
+                    id={step.id}
+                    checked={step.checked}
+                    onCheckedChange={(checked) => (checked ? step.onTick() : step.onUntick?.())}
+                    disabled={checklist.ready_for_doctor}
+                  />
+                  <span className="min-w-0 flex-1">{step.label}</span>
+                  {step.note && (
+                    <span
+                      className={
+                        step.note === 'Priority' || step.checked
+                          ? 'text-muted-foreground'
+                          : 'font-medium text-destructive'
+                      }
+                    >
+                      {step.note}
+                    </span>
+                  )}
+                </label>
+              </li>
+            ))}
+          </ul>
 
           {!checklist.ready_for_doctor && isAllComplete && (
-            <Button
-              onClick={handleMarkReady}
-              className="w-full"
-              disabled={updateChecklist.isPending}
-            >
-              {updateChecklist.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              <CheckCircle2 className="h-4 w-4" />
-              Mark Ready for Doctor
+            <Button onClick={handleMarkReady} loading={updateChecklist.isPending}>
+              Mark ready for doctor
             </Button>
           )}
 
           {checklist.ready_for_doctor && (
-            <div className="flex items-center justify-center gap-2 text-success py-2">
-              <CheckCircle2 className="h-5 w-5" />
-              <span className="font-medium">Patient is ready for consultation</span>
-            </div>
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <CircleCheck className="size-4 text-success" aria-hidden="true" />
+              Patient is ready for consultation
+            </p>
           )}
         </CardContent>
       </Card>
 
-      {/* Enhanced Modals */}
       <TriageAssessmentModal
         isOpen={showTriageModal}
         onClose={() => setShowTriageModal(false)}
@@ -520,17 +405,26 @@ export function PatientPrepChecklistCard({
         }}
       />
 
-      {showMedReconciliation && (
-        <MedicationReconciliationCard
-          patientId={patientId}
-          appointmentId={appointmentId}
-          onSave={(reconciliation) => {
-            console.log('Medication reconciliation saved:', sanitizeForLog(reconciliation));
-            setShowMedReconciliation(false);
-            handleCheckItem('medications_reviewed', true);
-          }}
-        />
-      )}
+      <Dialog open={showMedReconciliation} onOpenChange={setShowMedReconciliation}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Medication reconciliation</DialogTitle>
+            <DialogDescription>
+              Compare what {patientName} takes at home with what is prescribed.
+            </DialogDescription>
+          </DialogHeader>
+          <MedicationReconciliationCard
+            patientId={patientId}
+            appointmentId={appointmentId}
+            onSave={(reconciliation) => {
+              console.log('Medication reconciliation saved:', sanitizeForLog(reconciliation));
+              setShowMedReconciliation(false);
+              handleCheckItem('medications_reviewed', true);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+
       <RecordVitalsModal
         open={showVitalsModal}
         onOpenChange={setShowVitalsModal}

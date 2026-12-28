@@ -2,43 +2,27 @@ import { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { DataError } from '@/components/common/DataStatus';
 import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
-import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Search,
-  User,
-  Calendar as CalendarIcon,
-  CreditCard,
-  FileText,
-  CheckCircle2,
-  Loader2,
-  Receipt,
-  Clock,
-} from 'lucide-react';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stepper } from '@/components/ui/stepper';
+import { Textarea } from '@/components/ui/textarea';
+import { Calendar as CalendarIcon, CheckCircle2, ChevronRight, Users } from 'lucide-react';
 import { useActiveQueue, useCompleteService, QueueEntry } from '@/hooks/useQueue';
 import { useInvoices, useRecordPayment } from '@/hooks/useBilling';
 import { format, addDays } from 'date-fns';
-import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
-import { CURRENCY_SYMBOL } from '@/lib/currency';
+import { formatCurrency } from '@/lib/format';
 import {
   CHECK_OUT_PROGRESS_STEPS,
   INITIAL_CHECK_OUT_STEP,
@@ -46,6 +30,42 @@ import {
   transition,
   type CheckOutStep,
 } from './checkOutFlow';
+
+const STEP_LABELS = {
+  summary: 'Visit',
+  billing: 'Billing',
+  payment: 'Payment',
+  followup: 'Follow-up',
+};
+const STEPS = CHECK_OUT_PROGRESS_STEPS.map((id) => ({ id, label: STEP_LABELS[id] }));
+
+const STEP_TITLES: Record<CheckOutStep, string> = {
+  summary: 'Visit Summary',
+  billing: 'Billing',
+  payment: 'Payment Collection',
+  followup: 'Follow-up',
+  complete: 'Check-Out Complete!',
+};
+
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card' },
+  { value: 'insurance', label: 'Insurance' },
+  { value: 'check', label: 'Cheque' },
+];
+
+const FOLLOW_UP_PRESETS = [
+  { days: 7, label: '1 week' },
+  { days: 14, label: '2 weeks' },
+  { days: 30, label: '1 month' },
+  { days: 90, label: '3 months' },
+];
+
+const clock = (iso: string | null | undefined) => (iso ? format(new Date(iso), 'HH:mm') : '—');
+
+/** Label left, value right. */
+const ROWS =
+  'divide-y text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2 [&_dd]:min-w-0 [&_dd]:break-words [&_dd]:text-right [&_dt]:shrink-0 [&_dt]:text-muted-foreground';
 
 interface PatientCheckOutModalProps {
   open: boolean;
@@ -68,12 +88,23 @@ export function PatientCheckOutModal({
   const [followUpNotes, setFollowUpNotes] = useState('');
   const [needsFollowUp, setNeedsFollowUp] = useState(false);
 
-  const { data: inServiceQueue = [] } = useActiveQueue();
+  const {
+    data: inServiceQueue = [],
+    isLoading: queueLoading,
+    isError: queueFailed,
+    refetch: retryQueue,
+  } = useActiveQueue();
   const completeService = useCompleteService();
   const recordPayment = useRecordPayment();
-  const { data: allInvoices = [] } = useInvoices();
+  const { data: allInvoices = [], isError: invoicesFailed, refetch: retryInvoices } = useInvoices();
 
   const inServicePatients = inServiceQueue.filter((q) => q.status === 'in_service');
+  // The invoice a payment taken here is recorded against.
+  const openInvoice = allInvoices.find(
+    (inv) =>
+      inv.patient_id === selectedEntry?.patient_id &&
+      (inv.status === 'pending' || inv.status === 'partial')
+  );
 
   // Reset on close
   useEffect(() => {
@@ -101,14 +132,9 @@ export function PatientCheckOutModal({
     try {
       // Record payment if an amount was entered
       if (paymentAmount && Number(paymentAmount) > 0) {
-        const patientInvoice = allInvoices.find(
-          (inv: any) =>
-            inv.patient_id === selectedEntry.patient_id &&
-            (inv.status === 'pending' || inv.status === 'partial')
-        );
-        if (patientInvoice) {
+        if (openInvoice) {
           await recordPayment.mutateAsync({
-            invoiceId: patientInvoice.id,
+            invoiceId: openInvoice.id,
             amount: Number(paymentAmount),
             paymentMethod,
           });
@@ -122,342 +148,259 @@ export function PatientCheckOutModal({
     }
   };
 
-  const renderPatientSelection = () => (
-    <div className="space-y-4">
-      <div className="text-sm text-muted-foreground mb-4">
-        Select a patient currently in service to check out:
-      </div>
+  const patientName = `${selectedEntry?.patient?.first_name ?? ''} ${selectedEntry?.patient?.last_name ?? ''}`;
 
-      {inServicePatients.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground">
-          <User className="h-12 w-12 mx-auto mb-2 opacity-50" />
-          <p>No patients currently in service</p>
-        </div>
-      ) : (
-        <div className="space-y-2 max-h-[300px] overflow-y-auto">
-          {inServicePatients.map((entry) => (
-            <Card
-              key={entry.id}
-              className="cursor-pointer hover:bg-accent/50 transition-colors"
+  const renderPatientSelection = () =>
+    queueFailed ? (
+      <DataError resource="the queue" onRetry={() => void retryQueue()} />
+    ) : queueLoading ? (
+      <div role="status" aria-label="Loading patients in service" className="space-y-2">
+        <Skeleton className="h-14" />
+        <Skeleton className="h-14" />
+      </div>
+    ) : inServicePatients.length === 0 ? (
+      <EmptyState
+        icon={Users}
+        size="sm"
+        title="No patients in service"
+        description="A patient can be checked out once their service has started."
+      />
+    ) : (
+      <ul className="max-h-80 divide-y overflow-y-auto rounded-xl border">
+        {inServicePatients.map((entry) => (
+          <li key={entry.id}>
+            <button
+              type="button"
               onClick={() => handleSelectPatient(entry)}
+              className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-press hover:bg-accent focus-visible:-outline-offset-2"
             >
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-success/20 flex items-center justify-center font-bold text-success">
-                      #{entry.queue_number}
-                    </div>
-                    <div>
-                      <p className="font-medium">
-                        {entry.patient?.first_name} {entry.patient?.last_name}
-                      </p>
-                      <p className="text-sm text-muted-foreground">MRN: {entry.patient?.mrn}</p>
-                    </div>
-                  </div>
-                  <Badge variant="success">In Service</Badge>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+              <span className="w-10 shrink-0 font-semibold tabular-nums">
+                #{entry.queue_number}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-medium">
+                  {entry.patient?.first_name} {entry.patient?.last_name}
+                </span>
+                <span className="identifier block text-muted-foreground">{entry.patient?.mrn}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
 
   const renderSummaryStep = () => (
-    <div className="space-y-6">
-      {/* Patient Info */}
-      <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-start gap-4">
-            <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center">
-              <User className="h-7 w-7 text-primary" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold">
-                {selectedEntry?.patient?.first_name} {selectedEntry?.patient?.last_name}
-              </h3>
-              <p className="text-sm text-muted-foreground">MRN: {selectedEntry?.patient?.mrn}</p>
-              <p className="text-sm text-muted-foreground">
-                Queue #: {selectedEntry?.queue_number}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Visit Summary */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            Visit Summary
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Check-in Time:</span>
-            <span>
-              {selectedEntry?.check_in_time &&
-                format(new Date(selectedEntry.check_in_time), 'h:mm a')}
-            </span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Service Start:</span>
-            <span>
-              {selectedEntry?.service_start_time &&
-                format(new Date(selectedEntry.service_start_time), 'h:mm a')}
-            </span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Department:</span>
-            <span>{selectedEntry?.department || 'General'}</span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    <dl className={ROWS}>
+      <div>
+        <dt>Queue number</dt>
+        <dd className="font-medium tabular-nums">#{selectedEntry?.queue_number}</dd>
+      </div>
+      <div>
+        <dt>Checked in</dt>
+        <dd className="tabular-nums">{clock(selectedEntry?.check_in_time)}</dd>
+      </div>
+      <div>
+        <dt>Service started</dt>
+        <dd className="tabular-nums">{clock(selectedEntry?.service_start_time)}</dd>
+      </div>
+      <div>
+        <dt>Department</dt>
+        <dd>{selectedEntry?.department || 'General'}</dd>
+      </div>
+    </dl>
   );
 
+  const invoicesError = invoicesFailed && (
+    <DataError resource="this patient's invoices" onRetry={() => void retryInvoices()} />
+  );
+
+  const renderBalance = () =>
+    openInvoice && (
+      <div className="rounded-xl bg-muted p-4">
+        <p className="text-sm text-muted-foreground">
+          Balance on invoice <span className="identifier">{openInvoice.invoice_number}</span>
+        </p>
+        <p className="break-words text-3xl font-semibold tabular-nums">
+          {formatCurrency(openInvoice.total - openInvoice.paid_amount)}
+        </p>
+      </div>
+    );
+
   const renderBillingStep = () => (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Receipt className="h-4 w-4" />
-            Billing Summary
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="p-4 bg-muted/50 rounded-lg text-center">
-            <p className="text-sm text-muted-foreground mb-1">Estimated Charges</p>
-            <p className="text-2xl font-bold">{CURRENCY_SYMBOL}0.00</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Invoice will be generated after consultation notes are finalized
-            </p>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Consultation Fee:</span>
-              <span>Pending</span>
+    <div className="space-y-4">
+      {invoicesError || renderBalance() || (
+        <p className="rounded-xl bg-muted p-4 text-sm">No open invoice for this patient yet.</p>
+      )}
+      <section aria-labelledby="check-out-charges">
+        <h3 id="check-out-charges" className="text-sm font-semibold">
+          Charges for this visit
+        </h3>
+        <dl className={ROWS}>
+          {['Consultation fee', 'Lab tests', 'Medications'].map((charge) => (
+            <div key={charge}>
+              <dt>{charge}</dt>
+              <dd>Pending</dd>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Lab Tests:</span>
-              <span>Pending</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Medications:</span>
-              <span>Pending</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
+          ))}
+        </dl>
+      </section>
       <p className="text-sm text-muted-foreground">
-        A detailed invoice will be sent to the billing department for processing.
+        The invoice is generated after the consultation notes are finalized. Billing then processes
+        it.
       </p>
     </div>
   );
 
   const renderPaymentStep = () => (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CreditCard className="h-4 w-4" />
-            Payment Collection
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <Label>Payment Amount ({CURRENCY_SYMBOL})</Label>
-            <Input
-              type="number"
-              placeholder="0.00"
-              value={paymentAmount}
-              onChange={(e) => setPaymentAmount(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <Label>Payment Method</Label>
-            <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="cash">Cash</SelectItem>
-                <SelectItem value="card">Credit/Debit Card</SelectItem>
-                <SelectItem value="insurance">Insurance</SelectItem>
-                <SelectItem value="check">Check</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      <p className="text-sm text-muted-foreground">
-        Leave amount empty if no payment is being collected at this time.
-      </p>
+    <div className="space-y-5">
+      {invoicesError || renderBalance() || (
+        <p className="rounded-xl border border-warning-border bg-warning-subtle p-4 text-sm">
+          This patient has no open invoice, so an amount entered here is not recorded. Take the
+          payment in Billing once the invoice exists.
+        </p>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="check-out-amount">Payment amount (₹)</Label>
+        <Input
+          id="check-out-amount"
+          type="number"
+          inputMode="decimal"
+          className="tabular-nums sm:w-1/2"
+          value={paymentAmount}
+          aria-describedby="check-out-amount-help"
+          onChange={(e) => setPaymentAmount(e.target.value)}
+        />
+        <p id="check-out-amount-help" className="text-sm text-muted-foreground">
+          Leave empty if no payment is being collected at this time.
+        </p>
+      </div>
+      <div className="space-y-2">
+        <p className="text-sm font-medium" aria-hidden="true">
+          Payment method
+        </p>
+        <SegmentedControl
+          label="Payment method"
+          value={paymentMethod}
+          onValueChange={setPaymentMethod}
+          options={PAYMENT_METHODS}
+        />
+      </div>
     </div>
   );
 
   const renderFollowUpStep = () => (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <CalendarIcon className="h-4 w-4" />
-            Follow-Up Scheduling
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center gap-4">
-            <Button
-              variant={needsFollowUp ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setNeedsFollowUp(true)}
-            >
-              Schedule Follow-Up
-            </Button>
-            <Button
-              variant={!needsFollowUp ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setNeedsFollowUp(false)}
-            >
-              No Follow-Up Needed
-            </Button>
-          </div>
-
-          {needsFollowUp && (
-            <>
-              <div className="space-y-2">
-                <Label>Follow-Up Date</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        'w-full justify-start text-left font-normal',
-                        !followUpDate && 'text-muted-foreground'
-                      )}
-                    >
-                      <CalendarIcon className="h-4 w-4" />
-                      {followUpDate ? format(followUpDate, 'PPP') : 'Select date...'}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={followUpDate}
-                      onSelect={setFollowUpDate}
-                      disabled={(date) => date < new Date()}
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              <div className="flex gap-2 flex-wrap">
-                {[7, 14, 30, 90].map((days) => (
-                  <Button
-                    key={days}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setFollowUpDate(addDays(new Date(), days))}
-                  >
-                    {days === 7
-                      ? '1 Week'
-                      : days === 14
-                        ? '2 Weeks'
-                        : days === 30
-                          ? '1 Month'
-                          : '3 Months'}
-                  </Button>
-                ))}
-              </div>
-
-              <div>
-                <Label>Notes</Label>
-                <Textarea
-                  placeholder="Follow-up reason or instructions..."
-                  value={followUpNotes}
-                  onChange={(e) => setFollowUpNotes(e.target.value)}
+    <div className="space-y-5">
+      <SegmentedControl
+        label="Follow-up"
+        value={needsFollowUp ? 'yes' : 'no'}
+        onValueChange={(value) => setNeedsFollowUp(value === 'yes')}
+        options={[
+          { value: 'no', label: 'No follow-up needed' },
+          { value: 'yes', label: 'Follow-up needed' },
+        ]}
+      />
+      {needsFollowUp && (
+        <>
+          <p className="rounded-xl border border-warning-border bg-warning-subtle p-4 text-sm">
+            This is a reminder for this screen only. Book the visit in Appointments after check-out.
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="follow-up-date">Follow-up date</Label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  id="follow-up-date"
+                  variant="outline"
+                  className="w-full justify-start font-normal"
+                >
+                  <CalendarIcon />
+                  {followUpDate ? format(followUpDate, 'EEE d MMM yyyy') : 'Choose a date'}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={followUpDate}
+                  onSelect={setFollowUpDate}
+                  disabled={(date) => date < new Date()}
+                  initialFocus
                 />
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-
-  const renderCompleteStep = () => (
-    <div className="text-center py-8 space-y-4">
-      <div className="h-16 w-16 rounded-full bg-success/20 flex items-center justify-center mx-auto">
-        <CheckCircle2 className="h-8 w-8 text-success" />
-      </div>
-      <div>
-        <h3 className="text-lg font-semibold">Check-Out Complete!</h3>
-        <p className="text-muted-foreground">
-          {selectedEntry?.patient?.first_name} {selectedEntry?.patient?.last_name} has been checked
-          out.
-        </p>
-      </div>
-      {needsFollowUp && followUpDate && (
-        <div className="p-4 bg-muted/50 rounded-lg text-sm">
-          <p className="font-medium">Follow-Up Scheduled</p>
-          <p className="text-muted-foreground">{format(followUpDate, 'PPPP')}</p>
-        </div>
+              </PopoverContent>
+            </Popover>
+            <div className="flex flex-wrap gap-2">
+              {FOLLOW_UP_PRESETS.map(({ days, label }) => (
+                <Button
+                  key={days}
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setFollowUpDate(addDays(new Date(), days))}
+                >
+                  In {label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="follow-up-notes">Notes (optional)</Label>
+            <Textarea
+              id="follow-up-notes"
+              rows={2}
+              value={followUpNotes}
+              onChange={(e) => setFollowUpNotes(e.target.value)}
+            />
+          </div>
+        </>
       )}
     </div>
   );
 
-  const getStepTitle = () => {
-    if (!selectedEntry && step !== 'complete') return 'Select Patient';
-    switch (step) {
-      case 'summary':
-        return 'Visit Summary';
-      case 'billing':
-        return 'Billing';
-      case 'payment':
-        return 'Payment';
-      case 'followup':
-        return 'Follow-Up';
-      case 'complete':
-        return 'Check-Out Complete';
-    }
-  };
+  const renderCompleteStep = () => (
+    <div role="status" className="space-y-4 text-sm">
+      <p className="flex items-center gap-2">
+        <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />
+        <span className="min-w-0 break-words">{patientName} has been checked out.</span>
+      </p>
+      {needsFollowUp && followUpDate && (
+        <p className="rounded-xl border border-warning-border bg-warning-subtle p-4">
+          The follow-up on {format(followUpDate, 'd MMM yyyy')} is not booked yet. Book it in
+          Appointments.
+        </p>
+      )}
+    </div>
+  );
+
+  const isComplete = step === 'complete';
+  const isPicking = !selectedEntry && !isComplete;
+  const back = selectedEntry ? backTarget(step) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Clock className="h-5 w-5" />
-            {getStepTitle()}
-          </DialogTitle>
+          <DialogTitle>{isPicking ? 'Check out a patient' : STEP_TITLES[step]}</DialogTitle>
+          <DialogDescription className={isComplete ? 'sr-only' : undefined}>
+            {isPicking ? (
+              'Choose a patient who is in service.'
+            ) : isComplete ? (
+              'The visit is closed.'
+            ) : (
+              <>
+                {patientName} <span className="identifier">{selectedEntry?.patient?.mrn}</span>
+              </>
+            )}
+          </DialogDescription>
         </DialogHeader>
 
-        {/* Step Indicator */}
-        {step !== 'complete' && selectedEntry && (
-          <div className="flex items-center gap-1 mb-4">
-            {CHECK_OUT_PROGRESS_STEPS.map((s, i) => (
-              <div
-                key={s}
-                className={`flex-1 h-1 rounded-full ${
-                  (CHECK_OUT_PROGRESS_STEPS as readonly CheckOutStep[]).indexOf(step) >= i
-                    ? 'bg-primary'
-                    : 'bg-muted'
-                }`}
-              />
-            ))}
-          </div>
+        {!isPicking && !isComplete && (
+          <Stepper
+            label="Check-out progress"
+            steps={STEPS}
+            current={STEPS.findIndex((s) => s.id === step)}
+          />
         )}
 
-        {!selectedEntry && step !== 'complete' ? (
+        {isPicking ? (
           renderPatientSelection()
         ) : (
           <>
@@ -470,46 +413,31 @@ export function PatientCheckOutModal({
         )}
 
         <DialogFooter>
-          {!selectedEntry && step !== 'complete' && (
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+          {!isComplete && (
+            <Button
+              variant={isPicking ? 'outline' : 'ghost'}
+              onClick={() => onOpenChange(false)}
+              className={isPicking ? undefined : 'sm:mr-auto'}
+            >
               Cancel
             </Button>
           )}
-          {selectedEntry && step !== 'complete' && (
-            <div className="flex w-full justify-between items-center">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenChange(false)}
-                className="text-muted-foreground"
-              >
-                Cancel
-              </Button>
-              <div className="flex gap-2">
-                {backTarget(step) !== null && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      const back = backTarget(step);
-                      if (back) goTo(back);
-                    }}
-                  >
-                    Back
-                  </Button>
-                )}
-                {step === 'summary' && <Button onClick={() => goTo('billing')}>Continue</Button>}
-                {step === 'billing' && <Button onClick={() => goTo('payment')}>Continue</Button>}
-                {step === 'payment' && <Button onClick={() => goTo('followup')}>Continue</Button>}
-                {step === 'followup' && (
-                  <Button onClick={handleCompleteCheckOut} disabled={completeService.isPending}>
-                    {completeService.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                    Complete Check-Out
-                  </Button>
-                )}
-              </div>
-            </div>
+          {back && (
+            <Button variant="outline" onClick={() => goTo(back)}>
+              Back
+            </Button>
           )}
-          {step === 'complete' && (
+          {selectedEntry && step === 'summary' && (
+            <Button onClick={() => goTo('billing')}>Continue</Button>
+          )}
+          {step === 'billing' && <Button onClick={() => goTo('payment')}>Continue</Button>}
+          {step === 'payment' && <Button onClick={() => goTo('followup')}>Continue</Button>}
+          {step === 'followup' && (
+            <Button onClick={handleCompleteCheckOut} loading={completeService.isPending}>
+              Complete Check-Out
+            </Button>
+          )}
+          {isComplete && (
             <Button onClick={() => onOpenChange(false)} className="w-full">
               Done
             </Button>

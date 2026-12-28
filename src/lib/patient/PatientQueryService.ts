@@ -15,7 +15,15 @@ export interface PatientIntent {
 }
 
 export interface QueryEntity {
-  type: 'symptom' | 'medication' | 'appointment' | 'test' | 'condition' | 'provider' | 'location' | 'time';
+  type:
+    | 'symptom'
+    | 'medication'
+    | 'appointment'
+    | 'test'
+    | 'condition'
+    | 'provider'
+    | 'location'
+    | 'time';
   value: string;
   confidence: number;
   position: {
@@ -25,7 +33,13 @@ export interface QueryEntity {
 }
 
 export interface SuggestedAction {
-  type: 'schedule_appointment' | 'request_prescription' | 'view_results' | 'contact_provider' | 'emergency' | 'information_request';
+  type:
+    | 'schedule_appointment'
+    | 'request_prescription'
+    | 'view_results'
+    | 'contact_provider'
+    | 'emergency'
+    | 'information_request';
   description: string;
   priority: number;
   requiredEntities: string[];
@@ -132,86 +146,87 @@ export class PatientQueryService {
     ];
 
     // Extract symptoms
-    symptomPatterns.forEach(pattern => {
+    symptomPatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'symptom',
           value: match[0].toLowerCase(),
           confidence: 0.9,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Extract medications
-    medicationPatterns.forEach(pattern => {
+    medicationPatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'medication',
           value: match[0].toLowerCase(),
           confidence: 0.95,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Extract appointments
-    appointmentPatterns.forEach(pattern => {
+    appointmentPatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'appointment',
           value: match[0].toLowerCase(),
           confidence: 0.85,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Extract tests
-    testPatterns.forEach(pattern => {
+    testPatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'test',
           value: match[0].toLowerCase(),
           confidence: 0.9,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Extract providers
-    providerPatterns.forEach(pattern => {
+    providerPatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'provider',
           value: match[0].toLowerCase(),
           confidence: 0.8,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Extract time references
-    timePatterns.forEach(pattern => {
+    timePatterns.forEach((pattern) => {
       const matches = Array.from(query.matchAll(pattern));
-      matches.forEach(match => {
+      matches.forEach((match) => {
         entities.push({
           type: 'time',
           value: match[0].toLowerCase(),
           confidence: 0.9,
-          position: { start: match.index!, end: match.index! + match[0].length }
+          position: { start: match.index!, end: match.index! + match[0].length },
         });
       });
     });
 
     // Remove duplicates based on position
-    const uniqueEntities = entities.filter((entity, index, self) =>
-      index === self.findIndex(e => e.position.start === entity.position.start)
+    const uniqueEntities = entities.filter(
+      (entity, index, self) =>
+        index === self.findIndex((e) => e.position.start === entity.position.start)
     );
 
     return uniqueEntities;
@@ -220,14 +235,14 @@ export class PatientQueryService {
   private determineIntent(query: string, entities: QueryEntity[]): PatientIntent {
     // Intent classification based on keywords and entities
     const intentScores: Record<string, number> = {
-      'schedule_appointment': 0,
-      'request_prescription': 0,
-      'view_test_results': 0,
-      'report_symptoms': 0,
-      'ask_question': 0,
-      'emergency': 0,
-      'billing_inquiry': 0,
-      'technical_support': 0,
+      schedule_appointment: 0,
+      request_prescription: 0,
+      view_test_results: 0,
+      report_symptoms: 0,
+      ask_question: 0,
+      emergency: 0,
+      billing_inquiry: 0,
+      technical_support: 0,
     };
 
     // Keyword-based scoring
@@ -242,7 +257,7 @@ export class PatientQueryService {
     };
 
     Object.entries(keywords).forEach(([intent, words]) => {
-      words.forEach(word => {
+      words.forEach((word) => {
         if (query.includes(word)) {
           intentScores[intent] += 0.3;
         }
@@ -250,7 +265,7 @@ export class PatientQueryService {
     });
 
     // Entity-based scoring
-    entities.forEach(entity => {
+    entities.forEach((entity) => {
       switch (entity.type) {
         case 'appointment':
           intentScores.schedule_appointment += 0.4;
@@ -263,8 +278,11 @@ export class PatientQueryService {
           break;
         case 'symptom':
           intentScores.report_symptoms += 0.3;
-          if (['chest pain', 'difficulty breathing', 'severe pain'].some(urgent =>
-            entity.value.includes(urgent))) {
+          if (
+            ['chest pain', 'difficulty breathing', 'severe pain'].some((urgent) =>
+              entity.value.includes(urgent)
+            )
+          ) {
             intentScores.emergency += 0.5;
           }
           break;
@@ -272,12 +290,11 @@ export class PatientQueryService {
     });
 
     // Find primary intent
-    const primaryIntent = Object.entries(intentScores)
-      .sort(([,a], [,b]) => b - a)[0];
+    const primaryIntent = Object.entries(intentScores).sort(([, a], [, b]) => b - a)[0];
 
     // Find secondary intent (if significantly high)
     const secondaryIntent = Object.entries(intentScores)
-      .sort(([,a], [,b]) => b - a)
+      .sort(([, a], [, b]) => b - a)
       .find(([intent], index) => index > 0 && intentScores[intent] > 0.3);
 
     return {
@@ -287,7 +304,11 @@ export class PatientQueryService {
     };
   }
 
-  private categorizeQuery(query: string, intent: PatientIntent, entities: QueryEntity[]): QueryCategory {
+  private categorizeQuery(
+    query: string,
+    intent: PatientIntent,
+    entities: QueryEntity[]
+  ): QueryCategory {
     // Emergency detection
     if (intent.primary === 'emergency' || intent.confidence > 0.7) {
       return 'emergency';
@@ -312,27 +333,40 @@ export class PatientQueryService {
     }
   }
 
-  private assessUrgency(query: string, entities: QueryEntity[]): 'low' | 'medium' | 'high' | 'urgent' {
+  private assessUrgency(
+    query: string,
+    entities: QueryEntity[]
+  ): 'low' | 'medium' | 'high' | 'urgent' {
     // Urgent keywords
     const urgentKeywords = ['emergency', 'urgent', 'asap', 'immediately', 'severe', 'critical'];
-    const urgentSymptoms = ['chest pain', 'difficulty breathing', 'unconscious', 'severe bleeding', 'heart attack', 'stroke'];
+    const urgentSymptoms = [
+      'chest pain',
+      'difficulty breathing',
+      'unconscious',
+      'severe bleeding',
+      'heart attack',
+      'stroke',
+    ];
 
     // Check for urgent keywords
-    if (urgentKeywords.some(keyword => query.includes(keyword))) {
+    if (urgentKeywords.some((keyword) => query.includes(keyword))) {
       return 'urgent';
     }
 
     // Check for urgent symptoms
-    if (entities.some(entity =>
-      entity.type === 'symptom' &&
-      urgentSymptoms.some(symptom => entity.value.includes(symptom))
-    )) {
+    if (
+      entities.some(
+        (entity) =>
+          entity.type === 'symptom' &&
+          urgentSymptoms.some((symptom) => entity.value.includes(symptom))
+      )
+    ) {
       return 'urgent';
     }
 
     // High urgency indicators
     const highUrgencyKeywords = ['pain', 'bleeding', 'fever', 'infection', 'broken'];
-    if (highUrgencyKeywords.some(keyword => query.includes(keyword))) {
+    if (highUrgencyKeywords.some((keyword) => query.includes(keyword))) {
       return 'high';
     }
 
@@ -443,31 +477,31 @@ export class PatientQueryService {
     switch (query.category) {
       case 'appointment_scheduling':
         responses.push(
-          "I can help you schedule an appointment. What type of appointment are you looking for?",
-          "Would you like to see your primary care physician or a specialist?",
-          "What dates and times work best for you?"
+          'I can help you schedule an appointment. What type of appointment are you looking for?',
+          'Would you like to see your primary care physician or a specialist?',
+          'What dates and times work best for you?'
         );
         break;
 
       case 'prescription_request':
         responses.push(
-          "I can help you request a prescription refill. Which medication do you need?",
-          "Please provide the name of the medication and your pharmacy information.",
-          "Your prescription request has been submitted and will be reviewed by your provider."
+          'I can help you request a prescription refill. Which medication do you need?',
+          'Please provide the name of the medication and your pharmacy information.',
+          'Your prescription request has been submitted and will be reviewed by your provider.'
         );
         break;
 
       case 'test_results':
         responses.push(
-          "I can help you view your test results. What type of test results are you looking for?",
-          "Your recent lab results are now available in your patient portal.",
-          "Would you like me to explain any of these results?"
+          'I can help you view your test results. What type of test results are you looking for?',
+          'Your recent lab results are now available in your patient portal.',
+          'Would you like me to explain any of these results?'
         );
         break;
 
       case 'emergency':
         responses.push(
-          "This sounds like a medical emergency. Please call 911 or go to the nearest emergency room immediately.",
+          'This sounds like a medical emergency. Call 112 (or 108 for an ambulance) or go to the nearest emergency room immediately.',
           "If you're experiencing chest pain, difficulty breathing, or severe symptoms, seek immediate medical attention."
         );
         break;
@@ -475,16 +509,16 @@ export class PatientQueryService {
       case 'symptom_assessment':
         responses.push(
           "I'm sorry you're not feeling well. Can you tell me more about your symptoms?",
-          "How long have you been experiencing these symptoms?",
-          "Have you noticed any other symptoms or changes?"
+          'How long have you been experiencing these symptoms?',
+          'Have you noticed any other symptoms or changes?'
         );
         break;
 
       default:
         responses.push(
-          "How can I help you with your healthcare questions today?",
+          'How can I help you with your healthcare questions today?',
           "I'm here to assist you with appointments, prescriptions, test results, and general health information.",
-          "Please let me know what specific information or assistance you need."
+          'Please let me know what specific information or assistance you need.'
         );
     }
 

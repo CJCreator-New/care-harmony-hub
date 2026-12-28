@@ -1,6 +1,11 @@
-import { useAuth } from '@/contexts/AuthContext';
+import { Link, useNavigate } from 'react-router-dom';
+import { TriangleAlert } from 'lucide-react';
+
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
 import {
   Table,
   TableBody,
@@ -9,100 +14,78 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
 
-/**
- * Pharmacist Queue - Test-compatible
- * Displays prescriptions pending review and approval
- */
+// Mock prescription data for testing. No query feeds this page.
+const SAMPLE_PRESCRIPTIONS = [
+  {
+    id: 'rx_001',
+    patient: 'Test Patient',
+    medication: 'Amoxicillin',
+    dosage: '500mg',
+    status: 'Pending approval',
+  },
+  {
+    id: 'rx_002',
+    patient: 'Jane Doe',
+    medication: 'Penicillin',
+    dosage: '250mg',
+    status: 'Pending review',
+  },
+];
+
 export default function PharmacistQueue() {
-  const { user } = useAuth();
-
-  // Mock prescription data for testing
-  const prescriptions = [
-    {
-      id: 'rx_001',
-      patient: 'Test Patient',
-      medication: 'Amoxicillin',
-      dosage: '500mg',
-      status: 'pending_approval',
-      createdAt: new Date(),
-    },
-    {
-      id: 'rx_002',
-      patient: 'Jane Doe',
-      medication: 'Penicillin',
-      dosage: '250mg',
-      status: 'pending_review',
-      createdAt: new Date(),
-    },
-  ];
-
-  const handleReview = (_prescriptionId: string) => {
-    // No per-prescription review route exists yet; link to the pharmacy page.
-    window.location.href = '/pharmacy';
-  };
-
+  const navigate = useNavigate();
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Prescription Queue</h1>
-          <p className="text-muted-foreground">Review and approve pending prescriptions</p>
-        </div>
+        <PageHeader
+          title="Prescription queue"
+          description="Sample prescriptions"
+          actions={
+            <Button asChild>
+              <Link to="/pharmacy">Open pharmacy</Link>
+            </Button>
+          }
+        />
 
-        <div className="rounded-lg border bg-card overflow-x-auto">
-          <Table>
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>These prescriptions are sample data</AlertTitle>
+          <AlertDescription>
+            They do not belong to real patients. Review and dispense from the pharmacy page.
+          </AlertDescription>
+        </Alert>
+
+        <div className="surface">
+          <Table scrollLabel="Sample prescriptions">
             <TableHeader>
               <TableRow>
-                <TableHead scope="col">Patient</TableHead>
-                <TableHead scope="col">Medication</TableHead>
-                <TableHead scope="col">Dosage</TableHead>
-                <TableHead scope="col">Status</TableHead>
-                <TableHead scope="col">Actions</TableHead>
+                <TableHead>Patient</TableHead>
+                <TableHead>Medication</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {prescriptions.map((rx) => (
+              {SAMPLE_PRESCRIPTIONS.map((rx) => (
                 <TableRow key={rx.id}>
                   <TableCell className="font-medium">{rx.patient}</TableCell>
-                  <TableCell>{rx.medication}</TableCell>
-                  <TableCell>{rx.dosage}</TableCell>
                   <TableCell>
-                    <Badge 
-                      variant={rx.status === 'pending_approval' ? 'default' : 'secondary'}
-                    >
-                      {rx.status}
-                    </Badge>
+                    {rx.medication} <span className="identifier">{rx.dosage}</span>
                   </TableCell>
                   <TableCell>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleReview(rx.id)}
-                    >
+                    <Badge variant="secondary">{rx.status}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button variant="outline" size="sm" onClick={() => navigate('/pharmacy')}>
                       Review
+                      <span className="sr-only"> for {rx.patient}</span>
                     </Button>
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-lg border p-4 bg-card">
-            <div className="text-2xl font-bold">8</div>
-            <p className="text-sm text-muted-foreground">Pending Review</p>
-          </div>
-          <div className="rounded-lg border p-4 bg-card">
-            <div className="text-2xl font-bold">24</div>
-            <p className="text-sm text-muted-foreground">Reviewed Today</p>
-          </div>
-          <div className="rounded-lg border p-4 bg-card">
-            <div className="text-2xl font-bold">2</div>
-            <p className="text-sm text-muted-foreground">Flagged Interactions</p>
-          </div>
         </div>
       </div>
     </DashboardLayout>

@@ -1,93 +1,140 @@
 /**
- * RadiologyPage.tsx
- * Comprehensive Diagnostic Imaging & PACS Management Hub
- *
- * Implements:
- * - Modality worklists (X-Ray, CT, MRI, Ultrasound, Mammography)
- * - Technician Pre-Scan Safety Gates (Pregnancy, eGFR contrast clearance, MRI checklist)
- * - Interactive DICOM / PACS Viewer Viewport integration
- * - Two-Stage ACR Reporting (Preliminary Wet Read vs Finalized Digital Signature)
- * - Critical Radiologic Findings (Panic Read) 30-Minute SLA Alert Banner
+ * Radiology worklist: safety check, images, preliminary read, final report, and read-back of
+ * critical findings.
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { format } from 'date-fns';
+import { OctagonAlert, PhoneCall, Plus, Scan, Search } from 'lucide-react';
+
+import { DataError } from '@/components/common/DataStatus';
+import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { useQueryFailed } from '@/components/lab/useQueryFailed';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CreateImagingOrderModal } from '@/components/radiology/CreateImagingOrderModal';
+import { DicomViewerModal } from '@/components/radiology/DicomViewerModal';
+import { PreScanSafetyModal } from '@/components/radiology/PreScanSafetyModal';
+import { RadiologyReportingModal } from '@/components/radiology/RadiologyReportingModal';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { SkeletonTable } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { useRadiologyOrders, type RadiologyOrder } from '@/hooks/useRadiologyOrders';
 import {
-  Scan,
-  Plus,
-  Search,
-  Eye,
-  FileText,
-  ShieldAlert,
-  ShieldCheck,
-  AlertTriangle,
-  Clock,
-  CheckCircle2,
-  PhoneCall,
-  Activity,
-} from 'lucide-react';
-import { format } from 'date-fns';
-import { useRadiologyOrders, RadiologyOrder } from '@/hooks/useRadiologyOrders';
-import { ImagingModality, evaluateCriticalAlertSla } from '@/lib/clinical/radiologyWorkflowRules';
-import { CreateImagingOrderModal } from '@/components/radiology/CreateImagingOrderModal';
-import { PreScanSafetyModal } from '@/components/radiology/PreScanSafetyModal';
-import { DicomViewerModal } from '@/components/radiology/DicomViewerModal';
-import { RadiologyReportingModal } from '@/components/radiology/RadiologyReportingModal';
-import { usePermissions } from '@/hooks/usePermissions';
+  evaluateCriticalAlertSla,
+  type ImagingModality,
+} from '@/lib/clinical/radiologyWorkflowRules';
+import { cn } from '@/lib/utils';
+
+type ModalityFilter = ImagingModality | 'all';
+type OrderModal = { open: boolean; order: RadiologyOrder | null };
+
+const CLOSED: OrderModal = { open: false, order: null };
+
+const patientName = (order: RadiologyOrder) =>
+  order.patient ? `${order.patient.first_name} ${order.patient.last_name}` : 'Name not recorded';
+
+/** Finalised studies go last and urgent ones first. The rest keep the order they arrived in. */
+const need = (order: RadiologyOrder) =>
+  order.status === 'completed' || order.status === 'cancelled'
+    ? 2
+    : order.priority === 'urgent' || order.priority === 'high'
+      ? 0
+      : 1;
+
+function StudyStatus({ order }: { order: RadiologyOrder }) {
+  const [label, variant] =
+    order.status === 'completed'
+      ? (['Finalised', 'success'] as const)
+      : order.status === 'cancelled'
+        ? (['Cancelled', 'secondary'] as const)
+        : order.metadata?.preliminaryRead
+          ? (['Preliminary read', 'info'] as const)
+          : order.status === 'in_progress'
+            ? (['Scanning', 'info'] as const)
+            : (['Awaiting safety check', 'secondary'] as const);
+  return (
+    <span className="flex flex-wrap gap-1">
+      {order.is_critical && <Badge variant="destructive">Critical finding</Badge>}
+      <Badge variant={variant}>{label}</Badge>
+    </span>
+  );
+}
+
+function Impression({ order }: { order: RadiologyOrder }) {
+  const preliminary = order.metadata?.preliminaryRead?.impression;
+  // A critical impression is never cut.
+  const className = cn('break-words', !order.is_critical && 'line-clamp-3');
+  if (order.results?.impression)
+    return <span className={className}>{order.results.impression}</span>;
+  if (preliminary) return <span className={className}>Preliminary: {preliminary}</span>;
+  return <span className="text-muted-foreground">Not read yet</span>;
+}
+
+function StudyDetail({ order }: { order: RadiologyOrder }) {
+  return (
+    <span className="block font-normal text-muted-foreground">
+      <span className="identifier block text-xs">
+        {order.specimen_barcode || 'Accession pending'}
+      </span>
+      <span className="block text-xs">
+        {format(new Date(order.ordered_at), 'd MMM yyyy, HH:mm')},{' '}
+        {order.metadata?.contrastProtocol && order.metadata.contrastProtocol !== 'none'
+          ? `contrast: ${order.metadata.contrastProtocol.replace('_', ' ')}`
+          : 'no contrast'}
+      </span>
+    </span>
+  );
+}
 
 export default function RadiologyPage() {
-  const permissions = usePermissions();
+  const { hospital } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedModality, setSelectedModality] = useState<ImagingModality | 'all'>('all');
+  const [selectedModality, setSelectedModality] = useState<ModalityFilter>('all');
 
-  // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [safetyModal, setSafetyModal] = useState<{ open: boolean; order: RadiologyOrder | null }>({
-    open: false,
-    order: null,
-  });
-  const [viewerModal, setViewerModal] = useState<{ open: boolean; order: RadiologyOrder | null }>({
-    open: false,
-    order: null,
-  });
-  const [reportingModal, setReportingModal] = useState<{
-    open: boolean;
-    order: RadiologyOrder | null;
-  }>({
-    open: false,
-    order: null,
-  });
+  const [safetyModal, setSafetyModal] = useState(CLOSED);
+  const [viewerModal, setViewerModal] = useState(CLOSED);
+  const [reportingModal, setReportingModal] = useState(CLOSED);
 
-  const { orders, isLoading, criticalPendingCount } = useRadiologyOrders(selectedModality);
+  const { orders, isLoading: ordersLoading } = useRadiologyOrders(selectedModality);
+  // Nothing is read until the hospital is known. That is not an empty worklist.
+  const isLoading = ordersLoading || !hospital;
+  const { failed: isError, retry } = useQueryFailed([
+    'radiology-orders',
+    hospital?.id,
+    selectedModality,
+  ]);
 
-  const filteredOrders = orders.filter((order) => {
-    const term = searchTerm.toLowerCase();
-    const matchesSearch =
-      order.test_name.toLowerCase().includes(term) ||
-      order.patient?.first_name.toLowerCase().includes(term) ||
-      order.patient?.last_name.toLowerCase().includes(term) ||
-      order.patient?.mrn.toLowerCase().includes(term) ||
-      (order.specimen_barcode && order.specimen_barcode.toLowerCase().includes(term));
-    return matchesSearch;
-  });
+  const filteredOrders = orders
+    .filter((order) => {
+      const term = searchTerm.toLowerCase();
+      return (
+        order.test_name.toLowerCase().includes(term) ||
+        order.patient?.first_name.toLowerCase().includes(term) ||
+        order.patient?.last_name.toLowerCase().includes(term) ||
+        order.patient?.mrn.toLowerCase().includes(term) ||
+        (order.specimen_barcode && order.specimen_barcode.toLowerCase().includes(term))
+      );
+    })
+    .sort((a, b) => need(a) - need(b));
 
-  // Critical unacknowledged alerts
   const criticalUnnotifiedOrders = orders.filter((o) => o.is_critical && !o.critical_notified_at);
 
-  // Status stats
   const awaitingScanCount = orders.filter((o) => o.status === 'ordered').length;
   const inProgressCount = orders.filter((o) => o.status === 'in_progress').length;
   const preliminaryCount = orders.filter(
@@ -95,345 +142,257 @@ export default function RadiologyPage() {
   ).length;
   const finalizedCount = orders.filter((o) => o.status === 'completed').length;
 
+  /** The next step is the only strong button of a row. */
+  const renderActions = (order: RadiologyOrder) => {
+    const forOrder = (
+      <span className="sr-only">
+        {' '}
+        for {order.test_name}, {patientName(order)}
+      </span>
+    );
+    const awaitingSafety = order.status === 'ordered';
+    const finalised = order.status === 'completed';
+    return (
+      <>
+        <Button size="sm" variant="ghost" onClick={() => setViewerModal({ open: true, order })}>
+          Images
+          {forOrder}
+        </Button>
+        <Button
+          size="sm"
+          variant={awaitingSafety || finalised ? 'outline' : 'default'}
+          onClick={() => setReportingModal({ open: true, order })}
+        >
+          {finalised
+            ? 'View report'
+            : order.metadata?.preliminaryRead
+              ? 'Finalise report'
+              : 'Report'}
+          {forOrder}
+        </Button>
+        {awaitingSafety && (
+          <Button size="sm" onClick={() => setSafetyModal({ open: true, order })}>
+            Safety check
+            {forOrder}
+          </Button>
+        )}
+      </>
+    );
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <Scan className="h-6 w-6 text-primary" />
-              Radiology & Diagnostic Imaging (PACS)
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Modality worklists, interactive DICOM viewer, technician safety clearance, and ACR
-              reports
-            </p>
-          </div>
-          <Button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="bg-primary text-primary-foreground"
-          >
-            <Plus className="h-4 w-4" />
-            Order Imaging Study
-          </Button>
-        </div>
+        <PageHeader
+          title="Radiology"
+          description={
+            isError
+              ? 'Study counts unavailable'
+              : isLoading
+                ? 'Counting studies'
+                : `${awaitingScanCount} awaiting safety check, ${inProgressCount} scanning, ${preliminaryCount} to finalise, ${finalizedCount} finalised`
+          }
+          actions={
+            <Button variant="outline" onClick={() => setIsCreateModalOpen(true)}>
+              <Plus aria-hidden="true" />
+              Order imaging study
+            </Button>
+          }
+        />
 
-        {/* Critical Panic Read Closed-Loop Alert Banner */}
-        {criticalUnnotifiedOrders.length > 0 && (
-          <div className="bg-destructive/15 border-2 border-destructive rounded-xl p-4 text-destructive space-y-2 animate-pulse">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-bold text-sm">
-                <ShieldAlert className="h-5 w-5 text-destructive" />
-                <span>CRITICAL RADIOLOGY FINDING REQUIRING IMMEDIATE PHYSICIAN READ-BACK</span>
-              </div>
-              <Badge variant="destructive" className="uppercase text-xs font-mono">
-                {criticalUnnotifiedOrders.length} Urgent Notification Pending
-              </Badge>
-            </div>
-            {criticalUnnotifiedOrders.map((alertOrder) => {
-              const sla = evaluateCriticalAlertSla(alertOrder.ordered_at);
-              return (
-                <div
-                  key={alertOrder.id}
-                  className="bg-card p-3 rounded-lg border border-destructive/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-foreground">
-                      {alertOrder.patient?.first_name} {alertOrder.patient?.last_name} (
-                      {alertOrder.patient?.mrn})
-                    </span>
-                    <span className="mx-2 text-muted-foreground">•</span>
-                    <span className="font-semibold text-destructive">{alertOrder.test_name}</span>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Indication:{' '}
-                      {alertOrder.metadata?.clinicalIndication || 'Emergency acute finding'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={sla.badgeVariant} className="text-xs">
-                      {sla.statusLabel}
-                    </Badge>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      className="h-7 text-xs"
-                      onClick={() => setReportingModal({ open: true, order: alertOrder })}
-                    >
-                      <PhoneCall className="h-3.5 w-3.5" />
-                      Document Read-Back
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Worklist Metrics */}
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Awaiting Pre-Scan Gate
-              </CardTitle>
-              <ShieldCheck className="h-4 w-4 text-warning" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{awaitingScanCount}</div>
-              <p className="text-xs text-muted-foreground">Ready for technician clearance</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                In Scanning / Modality
-              </CardTitle>
-              <Activity className="h-4 w-4 text-info" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-info ">{inProgressCount}</div>
-              <p className="text-xs text-muted-foreground">Acquiring image series</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Preliminary Wet Reads
-              </CardTitle>
-              <Clock className="h-4 w-4 text-primary" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-primary ">{preliminaryCount}</div>
-              <p className="text-xs text-muted-foreground">Awaiting final sign-off</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Finalized Reports
-              </CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-success" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-success ">{finalizedCount}</div>
-              <p className="text-xs text-muted-foreground">Signed & archived in PACS</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Modality Filter & Search Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <Tabs
-            value={selectedModality}
-            onValueChange={(val: any) => setSelectedModality(val)}
-            className="w-full sm:w-auto"
-          >
-            <TabsList className="grid grid-cols-3 sm:flex">
-              <TabsTrigger value="all">All Modalities</TabsTrigger>
-              <TabsTrigger value="xray">X-Ray</TabsTrigger>
-              <TabsTrigger value="ct">CT Scan</TabsTrigger>
-              <TabsTrigger value="mri">MRI</TabsTrigger>
-              <TabsTrigger value="ultrasound">Ultrasound</TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by patient, MRN, accession..."
-              className="pl-9 h-9 text-xs"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+        <section aria-label="Imaging studies" className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl<ModalityFilter>
+              label="Modality"
+              value={selectedModality}
+              onValueChange={setSelectedModality}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'xray', label: 'X-ray' },
+                { value: 'ct', label: 'CT' },
+                { value: 'mri', label: 'MRI' },
+                { value: 'ultrasound', label: 'Ultrasound' },
+              ]}
             />
+            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Search studies"
+                placeholder="Patient, MRN, study or accession"
+                className="pl-9"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
           </div>
-        </div>
 
-        {/* Modality Worklist Table */}
-        <Card>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Accession #</TableHead>
-                  <TableHead>Patient</TableHead>
-                  <TableHead>Modality & Study</TableHead>
-                  <TableHead>Contrast</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Findings / Impression</TableHead>
-                  <TableHead className="text-right">Diagnostic Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8">
-                      <div className="flex justify-center">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary" />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : filteredOrders.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={8}
-                      className="text-center py-8 text-muted-foreground text-xs"
+          {criticalUnnotifiedOrders.length > 0 && (
+            <section
+              role="alert"
+              aria-labelledby="critical-findings-heading"
+              className="rounded-xl border border-destructive bg-destructive-subtle text-sm"
+            >
+              <h2
+                id="critical-findings-heading"
+                className="flex items-start gap-2 px-4 py-3 text-base font-semibold text-destructive"
+              >
+                <OctagonAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                Critical radiology finding requiring immediate physician read-back (
+                {criticalUnnotifiedOrders.length})
+              </h2>
+              <ul className="divide-y divide-destructive/30 border-t border-destructive/30">
+                {criticalUnnotifiedOrders.map((order) => {
+                  const sla = evaluateCriticalAlertSla(order.ordered_at);
+                  return (
+                    <li
+                      key={order.id}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
                     >
-                      No imaging studies found for selected filter
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  filteredOrders.map((order) => {
-                    const isFinalized = order.status === 'completed';
-                    const hasPrelim = !!order.metadata?.preliminaryRead;
-                    const isUrgent = order.priority === 'urgent' || order.priority === 'high';
-
-                    return (
-                      <TableRow
-                        key={order.id}
-                        className={order.is_critical ? 'bg-destructive/5' : ''}
+                      <div className="min-w-0 flex-1 basis-56 break-words">
+                        <p className="font-semibold">
+                          {order.test_name}, {patientName(order)}{' '}
+                          <span className="identifier font-normal">{order.patient?.mrn}</span>
+                        </p>
+                        <p>Indication: {order.metadata?.clinicalIndication || 'not recorded'}</p>
+                      </div>
+                      <Badge variant={sla.isBreached ? 'destructive' : 'warning'}>
+                        {sla.statusLabel}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => setReportingModal({ open: true, order })}
                       >
-                        <TableCell className="font-mono text-xs font-semibold">
-                          {order.specimen_barcode || 'ACC-PENDING'}
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <p className="font-medium text-xs">
-                              {order.patient?.first_name} {order.patient?.last_name}
-                            </p>
-                            <p className="text-xs text-muted-foreground font-mono">
-                              {order.patient?.mrn}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <p className="font-semibold text-xs">{order.test_name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {format(new Date(order.ordered_at), 'dd MMM yyyy, HH:mm')}
-                            </p>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-xs capitalize font-mono">
-                            {order.metadata?.contrastProtocol?.replace('_', ' ') || 'Plain'}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={isUrgent ? 'destructive' : 'secondary'}
-                            className="text-xs uppercase font-bold"
-                          >
-                            {order.priority}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          {isFinalized ? (
-                            <Badge
-                              variant="default"
-                              className="bg-success text-success-foreground text-xs"
-                            >
-                              Finalized
-                            </Badge>
-                          ) : hasPrelim ? (
-                            <Badge
-                              variant="secondary"
-                              className="bg-primary-subtle text-primary text-xs"
-                            >
-                              Prelim Read
-                            </Badge>
-                          ) : order.status === 'in_progress' ? (
-                            <Badge variant="outline" className="border-info text-info text-xs">
-                              Scanning
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-xs">
-                              Ordered
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-[200px]">
-                          {order.results?.impression ? (
-                            <p
-                              className="text-xs truncate font-medium text-foreground"
-                              title={order.results.impression}
-                            >
-                              {order.results.impression}
-                            </p>
-                          ) : order.metadata?.preliminaryRead?.impression ? (
-                            <p
-                              className="text-xs truncate text-primary italic"
-                              title={order.metadata.preliminaryRead.impression}
-                            >
-                              [Prelim] {order.metadata.preliminaryRead.impression}
-                            </p>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">Unread</span>
-                          )}
-                          {order.is_critical && (
-                            <span className="text-xs text-destructive font-bold flex items-center gap-0.5 mt-0.5">
-                              <ShieldAlert className="h-3 w-3" /> Panic Alert
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {/* Pre-Scan Safety Button for Technicians */}
-                            {order.status === 'ordered' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-xs border-warning text-warning hover:bg-warning-subtle "
-                                onClick={() => setSafetyModal({ open: true, order })}
-                                title="Perform Pre-Scan Safety Check"
-                              >
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                                Safety Gate
-                              </Button>
-                            )}
+                        <PhoneCall aria-hidden="true" />
+                        Document read-back
+                        <span className="sr-only">
+                          {' '}
+                          for {order.test_name}, {patientName(order)}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
-                            {/* Interactive DICOM / PACS Viewer */}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 px-2 text-xs bg-foreground text-info border-border-strong hover:bg-foreground"
-                              onClick={() => setViewerModal({ open: true, order })}
-                              title="Open Diagnostic DICOM Viewport"
-                            >
-                              <Eye className="h-3.5 w-3.5 text-info" />
-                              PACS
-                            </Button>
-
-                            {/* Report Workspace */}
-                            <Button
-                              size="sm"
-                              variant={isFinalized ? 'ghost' : 'default'}
-                              className="h-7 px-2 text-xs"
-                              onClick={() => setReportingModal({ open: true, order })}
-                              title={
-                                isFinalized ? 'View Final Report' : 'Write / Sign Diagnostic Report'
-                              }
-                            >
-                              <FileText className="h-3.5 w-3.5" />
-                              {isFinalized ? 'View Report' : hasPrelim ? 'Finalize' : 'Report'}
-                            </Button>
+          {isError ? (
+            <DataError resource="imaging studies" onRetry={retry} />
+          ) : isLoading ? (
+            <div role="status" aria-label="Loading imaging studies">
+              <SkeletonTable rows={6} columns={6} />
+            </div>
+          ) : filteredOrders.length === 0 ? (
+            <div className="surface">
+              {searchTerm || selectedModality !== 'all' ? (
+                <EmptyState
+                  icon={Search}
+                  title="No studies match"
+                  description="No imaging study fits this search and modality."
+                  action={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setSelectedModality('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Scan}
+                  title="No imaging studies"
+                  description="Studies show here as soon as they are ordered."
+                />
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="surface hidden md:block">
+                <Table scrollLabel="Imaging studies">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Priority</TableHead>
+                      <TableHead>Patient</TableHead>
+                      <TableHead>Study</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Impression</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredOrders.map((order) => (
+                      <TableRow key={order.id}>
+                        <TableCell>
+                          <PriorityBadge priority={order.priority} />
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-medium">{patientName(order)}</span>
+                          <span className="identifier block text-xs text-muted-foreground">
+                            {order.patient?.mrn || 'MRN not recorded'}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-medium">{order.test_name}</span>
+                          <StudyDetail order={order} />
+                        </TableCell>
+                        <TableCell>
+                          <StudyStatus order={order} />
+                        </TableCell>
+                        <TableCell className="min-w-40 max-w-72">
+                          <Impression order={order} />
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap justify-end gap-2 min-[1400px]:flex-nowrap">
+                            {renderActions(order)}
                           </div>
                         </TableCell>
                       </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <TableCardList>
+                {filteredOrders.map((order) => (
+                  <TableCard
+                    key={order.id}
+                    title={
+                      <span className="flex flex-wrap items-start justify-between gap-2">
+                        <span className="min-w-0 break-words">
+                          {order.test_name}
+                          <StudyDetail order={order} />
+                        </span>
+                        <PriorityBadge priority={order.priority} />
+                      </span>
+                    }
+                    fields={[
+                      { label: 'Patient', value: patientName(order) },
+                      {
+                        label: 'MRN',
+                        value: (
+                          <span className="identifier">{order.patient?.mrn || 'Not recorded'}</span>
+                        ),
+                      },
+                      { label: 'Status', value: <StudyStatus order={order} /> },
+                      { label: 'Impression', value: <Impression order={order} /> },
+                    ]}
+                    actions={renderActions(order)}
+                  />
+                ))}
+              </TableCardList>
+            </>
+          )}
+        </section>
       </div>
 
-      {/* Modals */}
       <CreateImagingOrderModal open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen} />
 
       <PreScanSafetyModal

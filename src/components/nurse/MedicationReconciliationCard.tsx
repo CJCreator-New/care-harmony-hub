@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DialogFooter } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Plus, X, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import {
   MedicationReconciliation,
   HomeMedication,
   DiscontinuedMedication,
   NewMedication,
 } from '@/types/nursing';
+
+const VERIFICATIONS = [
+  { field: 'patient_verified', label: 'Patient verified' },
+  { field: 'pharmacy_verified', label: 'Pharmacy verified' },
+  { field: 'physician_reviewed', label: 'Physician reviewed' },
+] as const;
 
 interface MedicationReconciliationCardProps {
   patientId: string;
@@ -104,271 +109,231 @@ export const MedicationReconciliationCard: React.FC<MedicationReconciliationCard
     reconciliation.pharmacy_verified &&
     reconciliation.physician_reviewed;
 
+  const home = reconciliation.home_medications ?? [];
+  const discontinued = reconciliation.discontinued_medications ?? [];
+  const added = reconciliation.new_medications ?? [];
+  const empty = (text: string) => <p className="py-6 text-sm text-muted-foreground">{text}</p>;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <span>Medication Reconciliation</span>
-          <div className="flex items-center gap-2">
-            {isComplete ? (
-              <Badge className="bg-success-subtle text-success">
-                <CheckCircle className="h-3 w-3" />
-                Complete
-              </Badge>
-            ) : (
-              <Badge variant="outline">
-                <Clock className="h-3 w-3" />
-                In Progress
-              </Badge>
-            )}
-          </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Tabs defaultValue="home" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="home">
-              Home Medications ({reconciliation.home_medications?.length || 0})
-            </TabsTrigger>
-            <TabsTrigger value="discontinued">
-              Discontinued ({reconciliation.discontinued_medications?.length || 0})
-            </TabsTrigger>
-            <TabsTrigger value="new">
-              New Medications ({reconciliation.new_medications?.length || 0})
-            </TabsTrigger>
-          </TabsList>
+    <div className="min-w-0 space-y-6">
+      <Tabs defaultValue="home">
+        <TabsList>
+          <TabsTrigger value="home">Home ({home.length})</TabsTrigger>
+          <TabsTrigger value="discontinued">Discontinued ({discontinued.length})</TabsTrigger>
+          <TabsTrigger value="new">New ({added.length})</TabsTrigger>
+        </TabsList>
 
-          <TabsContent value="home" className="space-y-4">
-            {/* Add New Home Medication */}
-            <div className="border rounded-lg p-4 bg-muted/50">
-              <h4 className="font-medium mb-3">Add Home Medication</h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div>
-                  <Label>Medication Name</Label>
-                  <Input
-                    value={newHomeMed.name}
-                    onChange={(e) => setNewHomeMed((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder="e.g., Lisinopril"
-                  />
-                </div>
-                <div>
-                  <Label>Dosage</Label>
-                  <Input
-                    value={newHomeMed.dosage}
-                    onChange={(e) => setNewHomeMed((prev) => ({ ...prev, dosage: e.target.value }))}
-                    placeholder="e.g., 10mg"
-                  />
-                </div>
-                <div>
-                  <Label>Frequency</Label>
-                  <Input
-                    value={newHomeMed.frequency}
-                    onChange={(e) =>
-                      setNewHomeMed((prev) => ({ ...prev, frequency: e.target.value }))
-                    }
-                    placeholder="e.g., Once daily"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <Button
-                    onClick={addHomeMedication}
-                    disabled={!newHomeMed.name || !newHomeMed.dosage}
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Home Medications List */}
-            <div className="space-y-2">
-              {reconciliation.home_medications?.map((med, index) => (
-                <div
+        <TabsContent value="home" className="space-y-4">
+          {home.length === 0 ? (
+            empty('No home medications recorded.')
+          ) : (
+            <ul className="divide-y rounded-xl border">
+              {home.map((med, index) => (
+                <li
                   key={`${med.name}-${med.dosage}-${med.frequency ?? 'unknown'}`}
-                  className="flex items-center justify-between p-3 border rounded-lg"
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 pl-4 pr-2"
                 >
-                  <div className="flex-1">
-                    <div className="font-medium">
-                      {med.name} {med.dosage}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {med.frequency} • {med.route}
-                      {med.prescriber && ` • Prescribed by: ${med.prescriber}`}
-                    </div>
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-semibold">
+                      {med.name} <span className="identifier">{med.dosage}</span>
+                    </p>
+                    <p className="break-words text-sm text-muted-foreground">
+                      {[
+                        med.frequency,
+                        med.route,
+                        med.prescriber && `prescribed by ${med.prescriber}`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
                     {!med.still_taking && (
-                      <Badge variant="destructive" className="mt-1">
-                        Not Currently Taking
-                      </Badge>
+                      <p className="text-sm font-medium text-destructive">Not currently taking</p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <Button
                       variant="outline"
                       size="sm"
+                      aria-label={`Discontinue ${med.name}`}
                       onClick={() => discontinueMedication(med, 'Patient request')}
                     >
                       Discontinue
                     </Button>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      size="icon"
                       onClick={() => removeHomeMedication(index)}
-                      aria-label="Remove home medication"
+                      aria-label={`Remove ${med.name}`}
                     >
-                      <X className="h-4 w-4" />
+                      <X />
                     </Button>
                   </div>
-                </div>
+                </li>
               ))}
-              {(!reconciliation.home_medications ||
-                reconciliation.home_medications.length === 0) && (
-                <p className="text-center text-muted-foreground py-4">
-                  No home medications recorded
-                </p>
-              )}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="discontinued" className="space-y-4">
-            <div className="space-y-2">
-              {reconciliation.discontinued_medications?.map((med) => (
-                <div
-                  key={`${med.name}-${med.dosage}-${med.discontinued_date}`}
-                  className="p-3 border rounded-lg bg-destructive-subtle"
-                >
-                  <div className="font-medium">
-                    {med.name} {med.dosage}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    Discontinued: {med.discontinued_date} • Reason: {med.reason_discontinued}
-                  </div>
-                  <div className="text-xs text-muted-foreground">By: {med.discontinued_by}</div>
-                </div>
-              ))}
-              {(!reconciliation.discontinued_medications ||
-                reconciliation.discontinued_medications.length === 0) && (
-                <p className="text-center text-muted-foreground py-4">
-                  No discontinued medications
-                </p>
-              )}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="new" className="space-y-4">
-            <div className="space-y-2">
-              {reconciliation.new_medications?.map((med) => (
-                <div
-                  key={`${med.name}-${med.dosage}-${med.start_date}`}
-                  className="p-3 border rounded-lg bg-success-subtle"
-                >
-                  <div className="font-medium">
-                    {med.name} {med.dosage}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {med.frequency} • Start: {med.start_date}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    Indication: {med.indication} • Prescribed by: {med.prescriber}
-                  </div>
-                </div>
-              ))}
-              {(!reconciliation.new_medications || reconciliation.new_medications.length === 0) && (
-                <p className="text-center text-muted-foreground py-4">
-                  No new medications prescribed
-                </p>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
-
-        {/* Verification Section */}
-        <div className="mt-6 space-y-4">
-          <h4 className="font-medium">Verification Status</h4>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                id="patient_verified"
-                checked={reconciliation.patient_verified}
-                onCheckedChange={() => handleVerificationChange('patient_verified')}
-              />
-              <Label htmlFor="patient_verified">Patient Verified</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                id="pharmacy_verified"
-                checked={reconciliation.pharmacy_verified}
-                onCheckedChange={() => handleVerificationChange('pharmacy_verified')}
-              />
-              <Label htmlFor="pharmacy_verified">Pharmacy Verified</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                id="physician_reviewed"
-                checked={reconciliation.physician_reviewed}
-                onCheckedChange={() => handleVerificationChange('physician_reviewed')}
-              />
-              <Label htmlFor="physician_reviewed">Physician Reviewed</Label>
-            </div>
-          </div>
-        </div>
-
-        {/* Discrepancies */}
-        <div className="mt-4 space-y-3">
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="discrepancies_found"
-              checked={reconciliation.discrepancies_found}
-              onCheckedChange={(checked) =>
-                setReconciliation((prev) => ({ ...prev, discrepancies_found: checked as boolean }))
-              }
-            />
-            <Label htmlFor="discrepancies_found" className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              Discrepancies Found
-            </Label>
-          </div>
-
-          {reconciliation.discrepancies_found && (
-            <div className="space-y-2">
-              <div>
-                <Label htmlFor="discrepancy_details">Discrepancy Details</Label>
-                <Textarea
-                  id="discrepancy_details"
-                  value={reconciliation.discrepancy_details || ''}
-                  onChange={(e) =>
-                    setReconciliation((prev) => ({
-                      ...prev,
-                      discrepancy_details: e.target.value,
-                    }))
-                  }
-                  placeholder="Describe the discrepancies found..."
-                />
-              </div>
-              <div>
-                <Label htmlFor="resolution_notes">Resolution Notes</Label>
-                <Textarea
-                  id="resolution_notes"
-                  value={reconciliation.resolution_notes || ''}
-                  onChange={(e) =>
-                    setReconciliation((prev) => ({
-                      ...prev,
-                      resolution_notes: e.target.value,
-                    }))
-                  }
-                  placeholder="How were the discrepancies resolved?"
-                />
-              </div>
-            </div>
+            </ul>
           )}
-        </div>
 
-        <div className="flex justify-end mt-6">
-          <Button onClick={handleSave} disabled={!isComplete}>
-            {isComplete ? 'Save Reconciliation' : 'Complete All Verifications'}
-          </Button>
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">Add a home medication</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="home-med-name">Medication</Label>
+                <Input
+                  id="home-med-name"
+                  value={newHomeMed.name}
+                  onChange={(e) => setNewHomeMed((prev) => ({ ...prev, name: e.target.value }))}
+                  placeholder="Lisinopril"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="home-med-dosage">Dosage</Label>
+                <Input
+                  id="home-med-dosage"
+                  value={newHomeMed.dosage}
+                  onChange={(e) => setNewHomeMed((prev) => ({ ...prev, dosage: e.target.value }))}
+                  placeholder="10 mg"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="home-med-frequency">Frequency</Label>
+                <Input
+                  id="home-med-frequency"
+                  value={newHomeMed.frequency}
+                  onChange={(e) =>
+                    setNewHomeMed((prev) => ({ ...prev, frequency: e.target.value }))
+                  }
+                  placeholder="Once daily"
+                />
+              </div>
+            </div>
+            <Button
+              variant="outline"
+              className="mt-3"
+              onClick={addHomeMedication}
+              disabled={!newHomeMed.name || !newHomeMed.dosage}
+            >
+              <Plus aria-hidden="true" />
+              Add medication
+            </Button>
+          </fieldset>
+        </TabsContent>
+
+        <TabsContent value="discontinued">
+          {discontinued.length === 0 ? (
+            empty('No discontinued medications.')
+          ) : (
+            <ul className="divide-y rounded-xl border">
+              {discontinued.map((med) => (
+                <li
+                  key={`${med.name}-${med.dosage}-${med.discontinued_date}`}
+                  className="px-4 py-3 text-sm"
+                >
+                  <p className="break-words font-semibold">
+                    {med.name} <span className="identifier">{med.dosage}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    Discontinued {med.discontinued_date} by {med.discontinued_by}. Reason:{' '}
+                    {med.reason_discontinued}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="new">
+          {added.length === 0 ? (
+            empty('No new medications prescribed.')
+          ) : (
+            <ul className="divide-y rounded-xl border">
+              {added.map((med) => (
+                <li
+                  key={`${med.name}-${med.dosage}-${med.start_date}`}
+                  className="px-4 py-3 text-sm"
+                >
+                  <p className="break-words font-semibold">
+                    {med.name} <span className="identifier">{med.dosage}</span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    {med.frequency}, starts {med.start_date}. Indication: {med.indication}.
+                    Prescribed by {med.prescriber}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <fieldset>
+        <legend className="mb-1 text-sm font-semibold">Verification</legend>
+        <div className="grid gap-x-4 sm:grid-cols-3">
+          {VERIFICATIONS.map(({ field, label }) => (
+            <label
+              key={field}
+              htmlFor={field}
+              className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+            >
+              <Checkbox
+                id={field}
+                checked={reconciliation[field]}
+                onCheckedChange={() => handleVerificationChange(field)}
+              />
+              {label}
+            </label>
+          ))}
         </div>
-      </CardContent>
-    </Card>
+      </fieldset>
+
+      <div className="space-y-4">
+        <label
+          htmlFor="discrepancies_found"
+          className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+        >
+          <Checkbox
+            id="discrepancies_found"
+            checked={reconciliation.discrepancies_found}
+            onCheckedChange={(checked) =>
+              setReconciliation((prev) => ({ ...prev, discrepancies_found: checked as boolean }))
+            }
+          />
+          Discrepancies found
+        </label>
+
+        {reconciliation.discrepancies_found && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="discrepancy_details">Discrepancy details</Label>
+              <Textarea
+                id="discrepancy_details"
+                value={reconciliation.discrepancy_details || ''}
+                onChange={(e) =>
+                  setReconciliation((prev) => ({ ...prev, discrepancy_details: e.target.value }))
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="resolution_notes">How it was resolved</Label>
+              <Textarea
+                id="resolution_notes"
+                value={reconciliation.resolution_notes || ''}
+                onChange={(e) =>
+                  setReconciliation((prev) => ({ ...prev, resolution_notes: e.target.value }))
+                }
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      <DialogFooter className="sm:items-center">
+        {!isComplete && (
+          <p className="text-sm text-muted-foreground">Complete all three verifications to save.</p>
+        )}
+        <Button onClick={handleSave} disabled={!isComplete}>
+          Save reconciliation
+        </Button>
+      </DialogFooter>
+    </div>
   );
 };

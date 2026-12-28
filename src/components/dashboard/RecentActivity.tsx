@@ -1,20 +1,11 @@
-import { Badge } from '@/components/ui/badge';
-import {
-  UserPlus,
-  FileText,
-  Pill,
-  TestTube2,
-  CreditCard,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Activity,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Activity, AlertCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { formatDistanceToNow } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatDistanceToNow } from 'date-fns';
+import { DataError } from '@/components/common/DataStatus';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface ActivityItem {
   id: string;
@@ -29,45 +20,26 @@ interface RecentActivityProps {
   activities?: ActivityItem[];
 }
 
-const activityIcons: Record<string, any> = {
-  patient_registered: UserPlus,
-  consultation: FileText,
-  prescription: Pill,
-  lab_order: TestTube2,
-  payment: CreditCard,
-  alert: AlertCircle,
-};
-
-const activityColors: Record<string, string> = {
-  patient_registered: 'bg-primary/10 text-primary',
-  consultation: 'bg-muted text-muted-foreground',
-  prescription: 'bg-muted text-muted-foreground',
-  lab_order: 'bg-info/10 text-info',
-  payment: 'bg-success/10 text-success',
-  alert: 'bg-warning/10 text-warning',
-};
-
-const statusIcons: Record<string, any> = {
-  success: CheckCircle2,
-  warning: AlertCircle,
-  pending: Clock,
-};
-
 export function RecentActivity({ activities: propActivities }: RecentActivityProps) {
   const { hospital } = useAuth();
 
-  const { data: fetchActivities } = useQuery({
+  const {
+    data: fetchActivities,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['recent-activities', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('activity_logs')
         .select('*')
         .eq('hospital_id', hospital.id)
         .order('created_at', { ascending: false })
         .limit(10);
 
-      if (!data) return [];
+      // Thrown, so that a failure is not shown as "no activity".
+      if (error) throw error;
 
       return data.map((log: any) => ({
         id: log.id,
@@ -93,66 +65,58 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
     enabled: !!hospital?.id && (!propActivities || propActivities.length === 0),
   });
 
-  const activities =
-    propActivities && propActivities.length > 0 ? propActivities : fetchActivities || [];
+  const activities = propActivities?.length ? propActivities : fetchActivities;
 
   return (
-    <div className="bg-card rounded-xl border border-border overflow-hidden">
-      <div className="p-4 border-b border-border">
-        <h3 className="font-semibold">Recent Activity</h3>
-        <p className="text-sm text-muted-foreground">Latest updates across the system</p>
-      </div>
+    <section aria-labelledby="recent-activity" className="space-y-3">
+      <h2 id="recent-activity" className="text-base font-semibold">
+        Recent activity
+      </h2>
 
-      {activities.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 text-center">
-          <Activity className="w-12 h-12 text-muted-foreground/50 mb-3" />
-          <p className="text-muted-foreground font-medium">No recent activity</p>
-          <p className="text-sm text-muted-foreground/70">
-            Activity will appear here as you use the system
-          </p>
+      {isError ? (
+        <DataError resource="recent activity" onRetry={() => void refetch()} />
+      ) : !activities ? (
+        <div role="status" aria-label="Loading recent activity" className="surface divide-y">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="space-y-2 px-4 py-3">
+              <Skeleton className="h-4 w-2/5" />
+              <Skeleton className="h-4 w-3/5" />
+            </div>
+          ))}
         </div>
+      ) : activities.length === 0 ? (
+        <EmptyState
+          icon={Activity}
+          size="sm"
+          className="surface"
+          title="No activity yet"
+          description="Changes to patients, orders and payments appear here."
+        />
       ) : (
-        <div className="divide-y divide-border max-h-[500px] overflow-y-auto">
-          {activities.map((activity) => {
-            const Icon = activityIcons[activity.type];
-            const StatusIcon = activity.status ? statusIcons[activity.status] : null;
-
-            return (
-              <div key={activity.id} className="flex gap-4 p-4 hover:bg-muted/50 transition-colors">
-                <div
-                  className={cn(
-                    'flex items-center justify-center w-10 h-10 rounded-lg shrink-0',
-                    activityColors[activity.type]
+        <ul className="surface divide-y">
+          {activities.map((activity) => (
+            <li key={activity.id} className="flex items-start gap-4 px-4 py-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 font-medium">
+                  {activity.status === 'warning' && (
+                    <>
+                      <AlertCircle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+                      <span className="sr-only">Warning: </span>
+                    </>
                   )}
-                >
-                  <Icon className="w-5 h-5" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium truncate">{activity.title}</p>
-                    {StatusIcon && (
-                      <StatusIcon
-                        className={cn(
-                          'w-4 h-4 shrink-0',
-                          activity.status === 'success' && 'text-success',
-                          activity.status === 'warning' && 'text-warning',
-                          activity.status === 'pending' && 'text-muted-foreground'
-                        )}
-                      />
-                    )}
-                  </div>
-                  <p className="text-sm text-muted-foreground truncate">{activity.description}</p>
-                </div>
-
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  {activity.time}
-                </span>
+                  <span className="min-w-0 break-words first-letter:uppercase">
+                    {activity.title}
+                  </span>
+                </p>
+                <p className="line-clamp-2 break-words text-muted-foreground">
+                  {activity.description}
+                </p>
               </div>
-            );
-          })}
-        </div>
+              <p className="shrink-0 text-muted-foreground">{activity.time}</p>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
   );
 }

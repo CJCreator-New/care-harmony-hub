@@ -1,19 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Loader2 } from 'lucide-react';
+import { describeConfidence } from '@/components/ai/confidence';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Sparkles,
-  AlertTriangle,
-  CheckCircle2,
-  Search,
-  BrainCircuit,
-  Lightbulb,
-  Stethoscope,
-  Pill,
-  Loader2,
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface Props {
   formData: Record<string, any>;
@@ -93,89 +82,65 @@ export function AIConsultationAssistant({ formData, onApplyRecommendation }: Pro
     }, 1000);
   };
 
+  const alerts = recommendations.filter((rec) => rec.type === 'alert');
+  const suggestions = recommendations.filter((rec) => rec.type !== 'alert');
+
   return (
-    <Card className="border-primary/20 bg-primary/5 shadow-sm overflow-hidden sticky top-24">
-      <CardHeader className="pb-3 bg-primary/10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary animate-pulse" />
-            <CardTitle className="text-base">CareHarmony AI Assistant</CardTitle>
-          </div>
-          {isAnalyzing && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
-        </div>
-        <CardDescription className="text-xs">
-          Real-time clinical decision support based on current assessment.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="pt-4 space-y-4">
-        {recommendations.length === 0 && !isAnalyzing ? (
-          <div className="text-center py-8">
-            <BrainCircuit className="h-10 w-10 mx-auto text-muted-foreground opacity-20 mb-2" />
-            <p className="text-xs text-muted-foreground">
-              Waiting for clinical context... Mention symptoms or complaints to see AI suggestions.
-            </p>
-          </div>
-        ) : (
-          <AnimatePresence>
-            {recommendations.map((rec) => (
-              <motion.div
-                key={rec.id}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className={`p-3 rounded-lg border text-xs ${
-                  rec.type === 'alert'
-                    ? 'bg-destructive-subtle border-destructive-border text-destructive'
-                    : 'bg-card border-primary/20 shadow-sm'
-                }`}
-              >
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    {rec.type === 'diagnosis' && <Stethoscope className="h-3.5 w-3.5 text-info" />}
-                    {rec.type === 'lab' && <Search className="h-3.5 w-3.5 text-primary" />}
-                    {rec.type === 'alert' && (
-                      <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
-                    )}
-                    <span className="font-bold uppercase tracking-wider text-xs">{rec.title}</span>
-                  </div>
-                  {rec.confidence && (
-                    <Badge variant="outline" className="text-xs h-4 px-1">
-                      {Math.round(rec.confidence * 100)}% Match
-                    </Badge>
-                  )}
-                </div>
+    <section aria-labelledby="ai-assistant-heading" className="surface space-y-4 p-5">
+      <div>
+        <h2 id="ai-assistant-heading" className="flex items-center gap-2 text-base font-semibold">
+          CareHarmony AI Assistant
+          {isAnalyzing && (
+            <Loader2
+              role="status"
+              aria-label="Looking for suggestions"
+              className="size-4 animate-spin"
+            />
+          )}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          AI suggestions are for guidance only. Verifying clinical judgment is required.
+        </p>
+      </div>
 
-                <p className="font-semibold text-sm mb-1">{rec.value}</p>
-                <p className="text-muted-foreground mb-3 leading-relaxed">{rec.description}</p>
+      {recommendations.length === 0 && !isAnalyzing && (
+        <p className="text-sm text-muted-foreground">
+          No suggestions yet. Mention symptoms or complaints to see AI suggestions.
+        </p>
+      )}
 
-                {rec.action && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full h-7 text-xs bg-primary/5 border-primary/20 hover:bg-primary/10"
-                    onClick={() => onApplyRecommendation(rec.type, rec.value)}
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    {rec.action}
-                  </Button>
-                )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        )}
+      {alerts.map((rec) => (
+        <Alert key={rec.id} variant="destructive">
+          <AlertTitle>{rec.title}</AlertTitle>
+          <AlertDescription>
+            <p className="font-medium">{rec.value}</p>
+            <p>{rec.description}</p>
+          </AlertDescription>
+        </Alert>
+      ))}
 
-        {recommendations.length > 0 && (
-          <div className="pt-2 border-t border-primary/10">
-            <div className="flex items-center gap-2 text-xs text-primary font-medium">
-              <Lightbulb className="h-3 w-3" />
-              <span>
-                Pro Tip: AI suggestions are for guidance only. Verifying clinical judgment is
-                required.
-              </span>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      {suggestions.length > 0 && (
+        <ul className="divide-y border-t">
+          {suggestions.map((rec) => (
+            <li key={rec.id} className="space-y-1 py-3 text-sm last:pb-0">
+              <p className="text-muted-foreground">{rec.title}</p>
+              <p className="font-medium">{rec.value}</p>
+              <p>{rec.description}</p>
+              <p className="text-muted-foreground">{describeConfidence(rec.confidence)}</p>
+              {rec.action && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-1"
+                  onClick={() => onApplyRecommendation(rec.type, rec.value)}
+                >
+                  {rec.action}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

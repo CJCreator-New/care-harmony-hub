@@ -12,8 +12,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
@@ -30,12 +30,14 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Plus, Trash2, Sparkles, ArrowDownToLine, CheckSquare } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { MoneyLines } from '@/components/billing/MoneySummary';
+import { PatientCombobox } from '@/components/patients/PatientCombobox';
 import { usePatients } from '@/lib/hooks/patients';
 import { useCreateInvoice } from '@/hooks/useBilling';
-import { useUnbilledCharges, UnbilledChargeItem } from '@/hooks/useUnbilledCharges';
+import { useUnbilledCharges } from '@/hooks/useUnbilledCharges';
 import { toast } from 'sonner';
-import { CURRENCY_SYMBOL } from '@/lib/currency';
 import { formatCurrency } from '@/lib/format';
 import { FormField } from '@/components/common/FormField';
 
@@ -81,8 +83,7 @@ interface CreateInvoiceModalProps {
 }
 
 export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalProps) {
-  const { data: patientsData } = usePatients();
-  const patientsList = patientsData?.patients || [];
+  const patients = usePatients();
   const createInvoice = useCreateInvoice();
 
   const form = useForm<z.input<typeof invoiceSchema>, unknown, InvoiceFormData>({
@@ -102,9 +103,12 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
   });
 
   const watchedPatientId = form.watch('patientId');
-  const { data: unbilledCharges, isLoading: unbilledLoading } = useUnbilledCharges(
-    watchedPatientId || undefined
-  );
+  const {
+    data: unbilledCharges,
+    isLoading: unbilledLoading,
+    isError: unbilledError,
+    refetch: refetchUnbilled,
+  } = useUnbilledCharges(watchedPatientId || undefined);
   const [selectedUnbilledIds, setSelectedUnbilledIds] = useState<string[]>([]);
 
   // Automatically select all unbilled charges when new unbilled charges load
@@ -147,7 +151,7 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
 
     const itemsToImport = unbilledCharges.filter((c) => selectedUnbilledIds.includes(c.id));
     if (itemsToImport.length === 0) {
-      toast.warning('Please select at least one unbilled item to import.');
+      toast.warning('Tick at least one charge to add.');
       return;
     }
 
@@ -175,7 +179,9 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
       newFormItems.forEach((item) => append(item));
     }
 
-    toast.success(`Imported ${itemsToImport.length} unbilled charges into invoice.`);
+    toast.success(
+      `Added ${itemsToImport.length} ${itemsToImport.length === 1 ? 'charge' : 'charges'}`
+    );
   };
 
   const onSubmit = (data: InvoiceFormData) => {
@@ -196,168 +202,146 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
           form.reset();
           setSelectedUnbilledIds([]);
           onOpenChange(false);
-          toast.success('Invoice created', {
-            description: 'The invoice has been added to the billing queue.',
-          });
+          toast.success('Invoice created');
         },
         onError: (err) => {
-          toast.error('Failed to create invoice', { description: err.message });
+          toast.error('Invoice not created', { description: err.message });
         },
       }
     );
   };
 
+  const renderUnbilledCharges = () => {
+    if (!watchedPatientId) return null;
+    if (unbilledError)
+      return <DataError resource="unbilled charges" onRetry={() => void refetchUnbilled()} />;
+    if (unbilledLoading)
+      return (
+        <div role="status" aria-label="Looking for unbilled charges" className="space-y-2">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-12" />
+        </div>
+      );
+    if (!unbilledCharges || unbilledCharges.length === 0)
+      return (
+        <p className="text-sm text-muted-foreground">
+          No unbilled charges found. Add the items by hand.
+        </p>
+      );
+    return (
+      <section aria-labelledby="unbilled-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="unbilled-heading" className="text-sm font-medium">
+            Unbilled charges ({unbilledCharges.length})
+          </h3>
+          <Button type="button" size="sm" variant="outline" onClick={handleImportUnbilledCharges}>
+            Add {selectedUnbilledIds.length} to the invoice
+          </Button>
+        </div>
+        <ul className="max-h-60 divide-y overflow-y-auto rounded-xl border">
+          {unbilledCharges.map((charge) => (
+            <li key={charge.id}>
+              <Label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 font-normal">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={selectedUnbilledIds.includes(charge.id)}
+                  onCheckedChange={() => handleToggleUnbilledItem(charge.id)}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words font-medium">{charge.description}</span>
+                  <span className="text-muted-foreground">
+                    {charge.quantity} × {formatCurrency(charge.unitPrice)}, {charge.statusBadge}
+                  </span>
+                </span>
+                <span className="tabular-nums">{formatCurrency(charge.total)}</span>
+              </Label>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  };
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Create Itemized Invoice</DialogTitle>
+          <DialogTitle>Create an invoice</DialogTitle>
           <DialogDescription>
-            Generate a bill by importing unbilled clinical charges or manually entering items.
-            Fields marked <span className="text-destructive font-semibold">*</span> are required.
+            Choose the patient, add what they are charged for, then check the total.
           </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-            {/* Patient selector */}
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
             <FormField control={form.control} name="patientId" label="Patient" required>
               {(field, controlProps) => (
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <SelectTrigger {...controlProps}>
-                    <SelectValue placeholder="Select patient to load clinical charges" />
-                  </SelectTrigger>
-                  <SelectContent className="z-popover">
-                    {patientsList.map((patient) => (
-                      <SelectItem key={patient.id} value={patient.id}>
-                        {patient.first_name} {patient.last_name} ({patient.mrn})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <PatientCombobox
+                  {...controlProps}
+                  patients={patients}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                />
               )}
             </FormField>
 
-            {/* Unbilled Clinical Charges Drawer */}
-            {watchedPatientId && unbilledCharges && unbilledCharges.length > 0 && (
-              <div className="border border-info-border bg-info-subtle rounded-lg p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-info " />
-                    <span className="font-semibold text-sm text-info ">
-                      Unbilled Clinical Orders ({unbilledCharges.length} Available)
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={handleImportUnbilledCharges}
-                    className="border-info-border text-info hover:bg-info-subtle "
-                  >
-                    <ArrowDownToLine className="h-3.5 w-3.5" />
-                    Import Selected ({selectedUnbilledIds.length})
-                  </Button>
-                </div>
+            {renderUnbilledCharges()}
 
-                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                  {unbilledCharges.map((charge) => {
-                    const isChecked = selectedUnbilledIds.includes(charge.id);
-                    return (
-                      <div
-                        key={charge.id}
-                        onClick={() => handleToggleUnbilledItem(charge.id)}
-                        className={`flex items-center justify-between p-2 rounded-md border text-xs cursor-pointer transition-colors ${
-                          isChecked
-                            ? 'bg-card  border-info-border '
-                            : 'bg-white/50  border-border  opacity-70'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Checkbox
-                            checked={isChecked}
-                            onCheckedChange={() => handleToggleUnbilledItem(charge.id)}
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                          <div>
-                            <span className="font-medium text-foreground">
-                              {charge.description}
-                            </span>
-                            <span className="ml-2 text-xs text-muted-foreground">
-                              Qty: {charge.quantity} × {formatCurrency(charge.unitPrice)}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-xs uppercase font-semibold">
-                            {charge.statusBadge}
-                          </Badge>
-                          <span className="font-bold text-foreground">
-                            {formatCurrency(charge.total)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Invoice items */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium leading-none">
-                  Invoice Items <span className="text-destructive">*</span>
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => append(createInvoiceItem())}
-                >
-                  <Plus className="h-3 w-3" />
-                  Add Custom Item
-                </Button>
-              </div>
-
-              {fields.map((field, index) => (
-                <div
-                  key={field.id}
-                  className="flex gap-2 items-start p-3 border rounded-lg bg-card"
-                >
-                  <div className="flex-1 space-y-2">
-                    {/* Description */}
-                    <RHFFormField
-                      control={form.control}
-                      name={`items.${index}.description`}
-                      render={({ field: f }) => (
-                        <FormItem>
-                          <FormLabel className="sr-only">Item description (required)</FormLabel>
-                          <FormControl>
-                            <Input placeholder="Description *" aria-required="true" {...f} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
+            <section aria-labelledby="items-heading" className="space-y-3">
+              <h3 id="items-heading" className="text-sm font-medium">
+                Items
+              </h3>
+              <ol className="divide-y border-y">
+                {fields.map((field, index) => (
+                  <li key={field.id} className="space-y-3 py-4">
+                    <div className="flex items-end gap-2">
+                      <RHFFormField
+                        control={form.control}
+                        name={`items.${index}.description`}
+                        render={({ field: f }) => (
+                          <FormItem className="min-w-0 flex-1">
+                            <FormLabel>
+                              Description<span className="sr-only"> of item {index + 1}</span>
+                            </FormLabel>
+                            <FormControl>
+                              <Input aria-required="true" autoComplete="off" {...f} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      {fields.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(index)}
+                          aria-label={`Remove item ${index + 1}`}
+                        >
+                          <Trash2 />
+                        </Button>
                       )}
-                    />
+                    </div>
 
-                    <div className="flex gap-2">
-                      {/* Item type */}
+                    <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem]">
                       <RHFFormField
                         control={form.control}
                         name={`items.${index}.item_type`}
                         render={({ field: f }) => (
-                          <FormItem className="w-[140px]">
+                          <FormItem>
+                            <FormLabel>
+                              Type<span className="sr-only"> of item {index + 1}</span>
+                            </FormLabel>
                             <Select onValueChange={f.onChange} value={f.value}>
                               <FormControl>
-                                <SelectTrigger className="w-[140px]">
+                                <SelectTrigger>
                                   <SelectValue />
                                 </SelectTrigger>
                               </FormControl>
-                              <SelectContent className="z-popover">
+                              <SelectContent>
                                 <SelectItem value="service">Service</SelectItem>
                                 <SelectItem value="medication">Medication</SelectItem>
-                                <SelectItem value="lab">Lab Test</SelectItem>
+                                <SelectItem value="lab">Lab test</SelectItem>
                                 <SelectItem value="procedure">Procedure</SelectItem>
                                 <SelectItem value="other">Other</SelectItem>
                               </SelectContent>
@@ -365,19 +349,20 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                           </FormItem>
                         )}
                       />
-
-                      {/* Quantity */}
                       <RHFFormField
                         control={form.control}
                         name={`items.${index}.quantity`}
                         render={({ field: f }) => (
-                          <FormItem className="w-20">
+                          <FormItem>
+                            <FormLabel>
+                              Quantity<span className="sr-only"> of item {index + 1}</span>
+                            </FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
+                                inputMode="numeric"
                                 min="1"
-                                placeholder="Qty"
-                                aria-label={`Quantity for item ${index + 1}`}
+                                className="tabular-nums"
                                 {...f}
                                 value={f.value == null ? '' : String(f.value)}
                               />
@@ -386,130 +371,101 @@ export function CreateInvoiceModal({ open, onOpenChange }: CreateInvoiceModalPro
                           </FormItem>
                         )}
                       />
-
-                      {/* Unit price */}
                       <RHFFormField
                         control={form.control}
                         name={`items.${index}.unit_price`}
                         render={({ field: f }) => (
-                          <FormItem className="flex-1">
+                          <FormItem>
+                            <FormLabel>
+                              Unit price (₹)<span className="sr-only"> of item {index + 1}</span>
+                            </FormLabel>
                             <FormControl>
-                              <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                                  {CURRENCY_SYMBOL}
-                                </span>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  placeholder="Price"
-                                  className="pl-7"
-                                  aria-label={`Unit price for item ${index + 1}`}
-                                  {...f}
-                                  value={f.value == null ? '' : String(f.value)}
-                                />
-                              </div>
+                              <Input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                min="0"
+                                className="tabular-nums"
+                                {...f}
+                                value={f.value == null ? '' : String(f.value)}
+                              />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
                         )}
                       />
-
-                      {/* Line total */}
-                      <div className="w-24 text-right font-medium pt-2">
-                        {formatCurrency(
-                          (Number(watchedItems[index]?.quantity) || 0) *
-                            (Number(watchedItems[index]?.unit_price) || 0)
-                        )}
+                      <div className="space-y-2 text-right text-sm">
+                        <p className="text-muted-foreground">Line total</p>
+                        <p className="break-words pt-1 font-medium tabular-nums">
+                          {formatCurrency(
+                            (Number(watchedItems[index]?.quantity) || 0) *
+                              (Number(watchedItems[index]?.unit_price) || 0)
+                          )}
+                        </p>
                       </div>
                     </div>
-                  </div>
+                  </li>
+                ))}
+              </ol>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => append(createInvoiceItem())}
+              >
+                <Plus />
+                Add an item
+              </Button>
+            </section>
 
-                  {fields.length > 1 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => remove(index)}
-                      aria-label={`Remove item ${index + 1}`}
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Discount field */}
-            <FormField
-              control={form.control}
-              name="discountPercent"
-              label="Discount (% Concession)"
-            >
-              {(field, controlProps) => (
-                <div className="relative w-36">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField control={form.control} name="discountPercent" label="Discount (%)">
+                {(field, controlProps) => (
                   <Input
                     type="number"
+                    inputMode="decimal"
                     min="0"
                     max="100"
                     step="0.5"
-                    placeholder="0"
+                    className="tabular-nums"
                     {...field}
                     {...controlProps}
                     value={field.value == null ? '' : String(field.value)}
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
-                    %
-                  </span>
-                </div>
-              )}
-            </FormField>
-
-            {/* Invoice breakdown */}
-            <div className="p-3.5 bg-muted/60 border rounded-lg space-y-1 text-sm">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span>{formatCurrency(subtotal)}</span>
-              </div>
-              {discountAmount > 0 && (
-                <div className="flex justify-between text-success ">
-                  <span>Discount ({Number(watchedDiscount) || 0}%)</span>
-                  <span>− {formatCurrency(discountAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-muted-foreground">
-                <span>GST (5%)</span>
-                <span>{formatCurrency(taxAmount)}</span>
-              </div>
-              <div className="flex justify-between font-bold text-base border-t pt-1.5 mt-1">
-                <span>Total Due</span>
-                <span>{formatCurrency(total)}</span>
-              </div>
-            </div>
-
-            {/* Due date and Notes in 2 columns */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField control={form.control} name="dueDate" label="Due Date (Optional)">
-                {(field, controlProps) => <Input type="date" {...field} {...controlProps} />}
-              </FormField>
-
-              <FormField control={form.control} name="notes" label="Notes (Optional)">
-                {(field, controlProps) => (
-                  <Input
-                    placeholder="Additional notes or encounter reference..."
-                    {...field}
-                    {...controlProps}
-                  />
                 )}
               </FormField>
+              <FormField control={form.control} name="dueDate" label="Due date (optional)">
+                {(field, controlProps) => <Input type="date" {...field} {...controlProps} />}
+              </FormField>
+            </div>
+            <FormField control={form.control} name="notes" label="Notes (optional)">
+              {(field, controlProps) => <Input autoComplete="off" {...field} {...controlProps} />}
+            </FormField>
+
+            <div aria-live="polite" className="rounded-xl bg-muted px-4 py-3">
+              <MoneyLines
+                lines={[
+                  { label: 'Subtotal', value: subtotal },
+                  ...(discountAmount > 0
+                    ? [
+                        {
+                          label: `Discount (${Number(watchedDiscount) || 0}%)`,
+                          value: -discountAmount,
+                        },
+                      ]
+                    : []),
+                  { label: 'GST (5%)', value: taxAmount },
+                  { label: 'Total due', value: total, isTotal: true },
+                ]}
+              />
             </div>
 
-            <DialogFooter className="border-t pt-4">
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createInvoice.isPending} className="bg-primary">
-                {createInvoice.isPending ? 'Creating...' : 'Create Invoice'}
+              <Button type="submit" loading={createInvoice.isPending}>
+                Create invoice
               </Button>
             </DialogFooter>
           </form>

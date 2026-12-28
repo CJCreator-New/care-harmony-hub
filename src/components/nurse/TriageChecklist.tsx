@@ -1,22 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  ClipboardCheck,
-  Thermometer,
-  Activity,
-  User,
-  AlertCircle,
-  FileText,
-  Save,
-  CheckCircle2,
-} from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DialogFooter } from '@/components/ui/dialog';
+import { DataError } from '@/components/common/DataStatus';
 import { toast } from 'sonner';
 import { WORKFLOW_EVENT_TYPES, useWorkflowOrchestrator } from '@/hooks/useWorkflowOrchestrator';
 
@@ -33,10 +21,18 @@ interface TriageChecklistProps {
   onComplete?: () => void;
 }
 
+const CATEGORIES = [
+  { id: 'vitals', label: 'Vital signs' },
+  { id: 'history', label: 'History' },
+  { id: 'documentation', label: 'Documentation' },
+  { id: 'safety', label: 'Safety' },
+] as const;
+
 export function TriageChecklist({ patientId, appointmentId, onComplete }: TriageChecklistProps) {
   const { hospital } = useAuth();
   const { triggerWorkflow } = useWorkflowOrchestrator();
-  const [loading, setLoading] = useState(false);
+  const [savingAs, setSavingAs] = useState<'draft' | 'final' | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [items, setItems] = useState<ChecklistItem[]>([
     { id: 'bp', label: 'Blood Pressure Recorded', completed: false, category: 'vitals' },
     { id: 'temp', label: 'Temperature & Pulse Recorded', completed: false, category: 'vitals' },
@@ -78,6 +74,7 @@ export function TriageChecklist({ patientId, appointmentId, onComplete }: Triage
       .eq('appointment_id', appointmentId)
       .maybeSingle();
 
+    setLoadError(!!error);
     if (data && data.items) {
       setItems(data.items as unknown as ChecklistItem[]);
     }
@@ -90,7 +87,7 @@ export function TriageChecklist({ patientId, appointmentId, onComplete }: Triage
   };
 
   const handleSave = async (isFinal = false) => {
-    setLoading(true);
+    setSavingAs(isFinal ? 'final' : 'draft');
     try {
       const allCompleted = items.every((item) => item.completed);
 
@@ -115,106 +112,79 @@ export function TriageChecklist({ patientId, appointmentId, onComplete }: Triage
             status: 'ready_for_doctor',
           },
         });
-        toast.success('Checklist completed! Patient is ready for the doctor.');
+        toast.success('Checklist completed. The patient is ready for the doctor.');
         if (onComplete) onComplete();
       } else {
-        toast.success('Checklist progress saved.');
+        toast.success('Checklist progress saved');
       }
     } catch (error) {
       console.error('Error saving checklist:', error);
-      toast.error('Failed to save checklist');
+      toast.error('Checklist not saved. Try again.');
     } finally {
-      setLoading(false);
+      setSavingAs(null);
     }
   };
 
-  const completionPercentage = Math.round(
-    (items.filter((i) => i.completed).length / items.length) * 100
-  );
+  const doneCount = items.filter((i) => i.completed).length;
 
   return (
-    <Card className="border-primary/20 shadow-lg">
-      <CardHeader className="bg-primary/5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ClipboardCheck className="h-5 w-5 text-primary" />
-            <CardTitle className="text-lg">Triage Checklist</CardTitle>
-          </div>
-          <Badge variant={completionPercentage === 100 ? 'success' : 'secondary'}>
-            {completionPercentage}% Complete
-          </Badge>
-        </div>
-        <CardDescription>Verify all clinical and administrative prep steps</CardDescription>
-      </CardHeader>
-      <CardContent className="pt-6">
-        <ScrollArea className="h-[400px] pr-4">
-          <div className="space-y-6">
-            {(['vitals', 'history', 'documentation', 'safety'] as const).map((category) => (
-              <div key={category} className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  {category === 'vitals' && <Thermometer className="h-3 w-3" />}
-                  {category === 'history' && <Activity className="h-3 w-3" />}
-                  {category === 'documentation' && <FileText className="h-3 w-3" />}
-                  {category === 'safety' && <AlertCircle className="h-3 w-3" />}
-                  {category}
-                </h4>
-                <div className="grid gap-3">
-                  {items
-                    .filter((i) => i.category === category)
-                    .map((item) => (
-                      <div
-                        key={item.id}
-                        className={cn(
-                          'flex items-center space-x-3 p-3 rounded-lg border transition-all cursor-pointer hover:bg-muted/50',
-                          item.completed
-                            ? 'bg-primary/5 border-primary/20'
-                            : 'bg-card border-border'
-                        )}
-                        onClick={() => handleToggle(item.id)}
-                      >
-                        <Checkbox
-                          id={item.id}
-                          checked={item.completed}
-                          onCheckedChange={() => handleToggle(item.id)}
-                        />
-                        <Label
-                          htmlFor={item.id}
-                          className="flex-1 cursor-pointer font-medium text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                        >
-                          {item.label}
-                        </Label>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
+    <div className="space-y-6">
+      {loadError && (
+        <DataError
+          resource="the saved checklist. Saving now would replace it"
+          onRetry={() => void fetchExistingChecklist()}
+        />
+      )}
 
-        <div className="mt-8 flex gap-3">
-          <Button
-            variant="outline"
-            className="flex-1"
-            onClick={() => handleSave(false)}
-            disabled={loading}
-          >
-            <Save className="h-4 w-4" />
-            Save Draft
-          </Button>
-          <Button
-            className="flex-1 bg-primary hover:bg-primary/90"
-            onClick={() => handleSave(true)}
-            disabled={loading || items.filter((i) => i.completed).length === 0}
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            Complete Prep
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      {CATEGORIES.map((category) => (
+        <fieldset key={category.id}>
+          <legend className="mb-1 text-sm font-semibold">{category.label}</legend>
+          <div className="divide-y rounded-xl border">
+            {items
+              .filter((i) => i.category === category.id)
+              .map((item) => (
+                <label
+                  key={item.id}
+                  htmlFor={item.id}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2.5 text-sm"
+                >
+                  <Checkbox
+                    id={item.id}
+                    checked={item.completed}
+                    onCheckedChange={() => handleToggle(item.id)}
+                  />
+                  {item.label}
+                </label>
+              ))}
+          </div>
+        </fieldset>
+      ))}
+
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        <span className="font-medium tabular-nums text-foreground">
+          {doneCount} of {items.length} done.
+        </span>{' '}
+        {doneCount < items.length &&
+          'The patient is marked ready for the doctor only when every step is done.'}
+      </p>
+
+      <DialogFooter>
+        <Button
+          variant="outline"
+          onClick={() => handleSave(false)}
+          loading={savingAs === 'draft'}
+          disabled={savingAs !== null}
+        >
+          Save draft
+        </Button>
+        <Button
+          onClick={() => handleSave(true)}
+          loading={savingAs === 'final'}
+          disabled={savingAs !== null || doneCount === 0}
+        >
+          Complete prep
+        </Button>
+      </DialogFooter>
+    </div>
   );
-}
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
 }

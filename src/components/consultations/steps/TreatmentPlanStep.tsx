@@ -1,24 +1,19 @@
 import { useState, useMemo } from 'react';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { describeConfidence } from '@/components/ai/confidence';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
-  Plus,
-  X,
-  Pill,
-  FlaskConical,
-  UserPlus,
-  Send,
-  CheckCircle2,
-  AlertTriangle,
-  Brain,
-  ThumbsUp,
-  ThumbsDown,
-  Zap,
-} from 'lucide-react';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useCreateLabOrder } from '@/hooks/useLabOrders';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -31,6 +26,7 @@ import {
 } from '@/modules/order-safety';
 import { useAIClinicalSuggestions } from '@/hooks/useAIClinicalSuggestions';
 import { useAIClinicalSupport } from '@/hooks/useAIClinicalSupport';
+import { StepHeading, StepSection } from './StepSection';
 
 interface TreatmentPlanStepProps {
   data: Record<string, any>;
@@ -65,6 +61,13 @@ interface Referral {
   urgency: string;
 }
 
+const PRESCRIPTION_FIELDS = [
+  { key: 'medication_name', label: 'Medication' },
+  { key: 'dosage', label: 'Dosage' },
+  { key: 'frequency', label: 'Frequency' },
+  { key: 'duration', label: 'Duration' },
+] as const;
+
 export function TreatmentPlanStep({
   data,
   onUpdate,
@@ -75,7 +78,7 @@ export function TreatmentPlanStep({
 }: TreatmentPlanStepProps) {
   const { profile } = useAuth();
   const createLabOrder = useCreateLabOrder();
-  const { aiInsights, isLoading: isLoadingAI } = useAIClinicalSuggestions(patientId);
+  const { aiInsights } = useAIClinicalSuggestions(patientId);
   const aiSupport = useAIClinicalSupport();
 
   const [drugInteractionPredictions, setDrugInteractionPredictions] = useState<any[]>([]);
@@ -378,413 +381,339 @@ export function TreatmentPlanStep({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold mb-1">Treatment Plan</h2>
-        <p className="text-sm text-muted-foreground">
-          Define prescriptions, lab orders, and referrals
-        </p>
-      </div>
+      <StepHeading
+        title="Treatment Plan"
+        description="Define prescriptions, lab orders, and referrals"
+      />
 
-      {/* Treatment Plan Text */}
       <div className="space-y-2">
-        <Label htmlFor="treatment_plan">
-          Treatment Plan Notes <span className="text-destructive">*</span>
-        </Label>
+        <Label htmlFor="treatment_plan">Treatment Plan Notes *</Label>
         <Textarea
           id="treatment_plan"
           placeholder="Describe the overall treatment plan..."
           className="min-h-24"
+          aria-required="true"
           value={data.treatment_plan || ''}
           onChange={(e) => onUpdate('treatment_plan', e.target.value)}
         />
       </div>
 
-      {/* Prescriptions */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Pill className="h-4 w-4" />
+      <StepSection
+        title={
+          <>
             Prescriptions
-            {hasSafetyIssues && (
-              <Badge variant="destructive" className="ml-2">
-                <AlertTriangle className="h-3 w-3" />
-                Safety review required
-              </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Fail-closed order safety (order-safety module): findings + per-finding override */}
-          <OrderSafetyPanel safety={orderSafety} />
+            {hasSafetyIssues && <Badge variant="emergency">Safety review required</Badge>}
+          </>
+        }
+      >
+        {/* Fail-closed order safety (order-safety module): findings + per-finding override */}
+        <OrderSafetyPanel safety={orderSafety} />
 
-          {/* Draft row preview (read-only) */}
+        {prescriptions.length > 0 && (
+          <ul aria-label="Prescriptions added" className="divide-y border-y">
+            {prescriptions.map((rx: Prescription, index: number) => (
+              <li
+                key={`${rx.medication_name}-${rx.dosage}-${rx.frequency}-${rx.duration}`}
+                className="flex items-center justify-between gap-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{rx.medication_name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {[rx.dosage, rx.frequency, rx.duration && `for ${rx.duration}`]
+                      .filter(Boolean)
+                      .join(', ') || 'No dosage, frequency or duration entered'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => removePrescription(index)}
+                >
+                  Remove
+                  <span className="sr-only"> {rx.medication_name}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div role="group" aria-label="New prescription" className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {PRESCRIPTION_FIELDS.map(({ key, label }) => (
+              <div key={key} className="space-y-1.5">
+                <Label htmlFor={`rx-${key}`}>{label}</Label>
+                <Input
+                  id={`rx-${key}`}
+                  placeholder={label}
+                  autoComplete="off"
+                  value={newPrescription[key]}
+                  onChange={(e) =>
+                    setNewPrescription({ ...newPrescription, [key]: e.target.value })
+                  }
+                  aria-invalid={(key === 'medication_name' && draftHasIssues) || undefined}
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* What the medication being typed would trigger, right above the button that adds it. */}
           {draftName && (
-            <OrderSafetyPanel
-              safety={draftSafety}
-              filter={draftFindingFilter}
-              readOnly
-              className="rounded-md border border-warning/30 bg-warning/5 p-3"
-            />
+            <OrderSafetyPanel safety={draftSafety} filter={draftFindingFilter} readOnly />
           )}
 
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            <Input
-              placeholder="Medication"
-              value={newPrescription.medication_name}
-              onChange={(e) =>
-                setNewPrescription({ ...newPrescription, medication_name: e.target.value })
-              }
-              className={draftHasIssues ? 'border-warning' : ''}
-              aria-invalid={draftHasIssues || undefined}
-            />
-            <Input
-              placeholder="Dosage"
-              value={newPrescription.dosage}
-              onChange={(e) => setNewPrescription({ ...newPrescription, dosage: e.target.value })}
-            />
-            <Input
-              placeholder="Frequency"
-              value={newPrescription.frequency}
-              onChange={(e) =>
-                setNewPrescription({ ...newPrescription, frequency: e.target.value })
-              }
-            />
-            <Input
-              placeholder="Duration"
-              value={newPrescription.duration}
-              onChange={(e) => setNewPrescription({ ...newPrescription, duration: e.target.value })}
-            />
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
               onClick={addPrescription}
-              disabled={!newPrescription.medication_name.trim()}
-              variant={draftHasIssues ? 'destructive' : 'default'}
-              aria-label="Add prescription"
-              title={
-                !newPrescription.medication_name.trim()
-                  ? 'Enter a medication name first'
-                  : 'Add prescription'
-              }
+              disabled={!draftName}
+              variant={draftHasIssues ? 'destructive' : 'outline'}
+              aria-describedby={draftName ? undefined : 'rx-add-hint'}
             >
-              <Plus className="h-4 w-4" />
+              Add prescription
             </Button>
+            {!draftName && (
+              <p id="rx-add-hint" className="text-sm text-muted-foreground">
+                Enter a medication name to add the prescription.
+              </p>
+            )}
           </div>
-          {!newPrescription.medication_name.trim() && (
-            <p className="text-xs text-muted-foreground">
-              Enter a medication name to add the prescription.
-            </p>
-          )}
-          {prescriptions.length > 0 && (
-            <div className="space-y-2">
-              {prescriptions.map((rx: Prescription, index: number) => (
-                <div
-                  key={`${rx.medication_name}-${rx.dosage}-${rx.frequency}-${rx.duration}`}
-                  className="flex items-center justify-between p-3 bg-muted/50 rounded-md"
-                >
-                  <div>
-                    <p className="font-medium">{rx.medication_name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {rx.dosage} - {rx.frequency} for {rx.duration}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => removePrescription(index)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+      </StepSection>
 
-      {/* AI Drug Interaction Predictions */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Zap className="h-4 w-4" />
-              AI Drug Interaction Analysis
-              <Badge variant="outline" className="ml-2">
-                <Brain className="h-3 w-3" />
-                AI-Powered
+      <StepSection
+        title={
+          <>
+            AI Drug Interaction Analysis <Badge variant="secondary">AI-Powered</Badge>
+          </>
+        }
+        description="Looks for a few well-known combinations of current and prescribed medications. A result here is a prompt to check. No result does not rule out an interaction; the safety checks above still apply."
+        action={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleGenerateDrugInteractions}
+            loading={isGeneratingInteractions}
+            disabled={!patientId}
+          >
+            Analyze Interactions
+          </Button>
+        }
+      >
+        {drugInteractionPredictions.map((prediction) => (
+          <Alert
+            key={prediction.id}
+            variant={
+              prediction.severity === 'critical' || prediction.severity === 'high'
+                ? 'destructive'
+                : prediction.severity === 'medium'
+                  ? 'warning'
+                  : 'info'
+            }
+          >
+            <AlertTriangle aria-hidden="true" />
+            <AlertTitle className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {prediction.message}
+              <Badge
+                variant={
+                  prediction.severity === 'critical'
+                    ? 'emergency'
+                    : prediction.severity === 'high'
+                      ? 'destructive'
+                      : prediction.severity === 'medium'
+                        ? 'warning'
+                        : 'outline'
+                }
+              >
+                {prediction.severity.toUpperCase()}
               </Badge>
-            </CardTitle>
+            </AlertTitle>
+            <AlertDescription className="space-y-2">
+              <p>{prediction.recommendation}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground">
+                  {prediction.type === 'ai_prediction' && 'AI generated. '}
+                  {describeConfidence(prediction.confidence)}
+                </p>
+                {prediction.userFeedback ? (
+                  <p className="text-muted-foreground">
+                    Marked {prediction.userFeedback === 'helpful' ? 'helpful' : 'not helpful'}
+                  </p>
+                ) : (
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleInteractionFeedback(prediction.id, true)}
+                    >
+                      Helpful
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleInteractionFeedback(prediction.id, false)}
+                    >
+                      Not helpful
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </AlertDescription>
+          </Alert>
+        ))}
+      </StepSection>
+
+      <StepSection
+        title="Lab Orders"
+        action={
+          unsubmittedCount > 0 && (
             <Button
               type="button"
               size="sm"
-              onClick={handleGenerateDrugInteractions}
-              disabled={isGeneratingInteractions || !patientId}
               variant="outline"
+              onClick={submitAllLabOrders}
+              disabled={createLabOrder.isPending}
             >
-              {isGeneratingInteractions ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
-                  Analyzing...
-                </>
-              ) : (
-                <>
-                  <Zap className="h-4 w-4" />
-                  Analyze Interactions
-                </>
-              )}
+              Submit All ({unsubmittedCount})
             </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {drugInteractionPredictions.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <Brain className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p className="text-sm">
-                Click "Analyze Interactions" to check for potential drug interactions between
-                current and prescribed medications
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {drugInteractionPredictions.map((prediction) => (
-                <div
-                  key={prediction.id}
-                  className={`p-4 rounded-lg border ${
-                    prediction.severity === 'critical'
-                      ? 'border-destructive-border bg-destructive-subtle'
-                      : prediction.severity === 'high'
-                        ? 'border-warning-border bg-warning-subtle'
-                        : prediction.severity === 'medium'
-                          ? 'border-warning-border bg-warning-subtle'
-                          : 'border-info-border bg-info-subtle'
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Badge
-                          variant={
-                            prediction.severity === 'critical'
-                              ? 'destructive'
-                              : prediction.severity === 'high'
-                                ? 'destructive'
-                                : prediction.severity === 'medium'
-                                  ? 'secondary'
-                                  : 'outline'
-                          }
-                          className="text-xs"
-                        >
-                          {prediction.severity.toUpperCase()}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          {Math.round(prediction.confidence * 100)}% Confidence
-                        </Badge>
-                        {prediction.type === 'ai_prediction' && (
-                          <Badge variant="outline" className="text-xs bg-info-subtle">
-                            <Brain className="h-3 w-3" />
-                            AI Generated
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="font-medium text-sm mb-1">{prediction.message}</p>
-                      <p className="text-sm text-muted-foreground mb-3">
-                        {prediction.recommendation}
-                      </p>
-                      {prediction.medications && prediction.medications.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-3">
-                          {prediction.medications.map((med: string) => (
-                            <Badge key={med} variant="outline" className="text-xs">
-                              {med.replace('_', ' ')}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    {!prediction.userFeedback && (
-                      <div className="flex gap-1 ml-4">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleInteractionFeedback(prediction.id, true)}
-                          className="h-8 w-8 p-0"
-                        >
-                          <ThumbsUp className="h-4 w-4 text-success" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleInteractionFeedback(prediction.id, false)}
-                          className="h-8 w-8 p-0"
-                        >
-                          <ThumbsDown className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    )}
-                    {prediction.userFeedback && (
-                      <Badge
-                        variant={prediction.userFeedback === 'helpful' ? 'default' : 'secondary'}
-                        className="ml-4"
-                      >
-                        {prediction.userFeedback === 'helpful' ? '👍 Helpful' : '👎 Not Helpful'}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Lab Orders */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <FlaskConical className="h-4 w-4" />
-              Lab Orders
-            </CardTitle>
-            {labOrders.length > 0 && unsubmittedCount > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={submitAllLabOrders}
-                disabled={createLabOrder.isPending}
+          )
+        }
+      >
+        {labOrders.length > 0 && (
+          <ul aria-label="Lab orders added" className="divide-y border-y">
+            {labOrders.map((order: LabOrder, index: number) => (
+              <li
+                key={order.labOrderId ?? `${order.test}-${order.priority}-${order.notes ?? ''}`}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
               >
-                <Send className="h-4 w-4" />
-                Submit All ({unsubmittedCount})
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{order.test}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Priority: {order.priority === 'stat' ? 'STAT' : order.priority}
+                  </p>
+                </div>
+                {order.isSubmitted ? (
+                  <Badge variant="success">
+                    <CheckCircle2 aria-hidden="true" />
+                    Submitted
+                  </Badge>
+                ) : (
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => submitLabOrder(index)}
+                      disabled={createLabOrder.isPending}
+                    >
+                      Submit
+                      <span className="sr-only"> {order.test}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => removeLabOrder(index)}
+                    >
+                      Remove
+                      <span className="sr-only"> {order.test}</span>
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div
+          role="group"
+          aria-label="New lab order"
+          className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="lab-test">Test</Label>
             <Input
+              id="lab-test"
               placeholder="Test name"
-              className="flex-1"
               value={newLabOrder.test}
               onChange={(e) => setNewLabOrder({ ...newLabOrder, test: e.target.value })}
             />
-            <select
-              className="border rounded-md px-3 py-2 text-sm bg-background"
-              value={newLabOrder.priority}
-              onChange={(e) => setNewLabOrder({ ...newLabOrder, priority: e.target.value })}
-            >
-              <option value="routine">Routine</option>
-              <option value="urgent">Urgent</option>
-              <option value="stat">STAT</option>
-            </select>
-            <Button type="button" onClick={addLabOrder} aria-label="Add lab order">
-              <Plus className="h-4 w-4" />
-            </Button>
           </div>
-          {labOrders.length > 0 && (
-            <div className="space-y-2">
-              {labOrders.map((order: LabOrder, index: number) => (
-                <div
-                  key={order.labOrderId ?? `${order.test}-${order.priority}-${order.notes ?? ''}`}
-                  className={`flex items-center justify-between p-3 rounded-md ${
-                    order.isSubmitted ? 'bg-success/10 border border-success/20' : 'bg-muted/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    {order.isSubmitted && <CheckCircle2 className="h-4 w-4 text-success" />}
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="font-medium">{order.test}</p>
-                        {order.isSubmitted && (
-                          <Badge variant="success" className="text-xs">
-                            Submitted
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-sm text-muted-foreground capitalize">
-                        Priority: {order.priority}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {!order.isSubmitted && (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => submitLabOrder(index)}
-                          disabled={createLabOrder.isPending}
-                        >
-                          <Send className="h-4 w-4" />
-                          Submit
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => removeLabOrder(index)}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          <div className="space-y-1.5">
+            <Label htmlFor="lab-priority">Priority</Label>
+            <Select
+              value={newLabOrder.priority}
+              onValueChange={(priority) => setNewLabOrder({ ...newLabOrder, priority })}
+            >
+              <SelectTrigger id="lab-priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="routine">Routine</SelectItem>
+                <SelectItem value="urgent">Urgent</SelectItem>
+                <SelectItem value="stat">STAT</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button type="button" variant="outline" onClick={addLabOrder}>
+            Add lab order
+          </Button>
+        </div>
+      </StepSection>
 
-      {/* Referrals */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <UserPlus className="h-4 w-4" />
-            Referrals
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex gap-2">
+      <StepSection title="Referrals">
+        {referrals.length > 0 && (
+          <ul aria-label="Referrals added" className="divide-y border-y">
+            {referrals.map((referral: Referral, index: number) => (
+              <li
+                key={`${referral.specialty}-${referral.reason}-${referral.urgency}`}
+                className="flex items-center justify-between gap-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{referral.specialty}</p>
+                  <p className="text-sm text-muted-foreground">{referral.reason}</p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => removeReferral(index)}
+                >
+                  Remove
+                  <span className="sr-only"> {referral.specialty}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div
+          role="group"
+          aria-label="New referral"
+          className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="referral-specialty">Specialty</Label>
             <Input
-              placeholder="Specialty"
-              className="flex-1"
+              id="referral-specialty"
               value={newReferral.specialty}
               onChange={(e) => setNewReferral({ ...newReferral, specialty: e.target.value })}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="referral-reason">Reason</Label>
             <Input
-              placeholder="Reason"
-              className="flex-1"
+              id="referral-reason"
               value={newReferral.reason}
               onChange={(e) => setNewReferral({ ...newReferral, reason: e.target.value })}
             />
-            <Button type="button" onClick={addReferral} aria-label="Add referral">
-              <Plus className="h-4 w-4" />
-            </Button>
           </div>
-          {referrals.length > 0 && (
-            <div className="space-y-2">
-              {referrals.map((referral: Referral, index: number) => (
-                <div
-                  key={`${referral.specialty}-${referral.reason}-${referral.urgency}`}
-                  className="flex items-center justify-between p-3 bg-muted/50 rounded-md"
-                >
-                  <div>
-                    <p className="font-medium">{referral.specialty}</p>
-                    <p className="text-sm text-muted-foreground">{referral.reason}</p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => removeReferral(index)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          <Button type="button" variant="outline" onClick={addReferral}>
+            Add referral
+          </Button>
+        </div>
+      </StepSection>
     </div>
   );
 }

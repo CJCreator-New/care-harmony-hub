@@ -1,5 +1,6 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { CheckInKiosk } from '@/components/receptionist/CheckInKiosk';
+import { PageHeader } from '@/components/ui/page-header';
 import { useToast } from '@/hooks/use-toast';
 
 export default function KioskPage() {
@@ -7,18 +8,19 @@ export default function KioskPage() {
 
   return (
     <DashboardLayout>
-      <div className="rounded-xl overflow-hidden border border-border bg-background">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <PageHeader title="Self-service check-in" />
         <CheckInKiosk
-          onCheckIn={(patientId) => {
+          onCheckIn={() => {
             toast({
-              title: 'Patient checked in',
-              description: `Kiosk flow completed for patient ${patientId}.`,
+              title: 'Practice check-in finished',
+              description: 'Nobody was added to the queue.',
             });
           }}
           onNewRegistration={() => {
             toast({
-              title: 'Registration handoff',
-              description: 'Continue the new-patient workflow at the reception desk.',
+              title: 'Go to the front desk',
+              description: 'Someone there will register you.',
             });
           }}
         />

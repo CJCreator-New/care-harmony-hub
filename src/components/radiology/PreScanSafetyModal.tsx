@@ -9,7 +9,15 @@
  * - Radiation dose capture (DLP and CTDIvol)
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { OctagonAlert, TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Field } from '@/components/inventory/Field';
+import { LabOrderSummary } from '@/components/lab/LabOrderSummary';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -18,12 +26,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Select,
   SelectContent,
@@ -31,14 +34,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ShieldAlert, AlertTriangle, CheckCircle2, ShieldCheck, Loader2, Zap } from 'lucide-react';
 import { RadiologyOrder, useRadiologyOrders } from '@/hooks/useRadiologyOrders';
 import {
   validatePreScanSafety,
   PreScanSafetyChecklist,
   MODALITY_CONFIGS,
 } from '@/lib/clinical/radiologyWorkflowRules';
-import { toast } from 'sonner';
 
 interface PreScanSafetyModalProps {
   open: boolean;
@@ -113,71 +114,83 @@ export function PreScanSafetyModal({ open, onOpenChange, order }: PreScanSafetyM
     );
   };
 
+  const implants = [
+    {
+      id: 'pacemaker',
+      label: 'Cardiac Pacemaker / ICD',
+      checked: hasPacemaker,
+      set: setHasPacemaker,
+    },
+    {
+      id: 'cochlear',
+      label: 'Cochlear / Auditory Implant',
+      checked: hasCochlearImplant,
+      set: setHasCochlearImplant,
+    },
+    {
+      id: 'aneurysm',
+      label: 'Intracranial Aneurysm Clip',
+      checked: hasAneurysmClip,
+      set: setHasAneurysmClip,
+    },
+    {
+      id: 'metal',
+      label: 'Ocular / Metal Foreign Body',
+      checked: hasMetalForeignBody,
+      set: setHasMetalForeignBody,
+    },
+  ];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-primary" />
-            Technician Pre-Scan Safety Clearance
-          </DialogTitle>
+          <DialogTitle>Pre-scan safety clearance</DialogTitle>
           <DialogDescription>
-            Verify radiation exposure preconditions, pregnancy status, and contrast nephrotoxicity
-            gates.
+            Pregnancy status, eGFR and creatinine open with preset values. Replace them with this
+            patient's own before you clear the scan.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
-          {/* Patient & Study Banner */}
-          <div className="p-3 bg-muted/60 rounded-lg border text-xs space-y-1">
-            <div className="flex justify-between font-semibold text-foreground">
-              <span>
-                {order.patient?.first_name} {order.patient?.last_name} ({order.patient?.mrn})
-              </span>
-              <Badge variant="outline" className="uppercase text-xs">
-                {modality} • {contrastProtocol.replace('_', ' ')}
-              </Badge>
-            </div>
-            <p className="text-muted-foreground">{order.test_name}</p>
-            <p className="text-xs text-muted-foreground font-mono">
-              Accession: {order.specimen_barcode || 'Pending'}
-            </p>
-          </div>
+        <LabOrderSummary order={order}>
+          <p className="text-muted-foreground">
+            {modality.toUpperCase()}, {contrastProtocol.replace('_', ' ')}. Accession{' '}
+            <span className="identifier">{order.specimen_barcode || 'pending'}</span>
+          </p>
+        </LabOrderSummary>
 
+        <div className="divide-y [&>fieldset]:py-4 [&>fieldset:first-child]:pt-0 [&>fieldset:last-child]:pb-0">
           {/* 1. Pregnancy Safety Gate (Ionizing Modalities) */}
           {config.isIonizing &&
             patientGender === 'female' &&
             patientAge >= 12 &&
             patientAge <= 55 && (
-              <div className="p-3 bg-warning-subtle border border-warning-border rounded-lg space-y-2 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-warning ">
-                  <ShieldAlert className="h-4 w-4 text-warning" />
-                  <span>Radiation Protection & Pregnancy Screening</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
+              <fieldset className="space-y-3">
+                <legend className="float-left mb-2 w-full font-semibold">
+                  Radiation Protection & Pregnancy Screening
+                </legend>
+                <p className="clear-both text-sm">
                   Ionizing radiation carries fetal teratogenic risks. Confirmation of pregnancy
                   status is legally required.
                 </p>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1">
-                    <Label className="text-xs">Last Menstrual Period (LMP)</Label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field id="scan-lmp" label="Last Menstrual Period (LMP)">
                     <Input
+                      id="scan-lmp"
                       type="date"
-                      className="h-8 text-xs bg-card "
                       value={lmpDate}
                       onChange={(e) => setLmpDate(e.target.value)}
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Pregnancy Status *</Label>
+                  </Field>
+                  <Field id="scan-pregnancy" label="Pregnancy Status *">
                     <Select
                       value={pregnancyStatus}
-                      onValueChange={(v: any) => setPregnancyStatus(v)}
+                      onValueChange={(v) => setPregnancyStatus(v as typeof pregnancyStatus)}
                     >
-                      <SelectTrigger className="h-8 text-xs bg-card ">
+                      <SelectTrigger id="scan-pregnancy">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent className="z-popover">
+                      <SelectContent>
                         <SelectItem value="negative">Negative UPT / Not Pregnant</SelectItem>
                         <SelectItem value="pregnant">Pregnant (Confirmed)</SelectItem>
                         <SelectItem value="not_applicable">
@@ -185,156 +198,133 @@ export function PreScanSafetyModal({ open, onOpenChange, order }: PreScanSafetyM
                         </SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Field>
                 </div>
-              </div>
+              </fieldset>
             )}
 
           {/* 2. Renal Clearance for Contrast Scans */}
           {contrastProtocol !== 'none' && config.requiresRenalScreeningForContrast && (
-            <div className="p-3 bg-info-subtle border border-info-border rounded-lg space-y-2 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-info ">
-                <AlertTriangle className="h-4 w-4 text-info" />
-                <span>Renal Clearance (CIN / Nephropathy Prevention)</span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                IV contrast media requires adequate glomerular filtration rate (eGFR $\ge$ 45 mL/min
-                for CT, $\ge$ 30 for MRI).
+            <fieldset className="space-y-3">
+              <legend className="float-left mb-2 w-full font-semibold">
+                Renal Clearance (CIN / Nephropathy Prevention)
+              </legend>
+              <p className="clear-both text-sm">
+                IV contrast media requires adequate glomerular filtration rate (eGFR ≥ 45 mL/min for
+                CT, ≥ 30 for MRI).
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="space-y-1">
-                  <Label className="text-xs">eGFR Value (mL/min/1.73m²)</Label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="scan-egfr" label="eGFR Value (mL/min/1.73m²)">
                   <Input
+                    id="scan-egfr"
                     type="number"
-                    className="h-8 text-xs bg-card "
+                    inputMode="decimal"
                     value={egfr}
                     onChange={(e) => setEgfr(e.target.value)}
                   />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Serum Creatinine (mg/dL)</Label>
+                </Field>
+                <Field id="scan-creatinine" label="Serum Creatinine (mg/dL)">
                   <Input
+                    id="scan-creatinine"
                     type="number"
+                    inputMode="decimal"
                     step="0.1"
-                    className="h-8 text-xs bg-card "
                     value={creatinine}
                     onChange={(e) => setCreatinine(e.target.value)}
                   />
-                </div>
+                </Field>
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* 3. MRI Ferromagnetic Screening */}
           {config.requiresFerromagneticScreening && (
-            <div className="p-3 bg-primary-subtle border border-primary-border rounded-lg space-y-2 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-primary ">
-                <ShieldAlert className="h-4 w-4 text-primary" />
-                <span>MRI Ferromagnetic Implant Screening</span>
+            <fieldset className="space-y-2">
+              <legend className="float-left mb-2 w-full font-semibold">
+                MRI Ferromagnetic Implant Screening
+              </legend>
+              <div className="clear-both grid gap-x-4 sm:grid-cols-2">
+                {implants.map(({ id, label, checked, set }) => (
+                  <label
+                    key={id}
+                    htmlFor={`scan-${id}`}
+                    className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+                  >
+                    <Checkbox
+                      id={`scan-${id}`}
+                      checked={checked}
+                      onCheckedChange={(c) => set(!!c)}
+                    />
+                    {label}
+                  </label>
+                ))}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <Checkbox checked={hasPacemaker} onCheckedChange={(c) => setHasPacemaker(!!c)} />
-                  <span>Cardiac Pacemaker / ICD</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <Checkbox
-                    checked={hasCochlearImplant}
-                    onCheckedChange={(c) => setHasCochlearImplant(!!c)}
-                  />
-                  <span>Cochlear / Auditory Implant</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <Checkbox
-                    checked={hasAneurysmClip}
-                    onCheckedChange={(c) => setHasAneurysmClip(!!c)}
-                  />
-                  <span>Intracranial Aneurysm Clip</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <Checkbox
-                    checked={hasMetalForeignBody}
-                    onCheckedChange={(c) => setHasMetalForeignBody(!!c)}
-                  />
-                  <span>Ocular / Metal Foreign Body</span>
-                </label>
-              </div>
-            </div>
+            </fieldset>
           )}
 
           {/* 4. Radiation Dose Capture (Ionizing Scans) */}
           {config.isIonizing && (
-            <div className="p-3 bg-muted/40 border rounded-lg space-y-2 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-foreground">
-                <Zap className="h-4 w-4 text-warning" />
-                <span>Radiation Exposure Telemetry</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">DLP (Dose Length Product - mGy·cm)</Label>
+            <fieldset className="space-y-3">
+              <legend className="float-left mb-2 w-full font-semibold">Radiation dose</legend>
+              <div className="clear-both grid gap-4 sm:grid-cols-2">
+                <Field id="scan-dlp" label="DLP (Dose Length Product - mGy·cm)">
                   <Input
+                    id="scan-dlp"
                     type="number"
-                    className="h-8 text-xs font-mono"
+                    inputMode="decimal"
                     value={doseDlp}
                     onChange={(e) => setDoseDlp(e.target.value)}
                   />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">CTDIvol (mGy)</Label>
+                </Field>
+                <Field id="scan-ctdi" label="CTDIvol (mGy)">
                   <Input
+                    id="scan-ctdi"
                     type="number"
+                    inputMode="decimal"
                     step="0.1"
-                    className="h-8 text-xs font-mono"
                     value={doseCtdiVol}
                     onChange={(e) => setDoseCtdiVol(e.target.value)}
                   />
-                </div>
+                </Field>
               </div>
-            </div>
-          )}
-
-          {/* Blockers & Warnings Output */}
-          {validation.blockers.length > 0 && (
-            <Alert variant="destructive" className="py-2 text-xs">
-              <ShieldAlert className="h-4 w-4" />
-              <AlertTitle className="text-xs font-bold">Safety Gate Blocked</AlertTitle>
-              <AlertDescription className="space-y-1 mt-1">
-                {validation.blockers.map((b, idx) => (
-                  <p key={idx}>• {b}</p>
-                ))}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {validation.warnings.length > 0 && (
-            <Alert className="py-2 text-xs border-warning-border bg-warning-subtle text-warning ">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              <AlertDescription className="space-y-1">
-                {validation.warnings.map((w, idx) => (
-                  <p key={idx}>• {w}</p>
-                ))}
-              </AlertDescription>
-            </Alert>
+            </fieldset>
           )}
         </div>
 
-        <DialogFooter className="border-t pt-4">
+        {/* Directly above the button they block. */}
+        {validation.blockers.length > 0 && (
+          <Alert variant="destructive">
+            <OctagonAlert aria-hidden="true" />
+            <AlertTitle>Safety gate blocked</AlertTitle>
+            <AlertDescription className="space-y-1">
+              {validation.blockers.map((blocker) => (
+                <p key={blocker}>{blocker}</p>
+              ))}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {validation.warnings.length > 0 && (
+          <Alert variant="warning">
+            <TriangleAlert aria-hidden="true" />
+            <AlertDescription className="space-y-1">
+              {validation.warnings.map((warning) => (
+                <p key={warning}>{warning}</p>
+              ))}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
             onClick={handleConfirmSafety}
-            disabled={!validation.cleared || performPreScanSafety.isPending}
-            className="bg-success hover:bg-success/90 text-success-foreground"
+            disabled={!validation.cleared}
+            loading={performPreScanSafety.isPending}
           >
-            {performPreScanSafety.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Clearing Patient...
-              </>
-            ) : (
-              'Verify & Start Scan Acquisition'
-            )}
+            Verify and start scan
           </Button>
         </DialogFooter>
       </DialogContent>

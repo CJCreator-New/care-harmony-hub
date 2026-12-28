@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
   TableBody,
+  TableCard,
+  TableCardList,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Pagination, Pagination as PaginationComponent } from '@/components/ui/pagination';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { Trash2, Upload, Clock, Filter, X } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { CloudOff, SlidersHorizontal } from 'lucide-react';
 import { format, isWithinInterval, startOfDay, endOfDay } from 'date-fns';
 
 interface OfflineVital {
@@ -35,7 +38,7 @@ interface OfflineVital {
 const ITEMS_PER_PAGE = 10;
 
 export function OfflineVitalsHistory() {
-  const { cache, isOnline } = useOfflineSync();
+  const { cache } = useOfflineSync();
   const [currentPage, setCurrentPage] = useState(1);
   const [vitals, setVitals] = useState<OfflineVital[]>([]);
   const [filteredVitals, setFilteredVitals] = useState<OfflineVital[]>([]);
@@ -116,133 +119,101 @@ export function OfflineVitalsHistory() {
 
   const isFilterActive = patientFilter || startDate || endDate;
 
-  const getPriorityBadge = (synced: boolean) => {
-    if (synced) {
-      return (
-        <Badge variant="outline" className="bg-success-subtle">
-          Synced
-        </Badge>
-      );
-    }
-    return (
-      <Badge variant="secondary" className="bg-warning-subtle">
-        Pending
-      </Badge>
-    );
-  };
-
-  if (loading) {
-    return <div>Loading vitals...</div>;
-  }
-
-  if (vitals.length === 0) {
-    return (
-      <Card>
-        <CardContent className="pt-6">
-          <div className="text-center text-muted-foreground">No offline vitals recorded yet</div>
-        </CardContent>
-      </Card>
-    );
-  }
+  const syncBadge = (vital: OfflineVital) => (
+    <Badge variant={vital.synced ? 'outline' : 'warning'}>
+      {vital.synced ? 'Synced' : 'Waiting to sync'}
+    </Badge>
+  );
+  const recordedAt = (vital: OfflineVital) =>
+    format(new Date(vital.captured_at), 'd MMM yyyy, HH:mm');
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Offline Vitals History</CardTitle>
-          <div className="flex items-center gap-2">
-            {!isOnline && (
-              <Badge variant="destructive" className="gap-1">
-                <Clock className="h-3 w-3" />
-                {vitals.filter((v) => !v.synced).length} pending
-              </Badge>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowFilters(!showFilters)}
-              className="gap-1"
-            >
-              <Filter className="h-4 w-4" />
-              Filter
-            </Button>
+    <section aria-labelledby="offline-vitals-title">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="offline-vitals-title" className="text-base font-semibold">
+          Vitals recorded offline
+        </h2>
+        {vitals.length > 0 && (
+          <Button
+            variant="outline"
+            aria-expanded={showFilters}
+            aria-controls="offline-vitals-filters"
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filter
+          </Button>
+        )}
+      </div>
+
+      {showFilters && (
+        <div id="offline-vitals-filters" className="mb-3 grid gap-4 sm:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="patient-filter">Patient ID</Label>
+            <Input
+              id="patient-filter"
+              type="search"
+              value={patientFilter}
+              onChange={(e) => setPatientFilter(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="start-date">From</Label>
+            <Input
+              id="start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="end-date">To</Label>
+            <Input
+              id="end-date"
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
           </div>
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {/* Filter Panel */}
-          {showFilters && (
-            <div className="border rounded-lg p-4 bg-muted space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="patient-filter" className="text-sm font-medium mb-2 block">
-                    Patient ID
-                  </label>
-                  <Input
-                    id="patient-filter"
-                    placeholder="Search patient ID..."
-                    value={patientFilter}
-                    onChange={(e) => setPatientFilter(e.target.value)}
-                    className="h-9"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="start-date" className="text-sm font-medium mb-2 block">
-                    Start Date
-                  </label>
-                  <Input
-                    id="start-date"
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="h-9"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="end-date" className="text-sm font-medium mb-2 block">
-                    End Date
-                  </label>
-                  <Input
-                    id="end-date"
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="h-9"
-                  />
-                </div>
-              </div>
-              {isFilterActive && (
-                <div className="flex justify-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearFilters}
-                    className="gap-1 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                    Clear Filters
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
+      )}
 
-          {/* Results Summary */}
-          <div className="text-sm text-muted-foreground">
-            Showing {paginatedVitals.length} of {filteredVitals.length} vitals
-            {isFilterActive && ` (filtered from ${vitals.length} total)`}
-          </div>
-          <div className="overflow-x-auto">
-            <Table>
+      {loading ? (
+        <Skeleton className="h-40 rounded-xl" />
+      ) : filteredVitals.length === 0 ? (
+        <div className="surface">
+          {isFilterActive && vitals.length > 0 ? (
+            <EmptyState
+              icon={CloudOff}
+              size="sm"
+              title="No offline vitals match these filters"
+              action={
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={CloudOff}
+              size="sm"
+              title="No vitals recorded offline"
+              description="Vitals you record without a connection stay here until they sync."
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="hidden md:block">
+            <Table scrollLabel="Vitals recorded offline">
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">Patient ID</TableHead>
                   <TableHead scope="col">BP (mmHg)</TableHead>
                   <TableHead scope="col">Temp (°C)</TableHead>
-                  <TableHead scope="col">RR (bpm)</TableHead>
+                  <TableHead scope="col">Resp. rate (/min)</TableHead>
                   <TableHead scope="col">SpO2 (%)</TableHead>
-                  <TableHead scope="col">Pain</TableHead>
+                  <TableHead scope="col">Pain (0-10)</TableHead>
                   <TableHead scope="col">Recorded</TableHead>
                   <TableHead scope="col">Status</TableHead>
                 </TableRow>
@@ -250,61 +221,73 @@ export function OfflineVitalsHistory() {
               <TableBody>
                 {paginatedVitals.map((vital) => (
                   <TableRow key={vital.id}>
-                    <TableCell className="font-medium">{vital.patient_id}</TableCell>
-                    <TableCell>
+                    <TableCell className="identifier">{vital.patient_id}</TableCell>
+                    <TableCell className="tabular-nums">
                       {vital.systolic_bp}/{vital.diastolic_bp}
                     </TableCell>
-                    <TableCell>{vital.temperature.toFixed(1)}</TableCell>
-                    <TableCell>{vital.respiratory_rate}</TableCell>
-                    <TableCell>{vital.spo2}</TableCell>
-                    <TableCell>{vital.pain_level}/10</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {format(new Date(vital.captured_at), 'HH:mm:ss')}
-                    </TableCell>
-                    <TableCell>{getPriorityBadge(vital.synced ?? false)}</TableCell>
+                    <TableCell className="tabular-nums">{vital.temperature.toFixed(1)}</TableCell>
+                    <TableCell className="tabular-nums">{vital.respiratory_rate}</TableCell>
+                    <TableCell className="tabular-nums">{vital.spo2}</TableCell>
+                    <TableCell className="tabular-nums">{vital.pain_level}</TableCell>
+                    <TableCell className="tabular-nums">{recordedAt(vital)}</TableCell>
+                    <TableCell>{syncBadge(vital)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
+          <TableCardList>
+            {paginatedVitals.map((vital) => (
+              <TableCard
+                key={vital.id}
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="identifier break-all">{vital.patient_id}</span>
+                    {syncBadge(vital)}
+                  </span>
+                }
+                fields={[
+                  { label: 'BP', value: `${vital.systolic_bp}/${vital.diastolic_bp} mmHg` },
+                  { label: 'Temperature', value: `${vital.temperature.toFixed(1)} °C` },
+                  { label: 'Resp. rate', value: `${vital.respiratory_rate} /min` },
+                  { label: 'SpO2', value: `${vital.spo2}%` },
+                  { label: 'Pain', value: `${vital.pain_level} of 10` },
+                  { label: 'Recorded', value: recordedAt(vital) },
+                ]}
+              />
+            ))}
+          </TableCardList>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-              >
-                Previous
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Page {currentPage} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-              >
-                Next
-              </Button>
-            </div>
-          )}
-
-          {/* Info Footer */}
-          <div className="pt-4 border-t text-sm text-muted-foreground">
-            <p>
-              Showing {paginatedVitals.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}-
-              {Math.min(currentPage * ITEMS_PER_PAGE, vitals.length)} of {vitals.length} records
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <p className="tabular-nums">
+              {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{' '}
+              {Math.min(currentPage * ITEMS_PER_PAGE, filteredVitals.length)} of{' '}
+              {filteredVitals.length}
+              {isFilterActive && ` (filtered from ${vitals.length})`}
             </p>
-            {cache.vitals.some((v: any) => v.chief_complaint) && (
-              <p className="mt-1">💡 Chief complaints are recorded with each vital</p>
+            {totalPages > 1 && (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  Next
+                </Button>
+              </div>
             )}
           </div>
-        </div>
-      </CardContent>
-    </Card>
+        </>
+      )}
+    </section>
   );
 }

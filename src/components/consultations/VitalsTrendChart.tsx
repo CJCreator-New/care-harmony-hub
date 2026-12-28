@@ -1,14 +1,15 @@
-import { useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Activity, Thermometer, Droplets, HeartPulse } from 'lucide-react';
-import { ChartSkeleton, useRecharts } from '@/components/ui/lazy-chart';
+import { LineChart as LineChartIcon } from 'lucide-react';
+
+import { EmptyState } from '@/components/ui/empty-state';
+import { useRecharts } from '@/components/ui/lazy-chart';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface VitalsData {
   date: string;
   bp_systolic: number;
   bp_diastolic: number;
   pulse: number;
+  /** In °F. */
   temperature: number;
   oxygen_saturation: number;
 }
@@ -17,161 +18,111 @@ interface Props {
   data?: VitalsData[];
 }
 
-export function VitalsTrendChart({ data }: Props) {
-  const { components: Recharts, loading: rechartsLoading } = useRecharts();
-  // Mock data if none provided
-  const chartData = useMemo(() => {
-    if (data && data.length > 0) return data;
+/** One chart per unit, so no two measurements share an axis they do not belong on. */
+const CHARTS: { title: string; unit: string; series: { key: keyof VitalsData; name: string }[] }[] =
+  [
+    {
+      title: 'Blood pressure',
+      unit: 'mmHg',
+      series: [
+        { key: 'bp_systolic', name: 'Systolic' },
+        { key: 'bp_diastolic', name: 'Diastolic' },
+      ],
+    },
+    { title: 'Heart rate', unit: 'bpm', series: [{ key: 'pulse', name: 'Heart rate' }] },
+    { title: 'Temperature', unit: '°F', series: [{ key: 'temperature', name: 'Temperature' }] },
+    {
+      title: 'Oxygen saturation',
+      unit: '%',
+      series: [{ key: 'oxygen_saturation', name: 'SpO₂' }],
+    },
+  ];
 
-    return [
-      {
-        date: 'May 10',
-        bp_systolic: 120,
-        bp_diastolic: 80,
-        pulse: 72,
-        temperature: 98.6,
-        oxygen_saturation: 98,
-      },
-      {
-        date: 'May 12',
-        bp_systolic: 125,
-        bp_diastolic: 82,
-        pulse: 75,
-        temperature: 99.1,
-        oxygen_saturation: 97,
-      },
-      {
-        date: 'May 15',
-        bp_systolic: 118,
-        bp_diastolic: 78,
-        pulse: 70,
-        temperature: 98.4,
-        oxygen_saturation: 99,
-      },
-      {
-        date: 'May 18',
-        bp_systolic: 122,
-        bp_diastolic: 80,
-        pulse: 74,
-        temperature: 98.6,
-        oxygen_saturation: 98,
-      },
-      {
-        date: 'Today',
-        bp_systolic: 121,
-        bp_diastolic: 81,
-        pulse: 73,
-        temperature: 98.5,
-        oxygen_saturation: 98,
-      },
-    ];
-  }, [data]);
+const TICK = { fill: 'hsl(var(--muted-foreground))', fontSize: 12 };
+
+/** Past vitals of this patient. Shows nothing but an empty state until real readings are passed in. */
+export function VitalsTrendChart({ data }: Props) {
+  const { components: Recharts } = useRecharts();
+
+  if (!data?.length) {
+    return (
+      <EmptyState
+        size="sm"
+        icon={LineChartIcon}
+        title="No trend to show"
+        description="Earlier readings are not linked to this consultation. Current vitals are at the top of the page."
+      />
+    );
+  }
 
   return (
-    <Card className="col-span-1 shadow-sm">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="h-5 w-5 text-destructive" />
-            <CardTitle className="text-sm">Vitals & Biometric Trends</CardTitle>
+    <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
+      {CHARTS.map((chart) => (
+        <figure key={chart.title} className="min-w-0">
+          <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+            <span className="font-medium">
+              {chart.title}{' '}
+              <span className="font-normal text-muted-foreground">({chart.unit})</span>
+            </span>
+            {chart.series.length > 1 && (
+              <span className="flex gap-3 text-xs text-muted-foreground">
+                {chart.series.map((series, index) => (
+                  <span key={series.key} className="inline-flex items-center gap-1.5">
+                    <span
+                      aria-hidden="true"
+                      className="h-0.5 w-3"
+                      style={{ backgroundColor: `hsl(var(--chart-${index + 1}))` }}
+                    />
+                    {series.name}
+                  </span>
+                ))}
+              </span>
+            )}
+          </figcaption>
+          <div className="mt-2 h-40">
+            {!Recharts ? (
+              <Skeleton className="size-full" />
+            ) : (
+              <Recharts.ResponsiveContainer width="100%" height="100%">
+                <Recharts.LineChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <Recharts.CartesianGrid vertical={false} stroke="hsl(var(--border))" />
+                  <Recharts.XAxis dataKey="date" tick={TICK} tickLine={false} axisLine={false} />
+                  <Recharts.YAxis
+                    width={36}
+                    domain={['auto', 'auto']}
+                    tick={TICK}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Recharts.Tooltip
+                    formatter={(value: number) => `${value} ${chart.unit}`}
+                    contentStyle={{
+                      backgroundColor: 'hsl(var(--popover))',
+                      borderColor: 'hsl(var(--border))',
+                      borderRadius: 8,
+                      color: 'hsl(var(--popover-foreground))',
+                      fontSize: 12,
+                    }}
+                  />
+                  {chart.series.map((series, index) => (
+                    <Recharts.Line
+                      key={series.key}
+                      type="linear"
+                      dataKey={series.key}
+                      name={series.name}
+                      stroke={`hsl(var(--chart-${index + 1}))`}
+                      strokeWidth={2}
+                      dot={{ r: 3, fill: `hsl(var(--chart-${index + 1}))` }}
+                      activeDot={{ r: 5 }}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </Recharts.LineChart>
+              </Recharts.ResponsiveContainer>
+            )}
           </div>
-          <div className="flex gap-2">
-            <HeartPulse className="h-4 w-4 text-primary" />
-            <Thermometer className="h-4 w-4 text-warning" />
-            <Droplets className="h-4 w-4 text-info" />
-          </div>
-        </div>
-        <CardDescription className="text-xs">
-          Historical tracking of physiological indicators.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="h-[250px] w-full mt-2">
-          {rechartsLoading || !Recharts ? (
-            <ChartSkeleton />
-          ) : (
-            <Recharts.ResponsiveContainer width="100%" height="100%">
-              <Recharts.LineChart
-                data={chartData}
-                margin={{ top: 5, right: 10, left: -20, bottom: 0 }}
-              >
-                <Recharts.CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                <Recharts.XAxis
-                  dataKey="date"
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: '#888' }}
-                />
-                <Recharts.YAxis
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fill: '#888' }}
-                />
-                <Recharts.Tooltip
-                  contentStyle={{
-                    borderRadius: '12px',
-                    border: 'none',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                    fontSize: '10px',
-                  }}
-                  cursor={{ stroke: '#e0e0e0', strokeWidth: 1 }}
-                />
-                <Recharts.Legend
-                  iconType="circle"
-                  wrapperStyle={{ fontSize: '10px', paddingTop: '15px' }}
-                />
-
-                <Recharts.Line
-                  type="monotone"
-                  dataKey="bp_systolic"
-                  name="Systolic"
-                  stroke="#ef4444"
-                  strokeWidth={2}
-                  dot={{ r: 3, fill: '#ef4444' }}
-                  activeDot={{ r: 5 }}
-                />
-                <Recharts.Line
-                  type="monotone"
-                  dataKey="pulse"
-                  name="Pulse"
-                  stroke="#0ea5e9"
-                  strokeWidth={2}
-                  dot={{ r: 3, fill: '#0ea5e9' }}
-                  activeDot={{ r: 5 }}
-                />
-
-                {/* Reference line for normal systolic */}
-                <Recharts.ReferenceLine
-                  y={120}
-                  stroke="#ef4444"
-                  strokeDasharray="3 3"
-                  opacity={0.3}
-                />
-              </Recharts.LineChart>
-            </Recharts.ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Quick Stats Footer */}
-        <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-border">
-          <div className="flex flex-col items-center">
-            <span className="text-xs uppercase text-muted-foreground">Avg BP</span>
-            <span className="text-xs font-bold">121/80</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="text-xs uppercase text-muted-foreground">Avg Pulse</span>
-            <span className="text-xs font-bold">73 bpm</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="text-xs uppercase text-muted-foreground">Stability</span>
-            <Badge variant="success" className="text-xs h-3 px-1">
-              High
-            </Badge>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+        </figure>
+      ))}
+    </div>
   );
 }

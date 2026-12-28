@@ -1,25 +1,18 @@
 import { useState } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Link } from 'react-router-dom';
-import {
-  Calendar,
-  Pill,
-  TestTube2,
-  Activity,
-  Clock,
-  ArrowRight,
-  User,
-  Heart,
-  LayoutDashboard,
-  Sparkles,
-  Search,
-} from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DataError } from '@/components/common/DataStatus';
 import { PatientHealthInsights } from '@/components/patient/PatientHealthInsights';
+import {
+  MedicineDirections,
+  PatientStatusBadge,
+  VisitSummary,
+} from '@/components/patient/PatientRecordRows';
+import { formatClock, formatDate, formatDay, nextVisits } from '@/components/patient/patientFormat';
 import {
   usePatientProfile,
   usePatientAppointments,
@@ -27,25 +20,70 @@ import {
   usePatientLabResults,
 } from '@/lib/hooks/patients';
 import { type PrescriptionItem } from '@/lib/hooks/pharmacy';
-import { format, parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
-
-const statusColors: Record<string, string> = {
-  scheduled: 'bg-info/10 text-info border-info/20',
-  completed: 'bg-success/10 text-success border-success/20',
-  cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
-  pending: 'bg-warning/10 text-warning border-warning/20',
-  dispensed: 'bg-success/10 text-success border-success/20',
-};
-
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
-import { DataError, StatValue } from '@/components/common/DataStatus';
 
-const skeletonKeys = ['skeleton-1', 'skeleton-2', 'skeleton-3'];
+interface RecordSectionProps {
+  title: string;
+  to: string;
+  resource: string;
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  isEmpty: boolean;
+  empty: string;
+  emptyAction?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** One list from the record, with its own loading, failed and empty state. */
+function RecordSection({
+  title,
+  to,
+  resource,
+  isLoading,
+  isError,
+  onRetry,
+  isEmpty,
+  empty,
+  emptyAction,
+  children,
+}: RecordSectionProps) {
+  return (
+    <section className="surface min-w-0">
+      <div className="flex items-center justify-between gap-4 border-b px-4 py-2">
+        <h2 className="min-w-0 text-base font-semibold">{title}</h2>
+        <Button variant="link" asChild className="-mr-3 shrink-0 px-3">
+          <Link to={to}>
+            See all<span className="sr-only">: {title}</span>
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
+      {isError ? (
+        <div className="p-4">
+          <DataError resource={resource} onRetry={onRetry} />
+        </div>
+      ) : isLoading ? (
+        <div className="space-y-3 p-4" role="status" aria-label={`Loading ${resource}`}>
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-5 w-3/4" />
+        </div>
+      ) : isEmpty ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-6">
+          <p className="text-muted-foreground">{empty}</p>
+          {emptyAction}
+        </div>
+      ) : (
+        <ul className="divide-y">{children}</ul>
+      )}
+    </section>
+  );
+}
 
 export function PatientDashboard() {
-  const { profile } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'insights'>('overview');
-  const { profile: patientProfile, loading: profileLoading } = usePatientProfile();
+  const { profile: patientProfile } = usePatientProfile();
   const {
     appointments = [],
     loading: appointmentsLoading,
@@ -74,356 +112,147 @@ export function PatientDashboard() {
     void refetchLabResults();
   };
 
-  const today = startOfDay(new Date());
-  const upcomingAppointments = appointments
-    .filter(
-      (apt) =>
-        isAfter(parseISO(apt.scheduled_date), today) ||
-        format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') === format(today, 'yyyy-MM-dd')
-    )
-    .slice(0, 3);
-
+  const [nextVisit, ...laterVisits] = nextVisits(appointments).slice(0, 3);
   const activePrescriptions = prescriptions.filter((p) => p.status === 'pending').slice(0, 3);
   const recentLabResults = labResults.filter((l) => l.status === 'completed').slice(0, 3);
 
-  const firstName = (profile?.first_name || 'Patient').trim().replace(/^Dr\.?\s+/i, '');
-
   return (
-    <DashboardPageTransition className="space-y-6">
+    <DashboardPageTransition className="space-y-6 text-base">
       <DashboardSection>
-        {/* Welcome Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Welcome back, {firstName}!</h1>
-            <p className="text-muted-foreground">Manage your health records and appointments</p>
-          </div>
-          {patientProfile && (
-            <div className="flex items-center gap-2 px-4 py-2 bg-muted rounded-lg">
-              <User className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-medium">MRN: {patientProfile.mrn}</span>
-            </div>
-          )}
-        </div>
+        <PageHeader
+          title="My care"
+          description={!recordsError && !recordsLoading ? 'All records up to date' : undefined}
+          meta={
+            patientProfile?.mrn && (
+              <span className="identifier text-muted-foreground">{patientProfile.mrn}</span>
+            )
+          }
+          actions={
+            <Button variant="outline" asChild>
+              <Link to="/patient/messages">Message your care team</Link>
+            </Button>
+          }
+        />
       </DashboardSection>
 
+      {recordsError && (
+        <DashboardSection>
+          <DataError resource="your health records" onRetry={retryRecords} />
+        </DashboardSection>
+      )}
+
       <DashboardSection>
-        <Tabs
-          value={activeTab}
-          onValueChange={(v) => setActiveTab(v as 'overview' | 'insights')}
-          className="space-y-6"
-        >
-          <TabsList className="grid w-full grid-cols-2 lg:w-[400px]">
-            <TabsTrigger value="overview" className="gap-2">
-              <LayoutDashboard className="h-4 w-4" />
-              My Care Overview
-            </TabsTrigger>
-            <TabsTrigger value="insights" className="gap-2">
-              <Sparkles className="h-4 w-4" />
-              Health Hub (AI)
-            </TabsTrigger>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'overview' | 'insights')}>
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="insights">Health insights</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-6">
-            {/* Quick Stats */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Link to="/patient/appointments" className="block rounded-lg">
-                <Card className="hover:shadow-md transition-shadow cursor-pointer">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Upcoming Appointments</CardTitle>
-                    <Calendar className="h-4 w-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      <StatValue
-                        isLoading={appointmentsLoading}
-                        isError={Boolean(appointmentsError)}
-                        value={upcomingAppointments.length}
-                        resource="upcoming appointments"
-                      />
+          <TabsContent value="overview" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="lg:col-span-2">
+              <RecordSection
+                title="Next appointment"
+                to="/patient/appointments"
+                resource="upcoming appointments"
+                isLoading={appointmentsLoading}
+                isError={Boolean(appointmentsError)}
+                onRetry={() => void refetchAppointments()}
+                isEmpty={!nextVisit}
+                empty="No upcoming appointments"
+                emptyAction={
+                  <Button asChild>
+                    <Link to="/patient/appointments">Request an appointment</Link>
+                  </Button>
+                }
+              >
+                {nextVisit && (
+                  <li className="space-y-1 p-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="text-xl font-semibold">
+                        {formatDay(nextVisit.scheduled_date)}
+                        {nextVisit.scheduled_time && <>, {formatClock(nextVisit.scheduled_time)}</>}
+                      </p>
+                      <PatientStatusBadge kind="appointment" status={nextVisit.status} />
                     </div>
-                    <p className="text-xs text-muted-foreground">scheduled visits</p>
-                  </CardContent>
-                </Card>
-              </Link>
-
-              <Link to="/patient/prescriptions" className="block rounded-lg">
-                <Card className="hover:shadow-md transition-shadow cursor-pointer">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Active Prescriptions</CardTitle>
-                    <Pill className="h-4 w-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      <StatValue
-                        isLoading={prescriptionsLoading}
-                        isError={Boolean(prescriptionsError)}
-                        value={activePrescriptions.length}
-                        resource="active prescriptions"
-                      />
-                    </div>
-                    <p className="text-xs text-muted-foreground">to be dispensed</p>
-                  </CardContent>
-                </Card>
-              </Link>
-
-              <Link to="/patient/lab-results" className="block rounded-lg">
-                <Card className="hover:shadow-md transition-shadow cursor-pointer">
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Lab Results</CardTitle>
-                    <TestTube2 className="h-4 w-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-2xl font-bold">
-                      <StatValue
-                        isLoading={labLoading}
-                        isError={Boolean(labError)}
-                        value={recentLabResults.length}
-                        resource="lab results"
-                      />
-                    </div>
-                    <p className="text-xs text-muted-foreground">recent results</p>
-                  </CardContent>
-                </Card>
-              </Link>
-
-              {recordsError ? (
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className="text-sm font-medium">Health Status</CardTitle>
-                    <Heart className="h-4 w-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <DataError resource="your health records" onRetry={retryRecords} />
-                  </CardContent>
-                </Card>
-              ) : (
-                <Link to="/patient/portal" className="block rounded-lg">
-                  <Card className="hover:shadow-md transition-shadow cursor-pointer">
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                      <CardTitle className="text-sm font-medium">Health Status</CardTitle>
-                      <Heart className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      {recordsLoading ? (
-                        <Skeleton
-                          role="status"
-                          aria-label="Loading health status"
-                          className="h-8 w-24"
-                        />
-                      ) : (
+                    <p className="break-words">
+                      <span className="inline-block first-letter:uppercase">
+                        {nextVisit.appointment_type}
+                      </span>
+                      {nextVisit.doctor && (
                         <>
-                          <div className="flex items-center gap-2">
-                            <div className="h-2 w-2 rounded-full bg-success animate-pulse" />
-                            <span className="text-sm font-medium text-success">Active</span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            All records up to date
-                          </p>
+                          {' '}
+                          with Dr. {nextVisit.doctor.first_name} {nextVisit.doctor.last_name}
                         </>
                       )}
-                    </CardContent>
-                  </Card>
-                </Link>
-              )}
+                    </p>
+                    {nextVisit.reason_for_visit && (
+                      <p className="break-words text-muted-foreground">
+                        Reason: {nextVisit.reason_for_visit}
+                      </p>
+                    )}
+                  </li>
+                )}
+                {laterVisits.map((visit) => (
+                  <li key={visit.id} className="p-4">
+                    <VisitSummary visit={visit} />
+                  </li>
+                ))}
+              </RecordSection>
             </div>
 
-            {/* Main Content Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Upcoming Appointments */}
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle className="text-lg">Upcoming Appointments</CardTitle>
-                    <CardDescription>Your scheduled visits</CardDescription>
-                  </div>
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link to="/patient/appointments">
-                      View All <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  {appointmentsError ? (
-                    <DataError
-                      resource="upcoming appointments"
-                      onRetry={() => void refetchAppointments()}
-                    />
-                  ) : appointmentsLoading ? (
-                    <div className="space-y-3">
-                      {skeletonKeys.map((key) => (
-                        <Skeleton key={key} className="h-16 w-full" />
-                      ))}
-                    </div>
-                  ) : upcomingAppointments.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <Calendar className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                      <p>No upcoming appointments</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {upcomingAppointments.map((apt) => (
-                        <div
-                          key={apt.id}
-                          className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
-                        >
-                          <div className="flex items-center gap-3">
-                            <div className="flex flex-col items-center justify-center h-12 w-12 rounded-lg bg-primary/10 text-primary">
-                              <span className="text-xs font-medium">
-                                {format(parseISO(apt.scheduled_date), 'MMM')}
-                              </span>
-                              <span className="text-lg font-bold leading-none">
-                                {format(parseISO(apt.scheduled_date), 'd')}
-                              </span>
-                            </div>
-                            <div>
-                              <p className="font-medium">{apt.appointment_type}</p>
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Clock className="h-3 w-3" />
-                                <span>{apt.scheduled_time}</span>
-                                {apt.doctor && (
-                                  <>
-                                    <span>•</span>
-                                    <span>
-                                      Dr. {apt.doctor.first_name} {apt.doctor.last_name}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <Badge className={statusColors[apt.status] || statusColors.scheduled}>
-                            {apt.status}
-                          </Badge>
-                        </div>
-                      ))}
-                    </div>
+            <RecordSection
+              title="Medicines to be dispensed"
+              to="/patient/prescriptions"
+              resource="active prescriptions"
+              isLoading={prescriptionsLoading}
+              isError={Boolean(prescriptionsError)}
+              onRetry={() => void refetchPrescriptions()}
+              isEmpty={activePrescriptions.length === 0}
+              empty="No active prescriptions"
+            >
+              {activePrescriptions.map((rx) => (
+                <li key={rx.id} className="space-y-3 p-4">
+                  <p className="text-sm text-muted-foreground">
+                    Prescribed {formatDate(rx.created_at)}
+                  </p>
+                  {rx.items.slice(0, 2).map((item: PrescriptionItem) => (
+                    <MedicineDirections key={item.id} item={item} />
+                  ))}
+                  {rx.items.length > 2 && (
+                    <p className="text-muted-foreground">
+                      {rx.items.length - 2} more in this prescription
+                    </p>
                   )}
-                </CardContent>
-              </Card>
+                </li>
+              ))}
+            </RecordSection>
 
-              {/* Active Prescriptions */}
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle className="text-lg">Active Prescriptions</CardTitle>
-                    <CardDescription>Medications prescribed to you</CardDescription>
+            <RecordSection
+              title="Latest lab results"
+              to="/patient/lab-results"
+              resource="lab results"
+              isLoading={labLoading}
+              isError={Boolean(labError)}
+              onRetry={() => void refetchLabResults()}
+              isEmpty={recentLabResults.length === 0}
+              empty="No lab results available"
+            >
+              {recentLabResults.map((lab) => (
+                <li
+                  key={lab.id}
+                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">{lab.test_name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {lab.test_category ? `${lab.test_category}, ` : ''}
+                      {formatDate(lab.completed_at ?? lab.ordered_at)}
+                    </p>
                   </div>
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link to="/patient/prescriptions">
-                      View All <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  {prescriptionsError ? (
-                    <DataError
-                      resource="active prescriptions"
-                      onRetry={() => void refetchPrescriptions()}
-                    />
-                  ) : prescriptionsLoading ? (
-                    <div className="space-y-3">
-                      {skeletonKeys.map((key) => (
-                        <Skeleton key={key} className="h-16 w-full" />
-                      ))}
-                    </div>
-                  ) : activePrescriptions.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <Pill className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                      <p>No active prescriptions</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {activePrescriptions.map((rx) => (
-                        <div
-                          key={rx.id}
-                          className="p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
-                        >
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-sm text-muted-foreground">
-                              {format(parseISO(rx.created_at), 'MMM d, yyyy')}
-                            </span>
-                            <Badge className={statusColors[rx.status] || statusColors.pending}>
-                              {rx.status}
-                            </Badge>
-                          </div>
-                          <div className="space-y-1">
-                            {rx.items.slice(0, 2).map((item: PrescriptionItem) => (
-                              <p key={item.id} className="text-sm">
-                                <span className="font-medium">{item.medication_name}</span>
-                                <span className="text-muted-foreground">
-                                  {' '}
-                                  - {item.dosage}, {item.frequency}
-                                </span>
-                              </p>
-                            ))}
-                            {rx.items.length > 2 && (
-                              <p className="text-xs text-muted-foreground">
-                                +{rx.items.length - 2} more medications
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Recent Lab Results */}
-              <Card className="lg:col-span-2">
-                <CardHeader className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle className="text-lg">Recent Lab Results</CardTitle>
-                    <CardDescription>Your latest test results</CardDescription>
-                  </div>
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link to="/patient/lab-results">
-                      View All <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  {labError ? (
-                    <DataError resource="lab results" onRetry={() => void refetchLabResults()} />
-                  ) : labLoading ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {skeletonKeys.map((key) => (
-                        <Skeleton key={key} className="h-24 w-full" />
-                      ))}
-                    </div>
-                  ) : recentLabResults.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <TestTube2 className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                      <p>No lab results available</p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {recentLabResults.map((lab) => (
-                        <div
-                          key={lab.id}
-                          className="p-4 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
-                        >
-                          <div className="flex items-center justify-between mb-2">
-                            <Badge variant="outline" className="text-xs">
-                              {lab.test_category || 'General'}
-                            </Badge>
-                            <Badge className={statusColors[lab.status] || statusColors.completed}>
-                              {lab.status}
-                            </Badge>
-                          </div>
-                          <p className="font-medium">{lab.test_name}</p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {lab.completed_at
-                              ? format(parseISO(lab.completed_at), 'MMM d, yyyy')
-                              : format(parseISO(lab.ordered_at), 'MMM d, yyyy')}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                  <PatientStatusBadge kind="lab" status={lab.status} />
+                </li>
+              ))}
+            </RecordSection>
           </TabsContent>
 
           <TabsContent value="insights">

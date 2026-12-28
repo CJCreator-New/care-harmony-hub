@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Send } from 'lucide-react';
 
 interface Message {
@@ -35,54 +34,46 @@ export function TelemedicineChat({ patientName }: TelemedicineChatProps) {
   };
 
   return (
-    <Card className="h-full flex flex-col">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Chat</CardTitle>
-      </CardHeader>
-      <CardContent className="flex-1 flex flex-col p-0">
-        <ScrollArea className="flex-1 px-4">
-          <div className="space-y-3 py-2">
-            {messages.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                No messages yet
-              </p>
-            ) : (
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex ${msg.sender === 'doctor' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[80%] rounded-lg px-3 py-2 ${
-                      msg.sender === 'doctor'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted'
-                    }`}
-                  >
-                    <p className="text-sm">{msg.text}</p>
-                    <p className="text-xs opacity-70 mt-1">
-                      {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
-        <div className="p-4 border-t">
-          <div className="flex gap-2">
-            <Input
-              placeholder="Type a message..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSend()}
-            />
-            <Button size="icon" onClick={handleSend} aria-label="Send message">
-              <Send className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="flex h-full min-h-64 flex-col">
+      <div className="border-b px-4 py-3">
+        <h3 className="text-sm font-semibold">Chat</h3>
+        <p className="text-sm text-muted-foreground">
+          Messages stay on this screen and are not delivered to{' '}
+          {patientName.trim() || 'the patient'} yet. Say it on the call.
+        </p>
+      </div>
+      <ol role="log" aria-label="Messages" className="flex-1 space-y-3 overflow-y-auto p-4">
+        {messages.length === 0 && (
+          <li className="py-4 text-center text-sm text-muted-foreground">No messages yet</li>
+        )}
+        {messages.map((msg) => (
+          <li
+            key={msg.id}
+            className={`flex ${msg.sender === 'doctor' ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`max-w-[80%] break-words rounded-lg px-3 py-2 text-sm ${
+                msg.sender === 'doctor' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+              }`}
+            >
+              <p>{msg.text}</p>
+              <p className="mt-1 text-xs tabular-nums">{format(msg.timestamp, 'HH:mm')}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="flex gap-2 border-t p-3">
+        <Input
+          aria-label="Message"
+          placeholder="Type a message..."
+          value={newMessage}
+          onChange={(e) => setNewMessage(e.target.value)}
+          onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+        />
+        <Button size="icon" onClick={handleSend} aria-label="Send message">
+          <Send aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -1,18 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { OctagonAlert, TriangleAlert } from 'lucide-react';
+import { Alert as AlertBox, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  AlertTriangle,
-  Activity,
-  ArrowRight,
-  ShieldAlert,
-  Thermometer,
-  Heart,
-  Wind,
-  Loader2,
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 interface Vitals {
   blood_pressure?: string;
@@ -117,82 +106,45 @@ export function PredictiveAlerts({ vitals, patientId }: Props) {
 
   if (!vitals || Object.keys(vitals).length === 0) return null;
 
-  return (
-    <Card
-      className={`border-2 ${alerts.some((a) => a.type === 'critical') ? 'border-destructive/30 bg-destructive/5' : 'border-primary/20 bg-primary/5'}`}
-    >
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="h-5 w-5 text-primary" />
-            <CardTitle className="text-base font-semibold italic text-foreground font-serif lowercase">
-              Clinical Intelligence Dashboard
-            </CardTitle>
-          </div>
-          {isProcessing && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
-        </div>
-        <CardDescription className="text-xs">
-          Real-time analysis of vitals for early deterioration detection (NEWS2/qSOFA)
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <AnimatePresence mode="popLayout">
-          {alerts.length === 0 && !isProcessing ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-center py-6 text-sm text-muted-foreground"
-            >
-              <div className="flex justify-center mb-2">
-                <ShieldAlert className="h-8 w-8 opacity-20" />
-              </div>
-              No acute deterioration patterns detected.
-            </motion.div>
-          ) : (
-            alerts.map((alert) => (
-              <motion.div
-                key={alert.id}
-                layout
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                role={alert.type === 'critical' ? 'alert' : 'status'}
-                className={`p-3 rounded-lg border-l-4 shadow-sm flex gap-3 bg-card ${
-                  alert.type === 'critical' ? 'border-l-destructive' : 'border-l-warning'
-                }`}
-              >
-                <div className="mt-1">
-                  <AlertTriangle
-                    aria-hidden="true"
-                    className={`h-5 w-5 ${alert.type === 'critical' ? 'text-destructive' : 'text-warning'}`}
-                  />
-                </div>
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm">{alert.title}</span>
-                    <Badge
-                      variant={alert.type === 'critical' ? 'destructive' : 'warning'}
-                      className="text-xs py-0 px-1.5 h-4 uppercase"
-                    >
-                      Risk: {alert.riskScore}%
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground line-clamp-2">{alert.description}</p>
-                </div>
-              </motion.div>
-            ))
-          )}
-        </AnimatePresence>
+  const hasReading = [
+    vitals.heart_rate,
+    vitals.temperature,
+    vitals.resp_rate,
+    vitals.oxygen_sat,
+  ].some((value) => value !== undefined && value !== '');
 
-        {!isProcessing && alerts.length > 0 && (
-          <div className="pt-2 flex justify-end">
-            <Button variant="outline" size="sm" className="h-7 text-xs gap-1 group">
-              View Intervention Protocol{' '}
-              <ArrowRight className="h-3 w-3 group-hover:translate-x-1 transition-transform" />
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+  if (alerts.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {!hasReading
+          ? 'Vitals are screened for early deterioration (NEWS2/qSOFA) as you enter them.'
+          : isProcessing
+            ? 'Checking vitals for early deterioration.'
+            : 'No acute deterioration patterns detected.'}
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {alerts.map((alert) => {
+        const isCritical = alert.type === 'critical';
+        const Icon = isCritical ? OctagonAlert : TriangleAlert;
+        return (
+          <AlertBox
+            key={alert.id}
+            variant={isCritical ? 'destructive' : 'warning'}
+            role={isCritical ? 'alert' : 'status'}
+          >
+            <Icon />
+            <AlertTitle className="flex flex-wrap items-center gap-2">
+              {alert.title}
+              <Badge variant="outline">Risk: {alert.riskScore}%</Badge>
+            </AlertTitle>
+            <AlertDescription>{alert.description}</AlertDescription>
+          </AlertBox>
+        );
+      })}
+    </div>
   );
 }

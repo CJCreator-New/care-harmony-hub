@@ -1,7 +1,7 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Syringe, CheckCircle, Clock, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { formatDate } from '@/components/patient/patientFormat';
+import { AlertCircle } from 'lucide-react';
 
 interface Immunization {
   id: string;
@@ -21,111 +21,67 @@ interface ImmunizationRecordsProps {
 }
 
 export function ImmunizationRecords({ immunizations }: ImmunizationRecordsProps) {
-  const upToDate = immunizations?.filter(
-    (i) => !i.next_dose_due || new Date(i.next_dose_due) > new Date()
-  );
   const dueOrOverdue = immunizations?.filter(
     (i) => i.next_dose_due && new Date(i.next_dose_due) <= new Date()
   );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Syringe className="h-5 w-5" />
-          Immunization Records
-        </CardTitle>
-        <CardDescription>Your vaccination history and upcoming doses</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Alerts for due/overdue */}
-        {dueOrOverdue && dueOrOverdue.length > 0 && (
-          <div className="p-4 bg-warning-subtle border border-warning-border rounded-lg">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="h-5 w-5 text-warning mt-0.5" />
-              <div>
-                <p className="font-medium text-warning">
-                  {dueOrOverdue.length} {dueOrOverdue.length === 1 ? 'dose' : 'doses'} due
-                </p>
-                <p className="text-sm text-warning mt-1">
-                  Please schedule an appointment to receive your upcoming vaccinations
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+    <section className="surface min-w-0">
+      <h2 className="border-b px-4 py-3 text-base font-semibold">Immunizations (vaccines)</h2>
+      {dueOrOverdue && dueOrOverdue.length > 0 && (
+        <div className="p-4 pb-0">
+          <Alert variant="warning">
+            <AlertCircle aria-hidden="true" />
+            <AlertTitle className="text-base">
+              {dueOrOverdue.length} {dueOrOverdue.length === 1 ? 'dose' : 'doses'} due
+            </AlertTitle>
+            <AlertDescription className="text-base">
+              Schedule an appointment to receive your upcoming vaccinations.
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
 
-        {/* Immunization List */}
-        {!immunizations || immunizations.length === 0 ? (
-          <p className="text-muted-foreground text-center py-8">No immunization records found</p>
-        ) : (
-          <div className="space-y-3">
-            {immunizations.map((imm) => {
-              const isDue = imm.next_dose_due && new Date(imm.next_dose_due) <= new Date();
-              const isComplete = imm.dose_number === imm.total_doses;
+      {!immunizations || immunizations.length === 0 ? (
+        <p className="p-4 text-muted-foreground">No immunization records found</p>
+      ) : (
+        <ul className="divide-y">
+          {immunizations.map((imm) => {
+            const isDue = imm.next_dose_due && new Date(imm.next_dose_due) <= new Date();
+            const isComplete = imm.dose_number === imm.total_doses;
+            const details = [
+              imm.administered_by && `By ${imm.administered_by}`,
+              imm.site && `Site ${imm.site}`,
+              imm.lot_number && `Lot ${imm.lot_number}`,
+            ].filter(Boolean);
 
-              return (
-                <div
-                  key={imm.id}
-                  className={`p-4 border rounded-lg ${isDue ? 'border-warning-border bg-warning-subtle' : ''}`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <h4 className="font-semibold">{imm.vaccine_name}</h4>
-                        {isComplete ? (
-                          <Badge variant="default" className="gap-1">
-                            <CheckCircle className="h-3 w-3" />
-                            Complete
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary">
-                            {imm.dose_number}/{imm.total_doses} doses
-                          </Badge>
-                        )}
-                      </div>
-
-                      <div className="space-y-1 text-sm text-muted-foreground">
-                        <p>
-                          <span className="font-medium">Administered:</span>{' '}
-                          {format(new Date(imm.date_administered), 'MMM d, yyyy')}
-                        </p>
-                        {imm.administered_by && (
-                          <p>
-                            <span className="font-medium">By:</span> {imm.administered_by}
-                          </p>
-                        )}
-                        {imm.site && (
-                          <p>
-                            <span className="font-medium">Site:</span> {imm.site}
-                          </p>
-                        )}
-                        {imm.lot_number && <p className="text-xs">Lot: {imm.lot_number}</p>}
-                      </div>
-
-                      {imm.next_dose_due && !isComplete && (
-                        <div
-                          className={`mt-3 flex items-center gap-2 text-sm ${isDue ? 'text-warning' : 'text-muted-foreground'}`}
-                        >
-                          <Clock className="h-4 w-4" />
-                          <span>
-                            Next dose {isDue ? 'due' : 'scheduled for'}:{' '}
-                            {format(new Date(imm.next_dose_due), 'MMM d, yyyy')}
-                          </span>
-                        </div>
-                      )}
-
-                      {imm.notes && (
-                        <p className="mt-2 text-sm text-muted-foreground italic">{imm.notes}</p>
-                      )}
-                    </div>
-                  </div>
+            return (
+              <li key={imm.id} className="p-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <h3 className="min-w-0 break-words text-base font-semibold">
+                    {imm.vaccine_name}
+                  </h3>
+                  <Badge variant={isComplete ? 'success' : 'secondary'}>
+                    {isComplete ? 'Complete' : `${imm.dose_number} of ${imm.total_doses} doses`}
+                  </Badge>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                <p>Given on {formatDate(imm.date_administered)}</p>
+                {imm.next_dose_due && !isComplete && (
+                  <p className={isDue ? 'font-medium text-warning' : undefined}>
+                    Next dose {isDue ? 'due' : 'scheduled for'} {formatDate(imm.next_dose_due)}
+                  </p>
+                )}
+                {details.length > 0 && (
+                  <p className="break-words text-sm text-muted-foreground">{details.join('. ')}</p>
+                )}
+                {imm.notes && (
+                  <p className="break-words text-sm text-muted-foreground">{imm.notes}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

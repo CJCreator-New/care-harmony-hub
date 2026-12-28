@@ -1,22 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Progress } from '@/components/ui/progress';
-import {
-  TestTube2,
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Cpu,
-  Thermometer,
-  Bell,
-  ArrowUpRight,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { AlertTriangle, Info, TestTube2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePendingLabOrders } from '@/hooks/usePharmacyLabStats';
 
@@ -28,6 +20,14 @@ interface AutomationJob {
   status: 'initializing' | 'processing' | 'verifying' | 'flagged' | 'completed';
   is_critical?: boolean;
 }
+
+const STATUS_LABEL: Record<AutomationJob['status'], string> = {
+  initializing: 'Waiting',
+  processing: 'Processing',
+  verifying: 'Verifying',
+  flagged: 'Flagged',
+  completed: 'Completed',
+};
 
 export function LabAutomationPanel() {
   const { hospital, user } = useAuth();
@@ -79,7 +79,7 @@ export function LabAutomationPanel() {
 
           if (newProgress >= 100) {
             newStatus = 'completed';
-            toast.success(`Lab Test Completed: ${job.test_name} for ${job.patient_name}`);
+            toast.success(`Simulated run finished: ${job.test_name} for ${job.patient_name}`);
           } else if (newProgress > 60) {
             newStatus = 'verifying';
           } else if (newProgress > 10) {
@@ -125,150 +125,91 @@ export function LabAutomationPanel() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex flex-col">
-              <span className="text-xs uppercase font-bold text-muted-foreground">
-                Cooling System
-              </span>
-              <span className="text-xl font-bold">{activeSensors.temperature}°C</span>
-            </div>
-            <Thermometer className="h-8 w-8 text-primary opacity-20" />
-          </CardContent>
-        </Card>
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex flex-col">
-              <span className="text-xs uppercase font-bold text-muted-foreground">
-                Reagent Purity
-              </span>
-              <span className="text-xl font-bold">{activeSensors.purity}%</span>
-            </div>
-            <Activity className="h-8 w-8 text-success opacity-20" />
-          </CardContent>
-        </Card>
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="flex flex-col">
-              <span className="text-xs uppercase font-bold text-muted-foreground">Active Load</span>
-              <span className="text-xl font-bold">
-                {jobs.filter((j) => j.status !== 'completed').length} Jobs
-              </span>
-            </div>
-            <Cpu className="h-8 w-8 text-primary opacity-20" />
-          </CardContent>
-        </Card>
-      </div>
+    <section aria-labelledby="analyser-heading" className="space-y-4">
+      <h2 id="analyser-heading" className="text-base font-semibold">
+        Analyser simulation
+      </h2>
+      <Alert variant="info">
+        <Info aria-hidden="true" />
+        <AlertDescription>
+          No analyser is connected. The progress and readings below are simulated; use the lab
+          worklist for the real state of an order.
+        </AlertDescription>
+      </Alert>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <Cpu className="h-5 w-5 text-primary" />
-              Auto-Analyzer Hub
-            </CardTitle>
-            <CardDescription>
-              Real-time status of high-throughput laboratory automation
-            </CardDescription>
-          </div>
-          <Badge variant="outline" className="bg-success-subtle text-success border-success-border">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-success mr-1.5" />
-            System Online
-          </Badge>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
+      <div className="surface">
+        {jobs.length === 0 ? (
+          <EmptyState
+            icon={TestTube2}
+            title="No open lab orders"
+            description="Up to four open orders appear here."
+          />
+        ) : (
+          <ul className="divide-y">
             {jobs.map((job) => (
-              <div
-                key={job.id}
-                className={cn(
-                  'p-4 rounded-xl border transition-all',
-                  job.status === 'flagged'
-                    ? 'bg-destructive-subtle border-destructive-border'
-                    : 'bg-card border-border'
-                )}
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={cn(
-                        'p-2 rounded-lg',
-                        job.status === 'completed'
-                          ? 'bg-success-subtle text-success'
-                          : 'bg-primary/10 text-primary'
-                      )}
-                    >
-                      <TestTube2 className="h-5 w-5" />
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="font-bold text-sm">{job.test_name}</span>
-                      <span className="text-xs text-muted-foreground">{job.patient_name}</span>
-                    </div>
+              <li key={job.id} className="space-y-3 p-4 text-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="break-words font-medium">{job.test_name}</p>
+                    <p className="break-words text-muted-foreground">{job.patient_name}</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {job.is_critical && (
-                      <Badge variant="destructive" className="animate-bounce">
-                        Critical
-                      </Badge>
-                    )}
-                    <Badge
-                      variant={job.status === 'completed' ? 'success' : 'secondary'}
-                      className="capitalize text-xs"
-                    >
-                      {job.status}
-                    </Badge>
+                  <div className="flex flex-wrap gap-2">
+                    {job.is_critical && <Badge variant="emergency">Critical</Badge>}
+                    <Badge variant="secondary">{STATUS_LABEL[job.status]}</Badge>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs font-medium uppercase text-muted-foreground">
-                    <span>Processing Cycle</span>
-                    <span>{Math.round(job.progress)}%</span>
-                  </div>
+                <div className="flex items-center gap-3">
                   <Progress
                     value={job.progress}
-                    className={cn('h-1.5', job.status === 'flagged' ? 'bg-destructive-subtle' : '')}
+                    aria-label={`Simulated progress of ${job.test_name}`}
+                    className="h-1.5"
                   />
+                  <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground">
+                    {Math.round(job.progress)}%
+                  </span>
                 </div>
 
                 {job.status === 'flagged' && (
-                  <div className="mt-4 flex items-center justify-between bg-card p-3 rounded-lg border border-destructive-border shadow-sm">
-                    <div className="flex items-center gap-2 text-xs text-destructive font-semibold">
-                      <AlertTriangle className="h-4 w-4" />
+                  <Alert variant="destructive">
+                    <AlertTriangle aria-hidden="true" />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
                       Potential critical value detected. Requires manual verification.
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      className="h-8 text-xs font-bold"
-                      onClick={() => handleEscalateCritical(job)}
-                    >
-                      <Bell className="h-3 w-3" />
-                      Escalate
-                    </Button>
-                  </div>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => handleEscalateCritical(job)}
+                      >
+                        Escalate
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
                 )}
 
                 {job.status === 'completed' && (
-                  <div className="mt-3 flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs font-bold text-primary"
-                      onClick={() => navigate('/laboratory?tab=results')}
-                    >
-                      Review Results
-                      <ArrowUpRight className="h-3 w-3" />
-                    </Button>
-                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate('/laboratory?tab=results')}
+                  >
+                    Review results
+                  </Button>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </ul>
+        )}
+      </div>
+
+      <StatGroup aria-label="Simulated readings">
+        <Stat label="Cooling system" value={`${activeSensors.temperature} °C`} hint="Simulated" />
+        <Stat label="Reagent purity" value={`${activeSensors.purity}%`} hint="Simulated" />
+        <Stat
+          label="Active load"
+          value={jobs.filter((j) => j.status !== 'completed').length}
+          hint="Open jobs"
+        />
+      </StatGroup>
+    </section>
   );
 }

@@ -1,14 +1,35 @@
 import React, { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { AlertTriangle, Clock, Stethoscope } from 'lucide-react';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { TriageAssessment, ESI_LEVELS, VitalSigns } from '@/types/nursing';
+import { VitalField } from './VitalField';
+
+const VITAL_FIELDS = [
+  { field: 'blood_pressure_systolic', vital: 'bloodPressureSystolic' },
+  { field: 'blood_pressure_diastolic', vital: 'bloodPressureDiastolic' },
+  { field: 'heart_rate', vital: 'heartRate' },
+  { field: 'oxygen_saturation', vital: 'oxygenSaturation' },
+  { field: 'temperature', vital: 'temperatureFahrenheit' },
+  { field: 'respiratory_rate', vital: 'respiratoryRate' },
+] as const;
+
+const SAFETY_CHECKS = [
+  { field: 'requires_immediate_attention', label: 'Requires immediate attention' },
+  { field: 'high_risk_situation', label: 'High-risk situation' },
+  { field: 'allergies_verified', label: 'Allergies verified' },
+  { field: 'medications_reviewed', label: 'Medications reviewed' },
+] as const;
 
 interface TriageAssessmentModalProps {
   isOpen: boolean;
@@ -23,7 +44,7 @@ export const TriageAssessmentModal: React.FC<TriageAssessmentModalProps> = ({
   onClose,
   patientId,
   appointmentId,
-  onSave
+  onSave,
 }) => {
   const [assessment, setAssessment] = useState<Partial<TriageAssessment>>({
     patient_id: patientId,
@@ -37,38 +58,38 @@ export const TriageAssessmentModal: React.FC<TriageAssessmentModalProps> = ({
     presenting_symptoms: [],
     allergies_verified: false,
     medications_reviewed: false,
-    vital_signs: {}
+    vital_signs: {},
   });
 
   const handleESIChange = (level: 1 | 2 | 3 | 4 | 5) => {
-    setAssessment(prev => ({ ...prev, esi_level: level }));
+    setAssessment((prev) => ({ ...prev, esi_level: level }));
   };
 
   const handleVitalChange = (key: keyof VitalSigns, value: string) => {
-    setAssessment(prev => ({
+    setAssessment((prev) => ({
       ...prev,
       vital_signs: {
         ...prev.vital_signs,
-        [key]: parseFloat(value) || undefined
-      }
+        [key]: parseFloat(value) || undefined,
+      },
     }));
   };
 
   const handleSymptomToggle = (symptom: string) => {
-    setAssessment(prev => ({
+    setAssessment((prev) => ({
       ...prev,
       presenting_symptoms: prev.presenting_symptoms?.includes(symptom)
-        ? prev.presenting_symptoms.filter(s => s !== symptom)
-        : [...(prev.presenting_symptoms || []), symptom]
+        ? prev.presenting_symptoms.filter((s) => s !== symptom)
+        : [...(prev.presenting_symptoms || []), symptom],
     }));
   };
 
   const handleResourceToggle = (resource: string) => {
-    setAssessment(prev => ({
+    setAssessment((prev) => ({
       ...prev,
       resource_needs: prev.resource_needs?.includes(resource)
-        ? prev.resource_needs.filter(r => r !== resource)
-        : [...(prev.resource_needs || []), resource]
+        ? prev.resource_needs.filter((r) => r !== resource)
+        : [...(prev.resource_needs || []), resource],
     }));
   };
 
@@ -76,274 +97,190 @@ export const TriageAssessmentModal: React.FC<TriageAssessmentModalProps> = ({
     onSave({
       ...assessment,
       triage_start_time: new Date().toISOString(),
-      triage_complete_time: new Date().toISOString()
+      triage_complete_time: new Date().toISOString(),
     });
     onClose();
   };
 
-  const selectedESI = ESI_LEVELS.find(level => level.level === assessment.esi_level);
-
   const commonSymptoms = [
-    'Chest Pain', 'Shortness of Breath', 'Abdominal Pain', 'Headache',
-    'Nausea/Vomiting', 'Fever', 'Dizziness', 'Back Pain'
+    'Chest Pain',
+    'Shortness of Breath',
+    'Abdominal Pain',
+    'Headache',
+    'Nausea/Vomiting',
+    'Fever',
+    'Dizziness',
+    'Back Pain',
   ];
 
   const resourceOptions = [
-    'Laboratory', 'Radiology', 'EKG', 'IV Access', 'Medications', 'Specialist Consult'
+    'Laboratory',
+    'Radiology',
+    'EKG',
+    'IV Access',
+    'Medications',
+    'Specialist Consult',
   ];
+
+  const renderCheckbox = (label: string, checked: boolean | undefined, onToggle: () => void) => {
+    const id = `triage-${label.replace(/\W+/g, '-').toLowerCase()}`;
+    return (
+      <label
+        key={id}
+        htmlFor={id}
+        className="flex min-h-9 cursor-pointer items-center gap-3 text-sm touch:min-h-11"
+      >
+        <Checkbox id={id} checked={checked} onCheckedChange={onToggle} />
+        {label}
+      </label>
+    );
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Stethoscope className="h-5 w-5" />
-            Triage Assessment
-          </DialogTitle>
+          <DialogTitle>Triage assessment</DialogTitle>
+          <DialogDescription>
+            Set the Emergency Severity Index (ESI) level, then record the complaint and vitals.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* ESI Level Selection */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Emergency Severity Index (ESI)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-5 gap-2">
-                {ESI_LEVELS.map((level) => (
-                  <Button
-                    key={level.level}
-                    variant={assessment.esi_level === level.level ? 'default' : 'outline'}
-                    className={`h-auto p-3 flex flex-col items-center ${
-                      assessment.esi_level === level.level ? `bg-${level.color}-500` : ''
-                    }`}
-                    onClick={() => handleESIChange(level.level)}
-                  >
-                    <div className="text-lg font-bold">{level.level}</div>
-                    <div className="text-xs text-center">{level.description}</div>
-                    <div className="text-xs opacity-75">{level.max_wait_time}</div>
-                  </Button>
-                ))}
-              </div>
-              {selectedESI && (
-                <div className="mt-3 p-3 bg-muted rounded-lg">
-                  <p className="text-sm font-medium">Level {selectedESI.level} Criteria:</p>
-                  <ul className="text-sm text-muted-foreground mt-1">
-                    {selectedESI.criteria.map((criterion) => (
-                      <li key={criterion}>• {criterion}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Chief Complaint & Vitals */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Chief Complaint</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <Label htmlFor="chief_complaint">Primary Complaint *</Label>
-                  <Textarea
-                    id="chief_complaint"
-                    value={assessment.chief_complaint}
-                    onChange={(e) => setAssessment(prev => ({ ...prev, chief_complaint: e.target.value }))}
-                    placeholder="Patient's primary complaint in their own words..."
-                    rows={3}
+          <fieldset>
+            <legend className="mb-2 text-base font-semibold">ESI level</legend>
+            <RadioGroup
+              value={String(assessment.esi_level)}
+              onValueChange={(value) => handleESIChange(Number(value) as 1 | 2 | 3 | 4 | 5)}
+              aria-label="ESI level"
+              className="gap-0 divide-y rounded-xl border"
+            >
+              {ESI_LEVELS.map((level) => (
+                <label
+                  key={level.level}
+                  htmlFor={`esi-${level.level}`}
+                  className="flex cursor-pointer items-start gap-3 px-4 py-3"
+                >
+                  <RadioGroupItem
+                    id={`esi-${level.level}`}
+                    value={String(level.level)}
+                    className="mt-0.5"
                   />
-                </div>
-                <div>
-                  <Label htmlFor="pain_score">Pain Score (0-10)</Label>
-                  <Input
-                    id="pain_score"
-                    type="number"
-                    min="0"
-                    max="10"
-                    value={assessment.pain_score}
-                    onChange={(e) => setAssessment(prev => ({ ...prev, pain_score: parseInt(e.target.value) || 0 }))}
-                  />
-                </div>
-              </CardContent>
-            </Card>
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="flex flex-wrap justify-between gap-x-4">
+                      <span className="font-semibold">
+                        {level.level}. {level.description}
+                      </span>
+                      <span>Maximum wait: {level.max_wait_time}</span>
+                    </span>
+                    <span className="block text-muted-foreground">{level.criteria.join('. ')}</span>
+                  </span>
+                </label>
+              ))}
+            </RadioGroup>
+          </fieldset>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Vital Signs</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label>Temperature (°F)</Label>
-                    <Input
-                      type="number"
-                      step="0.1"
-                      placeholder="98.6"
-                      onChange={(e) => handleVitalChange('temperature', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Heart Rate</Label>
-                    <Input
-                      type="number"
-                      placeholder="72"
-                      onChange={(e) => handleVitalChange('heart_rate', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>BP Systolic</Label>
-                    <Input
-                      type="number"
-                      placeholder="120"
-                      onChange={(e) => handleVitalChange('blood_pressure_systolic', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>BP Diastolic</Label>
-                    <Input
-                      type="number"
-                      placeholder="80"
-                      onChange={(e) => handleVitalChange('blood_pressure_diastolic', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>Resp Rate</Label>
-                    <Input
-                      type="number"
-                      placeholder="16"
-                      onChange={(e) => handleVitalChange('respiratory_rate', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label>O2 Sat (%)</Label>
-                    <Input
-                      type="number"
-                      placeholder="98"
-                      onChange={(e) => handleVitalChange('oxygen_saturation', e.target.value)}
-                    />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          <div className="space-y-2">
+            <Label htmlFor="triage-complaint">Chief complaint *</Label>
+            <Textarea
+              id="triage-complaint"
+              value={assessment.chief_complaint}
+              onChange={(e) =>
+                setAssessment((prev) => ({ ...prev, chief_complaint: e.target.value }))
+              }
+              rows={3}
+              aria-required="true"
+              aria-describedby="triage-complaint-hint"
+            />
+            <p id="triage-complaint-hint" className="text-sm text-muted-foreground">
+              In the patient's own words.
+            </p>
           </div>
 
-          {/* Presenting Symptoms */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Presenting Symptoms</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                {commonSymptoms.map((symptom) => (
-                  <div key={symptom} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={symptom}
-                      checked={assessment.presenting_symptoms?.includes(symptom)}
-                      onCheckedChange={() => handleSymptomToggle(symptom)}
-                    />
-                    <Label htmlFor={symptom} className="text-sm">{symptom}</Label>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <section aria-labelledby="triage-vitals" className="space-y-3">
+            <div>
+              <h3 id="triage-vitals" className="text-base font-semibold">
+                Vital signs
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Temperature is in °F on this form. Normal ranges are for adults.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 sm:grid-cols-3">
+              {VITAL_FIELDS.map(({ field, vital }) => (
+                <VitalField
+                  key={field}
+                  id={`triage-${field}`}
+                  vital={vital}
+                  value={assessment.vital_signs?.[field] ?? ''}
+                  onValueChange={(value) => handleVitalChange(field, value)}
+                />
+              ))}
+              <VitalField
+                id="triage-pain"
+                vital="painScale"
+                min="0"
+                max="10"
+                value={assessment.pain_score ?? 0}
+                onValueChange={(value) =>
+                  setAssessment((prev) => ({ ...prev, pain_score: parseInt(value) || 0 }))
+                }
+              />
+            </div>
+          </section>
 
-          {/* Resource Needs */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Anticipated Resource Needs</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                {resourceOptions.map((resource) => (
-                  <div key={resource} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={resource}
-                      checked={assessment.resource_needs?.includes(resource)}
-                      onCheckedChange={() => handleResourceToggle(resource)}
-                    />
-                    <Label htmlFor={resource} className="text-sm">{resource}</Label>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <fieldset>
+            <legend className="mb-1 text-base font-semibold">Symptoms</legend>
+            <div className="grid gap-x-4 min-[360px]:grid-cols-2">
+              {commonSymptoms.map((symptom) =>
+                renderCheckbox(symptom, assessment.presenting_symptoms?.includes(symptom), () =>
+                  handleSymptomToggle(symptom)
+                )
+              )}
+            </div>
+          </fieldset>
 
-          {/* Safety Checks */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4" />
-                Safety Assessment
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="immediate_attention"
-                  checked={assessment.requires_immediate_attention}
-                  onCheckedChange={(checked) => 
-                    setAssessment(prev => ({ ...prev, requires_immediate_attention: checked as boolean }))
-                  }
-                />
-                <Label htmlFor="immediate_attention">Requires Immediate Attention</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="high_risk"
-                  checked={assessment.high_risk_situation}
-                  onCheckedChange={(checked) => 
-                    setAssessment(prev => ({ ...prev, high_risk_situation: checked as boolean }))
-                  }
-                />
-                <Label htmlFor="high_risk">High Risk Situation</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="allergies_verified"
-                  checked={assessment.allergies_verified}
-                  onCheckedChange={(checked) => 
-                    setAssessment(prev => ({ ...prev, allergies_verified: checked as boolean }))
-                  }
-                />
-                <Label htmlFor="allergies_verified">Allergies Verified</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="medications_reviewed"
-                  checked={assessment.medications_reviewed}
-                  onCheckedChange={(checked) => 
-                    setAssessment(prev => ({ ...prev, medications_reviewed: checked as boolean }))
-                  }
-                />
-                <Label htmlFor="medications_reviewed">Medications Reviewed</Label>
-              </div>
-            </CardContent>
-          </Card>
+          <fieldset>
+            <legend className="mb-1 text-base font-semibold">Resources likely to be needed</legend>
+            <div className="grid gap-x-4 min-[360px]:grid-cols-2">
+              {resourceOptions.map((resource) =>
+                renderCheckbox(resource, assessment.resource_needs?.includes(resource), () =>
+                  handleResourceToggle(resource)
+                )
+              )}
+            </div>
+          </fieldset>
 
-          {/* Notes */}
-          <div>
-            <Label htmlFor="notes">Additional Notes</Label>
+          <fieldset>
+            <legend className="mb-1 text-base font-semibold">Safety</legend>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              {SAFETY_CHECKS.map(({ field, label }) =>
+                renderCheckbox(label, assessment[field], () =>
+                  setAssessment((prev) => ({ ...prev, [field]: !prev[field] }))
+                )
+              )}
+            </div>
+          </fieldset>
+
+          <div className="space-y-2">
+            <Label htmlFor="triage-notes">Notes</Label>
             <Textarea
-              id="notes"
+              id="triage-notes"
               value={assessment.notes || ''}
-              onChange={(e) => setAssessment(prev => ({ ...prev, notes: e.target.value }))}
-              placeholder="Additional assessment notes..."
+              onChange={(e) => setAssessment((prev) => ({ ...prev, notes: e.target.value }))}
               rows={3}
             />
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-4">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={handleSave} disabled={!assessment.chief_complaint}>
-            Complete Triage
+            Complete triage
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
@@ -20,19 +19,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  User,
-  Search,
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  Calendar,
-  LogOut,
-  ShieldAlert,
-  Loader2,
-} from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DataError } from '@/components/common/DataStatus';
+import { Search } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
 import { toast } from 'sonner';
+
+const MAX_MATCHES = 8;
 
 export interface InitiateDischargeModalProps {
   open: boolean;
@@ -67,8 +60,14 @@ export function InitiateDischargeModal({
   const [mentalCapacityVerified, setMentalCapacityVerified] = useState(false);
   const [informedRefusalNotes, setInformedRefusalNotes] = useState('');
   const [waiverSigned, setWaiverSigned] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
-  const { data: patientsData, isLoading: isLoadingPatients } = usePatients();
+  const {
+    data: patientsData,
+    isLoading: isLoadingPatients,
+    isError: isPatientsError,
+    refetch: refetchPatients,
+  } = usePatients();
   // usePatients returns a paginated result ({ patients, total, ... }), not an array.
   const patients = patientsData?.patients ?? [];
 
@@ -88,6 +87,7 @@ export function InitiateDischargeModal({
       setMentalCapacityVerified(false);
       setInformedRefusalNotes('');
       setWaiverSigned(false);
+      setShowErrors(false);
     }
   }, [open]);
 
@@ -102,9 +102,13 @@ export function InitiateDischargeModal({
 
   const selectedPatient = patients.find((p) => p.id === selectedPatientId);
 
+  const diagnosisMissing = showErrors && !isAMA && !dischargeDiagnosis.trim();
+  const refusalNotesMissing = showErrors && isAMA && informedRefusalNotes.trim().length < 10;
+
   const handleSubmit = async () => {
+    setShowErrors(true);
     if (!selectedPatientId) {
-      toast.error('Please select a patient to initiate discharge.');
+      toast.error('Choose a patient to start the discharge.');
       return;
     }
 
@@ -121,13 +125,13 @@ export function InitiateDischargeModal({
       }
       if (informedRefusalNotes.trim().length < 10) {
         toast.error(
-          'Please document informed refusal counseling (risks explained: decompensation, death).'
+          'Document informed refusal counseling (risks explained: decompensation, death).'
         );
         return;
       }
     } else {
       if (!dischargeDiagnosis.trim()) {
-        toast.error('Please specify a primary discharge diagnosis.');
+        toast.error('Enter a primary discharge diagnosis.');
         return;
       }
     }
@@ -168,269 +172,277 @@ export function InitiateDischargeModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-primary">
-            <LogOut className="h-5 w-5" />
-            <span>Initiate Inpatient Clinical Discharge</span>
-          </DialogTitle>
+          <DialogTitle>New discharge order</DialogTitle>
           <DialogDescription>
-            Prepare clinical discharge summary and handoff to Pharmacy for medication
-            reconciliation.
+            Pharmacy and billing start work as soon as you submit. The nurse releases the patient
+            last.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-2 text-sm">
-          {/* Patient Search & Picker */}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5">
-              <User className="h-3.5 w-3.5 text-primary" />
-              Select Patient *
-            </Label>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                placeholder="Search patient by name or MRN..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-8 h-8 text-xs mb-2"
-              />
-            </div>
-            <div className="max-h-36 overflow-y-auto border rounded-md divide-y bg-muted/20">
-              {isLoadingPatients ? (
-                <div className="p-3 text-center text-xs text-muted-foreground">
-                  Loading patients...
-                </div>
-              ) : filteredPatients.length === 0 ? (
-                <div className="p-3 text-center text-xs text-muted-foreground">
-                  No matching patients found
-                </div>
-              ) : (
-                filteredPatients.slice(0, 8).map((p) => {
-                  const isSelected = p.id === selectedPatientId;
-                  return (
-                    <div
-                      key={p.id}
-                      onClick={() => setSelectedPatientId(p.id)}
-                      className={`p-2 text-xs flex justify-between items-center cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-primary/10 font-semibold text-primary'
-                          : 'hover:bg-muted/50'
-                      }`}
-                    >
-                      <div>
-                        <span>
-                          {p.first_name} {p.last_name}
-                        </span>
-                        <span className="text-muted-foreground ml-2 font-mono">
-                          MRN: {p.mrn || 'N/A'}
-                        </span>
-                      </div>
-                      {isSelected && <CheckCircle2 className="h-3.5 w-3.5 text-primary" />}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {selectedPatient && (
-            <div className="p-2.5 rounded-lg border bg-primary/5 text-xs grid grid-cols-2 gap-2">
-              <div>
-                <span className="text-muted-foreground">Selected: </span>
-                <strong>
+        <div className="space-y-6">
+          {selectedPatient ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted p-4">
+              <p className="min-w-0 break-words">
+                <span className="text-sm text-muted-foreground">Selected: </span>
+                <strong className="text-lg font-semibold">
                   {selectedPatient.first_name} {selectedPatient.last_name}
                 </strong>
+                <span className="ml-3 whitespace-nowrap text-sm">
+                  <span className="text-muted-foreground">MRN </span>
+                  <span className="identifier">{selectedPatient.mrn || 'N/A'}</span>
+                </span>
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedPatientId('')}
+              >
+                Change patient
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label htmlFor="discharge-patient-search">Patient *</Label>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="discharge-patient-search"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Search by name or MRN"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9"
+                />
               </div>
-              <div>
-                <span className="text-muted-foreground">MRN: </span>
-                <span className="font-mono">{selectedPatient.mrn || 'N/A'}</span>
-              </div>
+              {isPatientsError ? (
+                <DataError resource="the patient list" onRetry={() => void refetchPatients()} />
+              ) : isLoadingPatients ? (
+                <Skeleton className="h-36 rounded-xl" role="status" aria-label="Loading patients" />
+              ) : filteredPatients.length === 0 ? (
+                <p className="py-3 text-sm text-muted-foreground">No matching patients found.</p>
+              ) : (
+                <>
+                  <ul className="max-h-64 divide-y overflow-y-auto rounded-xl border">
+                    {filteredPatients.slice(0, MAX_MATCHES).map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPatientId(p.id)}
+                          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2"
+                        >
+                          <span className="min-w-0 break-words font-medium">
+                            {p.first_name} {p.last_name}
+                          </span>
+                          <span className="identifier text-muted-foreground">{p.mrn || 'N/A'}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {filteredPatients.length > MAX_MATCHES && (
+                    <p className="text-sm text-muted-foreground">
+                      Showing {MAX_MATCHES} of {filteredPatients.length}. Search to narrow the list.
+                    </p>
+                  )}
+                </>
+              )}
             </div>
           )}
 
-          {/* Consultation ID (Optional) */}
-          <div className="space-y-1">
-            <Label htmlFor="consultation-id" className="text-xs">
-              Linked Encounter / Consultation UUID (Optional)
-            </Label>
-            <Input
-              id="consultation-id"
-              value={consultationId}
-              onChange={(e) => setConsultationId(e.target.value)}
-              placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
-              className="h-8 text-xs font-mono"
-            />
-          </div>
-
-          {/* Discharge Diagnosis */}
-          <div className="space-y-1">
-            <Label htmlFor="discharge-diag" className="text-xs font-semibold">
-              Primary Discharge Diagnosis (ICD-10) *
+          <div className="space-y-2">
+            <Label htmlFor="discharge-diag">
+              Primary discharge diagnosis (ICD-10){!isAMA && ' *'}
             </Label>
             <Input
               id="discharge-diag"
               value={dischargeDiagnosis}
               onChange={(e) => setDischargeDiagnosis(e.target.value)}
-              placeholder="e.g. Acute Heart Failure, Exacerbation (I50.21)"
-              className="h-8 text-xs"
+              placeholder="Acute heart failure, exacerbation (I50.21)"
+              aria-required={!isAMA}
+              aria-invalid={diagnosisMissing || undefined}
+              aria-describedby={diagnosisMissing ? 'discharge-diag-error' : undefined}
             />
+            {diagnosisMissing && (
+              <p id="discharge-diag-error" className="text-sm text-destructive">
+                Enter a primary discharge diagnosis.
+              </p>
+            )}
           </div>
 
-          {/* Disposition & Condition Grid */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Discharge Disposition *</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="discharge-disposition">Going to *</Label>
               <Select value={dischargeDisposition} onValueChange={setDischargeDisposition}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="discharge-disposition">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="home">Home (Self-Care)</SelectItem>
-                  <SelectItem value="home_health">Home with Home Health Care</SelectItem>
-                  <SelectItem value="skilled_nursing">Skilled Nursing Facility (SNF)</SelectItem>
-                  <SelectItem value="rehabilitation">Inpatient Rehabilitation</SelectItem>
-                  <SelectItem value="transfer_hospital">Transfer to Acute Care Hospital</SelectItem>
-                  <SelectItem value="hospice">Hospice Care</SelectItem>
+                  <SelectItem value="home">Home (self-care)</SelectItem>
+                  <SelectItem value="home_health">Home with home health care</SelectItem>
+                  <SelectItem value="skilled_nursing">Skilled nursing facility (SNF)</SelectItem>
+                  <SelectItem value="rehabilitation">Inpatient rehabilitation</SelectItem>
+                  <SelectItem value="transfer_hospital">Transfer to acute care hospital</SelectItem>
+                  <SelectItem value="hospice">Hospice care</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Clinical Condition at Discharge *</Label>
+            <div className="space-y-2">
+              <Label htmlFor="discharge-condition">Condition at discharge *</Label>
               <Select value={conditionAtDischarge} onValueChange={setConditionAtDischarge}>
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger id="discharge-condition">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="stable">Stable / Improved</SelectItem>
-                  <SelectItem value="improved">Markedly Improved</SelectItem>
-                  <SelectItem value="guarded">Guarded / Chronic Baseline</SelectItem>
+                  <SelectItem value="stable">Stable / improved</SelectItem>
+                  <SelectItem value="improved">Markedly improved</SelectItem>
+                  <SelectItem value="guarded">Guarded / chronic baseline</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          </div>
-
-          {/* Follow-up Details */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="followup-date" className="text-xs flex items-center gap-1">
-                <Calendar className="h-3 w-3 text-muted-foreground" />
-                Follow-up Appointment Date
-              </Label>
+            <div className="space-y-2">
+              <Label htmlFor="followup-date">Follow-up date</Label>
               <Input
                 id="followup-date"
                 type="date"
                 value={followUpDate}
                 onChange={(e) => setFollowUpDate(e.target.value)}
-                className="h-8 text-xs"
               />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="followup-doctor" className="text-xs">
-                Follow-up Clinic / Doctor
-              </Label>
+            <div className="space-y-2">
+              <Label htmlFor="followup-doctor">Follow-up clinic or doctor</Label>
               <Input
                 id="followup-doctor"
                 value={followUpDoctor}
                 onChange={(e) => setFollowUpDoctor(e.target.value)}
-                placeholder="e.g. Dr. Adams, Cardiology Clinic"
-                className="h-8 text-xs"
+                placeholder="Dr. Adams, Cardiology clinic"
               />
             </div>
           </div>
 
-          {/* Clinical Discharge Summary */}
-          <div className="space-y-1">
-            <Label htmlFor="clinical-notes" className="text-xs flex items-center gap-1">
-              <FileText className="h-3 w-3 text-muted-foreground" />
-              Clinical Discharge Summary & Patient Instructions
-            </Label>
+          <div className="space-y-2">
+            <Label htmlFor="clinical-notes">Discharge summary and patient instructions</Label>
             <Textarea
               id="clinical-notes"
               value={clinicalSummary}
               onChange={(e) => setClinicalSummary(e.target.value)}
-              placeholder="Summary of hospital course, resolved issues, activity restrictions, and red-flag symptoms for ER return..."
-              rows={3}
-              className="text-xs"
+              rows={4}
+              aria-describedby="clinical-notes-hint"
             />
+            <p id="clinical-notes-hint" className="text-sm text-muted-foreground">
+              Hospital course, resolved issues, activity restrictions, and red-flag symptoms for ER
+              return.
+            </p>
           </div>
 
-          {/* Against Medical Advice (AMA) Fast-Track Panel */}
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-3">
-            <div className="flex items-start space-x-2">
+          <div className="space-y-2">
+            <Label htmlFor="consultation-id">Consultation ID (optional)</Label>
+            <Input
+              id="consultation-id"
+              value={consultationId}
+              onChange={(e) => setConsultationId(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className="identifier"
+              aria-describedby="consultation-id-hint"
+            />
+            <p id="consultation-id-hint" className="text-sm text-muted-foreground">
+              Links this order to an encounter.
+            </p>
+          </div>
+
+          <div className="space-y-4 rounded-xl border border-destructive-border p-4">
+            <label htmlFor="is-ama" className="flex cursor-pointer items-start gap-3">
               <Checkbox
                 id="is-ama"
                 checked={isAMA}
                 onCheckedChange={(c) => setIsAMA(Boolean(c))}
                 className="mt-0.5"
+                aria-describedby="is-ama-hint"
               />
-              <div className="space-y-0.5">
-                <label
-                  htmlFor="is-ama"
-                  className="text-xs font-bold text-destructive cursor-pointer flex items-center gap-1.5"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5 text-destructive" />
+              <span className="text-sm">
+                <span className="font-semibold text-destructive">
                   Discharge Against Medical Advice (AMA)
-                </label>
-                <p className="text-xs text-muted-foreground">
+                </span>
+                <span id="is-ama-hint" className="mt-0.5 block text-muted-foreground">
                   Bypasses regular sequential clearance when a mentally competent patient refuses
                   further hospitalization against clinical recommendation.
-                </p>
-              </div>
-            </div>
+                </span>
+              </span>
+            </label>
 
             {isAMA && (
-              <div className="space-y-2.5 pt-2 border-t border-destructive/20 text-xs">
-                <div className="flex items-center space-x-2">
+              <div className="space-y-4 border-t pt-4 text-sm">
+                <label htmlFor="capacity-check" className="flex cursor-pointer items-start gap-3">
                   <Checkbox
                     id="capacity-check"
                     checked={mentalCapacityVerified}
                     onCheckedChange={(c) => setMentalCapacityVerified(Boolean(c))}
+                    className="mt-0.5"
+                    aria-required="true"
                   />
-                  <label
-                    htmlFor="capacity-check"
-                    className="font-semibold text-foreground cursor-pointer"
-                  >
+                  <span>
                     I certify that patient demonstrates decision-making capacity (alert, oriented
                     x4, sober, non-psychotic).
-                  </label>
-                </div>
+                    {showErrors && !mentalCapacityVerified && (
+                      <span className="block font-medium text-destructive">
+                        Required for an AMA discharge.
+                      </span>
+                    )}
+                  </span>
+                </label>
 
-                <div className="flex items-center space-x-2">
+                <label htmlFor="waiver-check" className="flex cursor-pointer items-start gap-3">
                   <Checkbox
                     id="waiver-check"
                     checked={waiverSigned}
                     onCheckedChange={(c) => setWaiverSigned(Boolean(c))}
+                    className="mt-0.5"
+                    aria-required="true"
                   />
-                  <label
-                    htmlFor="waiver-check"
-                    className="font-semibold text-foreground cursor-pointer"
-                  >
+                  <span>
                     Signed AMA Refusal & Liability Waiver obtained (or witnessed verbal refusal
                     documented).
-                  </label>
-                </div>
+                    {showErrors && !waiverSigned && (
+                      <span className="block font-medium text-destructive">
+                        Required for an AMA discharge.
+                      </span>
+                    )}
+                  </span>
+                </label>
 
-                <div className="space-y-1">
-                  <Label htmlFor="ama-notes" className="text-xs font-semibold text-destructive">
-                    Informed Refusal & Risk Counseling Documentation *
-                  </Label>
+                <div className="space-y-2">
+                  <Label htmlFor="ama-notes">Informed refusal and risk counseling *</Label>
                   <Textarea
                     id="ama-notes"
                     value={informedRefusalNotes}
                     onChange={(e) => setInformedRefusalNotes(e.target.value)}
-                    placeholder="Document specific risks explained to patient (e.g. permanent organ damage, sudden cardiac death) and patient's stated reason for leaving."
-                    rows={2}
-                    className="text-xs"
+                    rows={3}
+                    aria-required="true"
+                    aria-invalid={refusalNotesMissing || undefined}
+                    aria-describedby="ama-notes-hint"
                   />
+                  <p id="ama-notes-hint" className="text-muted-foreground">
+                    <span
+                      className={refusalNotesMissing ? 'font-medium text-destructive' : undefined}
+                    >
+                      At least 10 characters.
+                    </span>{' '}
+                    Document specific risks explained to patient (e.g. permanent organ damage,
+                    sudden cardiac death) and patient's stated reason for leaving.
+                  </p>
                 </div>
               </div>
             )}
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
@@ -443,24 +455,10 @@ export function InitiateDischargeModal({
             type="button"
             variant={isAMA ? 'destructive' : 'default'}
             onClick={handleSubmit}
-            disabled={isLoading || !selectedPatientId}
+            loading={isLoading}
+            disabled={!selectedPatientId}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Submitting...
-              </>
-            ) : isAMA ? (
-              <>
-                <AlertTriangle className="h-4 w-4" />
-                Execute AMA Discharge
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Initiate Discharge to Pharmacy
-              </>
-            )}
+            {isAMA ? 'Discharge against medical advice' : 'Start discharge'}
           </Button>
         </DialogFooter>
       </DialogContent>

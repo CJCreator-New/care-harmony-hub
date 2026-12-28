@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -11,7 +12,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Combobox } from '@/components/ui/combobox';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select,
   SelectContent,
@@ -19,9 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Clock, AlertTriangle, CheckCircle2, Plus, X, Loader2, ClipboardList } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { CircleCheck, Plus, X } from 'lucide-react';
 import {
   useCreateHandover,
   usePendingHandovers,
@@ -33,6 +34,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
+import { focusFirstInvalid } from './focusFirstInvalid';
 
 interface ShiftHandoverModalProps {
   open: boolean;
@@ -51,6 +53,9 @@ interface PendingTask {
   priority: 'low' | 'normal' | 'high' | 'urgent';
 }
 
+/** A stable empty list: a new one on every render would restart the effect below without end. */
+const NO_QUEUE: never[] = [];
+
 export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverModalProps) {
   const { profile, hospital } = useAuth();
   const [shiftType, setShiftType] = useState<string>('day');
@@ -66,11 +71,15 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
   );
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const { data: queue = [] } = useActiveQueue();
-  const { handovers: pendingHandovers = [] } = usePendingHandovers();
+  const { data: queue = NO_QUEUE, isError: queueError } = useActiveQueue();
+  const {
+    handovers: pendingHandovers = [],
+    error: handoversError,
+    refetch: refetchHandovers,
+  } = usePendingHandovers();
   const createHandover = useCreateHandover();
   const acknowledgeHandover = useAcknowledgeHandover();
-  const { data: nurses = [] } = useQuery({
+  const { data: nurses = [], isError: nursesError } = useQuery({
     queryKey: ['handover-nurses', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
@@ -173,6 +182,7 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
     }
     setFormErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
+      focusFirstInvalid();
       return;
     }
 
@@ -226,78 +236,60 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
   if (mode === 'view') {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[80vh]">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ClipboardList className="h-5 w-5" />
-              Pending Handovers
-            </DialogTitle>
+            <DialogTitle>Pending handovers</DialogTitle>
+            <DialogDescription>
+              Read each handover, then acknowledge it to take over the shift.
+            </DialogDescription>
           </DialogHeader>
 
-          <ScrollArea className="max-h-[60vh]">
-            {pendingHandovers.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <CheckCircle2 className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>No pending handovers</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {pendingHandovers.map((handover) => (
-                  <Card key={handover.id}>
-                    <CardHeader className="pb-2">
-                      <div className="flex items-center justify-between">
-                        <CardTitle className="text-base">Shift Handover</CardTitle>
-                        <Badge variant="secondary">Pending</Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Date:{' '}
-                        {handover.shift_date
-                          ? format(new Date(handover.shift_date), 'MMM d, yyyy')
-                          : 'N/A'}
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      {(handover as any).pending_tasks?.length > 0 && (
-                        <div>
-                          <p className="text-sm font-medium mb-2">Priority Items</p>
-                          <div className="space-y-1">
-                            {(handover as any).pending_tasks.map((task: string) => (
-                              <div key={task} className="flex items-center gap-2">
-                                <Badge variant="secondary" className="text-xs">
-                                  Pending
-                                </Badge>
-                                <span className="text-sm">{task}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+          {handoversError ? (
+            <DataError resource="your pending handovers" onRetry={() => void refetchHandovers()} />
+          ) : pendingHandovers.length === 0 ? (
+            <EmptyState icon={CircleCheck} size="sm" title="No pending handovers" />
+          ) : (
+            <ul className="divide-y">
+              {pendingHandovers.map((handover) => (
+                <li key={handover.id} className="space-y-4 py-5 first:pt-0 last:pb-0">
+                  <h3 className="text-base font-semibold">
+                    {handover.shift_date
+                      ? format(new Date(handover.shift_date), 'd MMM yyyy')
+                      : 'No date'}
+                    {handover.shift_type && (
+                      <span className="font-normal text-muted-foreground">
+                        , {handover.shift_type} shift
+                      </span>
+                    )}
+                  </h3>
+                  {(handover as any).pending_tasks?.length > 0 && (
+                    <div>
+                      <h4 className="mb-1 text-sm font-semibold">Tasks still to do</h4>
+                      <ul className="list-disc space-y-1 pl-5 text-sm">
+                        {(handover as any).pending_tasks.map((task: string) => (
+                          <li key={task}>{task}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-                      {handover.notes && (
-                        <div>
-                          <p className="text-sm font-medium mb-1">Notes</p>
-                          <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                            {handover.notes}
-                          </p>
-                        </div>
-                      )}
+                  {handover.notes && (
+                    <div>
+                      <h4 className="mb-1 text-sm font-semibold">Notes</h4>
+                      <p className="whitespace-pre-wrap break-words text-sm">{handover.notes}</p>
+                    </div>
+                  )}
 
-                      <Button
-                        className="w-full"
-                        onClick={() => handleAcknowledge(handover.id)}
-                        disabled={acknowledgeHandover.isPending}
-                      >
-                        {acknowledgeHandover.isPending && (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        )}
-                        Acknowledge Handover
-                      </Button>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </ScrollArea>
+                  <Button
+                    onClick={() => handleAcknowledge(handover.id)}
+                    loading={acknowledgeHandover.isPending}
+                  >
+                    Acknowledge handover
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </DialogContent>
       </Dialog>
     );
@@ -305,158 +297,191 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh]">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Clock className="h-5 w-5" />
-            Create Shift Handover
-          </DialogTitle>
+          <DialogTitle>Create shift handover</DialogTitle>
+          <DialogDescription>
+            The receiving nurse sees it on their dashboard and acknowledges it.
+          </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[65vh] pr-4">
-          <div className="space-y-6">
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Shift Type</Label>
+              <Label htmlFor="handover-shift">Shift</Label>
               <Select value={shiftType} onValueChange={setShiftType}>
-                <SelectTrigger>
+                <SelectTrigger id="handover-shift">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="day">Day Shift (7 AM - 3 PM)</SelectItem>
-                  <SelectItem value="evening">Evening Shift (3 PM - 11 PM)</SelectItem>
-                  <SelectItem value="night">Night Shift (11 PM - 7 AM)</SelectItem>
+                  <SelectItem value="day">Day, 07:00 to 15:00</SelectItem>
+                  <SelectItem value="evening">Evening, 15:00 to 23:00</SelectItem>
+                  <SelectItem value="night">Night, 23:00 to 07:00</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
-              <Label>Receiving Nurse *</Label>
-              <Select
+              <Label htmlFor="handover-nurse">Receiving nurse *</Label>
+              <Combobox
+                id="handover-nurse"
+                options={nurses.map((nurse: any) => ({
+                  value: nurse.id,
+                  label: `${nurse.first_name} ${nurse.last_name}`,
+                }))}
                 value={incomingNurseId}
                 onValueChange={(value) => {
                   setIncomingNurseId(value);
                   setFormErrors((prev) => ({ ...prev, incomingNurseId: '' }));
                 }}
-              >
-                <SelectTrigger className={formErrors.incomingNurseId ? 'border-destructive' : ''}>
-                  <SelectValue placeholder="Select incoming nurse" />
-                </SelectTrigger>
-                <SelectContent>
-                  {nurses.map((nurse: any) => (
-                    <SelectItem key={nurse.id} value={nurse.id}>
-                      {nurse.first_name} {nurse.last_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {formErrors.incomingNurseId && (
-                <p className="text-sm text-destructive">{formErrors.incomingNurseId}</p>
+                placeholder="Choose a nurse"
+                emptyMessage="No nurse matches"
+                aria-required
+                aria-invalid={!!formErrors.incomingNurseId}
+                aria-describedby="handover-nurse-error"
+              />
+              {(formErrors.incomingNurseId || nursesError) && (
+                <p id="handover-nurse-error" className="text-sm text-destructive">
+                  {formErrors.incomingNurseId ||
+                    'The list of nurses could not be loaded. Close this and try again.'}
+                </p>
               )}
             </div>
+          </div>
 
-            <Separator />
+          <section aria-labelledby="handover-critical" className="space-y-3 border-t pt-6">
+            <div>
+              <h3 id="handover-critical" className="text-base font-semibold">
+                Critical patients
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Emergency and urgent patients in the queue are added for you.
+              </p>
+            </div>
 
-            <div className="space-y-3">
-              <Label className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-destructive" />
-                Critical Patients
-              </Label>
+            {queueError && (
+              <p className="text-sm font-medium text-destructive">
+                The queue could not be loaded, so critical patients were not added. Write them in
+                the notes.
+              </p>
+            )}
 
-              {criticalPatients.map((cp, index) => (
-                <Card
-                  key={`${cp.patient_name}-${cp.notes}-${index}`}
-                  className="bg-destructive/5 border-destructive/20"
-                >
-                  <CardContent className="p-3 flex items-start justify-between">
-                    <div>
-                      <p className="font-medium">{cp.patient_name}</p>
-                      <p className="text-sm text-muted-foreground">{cp.notes}</p>
+            {criticalPatients.length > 0 && (
+              <ul className="divide-y rounded-xl border">
+                {criticalPatients.map((cp, index) => (
+                  <li
+                    key={`${cp.patient_name}-${cp.notes}-${index}`}
+                    className="flex items-start justify-between gap-2 py-2 pl-4 pr-2"
+                  >
+                    <div className="min-w-0 py-1">
+                      <p className="break-words text-sm font-medium">{cp.patient_name}</p>
+                      <p className="break-words text-sm text-muted-foreground">{cp.notes}</p>
                     </div>
                     <Button
                       variant="ghost"
                       size="icon"
+                      aria-label={`Remove ${cp.patient_name}`}
                       onClick={() =>
                         setCriticalPatients(criticalPatients.filter((_, i) => i !== index))
                       }
                     >
-                      <X className="h-4 w-4" />
+                      <X />
                     </Button>
-                  </CardContent>
-                </Card>
-              ))}
+                  </li>
+                ))}
+              </ul>
+            )}
 
-              <div className="space-y-2 p-3 border rounded-lg bg-muted/30">
-                <Select
-                  value={newPatientId}
-                  onValueChange={(value) => {
-                    setNewPatientId(value);
-                    setFormErrors((prev) => ({ ...prev, criticalPatient: '' }));
-                  }}
-                >
-                  <SelectTrigger className={formErrors.criticalPatient ? 'border-destructive' : ''}>
-                    <SelectValue placeholder="Select patient from active queue" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {queue.map((entry) => (
-                      <SelectItem key={entry.id} value={entry.patient?.id || entry.patient_id}>
-                        {entry.patient?.first_name} {entry.patient?.last_name} - #
-                        {entry.queue_number}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Textarea
-                  placeholder="Critical notes..."
-                  value={newPatientNotes}
-                  onChange={(e) => setNewPatientNotes(e.target.value)}
-                  rows={2}
-                />
-                {formErrors.criticalPatient && (
-                  <p className="text-sm text-destructive">{formErrors.criticalPatient}</p>
-                )}
-                <Button variant="outline" size="sm" onClick={handleAddCriticalPatient}>
-                  <Plus className="h-4 w-4" />
-                  Add Critical Patient
-                </Button>
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="handover-patient">Add a patient from the queue</Label>
+              <Combobox
+                id="handover-patient"
+                options={queue.map((entry) => ({
+                  value: entry.patient?.id || entry.patient_id,
+                  label: `${entry.patient?.first_name} ${entry.patient?.last_name}`,
+                  detail: `Queue #${entry.queue_number}`,
+                }))}
+                value={newPatientId}
+                onValueChange={(value) => {
+                  setNewPatientId(value);
+                  setFormErrors((prev) => ({ ...prev, criticalPatient: '' }));
+                }}
+                placeholder="Choose a patient"
+                emptyMessage="No patient in the queue matches"
+                aria-invalid={!!formErrors.criticalPatient}
+                aria-describedby="handover-patient-error"
+              />
+              {formErrors.criticalPatient && (
+                <p id="handover-patient-error" className="text-sm text-destructive">
+                  {formErrors.criticalPatient}
+                </p>
+              )}
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="handover-patient-notes">What the next nurse must know</Label>
+              <Textarea
+                id="handover-patient-notes"
+                value={newPatientNotes}
+                onChange={(e) => setNewPatientNotes(e.target.value)}
+                rows={2}
+              />
+            </div>
+            <Button variant="outline" onClick={handleAddCriticalPatient}>
+              <Plus aria-hidden="true" />
+              Add critical patient
+            </Button>
+          </section>
 
-            <Separator />
+          <section aria-labelledby="handover-tasks" className="space-y-3 border-t pt-6">
+            <h3 id="handover-tasks" className="text-base font-semibold">
+              Tasks still to do
+            </h3>
 
-            <div className="space-y-3">
-              <Label>Pending Tasks</Label>
-
-              {pendingTasks.map((task, index) => (
-                <div
-                  key={`${task.task}-${task.priority}-${index}`}
-                  className="flex items-center gap-2 p-2 border rounded-lg"
-                >
-                  <Badge variant="secondary">{task.priority}</Badge>
-                  <span className="flex-1 text-sm">{task.task}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setPendingTasks(pendingTasks.filter((_, i) => i !== index))}
+            {pendingTasks.length > 0 && (
+              <ul className="divide-y rounded-xl border">
+                {pendingTasks.map((task, index) => (
+                  <li
+                    key={`${task.task}-${task.priority}-${index}`}
+                    className="flex items-center gap-2 py-2 pl-4 pr-2"
                   >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
+                    <span className="min-w-0 flex-1 break-words text-sm">{task.task}</span>
+                    <Badge
+                      variant={task.priority === 'high' ? 'outline' : task.priority}
+                      className="capitalize"
+                    >
+                      {task.priority}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${task.task}`}
+                      onClick={() => setPendingTasks(pendingTasks.filter((_, i) => i !== index))}
+                    >
+                      <X />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-              <div className="flex gap-2">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="handover-task">Task</Label>
                 <Input
-                  placeholder="Task description"
+                  id="handover-task"
                   value={newTask}
                   onChange={(e) => setNewTask(e.target.value)}
-                  className="flex-1"
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="handover-task-priority">Priority</Label>
                 <Select
                   value={newTaskPriority}
                   onValueChange={(v) =>
                     setNewTaskPriority(v as 'low' | 'normal' | 'high' | 'urgent')
                   }
                 >
-                  <SelectTrigger className="w-28">
+                  <SelectTrigger id="handover-task-priority">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -466,36 +491,38 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
                     <SelectItem value="urgent">Urgent</SelectItem>
                   </SelectContent>
                 </Select>
-                <Button variant="outline" size="icon" onClick={handleAddTask} aria-label="Add task">
-                  <Plus className="h-4 w-4" />
-                </Button>
               </div>
+              <Button variant="outline" onClick={handleAddTask}>
+                <Plus aria-hidden="true" />
+                Add task
+              </Button>
             </div>
+          </section>
 
-            <Separator />
-
-            <div className="space-y-2">
-              <Label>General Notes</Label>
-              <Textarea
-                placeholder="Any additional notes for the incoming shift..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={3}
-              />
-              {formErrors.content && (
-                <p className="text-sm text-destructive">{formErrors.content}</p>
-              )}
-            </div>
+          <div className="space-y-2 border-t pt-6">
+            <Label htmlFor="handover-notes">General notes</Label>
+            <Textarea
+              id="handover-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={4}
+              aria-invalid={formErrors.content ? true : undefined}
+              aria-describedby={formErrors.content ? 'handover-notes-error' : undefined}
+            />
+            {formErrors.content && (
+              <p id="handover-notes-error" className="text-sm text-destructive">
+                {formErrors.content}
+              </p>
+            )}
           </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={createHandover.isPending}>
-            {createHandover.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Submit Handover
+          <Button onClick={handleSubmit} loading={createHandover.isPending}>
+            Submit handover
           </Button>
         </DialogFooter>
       </DialogContent>
