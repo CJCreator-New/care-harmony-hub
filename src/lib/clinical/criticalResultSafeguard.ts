@@ -44,6 +44,8 @@ export interface SafeguardAlert<T extends CriticalLabOrderLike = CriticalLabOrde
 export const ON_CALL_AFTER_MIN = 5;
 export const ED_AFTER_MIN = 10;
 const DIRECTOR_AFTER_MIN = 15;
+/** From here a result shares one line with the other old ones, so that they cannot hide a new one. */
+export const OLD_AFTER_MIN = 72 * 60;
 
 const LAB_AND_ADMIN = ['lab_technician', 'admin'];
 const WIDE_AUDIENCE = ['doctor', 'nurse'];
@@ -57,6 +59,10 @@ export function readBackRecorded(results: unknown): boolean {
     (ack as Record<string, unknown>).verbalReadBackConfirmed === true
   );
 }
+
+/** The same question for the database, as an `or` filter on `lab_orders`. */
+export const NO_READ_BACK =
+  'results->acknowledgment->>verbalReadBackConfirmed.is.null,results->acknowledgment->>verbalReadBackConfirmed.neq.true';
 
 /** A critical finding on a scan is known before the report is final. */
 function foundAt(results: unknown): unknown {

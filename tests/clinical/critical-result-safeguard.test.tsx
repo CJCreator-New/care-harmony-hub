@@ -292,6 +292,35 @@ describe('CriticalResultSafeguardBanner', () => {
     expect(screen.getByRole('button', { name: 'Show only the oldest' })).toBeInTheDocument();
   });
 
+  it('keeps a result that is open for days in one line, below a new one', async () => {
+    const days = (count: number) => ({
+      ...potassium,
+      completed_at: minutesAgo(count * 1440),
+      critical_notified_at: null,
+    });
+    showing({ ...days(5), id: 'old-1' }, { ...days(40), id: 'old-2' }, scan);
+    render(<CriticalResultSafeguardBanner />);
+    const region = await bar();
+    expect(region).toHaveTextContent('Critical: CT head');
+    expect(region).not.toHaveTextContent('Potassium');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: /2 critical results without a read-back for 3 days or more/,
+      })
+    );
+    expect(region).toHaveTextContent('Open 40 days, no read-back');
+    expect(region).toHaveTextContent('Open 5 days, no read-back');
+  });
+
+  it('asks for every open result, however old', async () => {
+    showing(potassium);
+    render(<CriticalResultSafeguardBanner />);
+    await bar();
+    const [read] = db.find('lab_orders', 'select');
+    expect(JSON.stringify(read)).toContain('verbalReadBackConfirmed');
+    expect(JSON.stringify(read)).not.toContain('gte');
+  });
+
   it('logs a review on real columns', async () => {
     showing(potassium);
     render(<CriticalResultSafeguardBanner />);

@@ -273,7 +273,7 @@ export function requestProblems(method: string, url: URL, body?: unknown): strin
         : key === 'or' || key === 'and'
           ? [
               ...value.matchAll(
-                /(?:^|[(,])(?:not\.)?(\w+)(?:->>?\w+)?\.(?:not\.)?(?:eq|neq|gte?|lte?|i?like|is|in|cs|cd|ov)\./g
+                /(?:^|[(,])(?:not\.)?(\w+)(?:->>?\w+)*\.(?:not\.)?(?:eq|neq|gte?|lte?|i?like|is|in|cs|cd|ov)\./g
               ),
             ].map((match) => match[1])
           : key.includes('.')

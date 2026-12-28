@@ -174,7 +174,13 @@ BEGIN
     ON public.discharge_workflows (patient_id)
     WHERE status IN ('in_progress', 'staging');
 EXCEPTION WHEN unique_violation THEN
-  RAISE WARNING '20261228_discharge: a patient has two open discharges. Cancel one, then run this file again to add the index.';
+  -- Nothing of this file is kept: without the index, a patient could go on having two.
+  RAISE EXCEPTION '20261228_discharge: not applied, because a patient has two open discharges: %',
+    (SELECT string_agg(twice.patient_id::text, ', ')
+       FROM (SELECT patient_id FROM public.discharge_workflows
+              WHERE status IN ('in_progress', 'staging')
+              GROUP BY patient_id HAVING count(*) > 1) AS twice)
+    USING HINT = 'Set the status of the one that is not in use to ''cancelled'', then run this file again.';
 END
 $one_open$;
 

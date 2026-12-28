@@ -14,6 +14,7 @@ import {
 import {
   criticalHeadline,
   criticalSince,
+  OLD_AFTER_MIN,
   safeguardInstruction,
   safeguardStep,
   type SafeguardAlert,
@@ -28,11 +29,16 @@ import { cn } from '@/lib/utils';
  * docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md.
  */
 export function CriticalResultSafeguardBanner() {
-  const { role, alerts, isDown, recordReceipt, recordingId } = useCriticalResultSafeguard();
+  const { role, alerts, hasMore, isDown, recordReceipt, recordingId } =
+    useCriticalResultSafeguard();
   const [isListOpen, setIsListOpen] = useState(false);
+  const [isOldOpen, setIsOldOpen] = useState(false);
+  const oldId = useId();
 
   if (!role || (alerts.length === 0 && !isDown)) return null;
-  const others = alerts.length - 1;
+  const recent = alerts.filter(({ minutesOpen }) => minutesOpen < OLD_AFTER_MIN);
+  const old = alerts.filter(({ minutesOpen }) => minutesOpen >= OLD_AFTER_MIN);
+  const others = recent.length - 1;
 
   const review = async (alert: SafeguardAlert<SafeguardOrder>) => {
     try {
@@ -42,6 +48,17 @@ export function CriticalResultSafeguardBanner() {
       toast.error('Your review was not recorded. Try again, or phone the laboratory.');
     }
   };
+
+  const show = (alert: SafeguardAlert<SafeguardOrder>, isHiddenOnPhone = false) => (
+    <CriticalResult
+      key={alert.order.id}
+      alert={alert}
+      role={role}
+      className={isHiddenOnPhone ? 'max-sm:hidden' : undefined}
+      isRecording={recordingId === alert.order.id}
+      onReviewed={() => void review(alert)}
+    />
+  );
 
   return (
     // Not atomic: when the minutes change, only the minutes are read out.
@@ -55,16 +72,7 @@ export function CriticalResultSafeguardBanner() {
           </p>
         </div>
       )}
-      {alerts.map((alert, index) => (
-        <CriticalResult
-          key={alert.order.id}
-          alert={alert}
-          role={role}
-          className={index > 0 && !isListOpen ? 'max-sm:hidden' : undefined}
-          isRecording={recordingId === alert.order.id}
-          onReviewed={() => void review(alert)}
-        />
-      ))}
+      {recent.map((alert, index) => show(alert, index > 0 && !isListOpen))}
       {others > 0 && (
         <button
           type="button"
@@ -78,6 +86,31 @@ export function CriticalResultSafeguardBanner() {
           <Chevron isOpen={isListOpen} />
         </button>
       )}
+      {old.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={isOldOpen}
+            aria-controls={isOldOpen ? oldId : undefined}
+            onClick={() => setIsOldOpen((isOpen) => !isOpen)}
+            className="flex w-full items-center gap-2 border-t-2 border-critical bg-destructive-subtle px-4 py-2 text-left text-sm font-medium lg:px-6"
+          >
+            <OctagonAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              {hasMore && 'At least '}
+              {old.length} critical {old.length === 1 ? 'result' : 'results'} without a read-back
+              for 3 days or more
+            </span>
+            {isOldOpen ? 'Hide' : 'Show'}
+            <Chevron isOpen={isOldOpen} />
+          </button>
+          {isOldOpen && (
+            <div id={oldId} className="max-h-[40dvh] overflow-y-auto">
+              {old.map((alert) => show(alert))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -88,6 +121,9 @@ const Chevron = ({ isOpen }: { isOpen: boolean }) => (
     aria-hidden="true"
   />
 );
+
+const openTime = (minutes: number) =>
+  minutes < OLD_AFTER_MIN ? inMinutes(minutes) : `${Math.floor(minutes / 1440)} days`;
 
 interface CriticalResultProps {
   alert: SafeguardAlert<SafeguardOrder>;
@@ -112,7 +148,7 @@ function CriticalResult({
   const name = patient ? fullName(patient) : 'Name not recorded';
   // Escalated results turn solid. The words carry the stage too, so colour is not the only signal.
   const isEscalated = stage !== 'primary';
-  const openFor = criticalSince(order) === null ? null : inMinutes(minutesOpen);
+  const openFor = criticalSince(order) === null ? null : openTime(minutesOpen);
   const instruction = safeguardInstruction({
     role,
     minutesOpen,

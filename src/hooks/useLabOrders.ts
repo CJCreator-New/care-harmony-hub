@@ -26,6 +26,7 @@ import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkfl
 import { supabase } from '@/integrations/supabase/client';
 import type { TablesInsert } from '@/integrations/supabase/types';
 import { hasPermission } from '@/lib/permissions';
+import { NO_READ_BACK } from '@/lib/clinical/criticalResultSafeguard';
 import {
   acknowledgeCriticalLabAlert,
   buildCriticalLabCheckPayload,
@@ -130,6 +131,7 @@ export function useLabWorklist(search = '') {
         orders()
           .eq('is_critical', true)
           .neq('status', 'cancelled')
+          .or(NO_READ_BACK)
           .order('updated_at', { ascending: false })
           .limit(200),
       ]);

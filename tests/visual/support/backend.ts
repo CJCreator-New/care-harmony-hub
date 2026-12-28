@@ -87,9 +87,15 @@ const OWNERSHIP = /(_by|_to|doctor_id|recipient_id|sender_id|user_id|profile_id)
 
 /** Whether one term of an `or` filter, such as `name.ilike.%25para%25`, is true for the row. */
 function isTrue(row: Record<string, unknown>, term: string) {
-  const [, column, operator, value] = /^(\w+)\.(\w+)\.(.*)$/s.exec(term) ?? [];
+  const [, column, path, operator, value] = /^(\w+)((?:->>?\w+)*)\.(\w+)\.(.*)$/s.exec(term) ?? [];
   if (!column || !(column in row)) return false;
-  const actual = row[column];
+  const actual = path
+    .split(/->>?/)
+    .slice(1)
+    .reduce<unknown>(
+      (at, key) => (at as Record<string, unknown> | null)?.[key] ?? null,
+      row[column]
+    );
   if (operator === 'is') return actual === null;
   if (actual === null || actual === undefined) return false;
   if (operator === 'eq') return String(actual) === value;
@@ -104,7 +110,7 @@ function applyFilters(rows: Record<string, unknown>[], params: URLSearchParams) 
   let result = rows;
   for (const [column, raw] of params) {
     if (column === 'or') {
-      const terms = raw.replace(/^\(|\)$/g, '').split(/,(?=\w+\.\w+\.)/);
+      const terms = raw.replace(/^\(|\)$/g, '').split(/,(?=\w+(?:->>?\w+)*\.\w+\.)/);
       if (!terms.some((term) => OWNERSHIP.test(term.split('.')[0])))
         result = result.filter((row) => terms.some((term) => isTrue(row, term)));
       continue;

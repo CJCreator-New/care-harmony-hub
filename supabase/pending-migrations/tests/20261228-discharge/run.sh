@@ -32,8 +32,20 @@ for shape in live repository; do
     sql -d repository -c "INSERT INTO discharge_workflows (hospital_id, patient_id, initiated_by, status, current_step, doctor_signed, pharmacy_cleared)
       VALUES $old_row, '00000000-0000-0000-0000-000000000021', 'staging', 'pharmacist', true, true)"
   fi
+  # A patient with two open discharges stops the file, and nothing of it stays.
+  columns="SELECT count(*) FROM information_schema.columns WHERE table_name = 'discharge_workflows'"
+  before=$(sql -d "$shape" -At -c "$columns")
+  admission=$([ "$shape" = live ] && echo 'admission_id, ' || true)
+  copy=$(sql -d "$shape" -At -c "INSERT INTO discharge_workflows (hospital_id, patient_id, initiated_by, ${admission}status, current_step)
+    SELECT hospital_id, patient_id, initiated_by, ${admission}status, current_step FROM discharge_workflows LIMIT 1 RETURNING id")
+  if sql -d "$shape" -f "$root/supabase/pending-migrations/20261228_discharge.sql" >"$work/twice" 2>&1; then echo "$shape: applied with two open discharges"; exit 1; fi
+  grep -q 'two open discharges: 00000000-0000-0000-0000-000000000033' "$work/twice" || { cat "$work/twice"; exit 1; }
+  [ "$(sql -d "$shape" -At -c "$columns")" = "$before" ] || { echo "$shape: a part of the file stayed"; exit 1; }
+  # What the hint says works on the old table.
+  sql -d "$shape" -c "UPDATE discharge_workflows SET status = 'cancelled' WHERE id = '$copy'"
   sql -d "$shape" -f "$root/supabase/pending-migrations/20261228_discharge.sql" 2>&1 | grep -v NOTICE || true
   sql -d "$shape" -f "$root/supabase/pending-migrations/20261228_discharge.sql" 2>&1 | grep -v NOTICE || true
+  sql -d "$shape" -c "DELETE FROM discharge_workflows WHERE id = '$copy'"
   # The old words are still there after the second run.
   want=$([ "$shape" = live ] && echo 'med_reconciled|4' || echo 'staging|pharmacist')
   got=$(sql -d "$shape" -At -c "SELECT metadata #>> '{before_20261228,status}', metadata #>> '{before_20261228,current_step}' FROM discharge_workflows")

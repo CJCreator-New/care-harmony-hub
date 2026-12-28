@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { IMAGING_CATEGORY } from '@/components/lab/labOrder';
 import {
+  NO_READ_BACK,
   selectSafeguardAlerts,
   type CriticalLabOrderLike,
   type SafeguardAlert,
@@ -17,7 +18,8 @@ const ROLES: Record<string, SafeguardRole> = {
   doctor: 'doctor',
   nurse: 'nurse',
 };
-const LOOKBACK_HOURS = 72;
+/** The most open results that are read at once. The newest come first, and the bar says so if there are more. */
+const OPEN_LIMIT = 200;
 const POLL_MS = 30_000;
 export const CRITICAL_RECEIPT_ACTION = 'critical_result_receipt';
 
@@ -61,8 +63,8 @@ export function useCriticalResultSafeguard() {
     enabled,
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: true,
+    // No limit of age: only a read-back ends it.
     queryFn: async (): Promise<SafeguardOrder[]> => {
-      const since = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
       const { data, error } = await supabase
         .from('lab_orders')
         .select(
@@ -70,9 +72,10 @@ export function useCriticalResultSafeguard() {
         )
         .eq('hospital_id', hospitalId!)
         .eq('is_critical', true)
-        .gte('updated_at', since)
+        .or('status.is.null,status.neq.cancelled')
+        .or(NO_READ_BACK)
         .order('updated_at', { ascending: false })
-        .limit(200);
+        .limit(OPEN_LIMIT);
       if (error) throw error;
       return (data ?? []) as unknown as SafeguardOrder[];
     },
@@ -83,13 +86,13 @@ export function useCriticalResultSafeguard() {
     enabled,
     refetchInterval: POLL_MS,
     queryFn: async (): Promise<string[]> => {
-      const since = new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString();
       const { data, error } = await supabase
         .from('activity_logs')
         .select('entity_id')
         .eq('user_id', user!.id)
         .eq('action_type', CRITICAL_RECEIPT_ACTION)
-        .gte('created_at', since);
+        .order('created_at', { ascending: false })
+        .limit(1000);
       // Receipts only hide alerts; if they cannot be read, show everything.
       if (error) return [];
       return (data ?? []).flatMap(({ entity_id }) => entity_id ?? []);
@@ -141,6 +144,8 @@ export function useCriticalResultSafeguard() {
     enabled,
     alerts,
     role,
+    /** More results are open than were read. */
+    hasMore: ordersQuery.data?.length === OPEN_LIMIT,
     isDown: ordersQuery.isError,
     recordReceipt: receiptMutation.mutateAsync,
     /** The order whose receipt is on its way. */
