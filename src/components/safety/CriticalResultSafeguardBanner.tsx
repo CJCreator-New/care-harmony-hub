@@ -29,8 +29,7 @@ import { cn } from '@/lib/utils';
  * docs/operations/CRITICAL_RESULT_ESCALATION_SOP.md.
  */
 export function CriticalResultSafeguardBanner() {
-  const { role, alerts, hasMore, isDown, recordReceipt, recordingId } =
-    useCriticalResultSafeguard();
+  const { role, alerts, isDown, recordReceipt, recordingId } = useCriticalResultSafeguard();
   const [isListOpen, setIsListOpen] = useState(false);
   const [isOldOpen, setIsOldOpen] = useState(false);
   const oldId = useId();
@@ -97,7 +96,6 @@ export function CriticalResultSafeguardBanner() {
           >
             <OctagonAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              {hasMore && 'At least '}
               {old.length} critical {old.length === 1 ? 'result' : 'results'} without a read-back
               for 3 days or more
             </span>

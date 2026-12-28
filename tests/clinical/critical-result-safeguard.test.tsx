@@ -321,6 +321,23 @@ describe('CriticalResultSafeguardBanner', () => {
     expect(JSON.stringify(read)).not.toContain('gte');
   });
 
+  it("reads every page, so other doctors' results cannot hide an escalated one", async () => {
+    const fresh = Array.from({ length: 500 }, (_, index) => ({
+      ...potassium,
+      id: `a-${String(index).padStart(3, '0')}`,
+      ordered_by: 'prof-doc-2',
+      completed_at: minutesAgo(1),
+    }));
+    db.respond(({ table, filters }) => {
+      if (table !== 'lab_orders') return { data: [] };
+      const after = filters.find(([method]) => method === 'gt')?.[2];
+      return { data: after === 'a-499' ? [scan] : fresh };
+    });
+    render(<CriticalResultSafeguardBanner />);
+    expect(await bar()).toHaveTextContent('Critical: CT head');
+    expect(db.find('lab_orders', 'select')).toHaveLength(2);
+  });
+
   it('logs a review on real columns', async () => {
     showing(potassium);
     render(<CriticalResultSafeguardBanner />);

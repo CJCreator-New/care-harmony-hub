@@ -25,6 +25,7 @@ import { useClinicalMetrics } from '@/hooks/useClinicalMetrics';
 import { useWorkflowOrchestrator, WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
 import { supabase } from '@/integrations/supabase/client';
 import type { TablesInsert } from '@/integrations/supabase/types';
+import { everyPage, PAGE_SIZE } from '@/lib/everyPage';
 import { hasPermission } from '@/lib/permissions';
 import { NO_READ_BACK } from '@/lib/clinical/criticalResultSafeguard';
 import {
@@ -128,20 +129,23 @@ export function useLabWorklist(search = '') {
           .in('status', ['completed', 'cancelled'])
           .order('updated_at', { ascending: false })
           .limit(FINISHED_LIMIT),
-        orders()
-          .eq('is_critical', true)
-          .neq('status', 'cancelled')
-          .or(NO_READ_BACK)
-          .order('updated_at', { ascending: false })
-          .limit(200),
+        everyPage((after) => {
+          const query = orders()
+            .eq('is_critical', true)
+            .neq('status', 'cancelled')
+            .or(NO_READ_BACK)
+            .order('id')
+            .limit(PAGE_SIZE);
+          return after ? query.gt('id', after) : query;
+        }),
       ]);
-      const failed = open.error ?? finished.error ?? critical.error;
+      const failed = open.error ?? finished.error;
       if (failed) throw failed;
 
       const rows = [
         ...(open.data ?? []),
         ...(finished.data ?? []),
-        ...(critical.data ?? []).filter(needsReadBack),
+        ...critical.filter(needsReadBack),
       ] as LabOrderWithPatient[];
       return {
         orders: [...new Map(rows.map((order) => [order.id, order])).values()].sort(byWhatToDoFirst),

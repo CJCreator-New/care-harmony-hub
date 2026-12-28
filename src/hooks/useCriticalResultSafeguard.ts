@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { IMAGING_CATEGORY } from '@/components/lab/labOrder';
+import { everyPage, PAGE_SIZE } from '@/lib/everyPage';
 import {
   NO_READ_BACK,
   selectSafeguardAlerts,
@@ -18,8 +19,6 @@ const ROLES: Record<string, SafeguardRole> = {
   doctor: 'doctor',
   nurse: 'nurse',
 };
-/** The most open results that are read at once. The newest come first, and the bar says so if there are more. */
-const OPEN_LIMIT = 200;
 const POLL_MS = 30_000;
 export const CRITICAL_RECEIPT_ACTION = 'critical_result_receipt';
 
@@ -63,21 +62,23 @@ export function useCriticalResultSafeguard() {
     enabled,
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: true,
-    // No limit of age: only a read-back ends it.
+    // No limit of age or number: only a read-back ends it, and who may see it is decided afterwards.
     queryFn: async (): Promise<SafeguardOrder[]> => {
-      const { data, error } = await supabase
-        .from('lab_orders')
-        .select(
-          'id, test_name, test_category, patient_id, status, is_critical, ordered_by, completed_at, critical_notified_at, updated_at, result_notes, results, patient:patients(first_name, last_name, mrn)'
-        )
-        .eq('hospital_id', hospitalId!)
-        .eq('is_critical', true)
-        .or('status.is.null,status.neq.cancelled')
-        .or(NO_READ_BACK)
-        .order('updated_at', { ascending: false })
-        .limit(OPEN_LIMIT);
-      if (error) throw error;
-      return (data ?? []) as unknown as SafeguardOrder[];
+      const rows = await everyPage((after) => {
+        const query = supabase
+          .from('lab_orders')
+          .select(
+            'id, test_name, test_category, patient_id, status, is_critical, ordered_by, completed_at, critical_notified_at, updated_at, result_notes, results, patient:patients(first_name, last_name, mrn)'
+          )
+          .eq('hospital_id', hospitalId!)
+          .eq('is_critical', true)
+          .or('status.is.null,status.neq.cancelled')
+          .or(NO_READ_BACK)
+          .order('id')
+          .limit(PAGE_SIZE);
+        return after ? query.gt('id', after) : query;
+      });
+      return rows as unknown as SafeguardOrder[];
     },
   });
 
@@ -144,8 +145,6 @@ export function useCriticalResultSafeguard() {
     enabled,
     alerts,
     role,
-    /** More results are open than were read. */
-    hasMore: ordersQuery.data?.length === OPEN_LIMIT,
     isDown: ordersQuery.isError,
     recordReceipt: receiptMutation.mutateAsync,
     /** The order whose receipt is on its way. */
