@@ -30,7 +30,8 @@ export function NeedsAttention() {
         Needs attention
       </h2>
 
-      {failed.length > 0 && (
+      {/* Only when all are read: a box that grows with each failure pushes the rest down. */}
+      {!isLoading && failed.length > 0 && (
         <DataError
           resource={inWords(failed.map((item) => item.resource))}
           onRetry={() => failed.forEach((item) => item.refetch())}

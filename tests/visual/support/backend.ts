@@ -146,11 +146,16 @@ function applyOrder(rows: Record<string, unknown>[], order: string | null) {
   });
 }
 
-export async function stubBackend(page: Page, scenario: Scenario = 'data', latencyMs = 0) {
+/** One time for every answer, or a time for each table. */
+type Latency = number | ((table: string) => number);
+
+export async function stubBackend(page: Page, scenario: Scenario = 'data', latencyMs: Latency = 0) {
   await page.route(/https:\/\/[^/]+\.supabase\.co\//, async (route) => {
     const request = route.request();
-    if (latencyMs > 0) await new Promise((done) => setTimeout(done, latencyMs));
     const url = new URL(request.url());
+    const wait =
+      typeof latencyMs === 'number' ? latencyMs : latencyMs(url.pathname.split('/').pop() ?? '');
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait));
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
     // Answer an impossible question the way PostgREST does, whatever the scenario.
@@ -237,7 +242,7 @@ export async function openAs(
   page: Page,
   role: Role | null,
   path: string,
-  options: { scenario?: Scenario; theme?: 'light' | 'dark'; latencyMs?: number } = {}
+  options: { scenario?: Scenario; theme?: 'light' | 'dark'; latencyMs?: Latency } = {}
 ) {
   requestedPath.set(page, path.split('?')[0]);
   await page.clock.setFixedTime(FIXED_NOW);
