@@ -31,7 +31,8 @@ const STEPS: { id: SetupStep; label: string; title: string; description: string 
 
 export default function AccountSetupPage() {
   const navigate = useNavigate();
-  const { user, profile, hospital, isLoading, createHospitalAndProfile, logout } = useAuth();
+  const { user, profile, isLoading, hasAccountLoadError, createHospitalAndProfile, logout } =
+    useAuth();
   const { toast } = useToast();
 
   const [currentStep, setCurrentStep] = useState<SetupStep>('profile');
@@ -58,15 +59,13 @@ export default function AccountSetupPage() {
   useEffect(() => {
     if (isLoading) return;
 
-    if (!profile) {
-      setCurrentStep('profile');
-    } else if (!hospital) {
-      setCurrentStep('hospital');
-    } else {
-      // The dashboard also says what to do when the account has no role yet.
+    if (hasAccountLoadError || profile?.hospital_id) {
+      // The dashboard also says what to do without a role, or when the account could not be read.
       navigate('/dashboard', { replace: true });
+    } else {
+      setCurrentStep(profile ? 'hospital' : 'profile');
     }
-  }, [profile, hospital, isLoading, navigate]);
+  }, [profile, hasAccountLoadError, isLoading, navigate]);
 
   // Pre-fill form data from user metadata or existing profile
   useEffect(() => {
@@ -80,17 +79,7 @@ export default function AccountSetupPage() {
       setLastName(profile.last_name || '');
       setPhone(profile.phone || '');
     }
-    if (hospital) {
-      setHospitalName(hospital.name || '');
-      setHospitalAddress(hospital.address || '');
-      setHospitalCity(hospital.city || '');
-      setHospitalState(hospital.state || '');
-      setHospitalZip(hospital.zip || '');
-      setHospitalPhone(hospital.phone || '');
-      setHospitalEmail(hospital.email || '');
-      setLicenseNumber(hospital.license_number || '');
-    }
-  }, [user, profile, hospital]);
+  }, [user, profile]);
 
   const handleProfileSubmit = async () => {
     if (!user) return;

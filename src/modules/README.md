@@ -1,4 +1,4 @@
-# CareSync HIMS: Deep Modules Architecture
+# CareHarmony HIMS: Deep Modules Architecture
 
 Each domain directory under `src/modules/` is a **deep module**: a substantial amount of clinical/system behaviour hidden behind a small, focused interface.
 

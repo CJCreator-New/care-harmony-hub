@@ -10,7 +10,7 @@
  */
 
 import { OrderItemIntent, PatientClinicalContext, SafetyFinding } from '../types';
-import { LocalDdiRepositoryPort, RxNormTerminologyPort } from '../ports';
+import { LocalContraindicationRule, LocalDdiRepositoryPort, RxNormTerminologyPort } from '../ports';
 import { sameMedicine } from './drugNameMatch';
 
 export interface CriticalPairDefinition {
@@ -272,9 +272,13 @@ const RULE_SEVERITY = {
   minor: 'INFORMATIONAL',
 } as const;
 
+const isNever = (rule: LocalContraindicationRule) => rule.severity === 'contraindicated';
+
 /**
  * Checks the order against the hospital's own list. A pair that a built-in rule has
- * already reported is not reported twice: the doctor gives one reason per pair.
+ * already reported is not reported twice: the doctor gives one reason per pair. The
+ * exception is a pair the hospital never allows. That is reported in any case, because
+ * the built-in rule can ask for no more than a reason.
  */
 async function evaluateHospitalList(
   items: readonly OrderItemIntent[],
@@ -289,9 +293,10 @@ async function evaluateHospitalList(
       .map((n) => n.toLowerCase())
       .sort()
       .join('|');
-  const seen = new Set(
-    reported.map((finding) => pairKey(finding.drugName, finding.interactingSubject ?? ''))
-  );
+  const pairsOf = (list: readonly SafetyFinding[]) =>
+    new Set(list.map((one) => pairKey(one.drugName, one.interactingSubject ?? '')));
+  const seen = pairsOf(reported);
+  const stopped = pairsOf(reported.filter((finding) => finding.isHardStop));
 
   try {
     for (const item of items) {
@@ -300,7 +305,7 @@ async function evaluateHospitalList(
         ...(item.drugRxcui
           ? await repo.findLocalContraindications(item.drugRxcui, patient.hospitalId)
           : []),
-      ];
+      ].sort((a, b) => Number(isNever(b)) - Number(isNever(a)));
       const otherMedicines = [
         ...existing,
         ...items.filter((other) => other !== item).map((other) => other.drugName),
@@ -318,14 +323,15 @@ async function evaluateHospitalList(
 
         for (const subject of subjects) {
           const key = pairKey(item.drugName, subject);
-          if (seen.has(key)) continue;
+          if (isNever(rule) ? stopped.has(key) : seen.has(key)) continue;
           seen.add(key);
-          const mustAnswer = rule.severity === 'contraindicated' || rule.severity === 'serious';
+          if (isNever(rule)) stopped.add(key);
+          const mustAnswer = isNever(rule) || rule.severity === 'serious';
           findings.push({
             code: `LOCAL_DDI_${item.clientItemId}_${subject.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`,
             kind: 'DRUG_DRUG_INTERACTION',
             severity: RULE_SEVERITY[rule.severity],
-            isHardStop: rule.severity === 'contraindicated',
+            isHardStop: isNever(rule),
             requiresPhysicianOverride: mustAnswer,
             clientItemId: item.clientItemId,
             drugName: item.drugName,

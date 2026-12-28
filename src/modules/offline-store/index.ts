@@ -1,7 +1,7 @@
 /**
  * Offline Store Module (`offline-store`)
  *
- * CareSync HIMS Deep Module (SECF-06).
+ * CareHarmony HIMS Deep Module (SECF-06).
  * Encrypted, session-scoped storage for offline clinical caches and the
  * queue of writes made while offline.
  *

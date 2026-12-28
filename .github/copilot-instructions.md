@@ -1,4 +1,4 @@
-# CareSync AI Development Playbook
+# CareHarmony AI Development Playbook
 
 ## Code Quality & Standards
 - Follow SOLID and DRY principles; keep functions under ~50 lines and name symbols explicitly for the clinical domain.

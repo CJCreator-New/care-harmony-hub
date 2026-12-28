@@ -21,7 +21,7 @@ const seedOrder = ({ db }: Hospital, more = {}) =>
 
 const collected = (hospital: Hospital) => ({
   status: 'sample_collected',
-  specimen_type: 'Blood',
+  specimen_type: 'Venous blood',
   collected_at: hospital.now().toISOString(),
 });
 
@@ -47,7 +47,7 @@ test('lab: sample, critical result, read-back, and the red bar goes for everyone
     await dialog.getByRole('button', { name: 'Save sample' }).click();
     await expect(dialog).toBeHidden();
   });
-  expect(order()).toMatchObject({ status: 'sample_collected', specimen_type: 'Blood' });
+  expect(order()).toMatchObject({ status: 'sample_collected', specimen_type: 'Venous blood' });
 
   await test.step('the result is critical and must be checked before it is saved', async () => {
     await lab.getByRole('button', { name: `Enter result for ${TEST}, ${thomas.name}` }).click();
@@ -74,11 +74,11 @@ test('lab: sample, critical result, read-back, and the red bar goes for everyone
 
   await test.step('first the ordering doctor sees it, after five minutes everybody', async () => {
     await hospital.pass(1);
-    await expect(criticalBar(lab)).toContainText('Critical: Potassium');
+    await expect(criticalBar(lab)).toContainText('Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L');
     await expect(criticalBar(doctor)).toContainText(thomas.name);
     await expect(criticalBar(nurse)).toBeHidden();
     await hospital.pass(5);
-    await expect(criticalBar(nurse)).toContainText('Critical: Potassium');
+    await expect(criticalBar(nurse)).toContainText('Critical: Basic metabolic panel, Potassium (K+) 6.9 mmol/L');
   });
   expect(told()).toEqual(['primary', 'on_call']);
 
@@ -120,15 +120,22 @@ test('lab: a rejected sample goes back to the nurses and the doctor hears about 
   const lab = await hospital.openAs('lab_technician', '/laboratory');
   await lab.getByRole('button', { name: `Reject sample for ${TEST}, ${thomas.name}` }).click();
   const dialog = lab.getByRole('dialog', { name: 'Reject sample' });
-  await dialog.getByRole('radio').first().click();
+  await dialog.getByRole('radio', { name: 'Haemolysed' }).click();
+  await dialog.getByRole('radio', { name: 'Yes, urgent' }).click();
   await dialog.getByRole('button', { name: /^Reject/ }).click();
   await expect(dialog).toBeHidden();
 
   expect(db.find('lab_orders', { id: ORDER })[0]).toMatchObject({ status: 'pending' });
-  const nurse = await hospital.openAs('nurse');
-  await nurse.getByRole('button', { name: /Notifications/ }).click();
-  await expect(nurse.getByText(/sample/i).first()).toBeVisible();
-  expect(db.find('notifications', { recipient_id: PEOPLE.doctor.userId })).toHaveLength(1);
+  const notices = {
+    nurse: `New sample needed from ${thomas.name}`,
+    doctor: `Sample rejected: ${thomas.name}`,
+  };
+  for (const role of ['nurse', 'doctor'] as const) {
+    const page = await hospital.openAs(role);
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    await expect(page.getByRole('dialog')).toContainText(notices[role]);
+    await expect(page.getByRole('dialog')).toContainText('Haemolysed');
+  }
 });
 
 test('lab: the second result for the same sample is refused and what was typed stays', async ({

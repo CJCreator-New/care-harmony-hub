@@ -21,6 +21,8 @@ const refusal = (status: number, code: string, message: string): Reply => ({
   body: { code, error_code: code, message, msg: message },
 });
 
+const userOf = (caller: Caller) => (caller === 'service' ? null : caller.userId);
+
 const response = ({ status, body, headers }: Reply) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
     status,
@@ -135,6 +137,11 @@ export class Server {
       case 'log_security_event':
       case 'reset_failed_login':
         return { status: 204 };
+      case 'my_mfa_backup_codes_remaining':
+        return {
+          status: 200,
+          body: this.db.find('mfa_backup_codes', { user_id: userOf(caller), used_at: null }).length,
+        };
       case 'generate_mrn':
         return {
           status: 200,
@@ -347,14 +354,14 @@ export class Server {
     body: unknown
   ): Promise<Reply> {
     const caller = this.caller(header('authorization'));
-    const userId = caller === 'service' ? null : caller.userId;
     const values = (body ?? {}) as Row;
     const name = url.pathname.split('/').pop()!;
-    if (url.pathname.startsWith('/auth/v1/')) return this.auth(method, url, values, userId);
+    if (url.pathname.startsWith('/auth/v1/')) return this.auth(method, url, values, userOf(caller));
     if (url.pathname.startsWith('/rest/v1/rpc/')) return this.rpc(name, url, values, caller);
     if (url.pathname.startsWith('/rest/v1/')) return this.db.rest(method, url, header, body, caller);
     if (url.pathname.startsWith('/functions/v1/'))
       return this.edge(name, header('authorization'), values);
+    if (url.pathname === '/storage/v1/bucket' && caller === 'service') return { status: 200, body: [] };
     return this.unknown(`address ${url.pathname}`);
   }
 

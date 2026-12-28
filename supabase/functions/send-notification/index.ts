@@ -183,7 +183,7 @@ const handler = async (req: Request): Promise<Response> => {
       return json(403, { error: "Recipient must be a patient or staff member of your hospital" });
     }
 
-    const hospitalName = sanitizeDisplayName(hospital.data?.name, "CareSync");
+    const hospitalName = sanitizeDisplayName(hospital.data?.name, "CareHarmony");
     const { subject, html } = getEmailContent(request, hospitalName);
 
     const emailResponse = await resend.emails.send({

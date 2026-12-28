@@ -2,7 +2,7 @@ import { RouteFallback } from '@/components/common/RouteFallback';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { isShowingBackupCodes } from '@/components/auth/backupCodes';
-import { UserRound } from 'lucide-react';
+import { CloudOff, UserRound } from 'lucide-react';
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -105,6 +105,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     isAuthenticated,
     isLoading,
     isProfileReady,
+    hasAccountLoadError,
     profile,
     hospital,
     roles,
@@ -123,9 +124,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const mfaRedirect = mfaGateElement(decision);
   if (mfaRedirect) return mfaRedirect;
 
-  const needsSetup = !profile || !hospital;
-  if (needsSetup) return <Navigate to="/hospital/account-setup" replace />;
+  // A failed read is not a missing hospital: never ask a colleague to register a new one for it.
+  const hasAccount = !!profile && !!hospital && effectiveRoleCount > 0;
+  if (hasAccountLoadError && !hasAccount) return <AccountNotLoaded />;
+  if (!profile?.hospital_id) return <Navigate to="/hospital/account-setup" replace />;
 
+  // Before the hospital: without a role, the database does not show the hospital either.
   if (effectiveRoleCount === 0) {
     return (
       <DashboardLayout>
@@ -142,9 +146,34 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (!hospital) return <AccountNotLoaded />;
   if (pendingRoleSelection) return <Navigate to="/hospital/select-role" replace />;
 
   return <>{children}</>;
+}
+
+function AccountNotLoaded() {
+  const { logout } = useAuth();
+  return (
+    <main id="main-content" tabIndex={-1} className="mx-auto max-w-2xl px-4 py-16 outline-none">
+      <div className="surface">
+        <EmptyState
+          icon={CloudOff}
+          size="lg"
+          title="Your account could not be loaded"
+          description="The app has no answer from the server. Check the connection, then try again. If it goes on, tell your administrator."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => window.location.reload()}>Try again</Button>
+              <Button variant="outline" onClick={() => void logout()}>
+                Sign out
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    </main>
+  );
 }
 
 /** Mandatory enrolment page: only for a signed-in user whose gate says `enroll`. */

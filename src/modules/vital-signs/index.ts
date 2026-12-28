@@ -1,7 +1,7 @@
 /**
  * Vital Signs & Physiological Deterioration Module (`vital-signs`)
  *
- * CareSync HIMS Deep Module
+ * CareHarmony HIMS Deep Module
  * Canonical entry point for clinical vital sign evaluations, unit conversions,
  * critical thresholds, and Royal College of Physicians NEWS2 calculations.
  */

@@ -37,6 +37,9 @@ export class Hospital {
   private readonly contexts: BrowserContext[] = [];
   private readonly faults: string[] = [];
   private isClosing = false;
+  private readonly offline = new Set<BrowserContext>();
+  private readonly expected: RegExp[] = [];
+  private readonly broken = new Set<{ method: string; address: RegExp }>();
   private lost?: { method: string; address: RegExp; happened: boolean };
 
   readonly db = new Database(() => this.now());
@@ -102,10 +105,30 @@ export class Hospital {
     return this.lost;
   }
 
+  /** Until `repair` is called, the server only answers "error 500" at this address. */
+  breakDown(method: string, address: RegExp) {
+    const broken = { method, address };
+    this.broken.add(broken);
+    return { repair: () => void this.broken.delete(broken) };
+  }
+
+  /** This person's device loses its connection, or finds it again. */
+  async connection(page: Page, state: 'lost' | 'back') {
+    const context = page.context();
+    if (state === 'lost') this.offline.add(context);
+    else this.offline.delete(context);
+    await context.setOffline(state === 'lost');
+  }
+
   private async connect(context: BrowserContext) {
     await context.route(/^https:\/\/stub\.supabase\.co\//, async (route) => {
       const request = route.request();
+      if (this.offline.has(context)) return route.abort('internetdisconnected');
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      const isAsked = (one: { method: string; address: RegExp }) =>
+        one.method === request.method() && one.address.test(request.url());
+      if ([...this.broken].some(isAsked))
+        return route.fulfill({ status: 500, headers: CORS, json: { message: 'broken down' } });
       const headers = request.headers();
       const text = request.postData();
       const reply = await this.server
@@ -120,7 +143,7 @@ export class Hospital {
           return { status: 500, body: { message: error.message }, headers: undefined };
         });
       const { lost } = this;
-      if (lost && !lost.happened && lost.method === request.method() && lost.address.test(request.url())) {
+      if (lost && !lost.happened && isAsked(lost)) {
         lost.happened = true;
         return route.abort('connectionreset');
       }
@@ -151,9 +174,19 @@ export class Hospital {
     );
   }
 
+  /** The app writes this line when something is broken on purpose. Without it the test fails too. */
+  expectProblem(line: RegExp) {
+    this.expected.push(line);
+  }
+
   /** What the live database would refuse, and errors nobody caught. Empty when all went well. */
   problems(): string[] {
-    return [...new Set([...this.db.refused, ...this.faults])];
+    const all = [...new Set([...this.db.refused, ...this.faults])];
+    const missing = this.expected.filter((line) => !all.some((one) => line.test(one)));
+    return [
+      ...all.filter((one) => !this.expected.some((line) => line.test(one))),
+      ...missing.map((line) => `Expected and not seen: ${line}`),
+    ];
   }
 
   async close(info: TestInfo) {

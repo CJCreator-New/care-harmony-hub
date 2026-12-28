@@ -71,8 +71,12 @@ const OTHER_POLICIES: Policy[] = [
   read('staff_invitations', staff('hospital_id', 'admin')),
   // drizzle/migrations 0004, 0018
   read('feature_flags', `hospital_id IS NULL OR ${staff('hospital_id')}`),
-  read('activity_logs', staff('hospital_id')),
-  insert('activity_logs', `user_id = (SELECT auth.uid()) AND ${staff('hospital_id')}`),
+  // 20261105000008_audit_trail_integrity.sql: everybody writes and reads their own lines
+  read('activity_logs', `user_id = (SELECT auth.uid()) OR ${staff('hospital_id', 'admin')}`),
+  insert(
+    'activity_logs',
+    `user_id = (SELECT auth.uid()) AND (hospital_id IS NULL OR hospital_id = my_profile_hospital_id())`
+  ),
   // 20261105000001
   read('lab_critical_alerts', staff('hospital_id', 'admin,doctor,nurse,lab_technician')),
   update('lab_critical_alerts', staff('hospital_id', 'admin,doctor,nurse,lab_technician')),
@@ -208,6 +212,8 @@ export class AccessRules {
         return this.isActive(userId);
       case 'current_profile_id':
         return this.find('profiles', 'user_id', userId)?.id;
+      case 'my_profile_hospital_id': // a sub-select in the migration
+        return this.find('profiles', 'user_id', userId)?.hospital_id;
       case 'user_is_staff_of':
         return this.staffHospitals(String(args[0]), null).includes(args[1]);
       case 'user_is_member_of':

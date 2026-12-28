@@ -142,7 +142,7 @@ More for reviewers is in [SECURITY_CHECKLIST.md](SECURITY_CHECKLIST.md). Key rot
 
 - `npm run build` makes a static site. Any web host can serve it; Supabase runs the rest.
 - Every pull request goes through `.github/workflows/ci-pipeline.yml`. What it checks, and what is red today, is in [CI_REQUIRED_CHECKS.md](../operations/CI_REQUIRED_CHECKS.md). How the tests are built is in [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
-- `deploy-production.yml` runs on a published release. It handles the database only, not the web site.
+- Nothing is deployed by GitHub. The steps for the database, the server functions and the web site are in [GO_LIVE.md](../operations/GO_LIVE.md).
 
 ## 9. Decided or asked for, but not built
 

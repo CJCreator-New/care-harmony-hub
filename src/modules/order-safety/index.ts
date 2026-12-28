@@ -1,7 +1,7 @@
 /**
  * Unified Clinical Order Safety Engine (`OrderSafetyEngine`)
  *
- * CareSync HIMS Deep Module
+ * CareHarmony HIMS Deep Module
  * Single public entry point for clinical order safety verification,
  * fail-closed CDS invariants, and prescribing decision support.
  */

@@ -551,7 +551,7 @@ export const NOTIFIED_AT_COLUMN: Readonly<Record<EscalationLevel, string>> = {
 /** Message without PHI for SMS/pager: no patient name, value or test. */
 export function pagerMessage(level: EscalationLevel, alertId: string): string {
   const who = level === 'primary' ? 'ordering clinician' : level === 'on_call' ? 'on-call clinician (escalated)' : 'emergency department (escalated)';
-  return `CareSync: unacknowledged CRITICAL lab result needs the ${who}. Ref ${alertId.slice(0, 8)}. Open CareSync to review and acknowledge.`;
+  return `CareHarmony: unacknowledged CRITICAL lab result needs the ${who}. Ref ${alertId.slice(0, 8)}. Open CareHarmony to review and acknowledge.`;
 }
 
 export function inAppMessage(args: {
@@ -566,7 +566,7 @@ export function inAppMessage(args: {
   const val = args.value ? ` = ${args.value}${args.unit ? ` ${args.unit}` : ''}` : '';
   return {
     title: `${prefix}: ${args.testName}`.slice(0, 200),
-    message: `${args.testName}${val} — ${sev}. Acknowledge in CareSync to stop escalation.`.slice(0, 1000),
+    message: `${args.testName}${val} — ${sev}. Record the read-back in CareHarmony to stop the escalation.`.slice(0, 1000),
   };
 }
 

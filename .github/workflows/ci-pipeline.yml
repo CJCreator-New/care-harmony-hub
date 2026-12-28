@@ -94,22 +94,6 @@ jobs:
     # non-E2E file), not the old `src/test` subset. Playwright specs are excluded by vitest.config.ts.
     # It includes tests/contract: the app may only ask for tables, columns and functions that the
     # live database has.
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: caresync_test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/caresync_test
-      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -176,33 +160,6 @@ jobs:
       - run: npm ci
       # OPS-19 / SECF-27: production dependencies with high or critical advisories fail.
       - run: npm audit --omit=dev --audit-level=high
-
-  security-tests:
-    name: Security tests (vitest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run test:security
-
-  accessibility-tests:
-    name: Accessibility tests (vitest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - run: npm ci
-      # OPS-03: no `|| true`. An axe or WCAG regression fails the PR.
-      - run: npm run test:accessibility
 
   build:
     name: Build
@@ -361,8 +318,6 @@ jobs:
       - pending-migrations
       - client-secrets
       - dependency-audit
-      - security-tests
-      - accessibility-tests
       - build
       - bundle-canary
       - e2e-smoke

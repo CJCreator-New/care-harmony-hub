@@ -28,7 +28,7 @@ export function escapeHtml(value: unknown): string {
 }
 
 /** A display name safe to place in a From header: no CR/LF, quotes, angle brackets or backslashes. */
-export function sanitizeDisplayName(value: unknown, fallback = "CareSync"): string {
+export function sanitizeDisplayName(value: unknown, fallback = "CareHarmony"): string {
   if (typeof value !== "string") return fallback;
   const cleaned = value.replace(/[\r\n"<>\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   return cleaned.length > 0 ? cleaned : fallback;

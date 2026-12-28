@@ -107,8 +107,8 @@ describe('emailSafety (EDGE-16)', () => {
     expect(buildFromHeader('St. Mary <it@evil.example>\r\nBcc: x@y.z')).toBe(
       'St. Mary it@evil.example Bcc: x@y.z <onboarding@resend.dev>',
     );
-    expect(buildFromHeader('', 'noreply@hospital.example')).toBe('CareSync <noreply@hospital.example>');
-    expect(sanitizeDisplayName(42)).toBe('CareSync');
+    expect(buildFromHeader('', 'noreply@hospital.example')).toBe('CareHarmony <noreply@hospital.example>');
+    expect(sanitizeDisplayName(42)).toBe('CareHarmony');
     expect(sanitizeDisplayName('a'.repeat(200)).length).toBe(80);
   });
 

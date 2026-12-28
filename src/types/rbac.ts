@@ -1,4 +1,4 @@
-// Enhanced RBAC System for CareSync HIMS
+// Enhanced RBAC System for CareHarmony HIMS
 // Implements 9 roles with granular permissions and clear hierarchies
 
 export type UserRole =

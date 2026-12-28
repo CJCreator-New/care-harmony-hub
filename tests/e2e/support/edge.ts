@@ -86,4 +86,4 @@ export async function loadFunction(
 }
 
 /** What the database takes for the server itself. It ignores the access rules, as the real key does. */
-export const SERVICE_KEY = 'service-role';
+export const SERVICE_KEY = 'the-service-role-of-the-fake-server-only';

@@ -2,7 +2,7 @@
 /**
  * scripts/validate-migrations.mjs
  *
- * Database Migration Reversibility Validator for CareSync HIMS
+ * Database Migration Reversibility Validator for CareHarmony HIMS
  * ─────────────────────────────────────────────────────────────
  *
  * Validates that all new database migrations are reversible (no data loss on rollback).
@@ -129,7 +129,7 @@ const SOFT_DEPRECATION_WARNINGS = [
 // ─── Help Message ───────────────────────────────────────────────────────────
 if (help) {
   console.log(`
-CareSync Migration Reversibility Validator v1.0
+CareHarmony Migration Reversibility Validator v1.0
 
 USAGE:
   npm run validate:migrations [OPTIONS]
@@ -212,7 +212,7 @@ async function validateMigrations() {
   }
 
   if (!jsonOutput) {
-    console.log(`\n🔄 CareSync Migration Reversibility Validator`);
+    console.log(`\n🔄 CareHarmony Migration Reversibility Validator`);
     console.log(`   Path: ${MIGRATIONS_DIR}`);
     console.log(`   Migrations found: ${migrationFiles.length}\n`);
   }

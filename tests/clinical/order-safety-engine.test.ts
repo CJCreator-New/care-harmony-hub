@@ -343,6 +343,33 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
   // 5. Drug-Drug Interactions & Physiological Invariants
   // ============================================================================
   describe('Drug-Drug Interactions & Physiological Invariants', () => {
+    it('stops a pair the hospital never allows, though the built-in rule asks for a reason only', async () => {
+      const request = {
+        actor: mockDoctor,
+        patient: { ...safeAdultPatient, activeMedications: [{ drugName: 'Warfarin' }] },
+        items: [
+          {
+            clientItemId: 'rx-0',
+            drugName: 'Aspirin 75 mg',
+            doseMg: 75,
+            route: 'PO',
+            frequency: 'OD',
+          },
+        ] as OrderItemIntent[],
+      };
+      expect((await engine.evaluate(request)).verdict).toBe('REQUIRES_OVERRIDE');
+
+      const rule = {
+        primaryDrug: 'Aspirin',
+        interactingDrug: 'Warfarin',
+        clinicalRecommendation: '',
+      };
+      localDdiAdapter.addContraindication({ ...rule, severity: 'serious' });
+      expect((await engine.evaluate(request)).verdict).toBe('REQUIRES_OVERRIDE');
+      localDdiAdapter.addContraindication({ ...rule, severity: 'contraindicated' });
+      expect((await engine.evaluate(request)).verdict).toBe('HARD_STOP');
+    });
+
     it('blocks Sildenafil + Nitroglycerin as unbypassable HARD_STOP', async () => {
       const patient: PatientClinicalContext = {
         ...safeAdultPatient,

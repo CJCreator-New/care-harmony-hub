@@ -55,6 +55,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   isProfileReady: boolean;
+  /** The profile, hospital or roles could not be read. It does not mean that there are none. */
+  hasAccountLoadError: boolean;
   login: (email: string, password: string) => Promise<{ error: Error | null }>;
   signup: (
     email: string,
@@ -213,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [preferredRole, setPreferredRole] = useState<UserRole | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isProfileReady, setIsProfileReady] = useState(false);
+  const [hasAccountLoadError, setHasAccountLoadError] = useState(false);
   const [pendingRoleSelection, setPendingRoleSelection] = useState(false);
   // SECURITY: Mock auth must NEVER be active in a production build, even if the env
   // var is accidentally set. Guard at runtime so a misconfigured deploy fails closed.
@@ -306,6 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRoles([]);
     setPreferredRole(null);
     setIsProfileReady(false);
+    setHasAccountLoadError(false);
     setPendingRoleSelection(false);
   }, []);
 
@@ -375,22 +379,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchUserData = useCallback(async (userId: string) => {
     try {
       // Fetch profile
-      const { data: profileData } = await supabase
+      const { data: profileData, error: profileError } = await supabase
         .from('profiles')
         .select('*')
         .eq('user_id', userId)
         .maybeSingle();
+
+      if (profileError) throw profileError;
 
       if (profileData) {
         setProfile(profileData as Profile);
 
         // Fetch hospital if profile has hospital_id
         if (profileData.hospital_id) {
-          const { data: hospitalData } = await supabase
+          const { data: hospitalData, error: hospitalError } = await supabase
             .from('hospitals')
             .select('*')
             .eq('id', profileData.hospital_id)
             .maybeSingle();
+          if (hospitalError) throw hospitalError;
 
           if (hospitalData) {
             setHospital(hospitalData as Hospital);
@@ -399,10 +406,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Fetch roles
-      const { data: rolesData } = await supabase
+      const { data: rolesData, error: rolesError } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', userId);
+      if (rolesError) throw rolesError;
 
       if (rolesData) {
         const userRoles = rolesData.map((r) => r.role as UserRole);
@@ -430,7 +438,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
       }
+      setHasAccountLoadError(false);
     } catch (error) {
+      setHasAccountLoadError(true);
       console.error(
         'Error fetching user data:',
         sanitizeLogMessage(error instanceof Error ? error.message : 'Unknown error')
@@ -929,6 +939,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!session,
         isLoading,
         isProfileReady,
+        hasAccountLoadError,
         pendingRoleSelection,
         pendingTwoFactor,
         reloadProfile,

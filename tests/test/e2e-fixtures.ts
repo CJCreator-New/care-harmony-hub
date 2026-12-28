@@ -2,7 +2,7 @@ import { E2E_TEST_PASSWORD } from '../e2e/support/test-credentials';
 import { test as base, expect, Page } from '@playwright/test';
 
 /**
- * Extended Playwright test with custom fixtures for CareSync HIMS E2E testing
+ * Extended Playwright test with custom fixtures for CareHarmony HIMS E2E testing
  * Provides authentication, database access, and user context for role-based testing
  */
 
