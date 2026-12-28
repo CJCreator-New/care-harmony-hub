@@ -169,6 +169,27 @@ test('safety: a dose needs the right wristband, and two nurses cannot give it tw
   ]);
 });
 
+test('safety: a dose that the record has an allergy to waits for a name', async ({ hospital }) => {
+  seedPrescription(hospital, kavitha, MEDICINES.amoxicillin);
+  const page = await hospital.openAs('nurse', `/hospital/nurse/medications?patient=${kavitha.id}`);
+  await page.getByRole('button', { name: `Give: Amoxicillin for ${kavitha.name}` }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(
+    'Do not give this yet. The record has an allergy to Penicillin.'
+  );
+  await dialog.getByLabel(/^Scan the wristband/).fill(kavitha.mrn);
+  await dialog.getByRole('button', { name: 'Check' }).click();
+  for (const right of ['Right Drug', 'Right Dose', 'Right Route', 'Right Time'])
+    await dialog.getByRole('checkbox', { name: new RegExp(right) }).click();
+  const record = dialog.getByRole('button', { name: 'Record as given' });
+  await expect(record).toBeDisabled();
+  await dialog.getByLabel(/^Who confirmed that it can be given/).fill('Dr Ananya Iyer');
+  await record.click();
+  await expect(dialog).toBeHidden();
+  const [dose] = hospital.db.find('medication_administrations', { patient_id: kavitha.id });
+  expect(dose.notes).toContain('Allergy on record: Penicillin. Given after Dr Ananya Iyer');
+});
+
 test('safety: a high-alert medicine waits for a second nurse', async ({ hospital }) => {
   seedPrescription(hospital, thomas, MEDICINES.warfarin);
   const page = await hospital.openAs('nurse', `/hospital/nurse/medications?patient=${thomas.id}`);

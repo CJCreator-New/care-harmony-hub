@@ -12,6 +12,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  allergiesAgainst,
   HeadlessOrderSafetyEngine,
   InMemoryLocalDdiAdapter,
   MockRxNormAdapter,
@@ -584,5 +585,17 @@ describe('OrderSafetyEngine - Public Interface Tests', () => {
       expect(auditLogger.loggedEvents.length).toBe(1);
       expect(auditLogger.loggedEvents[0].details.overridesCount).toBe(1);
     });
+  });
+});
+
+describe('allergiesAgainst: the second look at the bedside', () => {
+  it.each([
+    ['Amoxicillin', ['Penicillin'], ['Penicillin']],
+    ['Amoxicillin', ['PCN allergy', 'Dust'], ['PCN allergy']],
+    ['Paracetamol', ['Penicillin'], []],
+    ['Paracetamol', null, []],
+    ['Aspirin', ['NSAIDs'], ['NSAIDs']],
+  ])('%s with %j on the record finds %j', (medicine, onRecord, expected) => {
+    expect(allergiesAgainst(medicine, onRecord)).toEqual(expected);
   });
 });

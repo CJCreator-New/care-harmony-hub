@@ -49,6 +49,8 @@ export const PRN_REASONS = [
 ] as const;
 
 export interface DoseNotesInput {
+  /** Given although the record has an allergy to it, and who confirmed that. */
+  allergy?: { to: string; confirmedBy: string };
   prn?: { reason: string; score: string };
   site?: string;
   check?: { name: string; value: number; unit: string; override?: string };
@@ -59,8 +61,18 @@ export interface DoseNotesInput {
 }
 
 /** Everything the table has no column for, in the order a doctor reads it. */
-export function doseNotes({ prn, site, check, witness, givenAt, remarks }: DoseNotesInput): string {
+export function doseNotes({
+  allergy,
+  prn,
+  site,
+  check,
+  witness,
+  givenAt,
+  remarks,
+}: DoseNotesInput): string {
   return [
+    allergy &&
+      `Allergy on record: ${allergy.to}. Given after ${allergy.confirmedBy.trim()} confirmed it.`,
     prn && `PRN for: ${prn.reason}. Before the dose: ${prn.score.trim()}.`,
     check && `${check.name} before the dose: ${check.value} ${check.unit}.`,
     check?.override &&

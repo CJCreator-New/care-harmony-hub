@@ -35,6 +35,7 @@ Every document in this repository, one line each. If a document and the app diff
 | [DEVELOPMENT_STANDARDS.md](./product/DEVELOPMENT_STANDARDS.md)     | Rules for the code                                                  |
 | [TESTING_STRATEGY.md](./product/TESTING_STRATEGY.md)               | Which tests exist and how to run them                               |
 | [src/modules/README.md](../src/modules/README.md)                  | The safety modules and their boundaries                             |
+| [REMOVED_ITEMS.md](./product/REMOVED_ITEMS.md)                     | What was removed in December 2026, why, and what to use instead     |
 | [adr/](./adr)                                                      | Decisions 0001 to 0016 and their reasons                            |
 
 ## Connections to other systems

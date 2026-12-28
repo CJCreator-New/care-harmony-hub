@@ -2,12 +2,13 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** The source with one kind of quote: a check for text that must be absent has to survive formatting. */
+const source = (file: string) =>
+  fs.readFileSync(path.resolve(process.cwd(), file), 'utf8').replaceAll("'", '"');
+
 describe('Phase 0 Audit Remediation Security & Clinical Verification', () => {
   describe('Ticket 01 (SEC-001): phi-crypto Decryption Oracle Hardening', () => {
-    const fnSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/phi-crypto/index.ts'),
-      'utf8'
-    );
+    const fnSource = source('supabase/functions/phi-crypto/index.ts');
 
     it('requires resourceType and resourceId or admin role for decryption', () => {
       expect(fnSource).toContain('resourceType');
@@ -31,10 +32,7 @@ describe('Phase 0 Audit Remediation Security & Clinical Verification', () => {
   });
 
   describe('Ticket 03 (CLIN-002): Critical Lab Escalation Queue & Worker Routing', () => {
-    const labFnSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/critical-lab-check/index.ts'),
-      'utf8'
-    );
+    const labFnSource = source('supabase/functions/critical-lab-check/index.ts');
 
     // S0-08 (EDGE-03): the previous assertions here pinned the defects themselves
     // (status "escalated", severity "unverified_review_required", writes to the
@@ -67,30 +65,12 @@ describe('Phase 0 Audit Remediation Security & Clinical Verification', () => {
   });
 
   describe('Ticket 04 (SEC-002): Edge Function BOLA Elimination & Actor Scoping', () => {
-    const censusSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/census-reports/index.ts'),
-      'utf8'
-    );
-    const insuranceSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/insurance-integration/index.ts'),
-      'utf8'
-    );
-    const billingSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/billing-reconciliation/index.ts'),
-      'utf8'
-    );
-    const stockSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/check-low-stock/index.ts'),
-      'utf8'
-    );
-    const queueSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/optimize-queue/index.ts'),
-      'utf8'
-    );
-    const deterSource = fs.readFileSync(
-      path.resolve(process.cwd(), 'supabase/functions/predict-deterioration/index.ts'),
-      'utf8'
-    );
+    const censusSource = source('supabase/functions/census-reports/index.ts');
+    const insuranceSource = source('supabase/functions/insurance-integration/index.ts');
+    const billingSource = source('supabase/functions/billing-reconciliation/index.ts');
+    const stockSource = source('supabase/functions/check-low-stock/index.ts');
+    const queueSource = source('supabase/functions/optimize-queue/index.ts');
+    const deterSource = source('supabase/functions/predict-deterioration/index.ts');
 
     it('census-reports enforces getAuthorizedActor and pins hospital_id', () => {
       expect(censusSource).toContain('getAuthorizedActor');
@@ -113,7 +93,7 @@ describe('Phase 0 Audit Remediation Security & Clinical Verification', () => {
 
     it('check-low-stock pins medication query to actor.hospitalId', () => {
       expect(stockSource).toContain('getAuthorizedActor');
-      expect(stockSource).toContain(".eq('hospital_id', actor!.hospitalId)");
+      expect(stockSource).toContain('.eq("hospital_id", actor!.hospitalId)');
     });
 
     it('optimize-queue enforces getAuthorizedActor and hospital match', () => {
@@ -123,7 +103,7 @@ describe('Phase 0 Audit Remediation Security & Clinical Verification', () => {
 
     it('predict-deterioration verifies patient belongs to actor.hospitalId', () => {
       expect(deterSource).toContain('getAuthorizedActor');
-      expect(deterSource).toContain(".eq('hospital_id', actor!.hospitalId)");
+      expect(deterSource).toContain('.eq("hospital_id", actor!.hospitalId)');
     });
   });
 });

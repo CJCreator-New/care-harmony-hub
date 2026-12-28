@@ -40,6 +40,7 @@ import {
   type FiveRightsChecklist,
 } from '@/lib/clinical/medicationAdministrationRules';
 import { cn } from '@/lib/utils';
+import { allergiesAgainst } from '@/modules/order-safety';
 import { DoseSummary } from './DoseSummary';
 import { WristbandCheck } from './WristbandCheck';
 import {
@@ -123,6 +124,7 @@ function GiveDoseForm({
   const [witness, setWitness] = useState('');
   const [witnessTyped, setWitnessTyped] = useState('');
   const [witnessConfirmed, setWitnessConfirmed] = useState(false);
+  const [allergyConfirmedBy, setAllergyConfirmedBy] = useState('');
   const [checkValue, setCheckValue] = useState('');
   const [isOverridden, setIsOverridden] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
@@ -135,6 +137,8 @@ function GiveDoseForm({
 
   const { medicationName, patient } = order;
   const name = fullName(patient);
+  // Looked at again here: an allergy can be written down after the medicine was prescribed.
+  const clashes = allergiesAgainst(medicationName, patient.allergies).join(', ');
   const isHighAlert = isHighAlertMedication(medicationName);
   const rule = getPreconditionsForMedication(medicationName);
 
@@ -169,6 +173,7 @@ function GiveDoseForm({
   const stillNeeded = [
     !givenAt && 'the time it was given',
     !rights.rightPatient && 'the wristband code',
+    clashes && allergyConfirmedBy.trim().length < 3 && 'who confirmed it despite the allergy',
     isHighAlert && witnessName.length < 3 && 'the witness name',
     isHighAlert && !witnessConfirmed && 'the witness confirmation',
     order.asNeeded && !prnReason && 'why the dose is needed',
@@ -209,6 +214,7 @@ function GiveDoseForm({
         route,
         witnessId: isHighAlert && !typesWitness ? witness : null,
         notes: doseNotes({
+          allergy: clashes ? { to: clashes, confirmedBy: allergyConfirmedBy } : undefined,
           prn: order.asNeeded ? { reason: prnReason, score: prnScore } : undefined,
           site,
           check: rule
@@ -275,6 +281,28 @@ function GiveDoseForm({
           </>
         }
       />
+
+      {clashes && (
+        <Alert variant="destructive">
+          <OctagonAlert />
+          <AlertDescription className="mb-0.5 font-semibold">
+            Do not give this yet. The record has an allergy to {clashes}.
+          </AlertDescription>
+          <AlertDescription className="space-y-3">
+            <p>{medicationName} can cause a reaction. Call the doctor or the pharmacist first.</p>
+            <div className="space-y-2">
+              <Label htmlFor="allergy-confirmed-by">Who confirmed that it can be given *</Label>
+              <Input
+                id="allergy-confirmed-by"
+                value={allergyConfirmedBy}
+                onChange={(event) => typed(setAllergyConfirmedBy)(event.target.value)}
+                autoComplete="off"
+                aria-required="true"
+              />
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {otherOrderAt && (
         <Alert variant="warning">

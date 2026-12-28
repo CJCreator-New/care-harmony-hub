@@ -23,6 +23,8 @@ You prepare patients for the doctor, record vital signs, give medicines and hand
 
 **High-alert medicines.** A second nurse must check the dose with you and be named as the witness. Some medicines also need a reading first, such as blood glucose, heart rate or systolic BP. If the reading is below the safe minimum, you need the doctor's verbal override and must write the reason and the doctor's name.
 
+**A medicine the patient may be allergic to.** If the record has an allergy to it, the form says **Do not give this yet**, also when the allergy was written down after the medicine was prescribed. Call the doctor or the pharmacist. If they confirm the dose, write who did; the name is saved with the dose. If not, close the form and press **Not given**.
+
 **Allergies and current medicines.** Open the patient and press **Edit allergies**. Add what is missing, or press **Remove** beside a wrong entry; an allergy asks you to confirm by name. Nothing changes until you press **Save changes**. If a colleague changed the list while you had it open, you see the new list and save again. Doctors can do this too.
 
 **A dose you gave earlier.** Press **Give**. Under **Time given** choose **Earlier** and enter the true time, up to 12 hours back. For a high-alert medicine, name the nurse who checked it with you then, and use the reading from before that dose. If you have several to record, start with the oldest. **History** shows both times when they are more than 15 minutes apart.

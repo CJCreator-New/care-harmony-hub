@@ -87,7 +87,7 @@ export {
 } from './core/intakeRecord';
 
 // Core Rules & Taxonomies
-export { ALLERGEN_CLASS_MAP, normalizeAllergyTerm } from './core/allergyEngine';
+export { ALLERGEN_CLASS_MAP, allergiesAgainst, normalizeAllergyTerm } from './core/allergyEngine';
 export {
   AAP_DOSING_RULES,
   type AAPDosingRule,

@@ -69,7 +69,7 @@ const record = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const asha = person('asha', 'Asha', ['Penicillin']);
+const asha = person('asha', 'Asha', ['Latex']);
 const world = {
   prescriptions: [] as unknown[],
   administrations: [] as unknown[],
@@ -150,7 +150,7 @@ describe('which medicines are listed', () => {
       rx('rx-3', person('chitra', 'Chitra'), line('item-3', { medication_name: 'Cefixime' })),
     ];
     await open();
-    expect(screen.getByText('Allergies: Penicillin')).toBeInTheDocument();
+    expect(screen.getByText('Allergies: Latex')).toBeInTheDocument();
     expect(screen.getByText('No allergies on record. Ask the patient.')).toBeInTheDocument();
     expect(screen.queryByText(/Standard/)).toBeNull();
     expect(screen.getByText(/1 prescription came without its medicines/)).toBeInTheDocument();
@@ -223,6 +223,26 @@ describe('giving a dose', () => {
       },
     ]);
     expect(fake.refusedWrites()).toEqual([]);
+  });
+
+  it('waits for a name when the record has an allergy to the medicine, and saves both', async () => {
+    const allergic = person('asha', 'Asha', ['Latex', 'Penicillin']);
+    world.prescriptions = [rx('rx-1', allergic, line('item-1'))];
+    await open();
+    press(/^Give: Amoxicillin/);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Do not give this yet. The record has an allergy to Penicillin.'
+    );
+    scan('mrn-asha ');
+    fourRights();
+    expect(screen.getByRole('button', { name: 'Record as given' })).toBeDisabled();
+    expect(screen.getByText(/Still needed: who confirmed it despite the allergy/)).toBeVisible();
+    type(/Who confirmed that it can be given/, 'Dr Shah');
+    press('Record as given');
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(doses()).toMatchObject([
+      { notes: 'Allergy on record: Penicillin. Given after Dr Shah confirmed it.' },
+    ]);
   });
 
   it('a matching code ticks only the right patient; a wrong code blocks the dose', async () => {
