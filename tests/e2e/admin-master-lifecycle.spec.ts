@@ -81,22 +81,11 @@ const ADMIN_ROUTES = [
   '/queue',
   '/consultations',
   '/telemedicine',
-  '/voice-clinical-notes',
   '/pharmacy',
   '/inventory',
   '/laboratory',
-  '/laboratory/automation',
-  '/ai-demo',
-  '/differential-diagnosis',
-  '/treatment-recommendations',
-  '/treatment-plan-optimization',
-  '/predictive-analytics',
-  '/length-of-stay-forecasting',
-  '/resource-utilization-optimization',
   '/settings/staff',
   '/settings/performance',
-  '/settings/activity',
-  '/settings/monitoring',
   '/settings',
   '/billing',
   '/reports',
@@ -125,7 +114,9 @@ async function loginAsAdmin(page: Page) {
 }
 
 async function assertNoRuntimeCrash(page: Page) {
-  await expect(page.getByText(/application error|something went wrong|referenceerror|typeerror/i)).toHaveCount(0);
+  await expect(
+    page.getByText(/application error|something went wrong|referenceerror|typeerror/i)
+  ).toHaveCount(0);
 }
 
 async function attachMasterMocks(page: Page) {
@@ -215,7 +206,11 @@ async function attachMasterMocks(page: Page) {
 
   await page.route(/\/rest\/v1\/rpc\/generate_mrn(\?|$)/, async (route) => {
     const newMrn = `MRN-E2E-${String(patients.length + 1).padStart(3, '0')}`;
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(newMrn) });
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(newMrn),
+    });
   });
 
   await page.route(/\/rest\/v1\/activity_logs(\?|$)/, async (route) => {
@@ -224,7 +219,11 @@ async function attachMasterMocks(page: Page) {
 
   await page.route(/\/rest\/v1\/profiles(\?|$)/, async (route) => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(profiles) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(profiles),
+      });
       return;
     }
     await route.continue();
@@ -235,7 +234,15 @@ async function attachMasterMocks(page: Page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify([{ id: 'ur-1', user_id: adminUserId, hospital_id: baseHospitalId, role: 'admin', created_at: nowIso() }]),
+        body: JSON.stringify([
+          {
+            id: 'ur-1',
+            user_id: adminUserId,
+            hospital_id: baseHospitalId,
+            role: 'admin',
+            created_at: nowIso(),
+          },
+        ]),
       });
       return;
     }
@@ -268,7 +275,11 @@ async function attachMasterMocks(page: Page) {
         return;
       }
 
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(filtered) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(filtered),
+      });
       return;
     }
 
@@ -298,7 +309,11 @@ async function attachMasterMocks(page: Page) {
     if (method === 'PATCH') {
       const body = req.postDataJSON() as Record<string, unknown>;
       staffInvitations = staffInvitations.map((inv) => ({ ...inv, ...body }));
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(staffInvitations) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(staffInvitations),
+      });
       return;
     }
 
@@ -385,7 +400,9 @@ async function attachMasterMocks(page: Page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: expectsSingle ? JSON.stringify(updated || {}) : JSON.stringify(updated ? [updated] : []),
+        body: expectsSingle
+          ? JSON.stringify(updated || {})
+          : JSON.stringify(updated ? [updated] : []),
       });
       return;
     }
@@ -395,7 +412,11 @@ async function attachMasterMocks(page: Page) {
 
   await page.route(/\/rest\/v1\/lab_queue(\?|$)/, async (route) => {
     if (route.request().method() === 'POST') {
-      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({}) });
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({}),
+      });
       return;
     }
     await route.continue();
@@ -438,7 +459,9 @@ async function attachMasterMocks(page: Page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: expectsSingle ? JSON.stringify(updated || {}) : JSON.stringify(updated ? [updated] : []),
+        body: expectsSingle
+          ? JSON.stringify(updated || {})
+          : JSON.stringify(updated ? [updated] : []),
       });
       return;
     }
@@ -452,7 +475,11 @@ async function attachMasterMocks(page: Page) {
     const expectsSingle = req.headers()['accept']?.includes('application/vnd.pgrst.object+json');
 
     if (method === 'GET') {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(medications) });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(medications),
+      });
       return;
     }
 
@@ -499,7 +526,9 @@ async function attachMasterMocks(page: Page) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: expectsSingle ? JSON.stringify(updated || {}) : JSON.stringify(updated ? [updated] : []),
+        body: expectsSingle
+          ? JSON.stringify(updated || {})
+          : JSON.stringify(updated ? [updated] : []),
       });
       return;
     }
@@ -513,7 +542,9 @@ async function attachMasterMocks(page: Page) {
 }
 
 test.describe('Care Harmony Hub Admin Master Lifecycle', () => {
-  test('validates complete administrative lifecycle in one continuous execution', async ({ page }) => {
+  test('validates complete administrative lifecycle in one continuous execution', async ({
+    page,
+  }) => {
     test.setTimeout(420000);
     await loginAsAdmin(page);
     const master = await attachMasterMocks(page);
@@ -535,11 +566,16 @@ test.describe('Care Harmony Hub Admin Master Lifecycle', () => {
       .toBeGreaterThan(0);
     await page.goto('/settings/staff');
     await page.getByRole('button', { name: /invitations/i }).click();
-    expect(master.getState().staffInvitations.some((i) => i.email === 'new.nurse@careharmony.test')).toBeTruthy();
+    expect(
+      master.getState().staffInvitations.some((i) => i.email === 'new.nurse@careharmony.test')
+    ).toBeTruthy();
 
     // 2) Patient Registration
     await page.goto('/patients');
-    await page.getByRole('button', { name: /register patient/i }).first().click();
+    await page
+      .getByRole('button', { name: /register patient/i })
+      .first()
+      .click();
     const patientDialog = page.getByRole('dialog');
     await expect(patientDialog).toBeVisible();
     await patientDialog.getByLabel(/first name/i).fill('Lifecycle');
@@ -552,19 +588,34 @@ test.describe('Care Harmony Hub Admin Master Lifecycle', () => {
     await patientDialog.getByRole('button', { name: /^register patient$/i }).click();
     await expect(patientDialog).toHaveCount(0);
     await expect
-      .poll(() => master.getState().patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient'), { timeout: 10000 })
+      .poll(
+        () =>
+          master
+            .getState()
+            .patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient'),
+        { timeout: 10000 }
+      )
       .toBeTruthy();
-    expect(master.getState().patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient')).toBeTruthy();
+    expect(
+      master
+        .getState()
+        .patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient')
+    ).toBeTruthy();
 
     // 3) Laboratory Details Updation
     await page.goto('/laboratory');
     const startButtons = page.getByRole('button', { name: /start/i });
     if ((await startButtons.count()) > 0) {
       await startButtons.first().click();
-      await page.getByRole('button', { name: /results/i }).first().click();
+      await page
+        .getByRole('button', { name: /results/i })
+        .first()
+        .click();
       const labDialog = page.getByRole('dialog');
       await expect(labDialog).toBeVisible();
-      await labDialog.getByLabel(/result notes/i).fill('Hemoglobin and WBC within normal reference range.');
+      await labDialog
+        .getByLabel(/result notes/i)
+        .fill('Hemoglobin and WBC within normal reference range.');
       await labDialog.getByLabel(/mark as critical value/i).check();
       await labDialog.getByRole('button', { name: /complete & upload results/i }).click();
       await expect(labDialog).toHaveCount(0);
@@ -585,7 +636,9 @@ test.describe('Care Harmony Hub Admin Master Lifecycle', () => {
     await addMedicationDialog.getByRole('button', { name: /add medication/i }).click();
     await expect(addMedicationDialog).toHaveCount(0);
     await expect
-      .poll(() => master.getState().medications.some((m) => m.name === 'LifecycleMed'), { timeout: 10000 })
+      .poll(() => master.getState().medications.some((m) => m.name === 'LifecycleMed'), {
+        timeout: 10000,
+      })
       .toBeTruthy();
     const adjustButtons = page.getByRole('button', { name: /adjust stock/i });
     if ((await adjustButtons.count()) > 0) {
@@ -610,10 +663,16 @@ test.describe('Care Harmony Hub Admin Master Lifecycle', () => {
     // 6) Data integrity cross-module persistence checks
     await page.goto('/settings/staff');
     await page.getByRole('button', { name: /invitations/i }).click();
-    expect(master.getState().staffInvitations.some((i) => i.email === 'new.nurse@careharmony.test')).toBeTruthy();
+    expect(
+      master.getState().staffInvitations.some((i) => i.email === 'new.nurse@careharmony.test')
+    ).toBeTruthy();
 
     await page.goto('/patients');
-    expect(master.getState().patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient')).toBeTruthy();
+    expect(
+      master
+        .getState()
+        .patients.some((p) => p.first_name === 'Lifecycle' && p.last_name === 'Patient')
+    ).toBeTruthy();
 
     await page.goto('/laboratory');
     await expect(page.getByRole('heading', { name: /laboratory/i })).toBeVisible();

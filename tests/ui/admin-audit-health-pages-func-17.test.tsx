@@ -8,6 +8,7 @@
  */
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import AuditLogViewerPage from '@/pages/admin/AuditLogViewer';
 import SystemHealthDashboardPage from '@/pages/admin/SystemHealthDashboard';
@@ -25,8 +26,6 @@ vi.mock('@/components/layout/DashboardLayout', () => ({
     <div data-testid="dashboard-layout">{children}</div>
   ),
 }));
-
-vi.mock('@/components/admin/AIMetricsChart', () => ({ AIMetricsChart: () => null }));
 
 vi.mock('@/hooks/useActivityLogsPaginated', () => ({
   useActivityLogsPaginated: () => ({
@@ -70,7 +69,11 @@ describe('Admin audit-log and system-health pages (FUNC-17)', () => {
 
   it('audit-log page renders for an admin inside the dashboard layout', () => {
     mockUseAuth.mockReturnValue(authAs(['admin']));
-    render(<AuditLogViewerPage />);
+    render(<AuditLogViewerPage />, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      ),
+    });
     expect(screen.getByTestId('dashboard-layout')).toBeInTheDocument();
     expect(screen.queryByText(/access denied/i)).not.toBeInTheDocument();
   });

@@ -53,7 +53,6 @@ import { usePaginatedQuery } from '@/hooks/usePaginatedQuery';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { LAB_ORDER_COLUMNS } from '@/lib/queryColumns';
 import { Pagination } from '@/components/ui/pagination';
-import { AIResultInterpretation } from '@/components/lab/AIResultInterpretation';
 import { CreateLabOrderModal } from '@/components/lab/CreateLabOrderModal';
 import { SpecimenCollectionModal } from '@/components/lab/SpecimenCollectionModal';
 import { StructuredResultEntryModal } from '@/components/lab/StructuredResultEntryModal';
@@ -1078,17 +1077,6 @@ export default function LaboratoryPage() {
                   {viewOrder?.result_notes || 'No notes documented.'}
                 </p>
               </section>
-
-              {viewOrder?.result_notes && (
-                <AIResultInterpretation
-                  results={[
-                    {
-                      test_name: viewOrder?.test_name || '',
-                      value: viewOrder?.result_notes || '',
-                    },
-                  ]}
-                />
-              )}
 
               <DialogFooter className="sm:justify-between">
                 <Button variant="ghost" onClick={() => setShowAuditTimeline(true)}>

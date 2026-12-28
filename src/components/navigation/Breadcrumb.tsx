@@ -29,15 +29,6 @@ const routeLabels: Record<string, string> = {
 };
 
 // Routes that belong to a logical parent group not represented by a URL segment
-const AI_ANALYTICS_ROUTES = new Set([
-  '/ai-demo',
-  '/differential-diagnosis',
-  '/treatment-recommendations',
-  '/treatment-plan-optimization',
-  '/predictive-analytics',
-  '/length-of-stay-forecasting',
-  '/resource-utilization-optimization',
-]);
 const PHARMACY_INVENTORY_ROUTES = new Set(['/inventory']);
 
 const manifestRouteLabels = Object.fromEntries(
@@ -107,17 +98,6 @@ export function Breadcrumb({ className, customItems }: BreadcrumbProps) {
 
   let breadcrumbs = generateBreadcrumbs();
 
-  // Inject "AI & Analytics" parent for AI sub-pages — moved inside function scope for consistency
-  if (
-    AI_ANALYTICS_ROUTES.has(location.pathname) &&
-    !breadcrumbs.some((b) => b.label === 'AI & analytics')
-  ) {
-    breadcrumbs = [
-      breadcrumbs[0],
-      { label: 'AI & analytics', href: '/ai-demo' },
-      ...breadcrumbs.slice(1),
-    ];
-  }
   if (
     PHARMACY_INVENTORY_ROUTES.has(location.pathname) &&
     !breadcrumbs.some((b) => b.label === 'Pharmacy & inventory')

@@ -53,13 +53,11 @@ import { formatCurrency } from '@/lib/format';
 import { PatientCheckInModal } from '@/components/receptionist/PatientCheckInModal';
 import { PatientCheckOutModal } from '@/components/receptionist/PatientCheckOutModal';
 import { WalkInRegistrationModal } from '@/components/receptionist/WalkInRegistrationModal';
-import { CheckInKiosk } from '@/components/receptionist/CheckInKiosk';
 import { AppointmentCalendarView } from '@/components/receptionist/AppointmentCalendarView';
 import { QuickPaymentWidget } from '@/components/receptionist/QuickPaymentWidget';
 import { ReceptionistMessaging } from '@/components/receptionist/ReceptionistMessaging';
 import { ReceptionistAnalytics } from '@/components/receptionist/ReceptionistAnalytics';
 import { EnhancedCheckIn } from '@/components/receptionist/EnhancedCheckIn';
-import { QueueOptimizer } from '@/components/receptionist/QueueOptimizer';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
 
 const ARRIVALS_SHOWN = 6;
@@ -91,7 +89,6 @@ export function ReceptionistDashboard() {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [checkOutOpen, setCheckOutOpen] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
-  const [kioskMode, setKioskMode] = useState(false);
   const [showAllArrivals, setShowAllArrivals] = useState(false);
 
   // `data` stays undefined until the first answer. A list says "none" only once it has one.
@@ -430,16 +427,6 @@ export function ReceptionistDashboard() {
                       Book appointment
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/receptionist/smart-scheduler">
-                      <Sparkles />
-                      Smart scheduler
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setKioskMode(true)}>
-                    <Monitor />
-                    Kiosk mode
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <Button variant="outline" onClick={() => setCheckOutOpen(true)}>
@@ -460,7 +447,6 @@ export function ReceptionistDashboard() {
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="appointment-management">Calendar</TabsTrigger>
-            <TabsTrigger value="queue-optimization">Queue optimization</TabsTrigger>
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
           </TabsList>
 
@@ -554,10 +540,6 @@ export function ReceptionistDashboard() {
             <AppointmentCalendarView onNewAppointment={() => setWalkInOpen(true)} />
           </TabsContent>
 
-          <TabsContent value="queue-optimization">
-            <QueueOptimizer />
-          </TabsContent>
-
           <TabsContent value="analytics">
             <ReceptionistAnalytics />
           </TabsContent>
@@ -567,27 +549,6 @@ export function ReceptionistDashboard() {
       <PatientCheckInModal open={checkInOpen} onOpenChange={setCheckInOpen} />
       <PatientCheckOutModal open={checkOutOpen} onOpenChange={setCheckOutOpen} />
       <WalkInRegistrationModal open={walkInOpen} onOpenChange={setWalkInOpen} />
-
-      <Dialog open={kioskMode} onOpenChange={setKioskMode}>
-        <DialogContent className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Self-service check-in</DialogTitle>
-            <DialogDescription>Turn the screen to the patient.</DialogDescription>
-          </DialogHeader>
-          <CheckInKiosk
-            onCheckIn={() => {
-              setKioskMode(false);
-              toast.info('Practice check-in finished', {
-                description: 'Nobody was added to the queue. Use Check in patient.',
-              });
-            }}
-            onNewRegistration={() => {
-              setKioskMode(false);
-              setWalkInOpen(true);
-            }}
-          />
-        </DialogContent>
-      </Dialog>
     </DashboardPageTransition>
   );
 }

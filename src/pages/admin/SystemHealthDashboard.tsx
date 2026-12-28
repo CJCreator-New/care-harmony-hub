@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import { format, formatDistanceStrict } from 'date-fns';
 import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { AIMetricsChart } from '@/components/admin/AIMetricsChart';
 import { DATA_UNAVAILABLE, DataError } from '@/components/common/DataStatus';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -29,7 +28,6 @@ interface HealthCheckResponse {
     storage: 'healthy' | 'unhealthy';
   };
   external_apis?: {
-    lovable_ai?: 'healthy' | 'unhealthy' | 'untested';
     email_service?: 'healthy' | 'unhealthy' | 'untested';
   };
   metrics: {
@@ -115,7 +113,6 @@ export function SystemHealthDashboard() {
         ['Database', health.services.database],
         ['Sign-in', health.services.auth],
         ['File storage', health.services.storage],
-        ['Lovable AI', health.external_apis?.lovable_ai],
         ['Email', health.external_apis?.email_service],
       ]
     : [];
@@ -206,8 +203,6 @@ export function SystemHealthDashboard() {
               hint="Since the health check last restarted"
             />
           </StatGroup>
-
-          <AIMetricsChart enabled={true} />
         </>
       )}
     </div>

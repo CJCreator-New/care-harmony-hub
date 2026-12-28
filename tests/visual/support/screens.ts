@@ -31,23 +31,15 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['patient-profile', 'doctor', `/patients/${patients[0].id}`],
   ['telemedicine', 'doctor', '/telemedicine'],
   ['messages', 'doctor', '/messages'],
-  ['differential-diagnosis', 'doctor', '/differential-diagnosis'],
-  ['treatment-recommendations', 'doctor', '/treatment-recommendations'],
-  ['predictive-analytics', 'admin', '/predictive-analytics'],
-  ['voice-notes', 'doctor', '/voice-clinical-notes'],
   ['radiology', 'doctor', '/radiology'],
   ['care-protocols', 'nurse', '/nurse/protocols'],
   ['medications', 'nurse', '/hospital/nurse/medications'],
   ['discharge', 'nurse', '/workflow/discharge'],
-  ['workflow-optimization', 'admin', '/workflow/optimization'],
   ['scheduling', 'receptionist', '/scheduling'],
-  ['smart-scheduler', 'receptionist', '/receptionist/smart-scheduler'],
   ['documents', 'receptionist', '/documents'],
-  ['kiosk', 'receptionist', '/kiosk'],
   ['laboratory', 'lab_technician', '/laboratory'],
   ['pharmacy', 'pharmacist', '/pharmacy'],
   ['clinical-pharmacy', 'pharmacist', '/pharmacy/clinical'],
-  ['lab-automation', 'lab_technician', '/laboratory/automation'],
   ['inventory', 'pharmacist', '/inventory'],
   ['suppliers', 'pharmacist', '/suppliers'],
   ['staff', 'admin', '/settings/staff'],
@@ -63,11 +55,5 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
 
 /** Pages that read nothing from the server, so they have no loading or failed state. */
 export const NO_READS = new Set([
-  'kiosk', // practice data only
   'profile', // comes from the sign-in
-  // Forms that ask nothing until they are filled in.
-  'differential-diagnosis',
-  'treatment-recommendations',
-  'predictive-analytics',
-  'voice-notes',
 ]);

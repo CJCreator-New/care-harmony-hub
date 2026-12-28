@@ -1,13 +1,10 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DataError } from '@/components/common/DataStatus';
-import { PatientHealthInsights } from '@/components/patient/PatientHealthInsights';
 import {
   MedicineDirections,
   PatientStatusBadge,
@@ -90,7 +87,6 @@ function RecordSection({
 }
 
 export function PatientDashboard() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'insights'>('overview');
   const { profile: patientProfile } = usePatientProfile();
   const {
     appointments = [],
@@ -157,128 +153,115 @@ export function PatientDashboard() {
 
       {!unlinked && (
         <DashboardSection>
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'overview' | 'insights')}>
-            <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="insights">Health insights</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="overview" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="lg:col-span-2">
-                <RecordSection
-                  title="Next appointment"
-                  to="/patient/appointments"
-                  resource="upcoming appointments"
-                  isLoading={appointmentsLoading}
-                  isError={Boolean(appointmentsError)}
-                  onRetry={() => void refetchAppointments()}
-                  isEmpty={!nextVisit}
-                  empty="No upcoming appointments"
-                  emptyAction={
-                    <Button asChild>
-                      <Link to="/patient/appointments">Request an appointment</Link>
-                    </Button>
-                  }
-                >
-                  {nextVisit && (
-                    <li className="space-y-1 p-4">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <p className="text-xl font-semibold">
-                          {formatDay(nextVisit.scheduled_date)}
-                          {nextVisit.scheduled_time && (
-                            <>, {formatClock(nextVisit.scheduled_time)}</>
-                          )}
-                        </p>
-                        <PatientStatusBadge kind="appointment" status={nextVisit.status} />
-                      </div>
-                      <p className="break-words">
-                        <span className="inline-block first-letter:uppercase">
-                          {nextVisit.appointment_type}
-                        </span>
-                        {nextVisit.doctor && (
-                          <>
-                            {' '}
-                            with Dr. {nextVisit.doctor.first_name} {nextVisit.doctor.last_name}
-                          </>
-                        )}
-                      </p>
-                      {nextVisit.reason_for_visit && (
-                        <p className="break-words text-muted-foreground">
-                          Reason: {nextVisit.reason_for_visit}
-                        </p>
-                      )}
-                    </li>
-                  )}
-                  {laterVisits.map((visit) => (
-                    <li key={visit.id} className="p-4">
-                      <VisitSummary visit={visit} />
-                    </li>
-                  ))}
-                </RecordSection>
-              </div>
-
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="lg:col-span-2">
               <RecordSection
-                title="Medicines to be dispensed"
-                to="/patient/prescriptions"
-                resource="active prescriptions"
-                isLoading={prescriptionsLoading}
-                isError={Boolean(prescriptionsError)}
-                onRetry={() => void refetchPrescriptions()}
-                isEmpty={activePrescriptions.length === 0}
-                empty="No active prescriptions"
+                title="Next appointment"
+                to="/patient/appointments"
+                resource="upcoming appointments"
+                isLoading={appointmentsLoading}
+                isError={Boolean(appointmentsError)}
+                onRetry={() => void refetchAppointments()}
+                isEmpty={!nextVisit}
+                empty="No upcoming appointments"
+                emptyAction={
+                  <Button asChild>
+                    <Link to="/patient/appointments">Request an appointment</Link>
+                  </Button>
+                }
               >
-                {activePrescriptions.map((rx) => (
-                  <li key={rx.id} className="space-y-3 p-4">
-                    <p className="text-sm text-muted-foreground">
-                      Prescribed {formatDate(rx.created_at)}
+                {nextVisit && (
+                  <li className="space-y-1 p-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p className="text-xl font-semibold">
+                        {formatDay(nextVisit.scheduled_date)}
+                        {nextVisit.scheduled_time && <>, {formatClock(nextVisit.scheduled_time)}</>}
+                      </p>
+                      <PatientStatusBadge kind="appointment" status={nextVisit.status} />
+                    </div>
+                    <p className="break-words">
+                      <span className="inline-block first-letter:uppercase">
+                        {nextVisit.appointment_type}
+                      </span>
+                      {nextVisit.doctor && (
+                        <>
+                          {' '}
+                          with Dr. {nextVisit.doctor.first_name} {nextVisit.doctor.last_name}
+                        </>
+                      )}
                     </p>
-                    {rx.items.slice(0, 2).map((item: PrescriptionItem) => (
-                      <MedicineDirections key={item.id} item={item} />
-                    ))}
-                    {rx.items.length > 2 && (
-                      <p className="text-muted-foreground">
-                        {rx.items.length - 2} more in this prescription
+                    {nextVisit.reason_for_visit && (
+                      <p className="break-words text-muted-foreground">
+                        Reason: {nextVisit.reason_for_visit}
                       </p>
                     )}
                   </li>
-                ))}
-              </RecordSection>
-
-              <RecordSection
-                title="Latest lab results"
-                to="/patient/lab-results"
-                resource="lab results"
-                isLoading={labLoading}
-                isError={Boolean(labError)}
-                onRetry={() => void refetchLabResults()}
-                isEmpty={recentLabResults.length === 0}
-                empty="No lab results available"
-              >
-                {recentLabResults.map((lab) => (
-                  <li
-                    key={lab.id}
-                    className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="break-words font-semibold">{lab.test_name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {lab.test_category ? `${lab.test_category}, ` : ''}
-                        {formatDate(lab.completed_at ?? lab.ordered_at)}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {lab.is_critical && <Badge variant="destructive">Outside range</Badge>}
-                      <PatientStatusBadge kind="lab" status={lab.status} />
-                    </div>
+                )}
+                {laterVisits.map((visit) => (
+                  <li key={visit.id} className="p-4">
+                    <VisitSummary visit={visit} />
                   </li>
                 ))}
               </RecordSection>
-            </TabsContent>
+            </div>
 
-            <TabsContent value="insights">
-              <PatientHealthInsights />
-            </TabsContent>
-          </Tabs>
+            <RecordSection
+              title="Medicines to be dispensed"
+              to="/patient/prescriptions"
+              resource="active prescriptions"
+              isLoading={prescriptionsLoading}
+              isError={Boolean(prescriptionsError)}
+              onRetry={() => void refetchPrescriptions()}
+              isEmpty={activePrescriptions.length === 0}
+              empty="No active prescriptions"
+            >
+              {activePrescriptions.map((rx) => (
+                <li key={rx.id} className="space-y-3 p-4">
+                  <p className="text-sm text-muted-foreground">
+                    Prescribed {formatDate(rx.created_at)}
+                  </p>
+                  {rx.items.slice(0, 2).map((item: PrescriptionItem) => (
+                    <MedicineDirections key={item.id} item={item} />
+                  ))}
+                  {rx.items.length > 2 && (
+                    <p className="text-muted-foreground">
+                      {rx.items.length - 2} more in this prescription
+                    </p>
+                  )}
+                </li>
+              ))}
+            </RecordSection>
+
+            <RecordSection
+              title="Latest lab results"
+              to="/patient/lab-results"
+              resource="lab results"
+              isLoading={labLoading}
+              isError={Boolean(labError)}
+              onRetry={() => void refetchLabResults()}
+              isEmpty={recentLabResults.length === 0}
+              empty="No lab results available"
+            >
+              {recentLabResults.map((lab) => (
+                <li
+                  key={lab.id}
+                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">{lab.test_name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {lab.test_category ? `${lab.test_category}, ` : ''}
+                      {formatDate(lab.completed_at ?? lab.ordered_at)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {lab.is_critical && <Badge variant="destructive">Outside range</Badge>}
+                    <PatientStatusBadge kind="lab" status={lab.status} />
+                  </div>
+                </li>
+              ))}
+            </RecordSection>
+          </div>
         </DashboardSection>
       )}
     </DashboardPageTransition>

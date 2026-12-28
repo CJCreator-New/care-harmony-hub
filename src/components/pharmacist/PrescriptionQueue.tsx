@@ -39,7 +39,6 @@ import { CheckCircle2, Search } from 'lucide-react';
 import { format, formatDistanceToNowStrict } from 'date-fns';
 import { toast } from 'sonner';
 import { DataError } from '@/components/common/DataStatus';
-import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 
 const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
   pending: { label: 'Pending Review', variant: 'warning' },
@@ -51,10 +50,6 @@ const STATUS: Record<string, { label: string; variant: BadgeProps['variant'] }> 
 };
 
 export function PrescriptionQueue() {
-  const { isEnabled } = useFeatureFlags();
-  // Feature gate: V2 enhanced pharmacy queue wraps behind pharmacy_flow_v2 flag
-  // if (isEnabled('pharmacy_flow_v2')) { /* use enhanced v2 UI */ } else { /* legacy UI */ }
-
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedPrescription, setSelectedPrescription] = useState<any>(null);
   const [amendmentModalOpen, setAmendmentModalOpen] = useState(false);

@@ -12,9 +12,6 @@ import { PatientDashboard } from '@/components/dashboard/PatientDashboard';
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ profile: { first_name: 'Ana' } }),
 }));
-vi.mock('@/components/patient/PatientHealthInsights', () => ({
-  PatientHealthInsights: () => null,
-}));
 vi.mock('@/lib/hooks/patients', () => ({
   usePatientProfile: vi.fn(),
   usePatientAppointments: vi.fn(),

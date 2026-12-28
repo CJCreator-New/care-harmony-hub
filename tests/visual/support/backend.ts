@@ -43,16 +43,15 @@ const patientSession = JSON.stringify({
 /** The path each page was opened with, so `settle` can tell when a guard sent it somewhere else. */
 export const requestedPath = new WeakMap<Page, string>();
 
-/** Hidden behind feature flags that are off by default. The stub turns them on for these pages only. */
-const FLAGGED = /^\/(ai-demo|differential|treatment|predictive|length-of-stay|resource-util)/;
-const FLAGS = ['ai_demo', 'ai_clinical_tools', 'ai_analytics'];
+/** AI is off by default. The stub turns it on in these places so that its screens are checked too. */
+const WITH_AI = /^\/(consultations\/.+|settings)$/;
 
 const HEALTH_REPORT = {
   status: 'healthy',
   timestamp: FIXED_NOW.toISOString(),
   uptime: 86_400,
   services: { database: 'healthy', auth: 'healthy', storage: 'healthy' },
-  external_apis: { lovable_ai: 'untested', email_service: 'healthy' },
+  external_apis: { email_service: 'healthy' },
   metrics: { response_time_ms: 42, memory_usage_mb: 128 },
 };
 
@@ -104,12 +103,8 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
-    if (url.pathname === '/rest/v1/feature_flags' && FLAGGED.test(requestedPath.get(page) ?? ''))
-      return json(
-        route,
-        200,
-        FLAGS.map((flag_name) => ({ flag_name, enabled: true }))
-      );
+    if (url.pathname === '/rest/v1/feature_flags' && WITH_AI.test(requestedPath.get(page) ?? ''))
+      return json(route, 200, [{ flag_name: 'ai_assistance', enabled: true }]);
     if (scenario === 'loading' && request.method() !== 'POST') return; // left pending on purpose
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.split('/').pop() ?? '';

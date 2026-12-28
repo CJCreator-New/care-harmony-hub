@@ -15,7 +15,6 @@ vi.mock('@/hooks/usePharmacyLabStats', () => ({
   usePendingLabOrders: vi.fn(),
 }));
 vi.mock('@/components/lab/CriticalValueAlert', () => ({ CriticalValueAlert: () => null }));
-vi.mock('@/components/laboratory/LabAutomationPanel', () => ({ LabAutomationPanel: () => null }));
 
 const mockedStats = vi.mocked(useLabTechStats);
 const mockedOrders = vi.mocked(usePendingLabOrders);

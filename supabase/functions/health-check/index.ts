@@ -1,7 +1,7 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import { getCorsHeaders } from "../_shared/cors.ts";
-import { withRateLimit } from "../_shared/rateLimit.ts";
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { getCorsHeaders } from '../_shared/cors.ts';
+import { withRateLimit } from '../_shared/rateLimit.ts';
 import { logEdge } from '../_shared/sanitizeLog.ts';
 
 interface HealthCheckResponse {
@@ -14,7 +14,6 @@ interface HealthCheckResponse {
     storage: 'healthy' | 'unhealthy';
   };
   external_apis?: {
-    lovable_ai?: 'healthy' | 'unhealthy' | 'untested';
     email_service?: 'healthy' | 'unhealthy' | 'untested';
   };
   metrics: {
@@ -30,12 +29,12 @@ async function checkExternalApi(url: string, timeoutMs: number = 5000): Promise<
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    
+
     const response = await fetch(url, {
       method: 'HEAD',
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
     return response.ok || response.status < 500;
   } catch (error) {
@@ -48,9 +47,7 @@ async function checkExternalApi(url: string, timeoutMs: number = 5000): Promise<
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error('Timeout')), timeoutMs)
-    ),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Timeout')), timeoutMs)),
   ]);
 }
 
@@ -58,7 +55,7 @@ const handler = async (req: Request): Promise<Response> => {
   const requestStart = performance.now();
   const corsHeaders = getCorsHeaders(req);
 
-  if (req.method === "OPTIONS") {
+  if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
@@ -69,19 +66,19 @@ const handler = async (req: Request): Promise<Response> => {
   if (path === '/ready' || path === '/ready/') {
     try {
       const supabase = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+        Deno.env.get('SUPABASE_URL')!,
+        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
       );
       const { error } = await supabase.from('hospitals').select('count').limit(1).single();
-      return new Response(
-        JSON.stringify({ ready: !error, timestamp: new Date().toISOString() }),
-        { status: error ? 503 : 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
+      return new Response(JSON.stringify({ ready: !error, timestamp: new Date().toISOString() }), {
+        status: error ? 503 : 200,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      });
     } catch {
-      return new Response(
-        JSON.stringify({ ready: false, timestamp: new Date().toISOString() }),
-        { status: 503, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
+      return new Response(JSON.stringify({ ready: false, timestamp: new Date().toISOString() }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      });
     }
   }
 
@@ -95,14 +92,14 @@ const handler = async (req: Request): Promise<Response> => {
         memory_usage_mb: memoryUsage ? Math.round(memoryUsage.heapUsed / 1024 / 1024) : 0,
         timestamp: new Date().toISOString(),
       }),
-      { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } }
     );
   }
 
   // GET /health (default) — full check
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
@@ -135,24 +132,13 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Check external APIs (with timeout protection)
-    let lovableAiStatus: 'healthy' | 'unhealthy' | 'untested' = 'untested';
     let emailServiceStatus: 'healthy' | 'unhealthy' | 'untested' = 'untested';
-    
-    try {
-      const lovableAiUrl = Deno.env.get('LOVABLE_AI_ENDPOINT');
-      if (lovableAiUrl) {
-        lovableAiStatus = await checkExternalApi(lovableAiUrl) ? 'healthy' : 'unhealthy';
-      }
-    } catch (error) {
-      logEdge('error', 'health-check', { stage: 'lovable_ai_health_check_error', error: error });
-      lovableAiStatus = 'unhealthy';
-    }
 
     try {
       // Check email service (e.g., SendGrid)
       const emailServiceUrl = Deno.env.get('EMAIL_SERVICE_HEALTH_URL');
       if (emailServiceUrl) {
-        emailServiceStatus = await checkExternalApi(emailServiceUrl) ? 'healthy' : 'unhealthy';
+        emailServiceStatus = (await checkExternalApi(emailServiceUrl)) ? 'healthy' : 'unhealthy';
       }
     } catch (error) {
       logEdge('error', 'health-check', { stage: 'email_service_health_check_error', error: error });
@@ -161,7 +147,9 @@ const handler = async (req: Request): Promise<Response> => {
 
     // Calculate overall status
     const services = { database: databaseStatus, auth: authStatus, storage: storageStatus };
-    const unhealthyServices = Object.values(services).filter(status => status === 'unhealthy').length;
+    const unhealthyServices = Object.values(services).filter(
+      (status) => status === 'unhealthy'
+    ).length;
 
     let overallStatus: 'healthy' | 'degraded' | 'unhealthy' = 'healthy';
     if (unhealthyServices === Object.keys(services).length) {
@@ -183,7 +171,6 @@ const handler = async (req: Request): Promise<Response> => {
       uptime,
       services,
       external_apis: {
-        lovable_ai: lovableAiStatus,
         email_service: emailServiceStatus,
       },
       metrics: {
@@ -194,19 +181,15 @@ const handler = async (req: Request): Promise<Response> => {
 
     const statusCode = overallStatus === 'healthy' ? 200 : overallStatus === 'degraded' ? 206 : 503;
 
-    return new Response(
-      JSON.stringify(healthResponse, null, 2),
-      {
-        status: statusCode,
-        headers: {
-          "Content-Type": "application/json",
-          ...corsHeaders
-        }
-      }
-    );
-
+    return new Response(JSON.stringify(healthResponse, null, 2), {
+      status: statusCode,
+      headers: {
+        'Content-Type': 'application/json',
+        ...corsHeaders,
+      },
+    });
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     logEdge('error', 'health-check', { stage: 'health_check_error', error: error });
 
     const errorResponse: HealthCheckResponse = {
@@ -219,7 +202,6 @@ const handler = async (req: Request): Promise<Response> => {
         storage: 'unhealthy',
       },
       external_apis: {
-        lovable_ai: 'unhealthy',
         email_service: 'unhealthy',
       },
       metrics: {
@@ -228,16 +210,13 @@ const handler = async (req: Request): Promise<Response> => {
       },
     };
 
-    return new Response(
-      JSON.stringify(errorResponse, null, 2),
-      {
-        status: 503,
-        headers: {
-          "Content-Type": "application/json",
-          ...corsHeaders
-        }
-      }
-    );
+    return new Response(JSON.stringify(errorResponse, null, 2), {
+      status: 503,
+      headers: {
+        'Content-Type': 'application/json',
+        ...corsHeaders,
+      },
+    });
   }
 };
 

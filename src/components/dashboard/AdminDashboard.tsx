@@ -9,9 +9,7 @@ import { ResourceManagement } from '@/components/admin/ResourceManagement';
 import { DepartmentManagement } from '@/components/admin/DepartmentManagement';
 import { StaffOnboardingWizard } from '@/components/admin/StaffOnboardingWizard';
 import { RealTimeDashboard } from '@/components/admin/RealTimeDashboard';
-import { WorkflowOrchestrationPanel } from '@/components/admin/WorkflowOrchestrationPanel';
 import { WorkflowMetricsDashboard } from '@/components/workflow/WorkflowMetricsDashboard';
-import { StaffPerformanceMetrics } from '@/components/analytics/StaffPerformanceMetrics';
 import { PageHeader } from '@/components/ui/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DashboardPageTransition, DashboardSection } from './DashboardPageTransition';
@@ -45,10 +43,8 @@ export function AdminDashboardComponent() {
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-            <TabsTrigger value="workflows">Automation</TabsTrigger>
             <TabsTrigger value="resources">Resources</TabsTrigger>
             <TabsTrigger value="departments">Departments</TabsTrigger>
-            <TabsTrigger value="performance">Staff performance</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-6">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -65,17 +61,11 @@ export function AdminDashboardComponent() {
           <TabsContent value="monitoring">
             <RealTimeDashboard />
           </TabsContent>
-          <TabsContent value="workflows">
-            <WorkflowOrchestrationPanel />
-          </TabsContent>
           <TabsContent value="resources">
             <ResourceManagement />
           </TabsContent>
           <TabsContent value="departments">
             <DepartmentManagement />
-          </TabsContent>
-          <TabsContent value="performance">
-            <StaffPerformanceMetrics role="admin" />
           </TabsContent>
         </Tabs>
       </DashboardSection>

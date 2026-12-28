@@ -108,7 +108,11 @@ const VERIFIED_AT_AAL1: MfaAssurance = {
   currentLevel: 'aal1',
   verifiedTotpFactorId: 'factor-1',
 };
-const NO_FACTOR: MfaAssurance = { status: 'ready', currentLevel: 'aal1', verifiedTotpFactorId: null };
+const NO_FACTOR: MfaAssurance = {
+  status: 'ready',
+  currentLevel: 'aal1',
+  verifiedTotpFactorId: null,
+};
 
 describe('MFA route guard covers every protected route (SECF-01)', () => {
   beforeEach(() => {
@@ -118,7 +122,7 @@ describe('MFA route guard covers every protected route (SECF-01)', () => {
   afterEach(() => cleanup());
 
   it('guards the full protected route table', () => {
-    expect(protectedRoutes.length).toBeGreaterThan(40);
+    expect(protectedRoutes.length).toBeGreaterThan(30);
     expect(guardedRoutes.length).toBe(protectedRoutes.length + GUARDED_PUBLIC_PATHS.length);
   });
 
@@ -217,7 +221,13 @@ describe('resolveMfaGate decision table', () => {
   it('mandatory roles mirror role_requires_2fa (admin, doctor)', () => {
     expect(requiresMandatoryMfa({}, ['admin'])).toBe(true);
     expect(requiresMandatoryMfa({}, ['doctor'])).toBe(true);
-    for (const role of ['nurse', 'receptionist', 'pharmacist', 'lab_technician', 'patient'] as UserRole[]) {
+    for (const role of [
+      'nurse',
+      'receptionist',
+      'pharmacist',
+      'lab_technician',
+      'patient',
+    ] as UserRole[]) {
       expect(requiresMandatoryMfa({}, [role])).toBe(false);
     }
     expect(requiresMandatoryMfa({ two_factor_required: true }, ['nurse'])).toBe(true);

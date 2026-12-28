@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useActivityLog, ActionType } from '@/hooks/useActivityLog';
+import { useActivityLog } from '@/hooks/useActivityLog';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -47,9 +47,8 @@ export function DataExportTool() {
 
       if (error) throw error;
 
-      // Log export activity - use a valid action type
       await logActivity({
-        actionType: 'patient_view' as ActionType, // Using a valid type for export logging
+        actionType: 'data_export',
         entityType: selectedType,
         details: {
           action: 'data_export',

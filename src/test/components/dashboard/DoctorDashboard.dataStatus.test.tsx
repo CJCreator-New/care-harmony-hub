@@ -29,9 +29,6 @@ vi.mock('@/components/consultations/StartConsultationModal', () => ({
 vi.mock('@/components/workflow/EnhancedTaskManagement', () => ({
   EnhancedTaskManagement: () => null,
 }));
-vi.mock('@/components/analytics/StaffPerformanceMetrics', () => ({
-  StaffPerformanceMetrics: () => null,
-}));
 
 const mockedStats = vi.mocked(useDoctorStats);
 const mockedReady = vi.mocked(usePatientsReadyForDoctor);

@@ -18,7 +18,6 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { visibleNavigation } from '@/components/layout/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { supabase } from '@/integrations/supabase/client';
 import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
@@ -70,7 +69,6 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
   const { hospital, primaryRole } = useAuth();
-  const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
   const navigate = useNavigate();
   const listId = useId();
 
@@ -297,10 +295,7 @@ export function GlobalSearchDialog({ open, onOpenChange, role }: GlobalSearchDia
   }, [open]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const pages: Entry[] = visibleNavigation(
-    role ?? primaryRole,
-    (flag) => !flagsLoading && isEnabled(flag as never)
-  )
+  const pages: Entry[] = visibleNavigation(role ?? primaryRole)
     .flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })))
     .filter((item) =>
       words.every((word) => `${item.label} ${item.group}`.toLowerCase().includes(word))

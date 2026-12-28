@@ -20,7 +20,6 @@ import {
   LabPanelDefinition,
   PanelEvaluationResult,
 } from '@/modules/critical-lab-escalation';
-import { AIResultInterpretation } from '@/components/lab/AIResultInterpretation';
 import { LabOrderSummary } from '@/components/lab/LabOrderSummary';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -336,17 +335,6 @@ export function StructuredResultEntryModal({
               className="font-mono"
             />
           </div>
-
-          {(resultNotes.length > 10 || (panelEvaluation && panelEvaluation.results.length > 0)) && (
-            <AIResultInterpretation
-              results={[
-                {
-                  test_name: order.test_name,
-                  value: resultNotes || panelEvaluation?.formattedReport || genericResult,
-                },
-              ]}
-            />
-          )}
         </div>
 
         <DialogFooter>

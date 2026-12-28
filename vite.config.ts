@@ -144,9 +144,6 @@ export default defineConfig(({ mode }) => ({
           // Date utilities
           dates: ['date-fns'],
 
-          // Animations
-          motion: ['framer-motion'],
-
           // Icons
           icons: ['lucide-react'],
 

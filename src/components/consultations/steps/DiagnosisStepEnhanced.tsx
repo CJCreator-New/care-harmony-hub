@@ -1,7 +1,4 @@
 import { useState } from 'react';
-import { describeConfidence } from '@/components/ai/confidence';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -15,28 +12,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { ICD10Autocomplete } from '../ICD10Autocomplete';
 import { CPTCodeMapper } from '../CPTCodeMapper';
 import { StructuredDiagnosis, DIAGNOSIS_TYPES, ICD10Code } from '@/types/icd10';
-import { useAIClinicalSuggestions } from '@/hooks/useAIClinicalSuggestions';
-import { useAIClinicalSupport } from '@/hooks/useAIClinicalSupport';
-import { toast } from 'sonner';
 import { StepHeading, StepSection } from './StepSection';
-
-const INSIGHT_TITLES = {
-  drug_interaction: 'Drug Interaction Alert',
-  clinical_guideline: 'Clinical Guideline',
-  risk_assessment: 'Risk Assessment',
-};
 
 interface DiagnosisStepEnhancedProps {
   data: Record<string, any>;
   onUpdate: (field: string, value: any) => void;
-  patientId?: string;
 }
 
-export function DiagnosisStepEnhanced({ data, onUpdate, patientId }: DiagnosisStepEnhancedProps) {
-  // AI Clinical Support
-  const { generateDifferentialDiagnosisAsync, isGeneratingDiagnosis } = useAIClinicalSupport();
-  const { aiInsights } = useAIClinicalSuggestions(patientId);
-
+export function DiagnosisStepEnhanced({ data, onUpdate }: DiagnosisStepEnhancedProps) {
   // Get diagnoses from data, supporting both old and new formats
   const structuredDiagnoses: StructuredDiagnosis[] = data.diagnoses || [];
   const legacyProvisional = data.provisional_diagnosis || [];
@@ -71,56 +54,6 @@ export function DiagnosisStepEnhanced({ data, onUpdate, patientId }: DiagnosisSt
       'diagnoses',
       structuredDiagnoses.map((d) => (d.id === id ? { ...d, type } : d))
     );
-  };
-
-  const handleGenerateDifferentialDiagnosis = async () => {
-    if (!patientId) return;
-
-    try {
-      const symptoms = data.symptoms || [];
-      const vitals = data.vitals || {};
-
-      const results = await generateDifferentialDiagnosisAsync({
-        symptoms,
-        patientHistory: data.history_of_present_illness || '',
-        vitals,
-      });
-
-      if (!Array.isArray(results) || results.length === 0) {
-        toast.info('No AI differential diagnoses were generated for the current clinical context.');
-        return;
-      }
-
-      const additions: StructuredDiagnosis[] = results
-        .filter((diagnosis) => diagnosis?.condition)
-        .filter(
-          (diagnosis) =>
-            !structuredDiagnoses.some((existing) => existing.description === diagnosis.condition)
-        )
-        .map((diagnosis) => ({
-          id: crypto.randomUUID(),
-          icd_code: diagnosis.icd10_code || 'AI-SUGGESTED',
-          description: diagnosis.condition,
-          type: structuredDiagnoses.length === 0 ? 'primary' : 'differential',
-          added_at: new Date().toISOString(),
-          notes: diagnosis.evidence?.length
-            ? `AI evidence: ${diagnosis.evidence.join(', ')}`
-            : 'AI-suggested differential diagnosis',
-        }));
-
-      if (additions.length === 0) {
-        toast.info('AI suggestions were already present in this assessment.');
-        return;
-      }
-
-      onUpdate('diagnoses', [...structuredDiagnoses, ...additions]);
-      toast.success(
-        `Added ${additions.length} AI diagnosis suggestion${additions.length > 1 ? 's' : ''}.`
-      );
-    } catch (error) {
-      console.error('Failed to generate differential diagnosis:', error);
-      toast.error('Unable to generate AI differential diagnoses right now.');
-    }
   };
 
   const updateDiagnosisNotes = (id: string, notes: string) => {
@@ -188,59 +121,6 @@ export function DiagnosisStepEnhanced({ data, onUpdate, patientId }: DiagnosisSt
           className="min-h-24"
         />
       </div>
-
-      {patientId && (
-        <StepSection
-          title={
-            <>
-              AI Differential Diagnosis <Badge variant="secondary">Beta</Badge>
-            </>
-          }
-          description="Suggestions are added to your list above as entries to check. Remove any that do not fit."
-          action={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleGenerateDifferentialDiagnosis}
-              loading={isGeneratingDiagnosis}
-            >
-              Generate AI Suggestions
-            </Button>
-          }
-        >
-          {aiInsights.length > 0 && (
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Clinical insights</h4>
-              {aiInsights.map((insight, idx) => (
-                <Alert
-                  key={`insight-${idx}`}
-                  role={insight.severity === 'high' ? 'alert' : 'status'}
-                  variant={
-                    insight.severity === 'high'
-                      ? 'destructive'
-                      : insight.severity === 'medium'
-                        ? 'warning'
-                        : 'default'
-                  }
-                >
-                  <AlertTitle className="flex flex-wrap items-baseline gap-x-3">
-                    {INSIGHT_TITLES[insight.type]}
-                    <span className="font-normal">
-                      {insight.severity} severity
-                      {insight.confidence ? `, ${describeConfidence(insight.confidence)}` : ''}
-                    </span>
-                  </AlertTitle>
-                  <AlertDescription>
-                    <p>{insight.message}</p>
-                    <p className="font-medium">{insight.recommendation}</p>
-                  </AlertDescription>
-                </Alert>
-              ))}
-            </div>
-          )}
-        </StepSection>
-      )}
 
       {primaryDiagnosis && (
         <CPTCodeMapper

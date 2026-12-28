@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { supabase } from '@/integrations/supabase/client';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -29,7 +28,7 @@ import { Skeleton, SkeletonForm } from '@/components/ui/skeleton';
 import { Stepper } from '@/components/ui/stepper';
 import { Textarea } from '@/components/ui/textarea';
 import { Check, FileQuestion, MoreHorizontal, TriangleAlert } from 'lucide-react';
-import { format } from 'date-fns';
+import { differenceInYears, format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   evaluateVitalSigns,
@@ -66,7 +65,10 @@ import { TreatmentPlanStep } from '@/components/consultations/steps/TreatmentPla
 import { SummaryStep } from '@/components/consultations/steps/SummaryStep';
 import { PatientContextBar } from '@/components/consultations/PatientContextBar';
 import { PatientSidebar } from '@/components/consultations/PatientSidebar';
-import { AIConsultationAssistant } from '@/components/consultations/AIConsultationAssistant';
+import { describeVitals } from '@/components/consultations/vitalsSummary';
+import type { AISuggestions, AIVisitDetails } from '@/hooks/useAIAssistance';
+import type { StructuredDiagnosis } from '@/types/icd10';
+import { AISuggestionsPanel } from '@/components/consultations/AISuggestionsPanel';
 import {
   ConsultationTemplateSelector,
   ConsultationTemplate,
@@ -323,17 +325,43 @@ export default function ConsultationWorkflowPage() {
     });
   };
 
-  const handleApplyAIRecommendation = (type: string, value: any) => {
-    if (!canEditConsultation) return;
-    if (type === 'diagnosis') {
-      const currentDiagnoses = formData.final_diagnosis || [];
-      if (typeof value === 'string' && !currentDiagnoses.includes(value)) {
-        handleUpdateField('final_diagnosis', [...currentDiagnoses, value]);
-        toast.success(`Applied AI recommendation: ${value}`);
-      }
-    } else if (type === 'lab') {
-      toast.info(`AI Recommendation: ${value} - Please go to Lab tab to order.`);
-    }
+  /** What is on screen now, without anything that names the patient. */
+  const getVisitForAI = (): AIVisitDetails => {
+    const patient = consultation?.patient;
+    const vitals = formData.vitals || consultation?.vitals;
+    return {
+      age: patient?.date_of_birth
+        ? differenceInYears(new Date(), new Date(patient.date_of_birth))
+        : null,
+      sex: patient?.gender ?? null,
+      chief_complaint: formData.chief_complaint || '',
+      history: formData.history_of_present_illness || '',
+      symptoms: formData.symptoms || [],
+      examination: Object.entries(formData.physical_examination || {})
+        .filter(([, finding]) => Boolean(finding))
+        .map(([system, finding]) => `${system}: ${finding}`)
+        .join('. '),
+      vitals: describeVitals(vitals, vitalEval).map(({ label, value }) => `${label} ${value}`),
+      conditions: patient?.chronic_conditions || [],
+      medicines: (safetyContext.context?.activeMedications || []).map((m) => m.drugName),
+      allergies: patient?.allergies || [],
+    };
+  };
+
+  const handleAddSuggestedDiagnosis = (diagnosis: AISuggestions['diagnoses'][number]) => {
+    const current: StructuredDiagnosis[] = formData.diagnoses || [];
+    handleUpdateField('diagnoses', [
+      ...current,
+      {
+        id: crypto.randomUUID(),
+        icd_code: diagnosis.icd10,
+        description: diagnosis.icd10_description,
+        type: 'differential',
+        added_at: new Date().toISOString(),
+        notes: 'Added from an AI suggestion',
+      } satisfies StructuredDiagnosis,
+    ]);
+    toast.success(`${diagnosis.icd10_description} added as a differential`);
   };
 
   const handleSaveStep = async () => {
@@ -837,7 +865,6 @@ ${formData.soap_plan || 'Not documented'}`;
               consultationId: id,
               items: invoiceItems,
               notes: `Auto-generated invoice from consultation completion. Diagnoses: ${diagnosisCodingSummary || 'None documented'}`,
-              dueDate: null,
             });
 
             await triggerWorkflowSafely(
@@ -1141,11 +1168,7 @@ ${formData.soap_plan || 'Not documented'}`;
                 )}
                 {activeStep === 2 && <PhysicalExamStep data={formData} onUpdate={updateField} />}
                 {activeStep === 3 && (
-                  <DiagnosisStepEnhanced
-                    data={formData}
-                    onUpdate={updateField}
-                    patientId={consultation.patient_id}
-                  />
+                  <DiagnosisStepEnhanced data={formData} onUpdate={updateField} />
                 )}
                 {activeStep === 4 && (
                   <TreatmentPlanStep
@@ -1219,12 +1242,16 @@ ${formData.soap_plan || 'Not documented'}`;
             <EnhancedTaskManagement patientId={consultation.patient_id} />
           </div>
 
-          <aside aria-label="Patient details and suggestions" className="min-w-0 space-y-6">
+          <aside aria-label="Patient details" className="min-w-0 space-y-6">
             <PatientSidebar patient={consultation.patient} vitals={vitals} />
-            <AIConsultationAssistant
-              formData={formData}
-              onApplyRecommendation={handleApplyAIRecommendation}
-            />
+            {!isReadOnly && (
+              <AISuggestionsPanel
+                consultationId={consultation.id}
+                getVisit={getVisitForAI}
+                addedCodes={(formData.diagnoses || []).map((d: StructuredDiagnosis) => d.icd_code)}
+                onAddDiagnosis={handleAddSuggestedDiagnosis}
+              />
+            )}
           </aside>
         </div>
       </div>

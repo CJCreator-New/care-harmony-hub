@@ -24,7 +24,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 
 import { differenceInYears, differenceInMinutes } from 'date-fns';
-import { QuickConsultationModal } from './QuickConsultationModal';
 
 const getErrorMessage = (error: unknown) => {
   if (error instanceof Error) return error.message;
@@ -71,7 +70,6 @@ export function StartConsultationModal({ open, onOpenChange }: StartConsultation
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onOpenChange]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [quickConsultation, setQuickConsultation] = useState<any>(null);
 
   const handleStartConsultation = async (patientId: string) => {
     if (!profile?.id || !hospital?.id) return;
@@ -260,19 +258,6 @@ export function StartConsultationModal({ open, onOpenChange }: StartConsultation
           failedQueries.length === 0 && (
             <EmptyState size="sm" icon={Users} title="No patients available for consultation" />
           )
-        )}
-
-        {quickConsultation && (
-          <QuickConsultationModal
-            open={!!quickConsultation}
-            onOpenChange={(open) => {
-              if (!open) {
-                setQuickConsultation(null);
-                onOpenChange(false);
-              }
-            }}
-            consultation={quickConsultation}
-          />
         )}
       </DialogContent>
     </Dialog>

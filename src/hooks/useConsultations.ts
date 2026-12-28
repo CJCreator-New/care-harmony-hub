@@ -1,3 +1,4 @@
+import type { StructuredDiagnosis } from '@/types/icd10';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -65,6 +66,8 @@ export interface Consultation {
   symptoms: string[];
   provisional_diagnosis: string[];
   // Step 3: Treatment Planning
+  /** Coded diagnoses. The two text lists above and below are kept for older readers. */
+  diagnoses?: StructuredDiagnosis[];
   final_diagnosis: string[];
   treatment_plan: string | null;
   prescriptions: any[];

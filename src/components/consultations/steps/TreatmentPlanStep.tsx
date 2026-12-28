@@ -1,6 +1,4 @@
 import { useState, useMemo } from 'react';
-import { describeConfidence } from '@/components/ai/confidence';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useCreateLabOrder } from '@/hooks/useLabOrders';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -24,8 +22,6 @@ import {
   type PatientClinicalContext,
   type UseOrderSafetyReturn,
 } from '@/modules/order-safety';
-import { useAIClinicalSuggestions } from '@/hooks/useAIClinicalSuggestions';
-import { useAIClinicalSupport } from '@/hooks/useAIClinicalSupport';
 import { StepHeading, StepSection } from './StepSection';
 
 interface TreatmentPlanStepProps {
@@ -78,11 +74,6 @@ export function TreatmentPlanStep({
 }: TreatmentPlanStepProps) {
   const { profile } = useAuth();
   const createLabOrder = useCreateLabOrder();
-  const { aiInsights } = useAIClinicalSuggestions(patientId);
-  const aiSupport = useAIClinicalSupport();
-
-  const [drugInteractionPredictions, setDrugInteractionPredictions] = useState<any[]>([]);
-  const [isGeneratingInteractions, setIsGeneratingInteractions] = useState(false);
 
   const [newPrescription, setNewPrescription] = useState<Prescription>({
     medication_name: '',
@@ -241,142 +232,6 @@ export function TreatmentPlanStep({
     );
   };
 
-  // AI-powered drug interaction predictions
-  const handleGenerateDrugInteractions = async () => {
-    if (!patientId) {
-      toast.error('Patient information required for drug interaction analysis');
-      return;
-    }
-
-    setIsGeneratingInteractions(true);
-    try {
-      // Get all current medications (existing + new prescriptions)
-      const allMedications = [
-        ...(patientContext?.activeMedications || []).map((m) => m.drugName),
-        ...prescriptions.map((p: Prescription) => p.medication_name),
-        ...(newPrescription.medication_name ? [newPrescription.medication_name] : []),
-      ].filter(Boolean);
-
-      if (allMedications.length < 2) {
-        toast.info('At least 2 medications needed for interaction analysis');
-        setIsGeneratingInteractions(false);
-        return;
-      }
-
-      // Use AI support for drug interaction analysis
-      const result = await aiSupport.checkDrugInteractions(allMedications);
-
-      // Generate comprehensive predictions based on medication combinations
-      const predictions = [];
-
-      // Check for common dangerous combinations
-      const dangerousCombos = [
-        {
-          drugs: ['warfarin', 'aspirin'],
-          severity: 'critical',
-          message: 'Warfarin + Aspirin: Significantly increased bleeding risk',
-          recommendation: 'Monitor INR closely, consider alternative pain management',
-        },
-        {
-          drugs: ['warfarin', 'heparin'],
-          severity: 'critical',
-          message: 'Warfarin + Heparin: Excessive anticoagulation risk',
-          recommendation: 'Monitor coagulation studies frequently',
-        },
-        {
-          drugs: ['ace_inhibitor', 'potassium'],
-          severity: 'high',
-          message: 'ACE Inhibitor + Potassium: Hyperkalemia risk',
-          recommendation: 'Monitor potassium levels, consider dose adjustment',
-        },
-        {
-          drugs: ['digoxin', 'amiodarone'],
-          severity: 'high',
-          message: 'Digoxin + Amiodarone: Increased digoxin toxicity',
-          recommendation: 'Reduce digoxin dose by 50%, monitor levels',
-        },
-        {
-          drugs: ['lithium', 'nsaid'],
-          severity: 'high',
-          message: 'Lithium + NSAID: Lithium toxicity risk',
-          recommendation: 'Monitor lithium levels, consider alternative analgesics',
-        },
-        {
-          drugs: ['statin', 'fibrate'],
-          severity: 'medium',
-          message: 'Statin + Fibrate: Increased myopathy risk',
-          recommendation: 'Monitor CK levels, consider dose reduction',
-        },
-        {
-          drugs: ['beta_blocker', 'calcium_channel_blocker'],
-          severity: 'medium',
-          message: 'Beta Blocker + CCB: Additive bradycardia risk',
-          recommendation: 'Monitor heart rate, consider dose adjustment',
-        },
-      ];
-
-      for (const combo of dangerousCombos) {
-        const hasBothDrugs = combo.drugs.every((drug) =>
-          allMedications.some((med) => med.toLowerCase().includes(drug.toLowerCase()))
-        );
-
-        if (hasBothDrugs) {
-          predictions.push({
-            id: `${combo.drugs.join('_')}_${Date.now()}`,
-            severity: combo.severity,
-            message: combo.message,
-            recommendation: combo.recommendation,
-            confidence: 0.92,
-            medications: combo.drugs,
-            type: 'drug_interaction',
-          });
-        }
-      }
-
-      // Add AI insights from the clinical suggestions hook
-      const drugInsights = aiInsights.filter((insight) => insight.type === 'drug_interaction');
-      predictions.push(
-        ...drugInsights.map((insight) => ({
-          id: `ai_${Date.now()}_${Math.random()}`,
-          severity: insight.severity,
-          message: insight.message,
-          recommendation: insight.recommendation,
-          confidence: insight.confidence || 0.8,
-          medications: [], // Will be populated based on context
-          type: 'ai_prediction',
-        }))
-      );
-
-      setDrugInteractionPredictions(predictions);
-
-      if (predictions.length === 0) {
-        toast.success('No significant drug interactions detected');
-      } else {
-        toast.success(
-          `Found ${predictions.length} potential drug interaction${predictions.length > 1 ? 's' : ''}`
-        );
-      }
-    } catch (error) {
-      toast.error('Failed to analyze drug interactions');
-      console.error('Drug interaction analysis error:', error);
-    } finally {
-      setIsGeneratingInteractions(false);
-    }
-  };
-
-  const handleInteractionFeedback = (predictionId: string, helpful: boolean) => {
-    // Update local state to reflect feedback
-    setDrugInteractionPredictions((prev) =>
-      prev.map((pred) =>
-        pred.id === predictionId
-          ? { ...pred, userFeedback: helpful ? 'helpful' : 'not_helpful' }
-          : pred
-      )
-    );
-
-    toast.success(`Feedback recorded: ${helpful ? 'Helpful' : 'Not helpful'}`);
-  };
-
   const unsubmittedCount = labOrders.filter((o) => !o.isSubmitted).length;
 
   return (
@@ -479,91 +334,6 @@ export function TreatmentPlanStep({
             )}
           </div>
         </div>
-      </StepSection>
-
-      <StepSection
-        title={
-          <>
-            AI Drug Interaction Analysis <Badge variant="secondary">AI-Powered</Badge>
-          </>
-        }
-        description="Looks for a few well-known combinations of current and prescribed medications. A result here is a prompt to check. No result does not rule out an interaction; the safety checks above still apply."
-        action={
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleGenerateDrugInteractions}
-            loading={isGeneratingInteractions}
-            disabled={!patientId}
-          >
-            Analyze Interactions
-          </Button>
-        }
-      >
-        {drugInteractionPredictions.map((prediction) => (
-          <Alert
-            key={prediction.id}
-            variant={
-              prediction.severity === 'critical' || prediction.severity === 'high'
-                ? 'destructive'
-                : prediction.severity === 'medium'
-                  ? 'warning'
-                  : 'info'
-            }
-          >
-            <AlertTriangle aria-hidden="true" />
-            <AlertTitle className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {prediction.message}
-              <Badge
-                variant={
-                  prediction.severity === 'critical'
-                    ? 'emergency'
-                    : prediction.severity === 'high'
-                      ? 'destructive'
-                      : prediction.severity === 'medium'
-                        ? 'warning'
-                        : 'outline'
-                }
-              >
-                {prediction.severity.toUpperCase()}
-              </Badge>
-            </AlertTitle>
-            <AlertDescription className="space-y-2">
-              <p>{prediction.recommendation}</p>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-muted-foreground">
-                  {prediction.type === 'ai_prediction' && 'AI generated. '}
-                  {describeConfidence(prediction.confidence)}
-                </p>
-                {prediction.userFeedback ? (
-                  <p className="text-muted-foreground">
-                    Marked {prediction.userFeedback === 'helpful' ? 'helpful' : 'not helpful'}
-                  </p>
-                ) : (
-                  <div className="flex gap-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleInteractionFeedback(prediction.id, true)}
-                    >
-                      Helpful
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleInteractionFeedback(prediction.id, false)}
-                    >
-                      Not helpful
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </AlertDescription>
-          </Alert>
-        ))}
       </StepSection>
 
       <StepSection

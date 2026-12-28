@@ -5,16 +5,12 @@ import type { UserRole } from '@/types/auth';
 const allHrefs = flatRouteManifest.map((item) => item.href);
 
 /** The sidebar, the command palette and the tab bar all list pages through this, so they always agree. */
-export function visibleNavigation(role: UserRole | null, isFlagEnabled: (flag: string) => boolean) {
+export function visibleNavigation(role: UserRole | null) {
   return routeManifest
     .map((group) => ({
       ...group,
       // Visibility is the route guard's own decision, so a visible item always opens.
-      items: group.items.filter(
-        (item) =>
-          decideRouteAccess(item.href, role).allowed &&
-          (!item.featureFlag || isFlagEnabled(item.featureFlag))
-      ),
+      items: group.items.filter((item) => decideRouteAccess(item.href, role).allowed),
     }))
     .filter((group) => group.items.length > 0);
 }

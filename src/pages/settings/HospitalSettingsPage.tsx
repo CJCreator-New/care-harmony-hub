@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { AIAssistanceSetting } from '@/components/admin/AIAssistanceSetting';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,6 +47,7 @@ const sections = [
   { id: 'details', title: 'Hospital details' },
   { id: 'patient-messages', title: 'Messages to patients' },
   { id: 'hours', title: 'Working hours' },
+  { id: 'ai', title: 'AI assistance' },
 ];
 
 const patientMessages: Array<{
@@ -357,11 +359,13 @@ function HospitalSettingsPageContent() {
               )}
 
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                <p className="text-sm text-muted-foreground">Saves all sections on this page</p>
+                <p className="text-sm text-muted-foreground">Saves the sections above</p>
                 <Button onClick={handleSave} loading={isSaving}>
                   Save changes
                 </Button>
               </div>
+
+              {section(3, <AIAssistanceSetting />)}
             </div>
           </div>
         )}

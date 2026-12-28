@@ -3,7 +3,6 @@ import { RouteFallback } from '@/components/common/RouteFallback';
 import { lazy } from 'react';
 import { Navigate, Route } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { useFeatureFlags, type FeatureFlagName } from '@/hooks/useFeatureFlags';
 import { RoleProtectedRoute } from '@/components/auth/RoleProtectedRoute';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
@@ -34,20 +33,15 @@ const PatientProfilePage = lazy(() => import('../pages/patients/PatientProfilePa
 const StaffManagementPage = lazy(() => import('../pages/settings/StaffManagementPage'));
 const StaffPerformancePage = lazy(() => import('../pages/settings/StaffPerformancePage'));
 const HospitalSettingsPage = lazy(() => import('../pages/settings/HospitalSettingsPage'));
-const ActivityLogsPage = lazy(() => import('../pages/settings/ActivityLogsPage'));
 const UserProfilePage = lazy(() => import('../pages/settings/UserProfilePage'));
-const SystemMonitoringPage = lazy(() => import('../pages/settings/SystemMonitoringPage'));
 const ConsultationsPage = lazy(() => import('../pages/consultations/ConsultationsPage'));
 const ConsultationWorkflowPage = lazy(
   () => import('../pages/consultations/ConsultationWorkflowPage')
 );
-const MobileConsultationPage = lazy(() => import('../pages/consultations/MobileConsultationPage'));
 const AppointmentsPage = lazy(() => import('../pages/appointments/AppointmentsPage'));
 const LaboratoryPage = lazy(() => import('../pages/laboratory/LaboratoryPage'));
 const RadiologyPage = lazy(() => import('../pages/radiology/RadiologyPage'));
 const PharmacyPage = lazy(() => import('../pages/pharmacy/PharmacyPage'));
-const PharmacyQueuePage = lazy(() => import('../pages/pharmacy/PharmacyQueuePage'));
-const DoctorDashboard = lazy(() => import('../pages/doctor/DoctorDashboard'));
 const NurseMedicationsPage = lazy(() => import('../pages/nurse/NurseMedicationsPage'));
 const QueueManagementPage = lazy(() => import('../pages/queue/QueueManagementPage'));
 const BillingPage = lazy(() => import('../pages/billing/BillingPage'));
@@ -68,24 +62,9 @@ const SchedulingPage = lazy(() => import('../pages/scheduling/SchedulingPage'));
 const NotificationsPage = lazy(() => import('../pages/notifications/NotificationsPage'));
 const DocumentsPage = lazy(() => import('../pages/documents/DocumentsPage'));
 const NurseCareProtocolsPage = lazy(() => import('../pages/nurse/NurseCareProtocolsPage'));
-const SmartSchedulerPage = lazy(() => import('../pages/receptionist/SmartSchedulerPage'));
-const KioskPage = lazy(() => import('../pages/receptionist/KioskPage'));
 const ClinicalPharmacyPage = lazy(() => import('../pages/pharmacy/ClinicalPharmacyPage'));
-const LabAutomationPage = lazy(() => import('../pages/lab/LabAutomationPage'));
 const WorkflowDashboard = lazy(() => import('../pages/integration/WorkflowDashboard'));
-const WorkflowOptimizationPage = lazy(() => import('../pages/workflow/WorkflowOptimizationPage'));
 const DischargeWorkflowPage = lazy(() => import('../pages/workflow/DischargeWorkflowPage'));
-const TestingDashboardPage = lazy(() => import('../pages/testing/TestingDashboardPage'));
-const AIDemoPage = lazy(() => import('../pages/AIDemoPage'));
-const DifferentialDiagnosisPage = lazy(() => import('../pages/DifferentialDiagnosisPage'));
-const TreatmentRecommendationsPage = lazy(() => import('../pages/TreatmentRecommendationsPage'));
-const TreatmentPlanOptimizationPage = lazy(() => import('../pages/TreatmentPlanOptimizationPage'));
-const PredictiveAnalyticsPage = lazy(() => import('../pages/PredictiveAnalyticsPage'));
-const LengthOfStayForecastingPage = lazy(() => import('../pages/LengthOfStayForecastingPage'));
-const ResourceUtilizationOptimizationPage = lazy(
-  () => import('../pages/ResourceUtilizationOptimizationPage')
-);
-const VoiceClinicalNotesPage = lazy(() => import('../pages/VoiceClinicalNotesPage'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 // Component and state gallery for designers and the visual tests. Not in the production bundle.
 const DesignSystemPage = import.meta.env.DEV
@@ -239,44 +218,16 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function FeatureFlagRoute({
-  children,
-  flagName,
-  redirectTo = '/dashboard',
-}: {
-  children: React.ReactNode;
-  flagName: FeatureFlagName;
-  redirectTo?: string;
-}) {
-  const { isLoading, isEnabled } = useFeatureFlags();
-
-  if (isLoading) {
-    return (
-      <DashboardLayout>
-        <PageSkeleton />
-      </DashboardLayout>
-    );
-  }
-  if (!isEnabled(flagName)) return <Navigate to={redirectTo} replace />;
-  return <>{children}</>;
-}
-
 /**
  * Role and permission access for a route comes from the policy table in
- * `@/modules/rbac`, looked up by pathname. Routes here only pick a feature flag.
+ * `@/modules/rbac`, looked up by pathname.
  */
-function withRoleAccess(page: React.ReactNode, featureFlag?: FeatureFlagName) {
-  const content = <RoleProtectedRoute>{page}</RoleProtectedRoute>;
-
+function withRoleAccess(page: React.ReactNode) {
   // ProtectedRoute is outermost so the session, MFA and role-selection checks
-  // run before feature flags or role checks render anything (SECF-01).
+  // run before role checks render anything (SECF-01).
   return (
     <ProtectedRoute>
-      {featureFlag ? (
-        <FeatureFlagRoute flagName={featureFlag}>{content}</FeatureFlagRoute>
-      ) : (
-        content
-      )}
+      <RoleProtectedRoute>{page}</RoleProtectedRoute>
     </ProtectedRoute>
   );
 }
@@ -307,22 +258,34 @@ export const redirectRoutes: RouteDefinition[] = [
   { path: '/staff', element: <Navigate to="/settings/staff" replace /> },
   { path: '/settings/staff-management', element: <Navigate to="/settings/staff" replace /> },
   { path: '/admin/settings', element: <Navigate to="/settings" replace /> },
-  {
-    path: '/treatment-plan-optimizer',
-    element: <Navigate to="/treatment-plan-optimization" replace />,
-  },
-  {
-    path: '/length-of-stay-forecast',
-    element: <Navigate to="/length-of-stay-forecasting" replace />,
-  },
-  {
-    path: '/resource-utilization',
-    element: <Navigate to="/resource-utilization-optimization" replace />,
-  },
+  // The AI pages held sample data and saved nothing. Optional AI is now in the consultation.
+  { path: '/ai-demo', element: <Navigate to="/dashboard" replace /> },
+  { path: '/differential-diagnosis', element: <Navigate to="/consultations" replace /> },
+  { path: '/treatment-recommendations', element: <Navigate to="/consultations" replace /> },
+  { path: '/treatment-plan-optimization', element: <Navigate to="/consultations" replace /> },
+  { path: '/treatment-plan-optimizer', element: <Navigate to="/consultations" replace /> },
+  { path: '/voice-clinical-notes', element: <Navigate to="/consultations" replace /> },
+  { path: '/predictive-analytics', element: <Navigate to="/dashboard" replace /> },
+  { path: '/length-of-stay-forecasting', element: <Navigate to="/dashboard" replace /> },
+  { path: '/length-of-stay-forecast', element: <Navigate to="/dashboard" replace /> },
+  { path: '/resource-utilization-optimization', element: <Navigate to="/dashboard" replace /> },
+  { path: '/resource-utilization', element: <Navigate to="/dashboard" replace /> },
+  // Duplicate or sample-only pages. Each address now opens the one page that does the job.
+  { path: '/consultations/mobile', element: <Navigate to="/consultations" replace /> },
+  { path: '/hospital/doctor/dashboard', element: <Navigate to="/dashboard" replace /> },
+  { path: '/hospital/pharmacy/queue', element: <Navigate to="/pharmacy" replace /> },
+  { path: '/scheduler', element: <Navigate to="/appointments" replace /> },
+  { path: '/receptionist/smart-scheduler', element: <Navigate to="/appointments" replace /> },
+  { path: '/kiosk', element: <Navigate to="/queue" replace /> },
+  { path: '/laboratory/automation', element: <Navigate to="/laboratory" replace /> },
+  { path: '/settings/activity', element: <Navigate to="/settings/audit-logs" replace /> },
+  { path: '/settings/monitoring', element: <Navigate to="/settings/health" replace /> },
+  { path: '/workflow/optimization', element: <Navigate to="/integration/workflow" replace /> },
+  { path: '/testing', element: <Navigate to="/dashboard" replace /> },
   { path: '/analytics', element: <Navigate to="/reports" replace /> },
   { path: '/workflow', element: <Navigate to="/integration/workflow" replace /> },
   { path: '/administration', element: <Navigate to="/settings" replace /> },
-  { path: '/pharmacy/queue', element: <Navigate to="/hospital/pharmacy/queue" replace /> },
+  { path: '/pharmacy/queue', element: <Navigate to="/pharmacy" replace /> },
   { path: '/billing/invoices', element: <Navigate to="/billing" replace /> },
   { path: '/doctor/prescriptions/new', element: <Navigate to="/consultations" replace /> },
   { path: '/admin/users', element: <Navigate to="/settings/staff" replace /> },
@@ -471,21 +434,12 @@ export const protectedRoutes: RouteDefinition[] = [
     element: withRoleAccess(<ConsultationsPage />),
   },
   {
-    path: '/consultations/mobile',
-    element: withRoleAccess(<MobileConsultationPage />),
-  },
-  {
     path: '/consultations/:id',
     element: withRoleAccess(<ConsultationWorkflowPage />),
   },
   {
     path: '/pharmacy',
     element: withRoleAccess(<PharmacyPage />),
-  },
-  { path: '/hospital/doctor/dashboard', element: withRoleAccess(<DoctorDashboard />) },
-  {
-    path: '/hospital/pharmacy/queue',
-    element: withRoleAccess(<PharmacyQueuePage />),
   },
   {
     path: '/hospital/nurse/medications',
@@ -502,10 +456,6 @@ export const protectedRoutes: RouteDefinition[] = [
   {
     path: '/laboratory',
     element: withRoleAccess(<LaboratoryPage />),
-  },
-  {
-    path: '/laboratory/automation',
-    element: withRoleAccess(<LabAutomationPage />),
   },
   {
     path: '/radiology',
@@ -559,52 +509,12 @@ export const protectedRoutes: RouteDefinition[] = [
     element: withRoleAccess(<StaffPerformancePage />),
   },
   {
-    path: '/settings/activity',
-    element: withRoleAccess(<ActivityLogsPage />),
-  },
-  {
-    path: '/settings/monitoring',
-    element: withRoleAccess(<SystemMonitoringPage />),
-  },
-  {
     path: '/settings/health',
     element: withRoleAccess(<SystemHealthDashboard />),
   },
   {
     path: '/settings/audit-logs',
     element: withRoleAccess(<AuditLogViewer />),
-  },
-  {
-    path: '/ai-demo',
-    element: withRoleAccess(<AIDemoPage />, 'ai_demo'),
-  },
-  {
-    path: '/differential-diagnosis',
-    element: withRoleAccess(<DifferentialDiagnosisPage />, 'ai_clinical_tools'),
-  },
-  {
-    path: '/treatment-recommendations',
-    element: withRoleAccess(<TreatmentRecommendationsPage />, 'ai_clinical_tools'),
-  },
-  {
-    path: '/treatment-plan-optimization',
-    element: withRoleAccess(<TreatmentPlanOptimizationPage />, 'ai_clinical_tools'),
-  },
-  {
-    path: '/predictive-analytics',
-    element: withRoleAccess(<PredictiveAnalyticsPage />, 'ai_analytics'),
-  },
-  {
-    path: '/length-of-stay-forecasting',
-    element: withRoleAccess(<LengthOfStayForecastingPage />, 'ai_analytics'),
-  },
-  {
-    path: '/resource-utilization-optimization',
-    element: withRoleAccess(<ResourceUtilizationOptimizationPage />, 'ai_analytics'),
-  },
-  {
-    path: '/voice-clinical-notes',
-    element: withRoleAccess(<VoiceClinicalNotesPage />),
   },
   { path: '/suppliers', element: withRoleAccess(<SuppliersPage />) },
   {
@@ -616,15 +526,6 @@ export const protectedRoutes: RouteDefinition[] = [
     element: withRoleAccess(<DocumentsPage />),
   },
   {
-    path: '/scheduler',
-    element: withRoleAccess(<SmartSchedulerPage />),
-  },
-  {
-    path: '/receptionist/smart-scheduler',
-    element: withRoleAccess(<SmartSchedulerPage />),
-  },
-  { path: '/kiosk', element: withRoleAccess(<KioskPage />) },
-  {
     path: '/nurse/protocols',
     element: withRoleAccess(<NurseCareProtocolsPage />),
   },
@@ -633,16 +534,8 @@ export const protectedRoutes: RouteDefinition[] = [
     element: withRoleAccess(<WorkflowDashboard />),
   },
   {
-    path: '/workflow/optimization',
-    element: withRoleAccess(<WorkflowOptimizationPage />),
-  },
-  {
     path: '/workflow/discharge',
     element: withRoleAccess(<DischargeWorkflowPage />),
-  },
-  {
-    path: '/testing',
-    element: withRoleAccess(<TestingDashboardPage />, 'testing_dashboard'),
   },
 ];
 

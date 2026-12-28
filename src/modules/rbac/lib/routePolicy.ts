@@ -59,23 +59,20 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { path: '/appointments', roles: FRONT_DESK_CLINICAL, capability: C.APPOINTMENT_READ },
   { path: '/queue', roles: FRONT_DESK_CLINICAL, capability: C.QUEUE_READ },
   { path: '/nurse/protocols', roles: ADMIN_NURSE },
-  { path: '/scheduling', roles: ['admin', 'doctor', 'receptionist'], capability: C.APPOINTMENT_READ },
-  { path: '/scheduler', roles: ADMIN_RECEPTIONIST, capability: C.APPOINTMENT_READ },
-  { path: '/receptionist/smart-scheduler', roles: ADMIN_RECEPTIONIST, capability: C.APPOINTMENT_READ },
+  {
+    path: '/scheduling',
+    roles: ['admin', 'doctor', 'receptionist'],
+    capability: C.APPOINTMENT_READ,
+  },
   { path: '/documents', roles: FRONT_DESK_CLINICAL },
   { path: '/hospital/role-setup', roles: ADMIN_ONLY, capability: C.STAFF_INVITE },
-  { path: '/hospital/doctor/dashboard', roles: ['doctor'] },
-  { path: '/hospital/pharmacy/queue', roles: ['pharmacist'] },
   { path: '/hospital/nurse/medications', roles: ['nurse'] },
 
   // Clinical care
   { path: '/consultations', roles: ADMIN_DOCTOR_NURSE, capability: C.CONSULTATION_READ },
-  { path: '/consultations/mobile', roles: ADMIN_DOCTOR },
   { path: '/telemedicine', roles: ADMIN_DOCTOR_NURSE },
-  { path: '/voice-clinical-notes', roles: ADMIN_DOCTOR_NURSE },
   { path: '/messages', roles: ['admin', 'doctor', 'nurse', 'pharmacist', 'lab_technician'] },
   { path: '/workflow/discharge', roles: DISCHARGE_ROLES },
-  { path: '/workflow/optimization', roles: WORKFLOW_ROLES },
   { path: '/integration/workflow', roles: WORKFLOW_ROLES },
 
   // Pharmacy and inventory
@@ -86,32 +83,18 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   // Laboratory and radiology
   { path: '/laboratory', roles: LAB_VIEWERS, capability: C.LAB_READ },
-  { path: '/laboratory/automation', roles: ADMIN_LAB },
   { path: '/radiology', roles: LAB_VIEWERS, capability: C.LAB_READ },
-
-  // AI tools (role scope only, see ROLE_SCOPE_ONLY_PATHS)
-  { path: '/ai-demo', roles: ADMIN_DOCTOR },
-  { path: '/differential-diagnosis', roles: ADMIN_DOCTOR },
-  { path: '/treatment-recommendations', roles: ADMIN_DOCTOR },
-  { path: '/treatment-plan-optimization', roles: ADMIN_DOCTOR },
-  { path: '/predictive-analytics', roles: ADMIN_DOCTOR },
-  { path: '/length-of-stay-forecasting', roles: ADMIN_DOCTOR },
-  { path: '/resource-utilization-optimization', roles: ADMIN_DOCTOR },
 
   // Business operations
   { path: '/billing', roles: ADMIN_RECEPTIONIST, capability: C.BILLING_READ },
-  { path: '/kiosk', roles: ADMIN_RECEPTIONIST, capability: C.PATIENT_READ },
   { path: '/reports', roles: ADMIN_ONLY, capability: C.REPORTS_READ },
 
   // Administration
   { path: '/settings', roles: ADMIN_ONLY, capability: C.HOSPITAL_SETTINGS },
   { path: '/settings/staff', roles: ADMIN_ONLY, capability: C.STAFF_MANAGE },
   { path: '/settings/performance', roles: ADMIN_ONLY, capability: C.STAFF_READ },
-  { path: '/settings/activity', roles: ADMIN_ONLY, capability: C.ACTIVITY_LOGS_READ },
-  { path: '/settings/monitoring', roles: ADMIN_ONLY, capability: C.SYSTEM_MAINTENANCE },
   { path: '/settings/health', roles: ADMIN_ONLY, capability: C.SYSTEM_MAINTENANCE },
   { path: '/settings/audit-logs', roles: ADMIN_ONLY, capability: C.AUDIT_LOGS },
-  { path: '/testing', roles: ADMIN_ONLY },
 
   // Patient portal
   { path: '/patient/portal', roles: PATIENT, capability: C.PORTAL_ACCESS },
@@ -147,7 +130,10 @@ export interface RouteDecision {
  * Single decision for route guards and navigation. `role` is the acting role
  * (see `resolveActingRole`). Paths with no policy are denied.
  */
-export function decideRouteAccess(pathname: string, role: string | null | undefined): RouteDecision {
+export function decideRouteAccess(
+  pathname: string,
+  role: string | null | undefined
+): RouteDecision {
   const policy = findRoutePolicy(pathname);
   if (!policy) {
     return { allowed: false, denyReason: 'No access policy is defined for this route.' };

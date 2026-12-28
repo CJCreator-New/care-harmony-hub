@@ -42,7 +42,7 @@ src/
 │   ├── usePatients.ts
 │   ├── usePrescriptions.ts
 │   ├── usePermissions.ts
-│   └── useAIClinicalSuggestions.ts
+│   └── useAIAssistance.ts
 │
 ├── contexts/                  # React Context
 │   ├── AuthContext.tsx       # User, role, hospital

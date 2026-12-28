@@ -29,7 +29,14 @@ describe('canonical roles (ADR-0002)', () => {
   });
 
   it('rejects roles outside the canonical list, including billing and phantom admin roles', () => {
-    for (const role of ['billing_manager', 'super_admin', 'hospital_admin', 'dept_head', 'cfo', '']) {
+    for (const role of [
+      'billing_manager',
+      'super_admin',
+      'hospital_admin',
+      'dept_head',
+      'cfo',
+      '',
+    ]) {
       expect(isCanonicalRole(role)).toBe(false);
       expect(can(role, PermissionCategory.BILLING_READ)).toBe(false);
     }
@@ -66,7 +73,8 @@ describe('single decision for guard and navigation', () => {
     const source = readFileSync(ROUTE_DEFINITIONS, 'utf8');
     const pattern = /path:\s*'([^']+)',\s*element:\s*withRoleAccess\(/g;
     const paths = [...source.matchAll(pattern)].map((match) => match[1]);
-    expect(paths.length).toBeGreaterThan(40);
+    // Fewer than this means that the pattern above no longer reads the route file.
+    expect(paths.length).toBeGreaterThan(30);
     for (const path of paths) {
       const concrete = path.replace(/:[^/]+/g, 'sample');
       expect(findRoutePolicy(concrete), path).toBeDefined();
@@ -94,7 +102,9 @@ describe('matrix and policy parity', () => {
       expect(ROUTE_POLICY_INVALID_ROLES, policy.path).toEqual([]);
       if (!policy.capability) continue;
       for (const role of policy.roles) {
-        expect(can(role, policy.capability), `${role} ${policy.path} ${policy.capability}`).toBe(true);
+        expect(can(role, policy.capability), `${role} ${policy.path} ${policy.capability}`).toBe(
+          true
+        );
       }
     }
   });
@@ -103,31 +113,17 @@ describe('matrix and policy parity', () => {
     // These have no canonical capability in rbac.ts yet. Adding one means updating this list too.
     expect([...ROLE_SCOPE_ONLY_PATHS].sort()).toEqual(
       [
-        '/ai-demo',
-        '/consultations/mobile',
         '/dashboard',
-        '/differential-diagnosis',
         '/documents',
-        '/hospital/doctor/dashboard',
         '/hospital/nurse/medications',
-        '/hospital/pharmacy/queue',
         '/integration/workflow',
-        '/laboratory/automation',
-        '/length-of-stay-forecasting',
         '/messages',
         '/nurse/protocols',
-        '/predictive-analytics',
         '/pharmacy/clinical',
         '/profile',
-        '/resource-utilization-optimization',
         '/suppliers',
         '/telemedicine',
-        '/testing',
-        '/treatment-plan-optimization',
-        '/treatment-recommendations',
-        '/voice-clinical-notes',
         '/workflow/discharge',
-        '/workflow/optimization',
       ].sort()
     );
   });
@@ -240,7 +236,10 @@ describe('no role strings outside the canonical list in src/ checks', () => {
     for (const file of listSourceFiles(SRC_DIR)) {
       const relativePath = relative(SRC_DIR, file);
       // Test fixtures assert negative cases with non-canonical strings on purpose.
-      if (relativePath.startsWith(`test${sep}`) || relativePath.startsWith(`modules${sep}rbac${sep}tests${sep}`)) {
+      if (
+        relativePath.startsWith(`test${sep}`) ||
+        relativePath.startsWith(`modules${sep}rbac${sep}tests${sep}`)
+      ) {
         continue;
       }
       const text = readFileSync(file, 'utf8');

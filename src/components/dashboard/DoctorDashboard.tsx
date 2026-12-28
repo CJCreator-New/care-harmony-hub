@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { differenceInMinutes, differenceInYears } from 'date-fns';
 import { ChevronRight, MoreHorizontal, TriangleAlert, UserCheck } from 'lucide-react';
 
-import { StaffPerformanceMetrics } from '@/components/analytics/StaffPerformanceMetrics';
 import { DataError, StatValue } from '@/components/common/DataStatus';
 import { StartConsultationModal } from '@/components/consultations/StartConsultationModal';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +17,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat, StatGroup } from '@/components/ui/stat-group';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EnhancedTaskManagement } from '@/components/workflow/EnhancedTaskManagement';
 import { useAudit } from '@/hooks/useAudit';
 import { useDoctorStats } from '@/hooks/useDoctorStats';
@@ -133,9 +131,6 @@ export function DoctorDashboard() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
-                  <Link to="/consultations/mobile">Quick notes</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
                   <Link to="/patients">Patients</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
@@ -159,158 +154,144 @@ export function DoctorDashboard() {
         }
       />
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Clinical overview</TabsTrigger>
-          <TabsTrigger value="performance">My performance</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="load-in-order space-y-6">
-          <section aria-labelledby="ready-heading" className="space-y-3">
-            <h2 id="ready-heading" className="text-base font-semibold">
-              Ready for consultation
-            </h2>
-            {readyError ? (
-              <DataError
-                resource="patients ready for consultation"
-                onRetry={() => refetchReady()}
-              />
-            ) : readyLoading && !patientsReadyData ? (
-              <Skeleton
-                role="status"
-                aria-label="Loading patients ready for consultation"
-                className="h-32 w-full rounded-xl"
-              />
-            ) : !nextPatient ? (
-              <EmptyState
-                icon={UserCheck}
-                title="No patients ready"
-                description="Patients appear here when the nurse finishes their preparation. You can claim a waiting patient from the queue below."
-                size="sm"
-                className="surface"
-              />
-            ) : (
-              <div className="surface divide-y">
-                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5">
-                  <PatientSummary entry={nextPatient} isNext />
-                  <Button
-                    size="lg"
-                    className="w-full sm:w-auto"
-                    onClick={() => handleStartConsultation(nextPatient.patient.id)}
-                  >
-                    See next patient
-                  </Button>
-                </div>
-                {otherPatients.length > 0 && (
-                  <ul className="divide-y" aria-label="Other patients ready">
-                    {otherPatients.map((entry) => (
-                      <li
-                        key={entry.id}
-                        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3"
-                      >
-                        <PatientSummary entry={entry} />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleStartConsultation(entry.patient.id)}
-                        >
-                          Start
-                          <span className="sr-only">
-                            {' '}
-                            consultation for {entry.patient.first_name} {entry.patient.last_name}
-                          </span>
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+      <div className="load-in-order space-y-6">
+        <section aria-labelledby="ready-heading" className="space-y-3">
+          <h2 id="ready-heading" className="text-base font-semibold">
+            Ready for consultation
+          </h2>
+          {readyError ? (
+            <DataError resource="patients ready for consultation" onRetry={() => refetchReady()} />
+          ) : readyLoading && !patientsReadyData ? (
+            <Skeleton
+              role="status"
+              aria-label="Loading patients ready for consultation"
+              className="h-32 w-full rounded-xl"
+            />
+          ) : !nextPatient ? (
+            <EmptyState
+              icon={UserCheck}
+              title="No patients ready"
+              description="Patients appear here when the nurse finishes their preparation. You can claim a waiting patient from the queue below."
+              size="sm"
+              className="surface"
+            />
+          ) : (
+            <div className="surface divide-y">
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5">
+                <PatientSummary entry={nextPatient} isNext />
+                <Button
+                  size="lg"
+                  className="w-full sm:w-auto"
+                  onClick={() => handleStartConsultation(nextPatient.patient.id)}
+                >
+                  See next patient
+                </Button>
               </div>
-            )}
-          </section>
-
-          <section aria-labelledby="review-heading" className="space-y-3">
-            <h2 id="review-heading" className="text-base font-semibold">
-              To sign or review
-            </h2>
-            {statsError ? (
-              <DataError resource="pending actions" onRetry={() => refetchStats()} />
-            ) : (
-              <ul className="surface grid divide-y overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                {reviewItems.map((item) => (
-                  <li key={item.label}>
-                    <Link
-                      to={item.to}
-                      className="flex h-full items-center justify-between gap-3 px-5 py-3 transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2"
+              {otherPatients.length > 0 && (
+                <ul className="divide-y" aria-label="Other patients ready">
+                  {otherPatients.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-3"
                     >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium">{item.label}</span>
-                        {statsLoading ? (
-                          <Skeleton className="mt-1 h-4 w-16" />
-                        ) : (
-                          <span
-                            className={
-                              item.count ? 'text-sm font-medium' : 'text-sm text-muted-foreground'
-                            }
-                          >
-                            {`${item.count ?? 0} ${item.unit}`}
-                          </span>
-                        )}
-                      </span>
-                      <ChevronRight
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {/* Side by side only while both have room, so larger text stacks them instead of clipping. */}
-          <div className="flex flex-wrap items-start gap-6 max-lg:load-in-order">
-            <div className="load-in-order min-w-0 flex-[3_1_28rem] space-y-6">
-              {nextPatient ? [ownTasks, waitingQueue] : [waitingQueue, ownTasks]}
+                      <PatientSummary entry={entry} />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleStartConsultation(entry.patient.id)}
+                      >
+                        Start
+                        <span className="sr-only">
+                          {' '}
+                          consultation for {entry.patient.first_name} {entry.patient.last_name}
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-            <div className="min-w-0 flex-[1_1_18rem] space-y-6">
-              <StatGroup>
+          )}
+        </section>
+
+        <section aria-labelledby="review-heading" className="space-y-3">
+          <h2 id="review-heading" className="text-base font-semibold">
+            To sign or review
+          </h2>
+          {statsError ? (
+            <DataError resource="pending actions" onRetry={() => refetchStats()} />
+          ) : (
+            <ul className="surface grid divide-y overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              {reviewItems.map((item) => (
+                <li key={item.label}>
+                  <Link
+                    to={item.to}
+                    className="flex h-full items-center justify-between gap-3 px-5 py-3 transition-colors duration-press hover:bg-muted focus-visible:-outline-offset-2"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{item.label}</span>
+                      {statsLoading ? (
+                        <Skeleton className="mt-1 h-4 w-16" />
+                      ) : (
+                        <span
+                          className={
+                            item.count ? 'text-sm font-medium' : 'text-sm text-muted-foreground'
+                          }
+                        >
+                          {`${item.count ?? 0} ${item.unit}`}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Side by side only while both have room, so larger text stacks them instead of clipping. */}
+        <div className="flex flex-wrap items-start gap-6 max-lg:load-in-order">
+          <div className="load-in-order min-w-0 flex-[3_1_28rem] space-y-6">
+            {nextPatient ? [ownTasks, waitingQueue] : [waitingQueue, ownTasks]}
+          </div>
+          <div className="min-w-0 flex-[1_1_18rem] space-y-6">
+            <StatGroup>
+              <Stat
+                label="Ready for Consult"
+                value={
+                  <StatValue
+                    isLoading={readyLoading}
+                    isError={readyError}
+                    value={patientsReadyData?.length ?? 0}
+                    resource="Patients ready"
+                  />
+                }
+                hint="awaiting you"
+              />
+              {figures.map((figure) => (
                 <Stat
-                  label="Ready for Consult"
+                  key={figure.label}
+                  label={figure.label}
                   value={
                     <StatValue
-                      isLoading={readyLoading}
-                      isError={readyError}
-                      value={patientsReadyData?.length ?? 0}
-                      resource="Patients ready"
+                      isLoading={statsLoading}
+                      isError={statsError}
+                      value={figure.value ?? 0}
+                      resource={figure.label}
                     />
                   }
-                  hint="awaiting you"
+                  hint={figure.hint}
                 />
-                {figures.map((figure) => (
-                  <Stat
-                    key={figure.label}
-                    label={figure.label}
-                    value={
-                      <StatValue
-                        isLoading={statsLoading}
-                        isError={statsError}
-                        value={figure.value ?? 0}
-                        resource={figure.label}
-                      />
-                    }
-                    hint={figure.hint}
-                  />
-                ))}
-              </StatGroup>
-              <UpcomingAppointments />
-            </div>
+              ))}
+            </StatGroup>
+            <UpcomingAppointments />
           </div>
-        </TabsContent>
-
-        <TabsContent value="performance">
-          <StaffPerformanceMetrics role="doctor" />
-        </TabsContent>
-      </Tabs>
+        </div>
+      </div>
 
       <StartConsultationModal
         open={showConsultationModal}

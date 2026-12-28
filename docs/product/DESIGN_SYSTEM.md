@@ -80,7 +80,7 @@ surfaces have a border and no shadow (`.surface`); a shadow means the thing floa
 | Need                                        | Use                                                                             |
 | ------------------------------------------- | ------------------------------------------------------------------------------- |
 | Title and actions                           | `PageHeader`                                                                    |
-| Figures                                     | `StatGroup` with `Stat`; `StatsCard` for a single figure                        |
+| Figures                                     | `StatGroup` with `Stat`                                                         |
 | Switch panels / filter in place / long list | `Tabs` / `SegmentedControl` / `Select`, and `Combobox` from about 12 options    |
 | Priority                                    | `PriorityBadge`: shape and word, not just colour. An unknown value is shown raw |
 | Rows on a wide screen, cards on a phone     | `Table` with `TableCardList`                                                    |

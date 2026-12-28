@@ -6,8 +6,10 @@ import {
   Home,
   LineChart,
   ListOrdered,
+  MessageSquare,
   Package,
   Pill,
+  Scan,
   Stethoscope,
   UserCog,
   Users,
@@ -27,6 +29,7 @@ const QUEUE: Tab = ['/queue', 'Queue', ListOrdered];
 const APPOINTMENTS: Tab = ['/appointments', 'Schedule', Calendar];
 const LAB: Tab = ['/laboratory', 'Lab', FlaskConical];
 const PHARMACY: Tab = ['/pharmacy', 'Pharmacy', Pill];
+const MESSAGES: Tab = ['/messages', 'Messages', MessageSquare];
 
 /** The pages each role opens most on a phone. Everything else stays in the navigation drawer. */
 const TABS: Record<UserRole, Tab[]> = {
@@ -38,15 +41,10 @@ const TABS: Record<UserRole, Tab[]> = {
     ['/settings/staff', 'Staff', UserCog],
   ],
   doctor: [HOME, ['/consultations', 'Consults', Stethoscope], PATIENTS, APPOINTMENTS, LAB],
-  nurse: [HOME, QUEUE, PATIENTS, APPOINTMENTS],
+  nurse: [HOME, QUEUE, ['/hospital/nurse/medications', 'Medicines', Pill], PATIENTS, MESSAGES],
   receptionist: [HOME, QUEUE, APPOINTMENTS, PATIENTS, ['/billing', 'Billing', CreditCard]],
-  pharmacist: [
-    HOME,
-    PHARMACY,
-    ['/inventory', 'Stock', Package],
-    ['/pharmacy/clinical', 'Clinical', Stethoscope],
-  ],
-  lab_technician: [HOME, LAB, ['/laboratory/automation', 'Analysers', LineChart]],
+  pharmacist: [HOME, PHARMACY, ['/inventory', 'Stock', Package], MESSAGES],
+  lab_technician: [HOME, LAB, ['/radiology', 'Radiology', Scan], MESSAGES],
   patient: [
     HOME,
     ['/patient/appointments', 'Visits', Calendar],

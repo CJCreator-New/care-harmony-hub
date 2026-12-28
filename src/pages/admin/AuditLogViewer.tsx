@@ -16,6 +16,7 @@ import { downloadLogsAsCSV, generateCSVWithMetadata } from '@/utils/auditLogExpo
 import { useAuth } from '@/contexts/AuthContext';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
+import { DataExportTool } from '@/components/audit/DataExportTool';
 import { codeToWords, detailsText, STACKED_ON_PHONE } from '@/components/audit/auditFormat';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -420,6 +421,8 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
           <p className="text-sm text-muted-foreground">The export holds this page only.</p>
         </>
       )}
+
+      <DataExportTool />
     </div>
   );
 }

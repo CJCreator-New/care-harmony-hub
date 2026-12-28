@@ -14,7 +14,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Badge } from '@/components/ui/badge';
 import { routeManifest } from '@/config/routeManifest';
 import { useAuth } from '@/contexts/AuthContext';
-import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { cn } from '@/lib/utils';
 import { resolveActingRole } from '@/modules/rbac';
 import type { UserRole } from '@/types/auth';
@@ -40,7 +39,6 @@ const ITEM_ACTIVE =
 export function GroupedSidebar({ testRole, collapsed = false, className }: GroupedSidebarProps) {
   const { pathname } = useLocation();
   const { primaryRole } = useAuth();
-  const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
       routeManifest.map((group) => [
@@ -65,11 +63,11 @@ export function GroupedSidebar({ testRole, collapsed = false, className }: Group
     if (!link || !scroller) return;
     const below = link.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
     if (below > 0) scroller.scrollTop += below + 12;
-  }, [pathname, flagsLoading]);
+  }, [pathname]);
 
   // Same acting role as the route guard: test role, else primary role (see @/modules/rbac).
   const actingRole = resolveActingRole({ primaryRole, testRole: testRole ?? null });
-  const groups = visibleNavigation(actingRole, (flag) => !flagsLoading && isEnabled(flag as never));
+  const groups = visibleNavigation(actingRole);
 
   if (groups.length === 0) {
     return (

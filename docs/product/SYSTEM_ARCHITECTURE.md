@@ -17,7 +17,7 @@
 - **HIPAA-Ready**: Encryption at rest, audit trails, PHI protection, consent tracking
 - **Real-Time Clinical**: Sub-millisecond workflow updates via Supabase Realtime
 - **Performance-Optimized**: 96% reduction in initial bundle size via lazy loading
-- **AI-Integrated**: Differential diagnosis, predictive analytics, voice clinical notes
+- **Optional AI**: one hospital switch, off by default (ADR-0016). No task depends on it
 - **Comprehensive Testing**: 500+ automated E2E tests covering all role workflows
 
 ---
@@ -104,7 +104,7 @@ src/
 │   ├── usePrescriptions()
 │   ├── useLaboratory()
 │   ├── useWorkflowOrchestrator()
-│   ├── useAIClinicalSuggestions()
+│   ├── useAIAssistance()
 │   ├── usePermissions()
 │   └── ... (100+ more)
 │
@@ -120,7 +120,6 @@ src/
 │
 ├── integrations/        # External system integration
 │   ├── telemedicine/    # Video consultation
-│   ├── ai/              # AI clinical support
 │   └── laboratory/      # Lab equipment integration
 │
 ├── lib/                 # Utilities & helpers

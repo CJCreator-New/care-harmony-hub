@@ -5,4 +5,3 @@ export * from './useAppointmentRequests';
 export * from './useAppointmentOptimization';
 export * from './useDoctorAvailability';
 export * from './useScheduling';
-export * from './useSmartScheduling';

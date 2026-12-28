@@ -1,51 +1,19 @@
 /**
- * useFeatureFlags — per-hospital runtime feature flag hook (T-87).
+ * Per-hospital switches, read from the feature_flags table.
  *
- * Controls runtime rollout flags across workflow upgrades and guarded route tiers:
- *   doctor_flow_v2 | lab_flow_v2 | nurse_flow_v2 |
- *   pharmacy_flow_v2 | reception_flow_v2 | patient_portal_v2 |
- *   ai_demo | ai_clinical_tools | ai_analytics | testing_dashboard
- *
- * Usage:
- *   const { flags, isEnabled } = useFeatureFlags();
- *   if (isEnabled('doctor_flow_v2')) { ... }
- *
- * Absence of a row in feature_flags => flag is FALSE (legacy path is safe default).
- * Enable per-hospital via the Admin settings panel (writes to the feature_flags table).
+ * A hospital without a row has the switch off, and so does one whose switches cannot
+ * be read. Administrators change them in Hospital settings.
  */
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 
-// ─── Known flag names (extend as new v2 paths are introduced) ────────────────
-export type FeatureFlagName =
-  | 'doctor_flow_v2'
-  | 'lab_flow_v2'
-  | 'nurse_flow_v2'
-  | 'pharmacy_flow_v2'
-  | 'reception_flow_v2'
-  | 'patient_portal_v2'
-  | 'ai_demo'
-  | 'ai_clinical_tools'
-  | 'ai_analytics'
-  | 'testing_dashboard';
+export type FeatureFlagName = 'ai_assistance';
 
 export type FeatureFlags = Record<FeatureFlagName, boolean>;
 
-// Safe defaults — all flags off until explicitly enabled
-const DEFAULT_FLAGS: FeatureFlags = {
-  doctor_flow_v2: false,
-  lab_flow_v2: false,
-  nurse_flow_v2: false,
-  pharmacy_flow_v2: false,
-  reception_flow_v2: false,
-  patient_portal_v2: false,
-  ai_demo: false,
-  ai_clinical_tools: false,
-  ai_analytics: false,
-  testing_dashboard: false,
-};
+const DEFAULT_FLAGS: FeatureFlags = { ai_assistance: false };
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
@@ -82,7 +50,7 @@ export function useFeatureFlags() {
 
   /**
    * Type-safe flag checker.
-   * Returns `false` while loading or if the query fails (fail-safe = legacy path).
+   * Returns `false` while loading or if the query fails.
    */
   const isEnabled = (flagName: FeatureFlagName): boolean => {
     return query.data?.[flagName] ?? false;
@@ -91,7 +59,7 @@ export function useFeatureFlags() {
   return {
     /** Record of all known flags with their current enabled state. */
     flags: query.data ?? DEFAULT_FLAGS,
-    /** Type-safe helper: `isEnabled('doctor_flow_v2')` */
+    /** Type-safe helper: `isEnabled('ai_assistance')` */
     isEnabled,
     isLoading: query.isLoading,
     error: query.error,
