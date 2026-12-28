@@ -74,18 +74,23 @@ export function removeIdentifiers(
   value: string,
   names: readonly (string | null | undefined)[]
 ): string {
-  const words = names
-    .flatMap((name) => (name ?? '').split(/\s+/))
-    .filter((word) => word.length >= 3)
-    .sort((a, b) => b.length - a.length);
+  const parts = names.flatMap((name) => (name ?? '').split(/[\s.]+/)).filter(Boolean);
+  const words = [...new Set(parts)].sort((a, b) => b.length - a.length);
 
   let out = value.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[email removed]');
   out = out.replace(/\+?\d(?:[\s-]?\d){9,}/g, '[number removed]');
+  // The whole name first, in both orders: this is what catches an initial, as in "K. Ravi".
+  if (parts.length > 1) {
+    for (const order of [parts, [...parts].reverse()]) {
+      const phrase = order.map(escapeRegExp).join('[\\s.,]+');
+      out = out.replace(new RegExp(`(?<!\\p{L})${phrase}(?!\\p{L})`, 'giu'), '[patient]');
+    }
+  }
   for (const word of words) {
-    out = out.replace(
-      new RegExp(`(?<![\\p{L}])${escapeRegExp(word)}(?![\\p{L}])`, 'giu'),
-      '[patient]'
-    );
+    // A lone letter is not a name. Two letters count only as written: "Om" is a name, "OM" an ear infection.
+    if (word.length < 2) continue;
+    const flags = word.length === 2 ? 'gu' : 'giu';
+    out = out.replace(new RegExp(`(?<!\\p{L})${escapeRegExp(word)}(?!\\p{L})`, flags), '[patient]');
   }
   return out;
 }

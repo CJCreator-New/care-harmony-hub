@@ -49,6 +49,16 @@ describe('what leaves the hospital', () => {
     expect(removeIdentifiers(clinical, [])).toBe(clinical);
   });
 
+  it.each([
+    ['Li says the pain started today', ['Li', 'Ng'], '[patient] says the pain started today'],
+    ['Seen with Ng Li at noon', ['Li', 'Ng'], 'Seen with [patient] at noon'],
+    ['K. Ravi fell. Vitamin K given', ['K', 'Ravi'], '[patient] fell. Vitamin K given'],
+    ['Ravi K fell', ['K.', 'Ravi'], '[patient] fell'],
+    ['Om has OM in the left ear', ['Om', 'Prakash'], '[patient] has OM in the left ear'],
+  ])('removes short names and initials: %s', (value, names, expected) => {
+    expect(removeIdentifiers(value, names)).toBe(expected);
+  });
+
   it('does not blank a word that only contains the name', () => {
     expect(removeIdentifiers('Ram has a ramipril allergy', ['Ram'])).toBe(
       '[patient] has a ramipril allergy'
