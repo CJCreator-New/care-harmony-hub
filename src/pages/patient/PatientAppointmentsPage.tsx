@@ -11,9 +11,10 @@ import { usePatientAppointments } from '@/lib/hooks/patients';
 import { usePatientAppointmentRequests } from '@/lib/hooks/appointments';
 import { RequestAppointmentModal } from '@/components/patient/RequestAppointmentModal';
 import { PatientStatusBadge, VisitSummary } from '@/components/patient/PatientRecordRows';
-import { formatClock, formatDay, nextVisits } from '@/components/patient/patientFormat';
+import { formatClock, formatDay, isUnlinked, nextVisits } from '@/components/patient/patientFormat';
+import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
 import { PatientVideoCallModal } from '@/components/telemedicine/PatientVideoCallModal';
-import { format, parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
+import { parseISO, isAfter, isBefore, startOfDay } from 'date-fns';
 
 interface VisitListProps {
   resource: string;
@@ -82,23 +83,22 @@ export default function PatientAppointmentsPage() {
   } = usePatientAppointmentRequests();
 
   const today = startOfDay(new Date());
-  const upcomingAppointments = appointments.filter(
-    (apt) =>
-      isAfter(parseISO(apt.scheduled_date), today) ||
-      format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') === format(today, 'yyyy-MM-dd')
+  // Today or later, whatever the status: a call can still arrive on any of these.
+  const fromToday = appointments.filter((apt) => !isBefore(parseISO(apt.scheduled_date), today));
+  const ahead = nextVisits(appointments);
+  // A visit that ended today is past. One cancelled for a later day stays, so the patient sees it.
+  const upcomingAppointments = fromToday.filter(
+    (apt) => ahead.includes(apt) || isAfter(parseISO(apt.scheduled_date), today)
   );
-  const pastAppointments = appointments.filter(
-    (apt) =>
-      isBefore(parseISO(apt.scheduled_date), today) &&
-      format(parseISO(apt.scheduled_date), 'yyyy-MM-dd') !== format(today, 'yyyy-MM-dd')
-  );
+  const pastAppointments = appointments.filter((apt) => !upcomingAppointments.includes(apt));
   const pendingRequests = requests.filter((r) => r.status === 'pending');
 
-  // Soonest first, then today's visits that are already finished or cancelled.
-  const ahead = nextVisits(upcomingAppointments);
+  // Soonest first, then the cancelled ones.
   const upcomingInOrder = [...ahead, ...upcomingAppointments.filter((apt) => !ahead.includes(apt))];
   const nextVisit = ahead[0];
-  const count = (value: number, failed: boolean) => (failed ? '' : ` (${value})`);
+  const count = (value: number, unknown: boolean) => (unknown ? '' : ` (${value})`);
+  const visitsUnknown = isLoading || Boolean(appointmentsError);
+  const unlinked = isUnlinked(appointmentsError);
 
   const appointmentList = {
     resource: 'your appointments',
@@ -117,99 +117,105 @@ export default function PatientAppointmentsPage() {
             `Next: ${formatDay(nextVisit.scheduled_date)}, ${formatClock(nextVisit.scheduled_time)}`
           }
           actions={
-            <Button onClick={() => setIsRequestModalOpen(true)}>
-              <Plus aria-hidden="true" />
-              Request appointment
-            </Button>
+            !unlinked && (
+              <Button onClick={() => setIsRequestModalOpen(true)}>
+                <Plus aria-hidden="true" />
+                Request appointment
+              </Button>
+            )
           }
         />
 
-        <Tabs defaultValue="upcoming">
-          <TabsList>
-            <TabsTrigger value="upcoming">
-              Upcoming{count(upcomingAppointments.length, Boolean(appointmentsError))}
-            </TabsTrigger>
-            <TabsTrigger value="requests">
-              Requests{count(pendingRequests.length, Boolean(requestsError))}
-            </TabsTrigger>
-            <TabsTrigger value="past">
-              Past{count(pastAppointments.length, Boolean(appointmentsError))}
-            </TabsTrigger>
-          </TabsList>
+        {unlinked ? (
+          <UnlinkedSignIn />
+        ) : (
+          <Tabs defaultValue="upcoming">
+            <TabsList>
+              <TabsTrigger value="upcoming">
+                Upcoming{count(upcomingAppointments.length, visitsUnknown)}
+              </TabsTrigger>
+              <TabsTrigger value="requests">
+                Requests{count(pendingRequests.length, requestsLoading || Boolean(requestsError))}
+              </TabsTrigger>
+              <TabsTrigger value="past">
+                Past{count(pastAppointments.length, visitsUnknown)}
+              </TabsTrigger>
+            </TabsList>
 
-          <TabsContent value="upcoming">
-            <VisitList
-              {...appointmentList}
-              isEmpty={upcomingAppointments.length === 0}
-              emptyTitle="No upcoming appointments"
-              emptyDescription="Ask for a day and time. The hospital will check it and confirm."
-              emptyAction={
-                <Button variant="outline" onClick={() => setIsRequestModalOpen(true)}>
-                  Request appointment
-                </Button>
-              }
-            >
-              {upcomingInOrder.map((apt) => (
-                <li key={apt.id} className="p-4">
-                  <VisitSummary visit={apt} />
-                </li>
-              ))}
-            </VisitList>
-          </TabsContent>
+            <TabsContent value="upcoming">
+              <VisitList
+                {...appointmentList}
+                isEmpty={upcomingAppointments.length === 0}
+                emptyTitle="No upcoming appointments"
+                emptyDescription="Ask for a day and time. The hospital will check it and confirm."
+                emptyAction={
+                  <Button variant="outline" onClick={() => setIsRequestModalOpen(true)}>
+                    Request appointment
+                  </Button>
+                }
+              >
+                {upcomingInOrder.map((apt) => (
+                  <li key={apt.id} className="p-4">
+                    <VisitSummary visit={apt} />
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
 
-          <TabsContent value="requests">
-            <VisitList
-              resource="your appointment requests"
-              isLoading={requestsLoading}
-              isError={Boolean(requestsError)}
-              onRetry={() => void refetchRequests()}
-              isEmpty={requests.length === 0}
-              emptyTitle="No appointment requests"
-              emptyDescription="Request an appointment and it will appear here."
-            >
-              {requests.map((req) => (
-                <li
-                  key={req.id}
-                  className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {formatDay(req.preferred_date)}
-                      {req.preferred_time && <>, {formatClock(req.preferred_time)}</>}
-                    </p>
-                    <p className="break-words">{req.appointment_type}</p>
-                    {req.reason_for_visit && (
-                      <p className="break-words text-muted-foreground">
-                        Reason: {req.reason_for_visit}
+            <TabsContent value="requests">
+              <VisitList
+                resource="your appointment requests"
+                isLoading={requestsLoading}
+                isError={Boolean(requestsError)}
+                onRetry={() => void refetchRequests()}
+                isEmpty={requests.length === 0}
+                emptyTitle="No appointment requests"
+                emptyDescription="Request an appointment and it will appear here."
+              >
+                {requests.map((req) => (
+                  <li
+                    key={req.id}
+                    className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold">
+                        {formatDay(req.preferred_date)}
+                        {req.preferred_time && <>, {formatClock(req.preferred_time)}</>}
                       </p>
-                    )}
-                  </div>
-                  <PatientStatusBadge kind="request" status={req.status} />
-                </li>
-              ))}
-            </VisitList>
-          </TabsContent>
+                      <p className="break-words">{req.appointment_type}</p>
+                      {req.reason_for_visit && (
+                        <p className="break-words text-muted-foreground">
+                          Reason: {req.reason_for_visit}
+                        </p>
+                      )}
+                    </div>
+                    <PatientStatusBadge kind="request" status={req.status} />
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
 
-          <TabsContent value="past">
-            <VisitList
-              {...appointmentList}
-              isEmpty={pastAppointments.length === 0}
-              emptyTitle="No past appointments"
-              emptyDescription="Your appointment history will appear here."
-            >
-              {pastAppointments.map((apt) => (
-                <li key={apt.id} className="p-4">
-                  <VisitSummary visit={apt} />
-                </li>
-              ))}
-            </VisitList>
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="past">
+              <VisitList
+                {...appointmentList}
+                isEmpty={pastAppointments.length === 0}
+                emptyTitle="No past appointments"
+                emptyDescription="Your appointment history will appear here."
+              >
+                {pastAppointments.map((apt) => (
+                  <li key={apt.id} className="p-4">
+                    <VisitSummary visit={apt} />
+                  </li>
+                ))}
+              </VisitList>
+            </TabsContent>
+          </Tabs>
+        )}
 
         <RequestAppointmentModal open={isRequestModalOpen} onOpenChange={setIsRequestModalOpen} />
 
-        {/* Listen for incoming telemedicine calls on each upcoming appointment channel */}
-        {upcomingAppointments.map((apt) => (
+        {/* Listen for incoming telemedicine calls on every visit from today on */}
+        {fromToday.map((apt) => (
           <PatientVideoCallModal
             key={apt.id}
             listening

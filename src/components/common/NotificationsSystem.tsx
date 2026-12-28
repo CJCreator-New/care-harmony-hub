@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
@@ -231,12 +231,9 @@ export function NotificationsSystem() {
                         </span>
                         {(notification.priority === 'urgent' ||
                           notification.priority === 'high') && (
-                          <Badge
-                            variant={notification.priority === 'urgent' ? 'emergency' : 'urgent'}
-                            className="shrink-0"
-                          >
-                            {notification.priority === 'urgent' ? 'Urgent' : 'High'}
-                          </Badge>
+                          <span className="shrink-0">
+                            <PriorityBadge priority={notification.priority} />
+                          </span>
                         )}
                       </span>
                       <span className="mt-0.5 line-clamp-2 text-muted-foreground">

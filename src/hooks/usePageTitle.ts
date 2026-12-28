@@ -3,7 +3,8 @@ import { useLocation } from 'react-router-dom';
 
 const BASE_TITLE = 'CareHarmony HIMS';
 
-const ROUTE_TITLES: Record<string, string> = {
+/** The name of each page, for the browser tab and the breadcrumb. Matches the page's own heading. */
+export const ROUTE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/patients': 'Patients',
   '/appointments': 'Appointments',
@@ -41,6 +42,21 @@ const ROUTE_TITLES: Record<string, string> = {
   '/length-of-stay-forecasting': 'Length of stay forecasting',
   '/resource-utilization-optimization': 'Resource utilization',
   '/integration/workflow': 'Workflow dashboard',
+  '/consultations/mobile': 'Mobile consultation',
+  '/hospital/pharmacy/queue': 'Prescription queue',
+  '/hospital/nurse/medications': 'Medication administration',
+  '/radiology': 'Radiology',
+  '/patient/messages': 'Messages',
+  '/settings/health': 'System health',
+  '/settings/audit-logs': 'Audit logs',
+  '/suppliers': 'Suppliers',
+  '/scheduling': 'Scheduling',
+  '/receptionist/smart-scheduler': 'Smart scheduler',
+  '/kiosk': 'Self-service check-in',
+  '/nurse/protocols': 'Care protocols',
+  '/workflow/optimization': 'Workflow optimization',
+  '/workflow/discharge': 'Discharge workflow',
+  '/testing': 'Testing',
 };
 
 /**

@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -163,9 +164,7 @@ export function UnifiedCommunicationHub() {
                       <h3 className="min-w-0 break-words text-sm font-semibold">{msg.title}</h3>
                       {!msg.read && <Badge>New</Badge>}
                       {(msg.priority === 'urgent' || msg.priority === 'high') && (
-                        <Badge variant={msg.priority === 'urgent' ? 'emergency' : 'warning'}>
-                          {msg.priority === 'urgent' ? 'Urgent' : 'High'}
-                        </Badge>
+                        <PriorityBadge priority={msg.priority} />
                       )}
                     </div>
                     <p className="max-w-measure break-words text-sm">{msg.message}</p>

@@ -4,17 +4,20 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { usePermissions } from '@/hooks/usePermissions';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { AlertTriangle, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
+import { format, formatDistanceStrict } from 'date-fns';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
 import { AIMetricsChart } from '@/components/admin/AIMetricsChart';
+import { DATA_UNAVAILABLE, DataError } from '@/components/common/DataStatus';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { usePermissions } from '@/hooks/usePermissions';
+import { supabase } from '@/integrations/supabase/client';
 
 interface HealthCheckResponse {
   status: 'healthy' | 'degraded' | 'unhealthy';
@@ -35,39 +38,26 @@ interface HealthCheckResponse {
   };
 }
 
-const getStatusBadgeColor = (status: string): string => {
-  switch (status) {
-    case 'healthy':
-      return 'bg-success-subtle text-success';
-    case 'degraded':
-      return 'bg-warning-subtle text-warning';
-    case 'unhealthy':
-      return 'bg-destructive-subtle text-destructive';
-    default:
-      return 'bg-muted text-foreground';
-  }
+type ServiceStatus = 'healthy' | 'unhealthy' | 'untested';
+
+const STATUS_VARIANT: Record<HealthCheckResponse['status'], BadgeProps['variant']> = {
+  healthy: 'success',
+  degraded: 'warning',
+  unhealthy: 'destructive',
 };
 
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case 'healthy':
-      return <CheckCircle className="w-5 h-5 text-success" />;
-    case 'degraded':
-      return <AlertCircle className="w-5 h-5 text-warning" />;
-    case 'unhealthy':
-      return <AlertTriangle className="w-5 h-5 text-destructive" />;
-    default:
-      return null;
-  }
+const SERVICE_BADGE: Record<ServiceStatus, { label: string; variant: BadgeProps['variant'] }> = {
+  healthy: { label: 'Working', variant: 'success' },
+  unhealthy: { label: 'Not working', variant: 'destructive' },
+  untested: { label: 'Not set up', variant: 'outline' },
 };
 
 export function SystemHealthDashboard() {
-  const { profile } = useAuth();
   // FUNC-17: usePermissions() has no `hasPermission`; calling it crashed the page.
   const { can } = usePermissions();
   const [health, setHealth] = useState<HealthCheckResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
+  const [failed, setFailed] = useState(false);
 
   const isAdmin = can('system-health');
 
@@ -88,9 +78,12 @@ export function SystemHealthDashboard() {
         }
         if (!body) throw error;
       }
+      // An empty report has no status to show. It is a failed check, not a healthy one.
+      if (!body?.status || !body.services) throw new Error('The report was empty');
       setHealth(body);
-      setLastRefresh(new Date());
+      setFailed(false);
     } catch (error) {
+      setFailed(true);
       const message = error instanceof Error ? error.message : 'Failed to fetch health status';
       toast.error(`Health check failed: ${message}`);
       console.error('Health check error:', error);
@@ -108,222 +101,114 @@ export function SystemHealthDashboard() {
 
   if (!isAdmin) {
     return (
-      <Alert className="border-destructive-border bg-destructive-subtle">
-        <AlertTriangle className="h-4 w-4 text-destructive" />
-        <AlertDescription className="text-destructive">
+      <Alert variant="destructive">
+        <TriangleAlert aria-hidden="true" />
+        <AlertDescription>
           Access denied. Admin role required to view system health.
         </AlertDescription>
       </Alert>
     );
   }
 
+  const services: Array<[string, ServiceStatus | undefined]> = health
+    ? [
+        ['Database', health.services.database],
+        ['Sign-in', health.services.auth],
+        ['File storage', health.services.storage],
+        ['Lovable AI', health.external_apis?.lovable_ai],
+        ['Email', health.external_apis?.email_service],
+      ]
+    : [];
+  const down = services.filter(([, status]) => status === 'unhealthy').map(([name]) => name);
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">System Health Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Monitor system status and service health</p>
+    <div className="space-y-6">
+      <PageHeader
+        title="System health"
+        description={health && `Checked at ${format(new Date(health.timestamp), 'HH:mm:ss')}`}
+        descriptionPending={loading && !health}
+        meta={
+          health && (
+            <Badge variant={STATUS_VARIANT[health.status]}>{health.status.toUpperCase()}</Badge>
+          )
+        }
+        actions={
+          <Button variant="outline" onClick={fetchHealth} loading={loading}>
+            <RefreshCw aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
+
+      {failed && (
+        <div className="space-y-2">
+          <DataError resource="the system health report" onRetry={() => void fetchHealth()} />
+          {health && (
+            <p className="text-sm text-muted-foreground">
+              The figures below are from the last check that worked.
+            </p>
+          )}
         </div>
-        <Button onClick={fetchHealth} disabled={loading} size="sm">
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
-      </div>
+      )}
+
+      {loading && !health && !failed && (
+        <div role="status" aria-label="Loading the system health report" className="space-y-6">
+          <Skeleton className="h-60 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      )}
 
       {health && (
         <>
-          {/* Overall Status Card */}
-          <Card className={getStatusBadgeColor(health.status)}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  {getStatusIcon(health.status)}
-                  <div>
-                    <CardTitle>Overall System Status</CardTitle>
-                    <CardDescription>
-                      Last checked: {new Date(health.timestamp).toLocaleTimeString()}
-                    </CardDescription>
-                  </div>
-                </div>
-                <Badge className={getStatusBadgeColor(health.status)}>
-                  {health.status.toUpperCase()}
-                </Badge>
-              </div>
-            </CardHeader>
-          </Card>
-
-          {/* Alert if degraded or unhealthy */}
           {health.status !== 'healthy' && (
             <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
+              <TriangleAlert aria-hidden="true" />
               <AlertDescription>
-                System status is {health.status}. Please check individual services below.
+                System status is {health.status}.
+                {down.length > 0 && ` Not working: ${down.join(', ')}.`}
               </AlertDescription>
             </Alert>
           )}
 
-          {/* Services Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Database */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Database</CardTitle>
-                  <Badge className={getStatusBadgeColor(health.services.database)}>
-                    {health.services.database}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  {getStatusIcon(health.services.database)}
-                  <span>
-                    {health.services.database === 'healthy'
-                      ? 'Database connection is stable'
-                      : 'Database connection issues detected'}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+          <section className="surface">
+            <h2 className="border-b px-4 py-3 text-base font-semibold">Services</h2>
+            <ul className="divide-y text-sm">
+              {services.map(
+                ([name, status]) =>
+                  status && (
+                    <li key={name} className="flex items-center justify-between gap-4 px-4 py-3">
+                      <span className="font-medium">{name}</span>
+                      <Badge variant={SERVICE_BADGE[status]?.variant ?? 'outline'}>
+                        {SERVICE_BADGE[status]?.label ?? status}
+                      </Badge>
+                    </li>
+                  )
+              )}
+            </ul>
+          </section>
 
-            {/* Auth Service */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Authentication</CardTitle>
-                  <Badge className={getStatusBadgeColor(health.services.auth)}>
-                    {health.services.auth}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  {getStatusIcon(health.services.auth)}
-                  <span>
-                    {health.services.auth === 'healthy'
-                      ? 'Auth service is operational'
-                      : 'Auth service issues detected'}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+          <StatGroup className="grid-cols-1 sm:grid-cols-3">
+            <Stat
+              label="Response time"
+              value={health.metrics ? `${health.metrics.response_time_ms} ms` : DATA_UNAVAILABLE}
+            />
+            <Stat
+              label="Memory in use"
+              value={health.metrics ? `${health.metrics.memory_usage_mb} MB` : DATA_UNAVAILABLE}
+            />
+            <Stat
+              label="Running for"
+              value={
+                Number.isFinite(health.uptime)
+                  ? formatDistanceStrict(0, health.uptime)
+                  : DATA_UNAVAILABLE
+              }
+              hint="Since the health check last restarted"
+            />
+          </StatGroup>
 
-            {/* Storage Service */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Storage</CardTitle>
-                  <Badge className={getStatusBadgeColor(health.services.storage)}>
-                    {health.services.storage}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  {getStatusIcon(health.services.storage)}
-                  <span>
-                    {health.services.storage === 'healthy'
-                      ? 'Storage service is operational'
-                      : 'Storage service issues detected'}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Lovable AI */}
-            {health.external_apis?.lovable_ai && (
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-lg">Lovable AI</CardTitle>
-                    <Badge
-                      className={getStatusBadgeColor(health.external_apis.lovable_ai || 'untested')}
-                    >
-                      {health.external_apis.lovable_ai || 'untested'}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2">
-                    {getStatusIcon(health.external_apis.lovable_ai || 'untested')}
-                    <span>
-                      {health.external_apis.lovable_ai === 'healthy'
-                        ? 'Lovable AI API is reachable'
-                        : health.external_apis.lovable_ai === 'untested'
-                          ? 'Lovable AI not configured'
-                          : 'Lovable AI API issues detected'}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Email Service */}
-            {health.external_apis?.email_service && (
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-lg">Email Service</CardTitle>
-                    <Badge
-                      className={getStatusBadgeColor(
-                        health.external_apis.email_service || 'untested'
-                      )}
-                    >
-                      {health.external_apis.email_service || 'untested'}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2">
-                    {getStatusIcon(health.external_apis.email_service || 'untested')}
-                    <span>
-                      {health.external_apis.email_service === 'healthy'
-                        ? 'Email service is operational'
-                        : health.external_apis.email_service === 'untested'
-                          ? 'Email service not configured'
-                          : 'Email service issues detected'}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-
-          {/* Metrics */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Performance Metrics</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div>
-                  <p className="text-sm text-muted-foreground">Response Time</p>
-                  <p className="text-2xl font-bold">{health.metrics.response_time_ms}ms</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Memory Usage</p>
-                  <p className="text-2xl font-bold">{health.metrics.memory_usage_mb}MB</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Uptime</p>
-                  <p className="text-2xl font-bold">{Math.round(health.uptime / 1000)}s</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* AI Metrics Section - Tier 3.2 */}
-          <div className="mt-8">
-            <h2 className="text-2xl font-bold mb-4">AI Gateway Metrics</h2>
-            <AIMetricsChart enabled={true} />
-          </div>
+          <AIMetricsChart enabled={true} />
         </>
-      )}
-
-      {loading && (
-        <div className="flex items-center justify-center py-12">
-          <RefreshCw className="w-8 h-8 animate-spin text-info" />
-        </div>
       )}
     </div>
   );

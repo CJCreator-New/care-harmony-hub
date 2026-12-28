@@ -306,36 +306,35 @@ export function ClinicalServices() {
       </Tabs>
 
       {/* Below a list of unknown length: shown once the list has its height. */}
-      <StatGroup
-        aria-label="Clinical pharmacy this month"
-        hidden={!pendingReviews && !pendingFailed}
-      >
-        <Stat
-          label="Interventions"
-          value={clinicalStat(clinicalStats?.total_interventions)}
-          hint="This month"
-        />
-        <Stat
-          label="Therapy reviews"
-          value={clinicalStat(clinicalStats?.therapy_reviews)}
-          hint="This month"
-        />
-        <Stat
-          label="Drug utilisation findings"
-          value={durStat(durStats?.total_findings)}
-          hint={durStats ? `${durStats.unresolved_findings || 0} unresolved` : undefined}
-          tone={durStats?.unresolved_findings ? 'warning' : 'neutral'}
-        />
-        <Stat
-          label="Cost savings"
-          value={
-            durStatsLoading || durStatsFailed
-              ? durStat(undefined)
-              : formatCurrency(durStats?.cost_savings || 0)
-          }
-          hint="This month"
-        />
-      </StatGroup>
+      {(pendingReviews || pendingFailed) && (
+        <StatGroup aria-label="Clinical pharmacy this month">
+          <Stat
+            label="Interventions"
+            value={clinicalStat(clinicalStats?.total_interventions)}
+            hint="This month"
+          />
+          <Stat
+            label="Therapy reviews"
+            value={clinicalStat(clinicalStats?.therapy_reviews)}
+            hint="This month"
+          />
+          <Stat
+            label="Drug utilisation findings"
+            value={durStat(durStats?.total_findings)}
+            hint={durStats ? `${durStats.unresolved_findings || 0} unresolved` : undefined}
+            tone={durStats?.unresolved_findings ? 'warning' : 'neutral'}
+          />
+          <Stat
+            label="Cost savings"
+            value={
+              durStatsLoading || durStatsFailed
+                ? durStat(undefined)
+                : formatCurrency(durStats?.cost_savings || 0)
+            }
+            hint="This month"
+          />
+        </StatGroup>
+      )}
 
       <Dialog open={!!interventionToResolve} onOpenChange={(open) => !open && closeResolve()}>
         <DialogContent>

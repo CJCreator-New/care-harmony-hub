@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { CircleCheck, OctagonAlert } from 'lucide-react';
 import { format, isValid, parseISO } from 'date-fns';
 import { toast } from 'sonner';
@@ -84,26 +84,26 @@ export function BarcodeVerificationModal({
           </DialogDescription>
         </DialogHeader>
 
-        <dl className="rounded-xl bg-muted p-4">
-          <dt className="sr-only">Patient</dt>
-          <dd className="break-words text-xl font-semibold">
-            {patient.first_name} {patient.last_name}
-          </dd>
-          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-            <div className="flex gap-1.5">
-              <dt className="text-muted-foreground">MRN</dt>
-              <dd className="identifier">{patient.mrn || 'N/A'}</dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt className="text-muted-foreground">Date of birth</dt>
-              <dd>
-                {dateOfBirth && isValid(dateOfBirth) ? format(dateOfBirth, 'd MMM yyyy') : 'N/A'}
-              </dd>
-            </div>
-            <div className="flex gap-1.5">
-              <dt className="text-muted-foreground">Gender</dt>
-              <dd className="capitalize">{patient.gender || 'N/A'}</dd>
-            </div>
+        <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-xl bg-muted p-4 text-sm">
+          <div className="mb-1 basis-full">
+            <dt className="sr-only">Patient</dt>
+            <dd className="break-words text-xl font-semibold">
+              {patient.first_name} {patient.last_name}
+            </dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-muted-foreground">MRN</dt>
+            <dd className="identifier">{patient.mrn || 'N/A'}</dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-muted-foreground">Date of birth</dt>
+            <dd>
+              {dateOfBirth && isValid(dateOfBirth) ? format(dateOfBirth, 'd MMM yyyy') : 'N/A'}
+            </dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt className="text-muted-foreground">Gender</dt>
+            <dd className="capitalize">{patient.gender || 'N/A'}</dd>
           </div>
         </dl>
 
@@ -152,7 +152,9 @@ export function BarcodeVerificationModal({
         {isMatched && (
           <Alert variant="success">
             <CircleCheck />
-            <AlertTitle>POSITIVE PATIENT IDENTIFICATION CONFIRMED</AlertTitle>
+            <AlertDescription className="mb-0.5 font-semibold">
+              POSITIVE PATIENT IDENTIFICATION CONFIRMED
+            </AlertDescription>
             <AlertDescription>
               Wristband barcode matches patient chart record. Right patient verified.
             </AlertDescription>
@@ -162,7 +164,9 @@ export function BarcodeVerificationModal({
         {isMismatch && (
           <Alert variant="destructive" className="border-2 border-destructive text-base">
             <OctagonAlert />
-            <AlertTitle className="text-base">BARCODE MISMATCH — WRONG PATIENT ALERT</AlertTitle>
+            <AlertDescription className="mb-0.5 text-base font-semibold">
+              BARCODE MISMATCH — WRONG PATIENT ALERT
+            </AlertDescription>
             <AlertDescription className="text-base">
               Scanned code does NOT match the active chart. Do not administer medication to this
               patient!

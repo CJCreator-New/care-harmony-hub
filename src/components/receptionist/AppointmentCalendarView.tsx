@@ -19,7 +19,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { DataError } from '@/components/common/DataStatus';
 import { formatClock, formatDay } from '@/components/patients/patientFormat';
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

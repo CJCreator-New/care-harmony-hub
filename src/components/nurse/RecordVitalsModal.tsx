@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Combobox } from '@/components/ui/combobox';
@@ -405,7 +405,6 @@ export function RecordVitalsModal({
                 placeholder="Choose a patient"
                 searchPlaceholder="Name or MRN"
                 emptyMessage="No matching patients"
-                aria-required
                 aria-invalid={patientSelectionError}
                 aria-describedby="record-vitals-patient-note"
               />
@@ -473,7 +472,9 @@ export function RecordVitalsModal({
             {clinicalAlerts.length > 0 && (
               <Alert variant="warning">
                 <AlertTriangle />
-                <AlertTitle>Clinical alerts</AlertTitle>
+                <AlertDescription className="mb-0.5 font-semibold">
+                  Clinical alerts
+                </AlertDescription>
                 <AlertDescription>
                   <ul className="list-disc space-y-1 pl-4">
                     {clinicalAlerts.map((alert) => (

@@ -5,7 +5,7 @@ import { Plus, Search, TestTube2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DataError } from '@/components/common/DataStatus';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -81,7 +81,6 @@ export function SampleTracking({ className }: SampleTrackingProps) {
   const { profile } = useAuth();
   const {
     samples,
-    isLoading,
     error,
     createSample,
     updateSampleStatus,
@@ -445,8 +444,8 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                 { value: 'overdue', label: 'Overdue', count: samples && overdueSamples.length },
               ]}
             />
-            <div className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1">
-              <div className="relative min-w-0 flex-1 sm:max-w-md">
+            <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto sm:flex-1">
+              <div className="relative min-w-0 flex-1 basis-40 sm:max-w-md">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                   aria-hidden="true"
@@ -461,7 +460,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger aria-label="Status" className="w-36 shrink-0 sm:w-44">
+                <SelectTrigger aria-label="Status" className="w-36 min-w-0 max-w-full sm:w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -476,7 +475,7 @@ export function SampleTracking({ className }: SampleTrackingProps) {
             </div>
           </div>
 
-          {isLoading ? (
+          {!samples ? (
             <div role="status" aria-label="Loading samples">
               <SkeletonTable rows={5} columns={6} />
             </div>

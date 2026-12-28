@@ -4,7 +4,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 
 import { DataError, displayStat } from '@/components/common/DataStatus';
 import { LowStockAlert } from '@/components/inventory/LowStockAlert';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import {
   PrescriptionItemLines,
   SafetyAlertBadges,

@@ -202,11 +202,13 @@ export default function PatientsPage() {
       return (
         <div role="status" aria-label="Loading patients" className="surface divide-y">
           {Array.from({ length: 8 }, (_, index) => (
-            <div key={index} className="flex items-center gap-6 px-4 py-3.5">
-              <Skeleton className="h-4 flex-1" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="hidden h-4 w-28 md:block" />
-              <Skeleton className="hidden h-4 w-32 md:block" />
+            <div
+              key={index}
+              className="flex h-32 flex-col gap-3 px-4 py-4 md:h-14 md:flex-row md:items-center md:gap-6 md:py-0"
+            >
+              <Skeleton className="h-4 w-2/3 md:flex-1" />
+              <Skeleton className="h-4 w-1/2 md:w-24" />
+              <Skeleton className="h-9 w-24 md:h-4 md:w-32" />
             </div>
           ))}
         </div>
@@ -332,9 +334,8 @@ export default function PatientsPage() {
       <div className="space-y-6">
         <PageHeader
           title="Patients"
-          description={
-            isLoading || error ? undefined : isFiltered ? `${people} found` : `${people} on record`
-          }
+          description={error ? undefined : isFiltered ? `${people} found` : `${people} on record`}
+          descriptionPending={isLoading}
           actions={showRegisterPatient && registerButton}
         />
 
@@ -361,34 +362,37 @@ export default function PatientsPage() {
 
         {renderList()}
 
-        <section aria-labelledby="patient-figures" className="space-y-3">
-          <h2 id="patient-figures" className="text-base font-semibold">
-            Whole hospital
-          </h2>
-          {statsFailed && (
-            <DataError resource="the patient totals" onRetry={() => void retryStats()} />
-          )}
-          <StatGroup>
-            {[
-              { label: 'Registered today', value: genderStats?.today },
-              { label: 'Female patients', value: genderStats?.female },
-              { label: 'Male patients', value: genderStats?.male },
-            ].map(({ label, value }) => (
-              <Stat
-                key={label}
-                label={label}
-                value={
-                  <StatValue
-                    resource={label}
-                    isLoading={!genderStats && !statsFailed}
-                    isError={statsFailed}
-                    value={value}
-                  />
-                }
-              />
-            ))}
-          </StatGroup>
-        </section>
+        {/* Waits for the list above it. Otherwise it would jump when the rows arrive. */}
+        {!isLoading && (
+          <section aria-labelledby="patient-figures" className="space-y-3">
+            <h2 id="patient-figures" className="text-base font-semibold">
+              Whole hospital
+            </h2>
+            <StatGroup>
+              {[
+                { label: 'Registered today', value: genderStats?.today },
+                { label: 'Female patients', value: genderStats?.female },
+                { label: 'Male patients', value: genderStats?.male },
+              ].map(({ label, value }) => (
+                <Stat
+                  key={label}
+                  label={label}
+                  value={
+                    <StatValue
+                      resource={label}
+                      isLoading={!genderStats && !statsFailed}
+                      isError={statsFailed}
+                      value={value}
+                    />
+                  }
+                />
+              ))}
+            </StatGroup>
+            {statsFailed && (
+              <DataError resource="the patient totals" onRetry={() => void retryStats()} />
+            )}
+          </section>
+        )}
       </div>
 
       <PatientRegistrationModal

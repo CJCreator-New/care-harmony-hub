@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useAI } from '@/hooks/useAI';
-import { AIList, AIWorkspace } from './AIToolLayout';
+import { AIList, AIWorkspace, SampleDataNotice } from './AIToolLayout';
 import { describeConfidence } from './confidence';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -416,12 +416,19 @@ Please provide a comprehensive differential diagnosis with:
             <AIList title="Clinical reasoning" items={diagnosis.reasoning} />
             {diagnosis.differentials.length > 0 && (
               <div className="text-sm">
-                <h3 className="font-medium">Other conditions to consider</h3>
+                <h3 className="mb-2 text-sm font-medium">Other conditions to consider</h3>
+                <SampleDataNotice>
+                  The likelihoods below are placeholder numbers. The AI did not calculate them, so
+                  do not rank the conditions by them.
+                </SampleDataNotice>
                 <ul className="mt-2 divide-y border-y">
                   {diagnosis.differentials.map((diff) => (
                     <li key={diff.condition} className="py-2">
                       <p className="font-medium">{diff.condition}</p>
                       <p className="text-muted-foreground">{diff.reasoning}</p>
+                      <p className="text-muted-foreground">
+                        {Math.round(diff.likelihood * 100)}% likelihood (sample)
+                      </p>
                     </li>
                   ))}
                 </ul>

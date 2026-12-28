@@ -6,7 +6,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DataError } from '@/components/common/DataStatus';
 import { useInAppNotifications, Notification } from '@/hooks/useInAppNotifications';
 import { useAuth } from '@/contexts/AuthContext';
-import { Badge } from '@/components/ui/badge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
@@ -63,11 +63,7 @@ function NotificationBody({ notification }: { notification: Notification }) {
           <span className={cn('min-w-0 break-words', !notification.is_read && 'font-semibold')}>
             {notification.title}
           </span>
-          {isUrgent(notification) && (
-            <Badge variant={notification.priority === 'urgent' ? 'emergency' : 'urgent'}>
-              {notification.priority === 'urgent' ? 'Urgent' : 'High'}
-            </Badge>
-          )}
+          {isUrgent(notification) && <PriorityBadge priority={notification.priority} />}
         </span>
         <span className="mt-0.5 block whitespace-pre-line break-words text-sm text-muted-foreground">
           {notification.message}
@@ -127,12 +123,9 @@ export default function NotificationsPage() {
         <PageHeader
           title="Notifications"
           description={
-            isLoading || isError
-              ? undefined
-              : unreadCount > 0
-                ? `${unreadCount} unread`
-                : 'You are up to date'
+            isError ? undefined : unreadCount > 0 ? `${unreadCount} unread` : 'You are up to date'
           }
+          descriptionPending={isLoading}
           actions={
             unreadCount > 0 && (
               <Button variant="outline" onClick={() => markAllAsRead()} loading={isMarkingRead}>

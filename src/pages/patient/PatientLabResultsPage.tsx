@@ -8,7 +8,8 @@ import { DataError } from '@/components/common/DataStatus';
 import { FlaskConical } from 'lucide-react';
 import { usePatientLabResults } from '@/lib/hooks/patients';
 import { PatientStatusBadge } from '@/components/patient/PatientRecordRows';
-import { formatDate } from '@/components/patient/patientFormat';
+import { formatDate, isUnlinked } from '@/components/patient/patientFormat';
+import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
 import { evaluateLabPanel, matchLabPanel } from '@/modules/critical-lab-escalation';
 
 type LabResult = ReturnType<typeof usePatientLabResults>['labResults'][0];
@@ -136,7 +137,9 @@ export default function PatientLabResultsPage() {
           description="The reference range is the usual range for this test. Ask your doctor what a result means for you."
         />
 
-        {error ? (
+        {isUnlinked(error) ? (
+          <UnlinkedSignIn />
+        ) : error ? (
           <DataError resource="your lab results" onRetry={() => void refetch()} />
         ) : isLoading ? (
           <div className="surface divide-y" role="status" aria-label="Loading your lab results">

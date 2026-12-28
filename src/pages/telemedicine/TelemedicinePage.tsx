@@ -158,7 +158,7 @@ export default function TelemedicinePage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="load-in-order space-y-6">
         <PageHeader
           title="Telemedicine"
           description={

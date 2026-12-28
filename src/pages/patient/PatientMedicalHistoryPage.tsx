@@ -5,8 +5,10 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataError } from '@/components/common/DataStatus';
-import { formatDate } from '@/components/patient/patientFormat';
+import { formatDate, isUnlinked } from '@/components/patient/patientFormat';
+import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
 import { formatPhone } from '@/lib/format/phone';
+import { temperatureLabel } from '@/lib/temperatureLabel';
 import { User } from 'lucide-react';
 import { usePatientProfile, usePatientVitals } from '@/lib/hooks/patients';
 import { parseISO, differenceInYears } from 'date-fns';
@@ -74,7 +76,12 @@ export default function PatientMedicalHistoryPage() {
         ],
         [
           'Temperature',
-          latestVitals.temperature && <VitalValue value={latestVitals.temperature} unit="°F" />,
+          latestVitals.temperature && (
+            <VitalValue
+              value={latestVitals.temperature}
+              unit={temperatureLabel(latestVitals.temperature)}
+            />
+          ),
         ],
         [
           'Oxygen in the blood (O₂ saturation)',
@@ -82,8 +89,8 @@ export default function PatientMedicalHistoryPage() {
             <VitalValue value={latestVitals.oxygen_saturation} unit="%" />
           ),
         ],
-        ['Weight', latestVitals.weight && <VitalValue value={latestVitals.weight} unit="lbs" />],
-        ['Height', latestVitals.height && <VitalValue value={latestVitals.height} unit="in" />],
+        ['Weight', latestVitals.weight && <VitalValue value={latestVitals.weight} unit="kg" />],
+        ['Height', latestVitals.height && <VitalValue value={latestVitals.height} unit="cm" />],
       ]
     : [];
 
@@ -98,7 +105,9 @@ export default function PatientMedicalHistoryPage() {
           }
         />
 
-        {profileLoading ? (
+        {isUnlinked(vitalsError) ? (
+          <UnlinkedSignIn />
+        ) : profileLoading ? (
           <div
             className="grid grid-cols-1 gap-4 lg:grid-cols-2"
             role="status"
@@ -127,7 +136,7 @@ export default function PatientMedicalHistoryPage() {
                   ))}
                 </ul>
               ) : (
-                <p>No known allergies</p>
+                <p>No allergies recorded</p>
               )}
 
               <h3 className="mt-4 text-sm font-normal text-muted-foreground">

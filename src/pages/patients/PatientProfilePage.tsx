@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePermissions } from '@/hooks/usePermissions';
 import { usePatientVitalSigns } from '@/hooks/useVitalSigns';
 import { usePatient } from '@/lib/hooks/patients';
+import { temperatureLabel } from '@/lib/temperatureLabel';
 
 const Facts = ({ facts }: { facts: { label: string; value: ReactNode }[] }) => (
   <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -136,7 +137,11 @@ export default function PatientProfilePage() {
               unit: 'mmHg',
             },
             { label: 'Heart rate', value: vs.heart_rate, unit: 'bpm' },
-            { label: 'Temperature', value: vs.temperature, unit: '°F' },
+            {
+              label: 'Temperature',
+              value: vs.temperature,
+              unit: temperatureLabel(vs.temperature),
+            },
             { label: 'O₂ saturation', value: vs.oxygen_saturation, unit: '%' },
             { label: 'Resp. rate', value: vs.respiratory_rate, unit: 'br/min' },
             { label: 'Weight', value: vs.weight, unit: 'kg' },

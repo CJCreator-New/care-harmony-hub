@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -6,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -17,9 +19,9 @@ import {
   CheckCircle,
   XCircle,
   Clock,
-  Zap,
   Terminal,
   AlertTriangle,
+  Code,
 } from 'lucide-react';
 import { AutomationScript, TestExecutionResult } from '../../../types/testing';
 import {
@@ -27,7 +29,6 @@ import {
   ExecutionProgress,
 } from '../../../services/testing/testExecutionService';
 import { useTesting } from '../../../contexts/TestingContext';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface TestRunnerProps {
   script?: AutomationScript;
@@ -41,7 +42,6 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
   const [progress, setProgress] = useState<ExecutionProgress | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TestExecutionResult[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const focusTrapRef = useFocusTrap(isDialogOpen);
 
   useEffect(() => {
     if (script) {
@@ -147,21 +147,23 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Terminal className="h-5 w-5" />
-            Test Execution
+            Test run
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <h3 className="font-medium">{script.name}</h3>
-              <p className="text-sm text-muted-foreground">{script.category}</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="min-w-0 flex-1 basis-48">
+              <h3 className="text-base font-medium">{script.name}</h3>
+              <p className="text-sm text-muted-foreground">
+                {script.category}. The run is simulated: no browser is opened.
+              </p>
             </div>
 
             <div className="flex gap-2">
               {!isRunning ? (
                 <Button onClick={runTest} className="flex items-center gap-2">
                   <Play className="h-4 w-4" />
-                  Run Test
+                  Run test
                 </Button>
               ) : (
                 <Button
@@ -176,13 +178,15 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
 
               <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                 <DialogTrigger asChild>
-                  <Button variant="outline" aria-label="Open terminal">
-                    <Terminal className="h-4 w-4" />
+                  <Button variant="outline" aria-label="Show the code">
+                    <Code aria-hidden="true" />
+                    Code
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-4xl max-h-[80vh]" ref={focusTrapRef as any}>
+                <DialogContent className="sm:max-w-4xl">
                   <DialogHeader>
-                    <DialogTitle>Test Execution Details</DialogTitle>
+                    <DialogTitle>{script.name}</DialogTitle>
+                    <DialogDescription>The code of this script</DialogDescription>
                   </DialogHeader>
                   <ScrollArea className="h-96">
                     <pre className="text-sm font-mono bg-muted p-4 rounded-lg overflow-x-auto">
@@ -242,14 +246,14 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
       {/* Execution History */}
       <Card>
         <CardHeader>
-          <CardTitle>Execution History</CardTitle>
+          <CardTitle>Run history</CardTitle>
         </CardHeader>
         <CardContent>
           {executionHistory.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <Terminal className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No execution history yet</p>
-              <p className="text-sm">Run the test to see execution results</p>
+              <p>No runs yet</p>
+              <p className="text-sm">Run the test to see the result</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -266,11 +270,10 @@ export default function TestRunner({ script, onExecutionComplete }: TestRunnerPr
                     )}
                     <div>
                       <div className="font-medium">
-                        {execution.runAt.toLocaleDateString()}{' '}
-                        {execution.runAt.toLocaleTimeString()}
+                        {format(execution.runAt, 'd MMM yyyy, HH:mm:ss')}
                       </div>
                       <div className="text-sm text-muted-foreground">
-                        Duration: {execution.duration ? `${execution.duration}ms` : 'N/A'}
+                        Duration: {execution.duration ? `${execution.duration} ms` : 'N/A'}
                       </div>
                     </div>
                   </div>

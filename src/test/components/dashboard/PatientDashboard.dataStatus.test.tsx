@@ -91,6 +91,18 @@ describe('PatientDashboard data states', () => {
     expect(refetchLabResults).toHaveBeenCalled();
   });
 
+  it('sends a sign-in without a patient record to the front desk, with no Retry that cannot work', () => {
+    const error = 'Failed to find patient record';
+    setSources({ appointments: { error }, prescriptions: { error }, labs: { error } });
+    render(<PatientDashboard />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('not linked to a patient record');
+    expect(screen.getByRole('status')).toHaveTextContent('front desk can link it');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByText('All records up to date')).not.toBeInTheDocument();
+    expect(screen.queryByText('No upcoming appointments')).not.toBeInTheDocument();
+  });
+
   it('shows the explicit all-clear only when every source loaded successfully', () => {
     setSources();
     render(<PatientDashboard />);

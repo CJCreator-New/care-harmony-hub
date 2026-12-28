@@ -1,6 +1,6 @@
 import { AlertTriangle, OctagonAlert } from 'lucide-react';
 
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { stageInstruction } from '@/lib/clinical/criticalResultSafeguard';
@@ -49,7 +49,7 @@ const QUEUE = [
 export function HeroDashboardMockup() {
   return (
     <figure className="min-w-0">
-      <div aria-hidden="true" className="surface overflow-hidden">
+      <div aria-hidden="true" className="cq surface overflow-hidden">
         <div className="flex items-baseline justify-between gap-4 border-b px-4 py-3">
           <p className="text-base font-semibold">Queue</p>
           <p className="text-sm text-muted-foreground">4 waiting, longest 41 min</p>
@@ -59,7 +59,7 @@ export function HeroDashboardMockup() {
             <li
               key={entry.token}
               className={cn(
-                'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 py-3 md:grid-cols-[6.5rem_2rem_minmax(0,1fr)_4rem_7.5rem] md:items-center',
+                'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 py-3 cq-md:grid-cols-[6.5rem_2rem_minmax(0,1fr)_4rem_7.5rem] cq-md:items-center',
                 entry.pinned && 'bg-destructive-subtle'
               )}
             >
@@ -67,7 +67,7 @@ export function HeroDashboardMockup() {
                 <PriorityBadge priority={entry.priority} />
               </span>
               <span className="identifier self-center font-semibold">#{entry.token}</span>
-              <div className="col-span-2 col-start-1 row-start-2 min-w-0 md:col-span-1 md:col-start-3 md:row-start-1">
+              <div className="col-span-2 col-start-1 row-start-2 min-w-0 cq-md:col-span-1 cq-md:col-start-3 cq-md:row-start-1">
                 <p className="break-words font-medium">{entry.name}</p>
                 <p className="text-sm text-muted-foreground">
                   <span className="identifier">{entry.mrn}</span> · {entry.department}
@@ -79,10 +79,10 @@ export function HeroDashboardMockup() {
                   </p>
                 )}
               </div>
-              <p className="col-start-3 row-start-1 self-center text-right text-sm font-semibold tabular-nums md:col-start-4">
+              <p className="col-start-3 row-start-1 self-center text-right text-sm font-semibold tabular-nums cq-md:col-start-4">
                 {entry.waiting}
               </p>
-              <span className="col-start-3 row-start-2 self-end justify-self-end md:col-start-5 md:row-start-1 md:self-center">
+              <span className="col-start-3 row-start-2 self-end justify-self-end cq-md:col-start-5 cq-md:row-start-1 cq-md:self-center">
                 <Button asChild size="sm" variant="outline" className="pointer-events-none">
                   <span>{entry.action}</span>
                 </Button>

@@ -141,10 +141,11 @@ const DocumentsPage = () => {
         <PageHeader
           title="Documents"
           description={
-            documents?.length
+            documents
               ? `${documents.length} ${documents.length === 1 ? 'document' : 'documents'} on file`
               : undefined
           }
+          descriptionPending={isLoading}
           actions={
             <Button onClick={() => setIsUploadModalOpen(true)}>
               <Upload />

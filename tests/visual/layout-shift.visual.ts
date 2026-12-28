@@ -9,11 +9,14 @@ const LIMIT = 0.05;
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
-async function expectStill(page: Page, label: string) {
+/** A list that turns out empty or failed is shorter than its skeleton, so a little movement is allowed. */
+const SHORTER_LIMIT = 0.1;
+
+async function expectStill(page: Page, label: string, limit = LIMIT) {
   await settle(page);
   await page.waitForTimeout(500);
   const { score, worst } = await layoutShiftScore(page);
-  expect.soft(score, `${label}, largest shift: ${JSON.stringify(worst)}`).toBeLessThan(LIMIT);
+  expect.soft(score, `${label}, largest shift: ${JSON.stringify(worst)}`).toBeLessThan(limit);
 }
 
 for (const [device, size] of Object.entries({ desktop: DESKTOP, phone: PHONE })) {
@@ -23,6 +26,17 @@ for (const [device, size] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
       await recordLayoutShifts(page);
       await openAs(page, role, path);
       await expectStill(page, device);
+    });
+  }
+}
+
+for (const scenario of ['empty', 'error'] as const) {
+  for (const [name, role, path] of PAGES.filter(([, role]) => role)) {
+    test(`${name} holds still when the result is ${scenario}, phone`, async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await recordLayoutShifts(page);
+      await openAs(page, role, path, { scenario });
+      await expectStill(page, scenario, SHORTER_LIMIT);
     });
   }
 }

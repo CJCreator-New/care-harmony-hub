@@ -1,32 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AIList, AIWorkspace, FigureList, SampleDataNotice } from './AIToolLayout';
+import { describeConfidence } from './confidence';
+import { DataError } from '@/components/common/DataStatus';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { formatCurrency } from '@/lib/format';
 import { useAI, AIUnavailableError } from '@/hooks/useAI';
 import { usePatients, type Patient } from '@/lib/hooks/patients';
-import {
-  AlertTriangle,
-  TrendingUp,
-  Clock,
-  Users,
-  Activity,
-  BarChart3,
-  Target,
-  Zap,
-} from 'lucide-react';
 import { toast } from 'sonner';
 
 interface LengthOfStayPrediction {
@@ -51,9 +36,24 @@ interface ForecastingMetrics {
   costSavings: number;
 }
 
+/** Sample shares, not measured. */
+const STAY_SHARES = [
+  { range: '1 to 3 days', share: 45 },
+  { range: '4 to 7 days', share: 35 },
+  { range: '8 to 14 days', share: 15 },
+  { range: 'Over 14 days', share: 5 },
+];
+
 export const LengthOfStayForecastingEngine: React.FC = () => {
-  const { predictLengthOfStay, isLoading } = useAI({ purpose: 'length_of_stay' });
-  const { data: patientsData } = usePatients();
+  const { predictLengthOfStay, isLoading, error, clearError } = useAI({
+    purpose: 'length_of_stay',
+  });
+  const {
+    data: patientsData,
+    isLoading: patientsLoading,
+    isError: patientsError,
+    refetch: refetchPatients,
+  } = usePatients();
   const patients = patientsData?.patients || [];
 
   const [selectedPatient, setSelectedPatient] = useState<string>('');
@@ -71,30 +71,6 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
     costSavings: 245000,
   };
 
-  const mockPrediction: LengthOfStayPrediction = {
-    patientId: selectedPatient,
-    predictedDays: 6.8,
-    confidence: 0.82,
-    riskFactors: [
-      'Age > 65 years',
-      'Multiple comorbidities',
-      'Previous extended stays',
-      'Complex surgical procedure',
-    ],
-    recommendations: [
-      'Enhanced post-operative monitoring',
-      'Early mobilization protocol',
-      'Nutritional assessment and support',
-      'Family caregiver education',
-    ],
-    modelMetrics: {
-      accuracy: 0.87,
-      precision: 0.84,
-      recall: 0.89,
-      f1Score: 0.86,
-    },
-  };
-
   useEffect(() => {
     // Load forecasting metrics on component mount
     setMetrics(mockMetrics);
@@ -102,7 +78,7 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
 
   const handlePredictStay = async () => {
     if (!selectedPatient) {
-      toast.error('Please select a patient');
+      toast.error('Choose a patient');
       return;
     }
 
@@ -132,358 +108,178 @@ export const LengthOfStayForecastingEngine: React.FC = () => {
     }
   };
 
-  const getRiskColor = (days: number) => {
-    if (days < 3) return 'text-success';
-    if (days < 7) return 'text-warning';
-    return 'text-destructive';
-  };
-
-  const getConfidenceColor = (confidence: number) => {
-    if (confidence > 0.8) return 'text-success';
-    if (confidence > 0.6) return 'text-warning';
-    return 'text-destructive';
-  };
+  const assessedPatient = patients.find((p: Patient) => p.id === prediction?.patientId);
 
   // Access is decided by the route policy in @/modules/rbac (admin, doctor), not here.
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Length of Stay Forecasting</h2>
-          <p className="text-muted-foreground">
-            AI-powered prediction of hospital stay duration for optimal resource planning
-          </p>
-        </div>
-        <Badge variant="secondary" className="flex items-center gap-2">
-          <Zap className="h-4 w-4" />
-          ML-Powered
-        </Badge>
-      </div>
+    <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <TabsList>
+        <TabsTrigger value="prediction">Stay prediction</TabsTrigger>
+        <TabsTrigger value="analytics">Past stays</TabsTrigger>
+        <TabsTrigger value="optimization">Beds and staffing</TabsTrigger>
+      </TabsList>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="prediction">Stay Prediction</TabsTrigger>
-          <TabsTrigger value="analytics">Analytics Dashboard</TabsTrigger>
-          <TabsTrigger value="optimization">Resource Optimization</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="prediction" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5" />
-                Patient Stay Duration Prediction
-              </CardTitle>
-              <CardDescription>
-                Generate AI-powered predictions for individual patient length of stay
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="patient">Select Patient</Label>
-                  <Select value={selectedPatient} onValueChange={setSelectedPatient}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Choose a patient..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {patients.map((patient: Patient) => (
-                        <SelectItem key={patient.id} value={patient.id}>
-                          {patient.first_name} {patient.last_name} - {patient.mrn}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+      <TabsContent value="prediction">
+        <AIWorkspace
+          inputTitle="Choose a patient"
+          input={
+            <>
+              {patientsError ? (
+                <DataError resource="patients" onRetry={() => refetchPatients()} />
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="los-patient">Patient</Label>
+                  {patientsLoading ? (
+                    <Skeleton className="h-10 w-full" />
+                  ) : (
+                    <Combobox
+                      id="los-patient"
+                      placeholder="Choose a patient"
+                      searchPlaceholder="Name or MRN"
+                      emptyMessage="No patient matches. Check the spelling or search by MRN."
+                      value={selectedPatient}
+                      onValueChange={setSelectedPatient}
+                      options={patients.map((patient: Patient) => ({
+                        value: patient.id,
+                        label: `${patient.first_name} ${patient.last_name}`,
+                        detail: patient.mrn,
+                      }))}
+                    />
+                  )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="factors">Additional Risk Factors (Optional)</Label>
-                  <Textarea
-                    id="factors"
-                    placeholder="Enter any additional clinical factors..."
-                    value={customFactors}
-                    onChange={(e) => setCustomFactors(e.target.value)}
-                    rows={3}
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="los-factors">Additional risk factors (optional)</Label>
+                <Textarea
+                  id="los-factors"
+                  value={customFactors}
+                  onChange={(e) => setCustomFactors(e.target.value)}
+                  rows={3}
+                />
+              </div>
+              <Button onClick={handlePredictStay} loading={isLoading} disabled={!selectedPatient}>
+                Predict Length of Stay
+              </Button>
+            </>
+          }
+          resultTitle="Estimated length of stay"
+          emptyDescription="The estimated number of days, the risk factors and next steps appear here."
+          isLoading={isLoading}
+          error={error}
+          onDismissError={clearError}
+          result={
+            prediction && (
+              <div className="space-y-5 text-sm">
+                <div className="space-y-1">
+                  <p className="text-muted-foreground">
+                    {assessedPatient
+                      ? `${assessedPatient.first_name} ${assessedPatient.last_name}, ${assessedPatient.mrn}`
+                      : 'The result does not say which patient it is for.'}
+                  </p>
+                  <p className="text-lg font-semibold">
+                    About {prediction.predictedDays.toFixed(1)} days
+                  </p>
+                  <p className="text-muted-foreground">
+                    {describeConfidence(prediction.confidence)}
+                  </p>
+                </div>
+                <AIList title="Risk factors" items={prediction.riskFactors} />
+                <AIList title="Next steps to consider" items={prediction.recommendations} />
+                <div>
+                  <h3 className="text-sm font-medium">How well the model performs</h3>
+                  <FigureList
+                    rows={[
+                      ['Accuracy', `${(prediction.modelMetrics.accuracy * 100).toFixed(1)}%`],
+                      ['Precision', `${(prediction.modelMetrics.precision * 100).toFixed(1)}%`],
+                      ['Recall', `${(prediction.modelMetrics.recall * 100).toFixed(1)}%`],
+                      ['F1 score', `${(prediction.modelMetrics.f1Score * 100).toFixed(1)}%`],
+                    ]}
                   />
                 </div>
               </div>
+            )
+          }
+        />
+      </TabsContent>
 
-              <Button
-                onClick={handlePredictStay}
-                disabled={!selectedPatient || isLoading}
-                className="w-full"
+      <TabsContent value="analytics" className="space-y-6">
+        <SampleDataNotice>
+          Every figure on this tab is a sample. None of them comes from this hospital&apos;s stays.
+        </SampleDataNotice>
+        {metrics && (
+          <StatGroup>
+            <Stat label="Average stay" value={metrics.averageStay.toFixed(1)} hint="days, sample" />
+            <Stat label="Median stay" value={metrics.medianStay.toFixed(1)} hint="days, sample" />
+            <Stat
+              label="Prediction accuracy"
+              value={`${metrics.predictionAccuracy.toFixed(1)}%`}
+              hint="sample"
+            />
+            <Stat
+              label="Annual savings"
+              value={formatCurrency(metrics.costSavings, { fractionDigits: 0 })}
+              hint="sample"
+            />
+          </StatGroup>
+        )}
+        <section aria-labelledby="los-distribution" className="surface p-5">
+          <h2 id="los-distribution" className="text-base font-semibold">
+            How long patients stay (sample)
+          </h2>
+          <dl className="mt-3 space-y-3 text-sm">
+            {STAY_SHARES.map(({ range, share }) => (
+              <div
+                key={range}
+                className="grid grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-3"
               >
-                {isLoading ? 'Generating Prediction...' : 'Predict Length of Stay'}
-              </Button>
-            </CardContent>
-          </Card>
-
-          {prediction && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5" />
-                  Prediction Results
-                </CardTitle>
-                <CardDescription>
-                  AI-generated forecast for patient {prediction.patientId}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="text-center p-4 bg-muted rounded-lg">
-                    <Clock className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div className={`text-3xl font-bold ${getRiskColor(prediction.predictedDays)}`}>
-                      {prediction.predictedDays.toFixed(1)}
-                    </div>
-                    <div className="text-sm text-muted-foreground">Predicted Days</div>
-                  </div>
-
-                  <div className="text-center p-4 bg-muted rounded-lg">
-                    <Target className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div
-                      className={`text-3xl font-bold ${getConfidenceColor(prediction.confidence)}`}
-                    >
-                      {(prediction.confidence * 100).toFixed(0)}%
-                    </div>
-                    <div className="text-sm text-muted-foreground">Confidence Level</div>
-                  </div>
-
-                  <div className="text-center p-4 bg-muted rounded-lg">
-                    <Activity className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div className="text-3xl font-bold text-info">
-                      {prediction.riskFactors.length}
-                    </div>
-                    <div className="text-sm text-muted-foreground">Risk Factors</div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <h4 className="font-semibold mb-3 flex items-center gap-2">
-                      <AlertTriangle className="h-4 w-4 text-warning" />
-                      Key Risk Factors
-                    </h4>
-                    <ul className="space-y-2">
-                      {prediction.riskFactors.map((factor, idx) => (
-                        <li key={`risk-${idx}`} className="flex items-center gap-2 text-sm">
-                          <div className="w-2 h-2 bg-warning rounded-full" />
-                          {factor}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div>
-                    <h4 className="font-semibold mb-3 flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-success" />
-                      Clinical Recommendations
-                    </h4>
-                    <ul className="space-y-2">
-                      {prediction.recommendations.map((rec, idx) => (
-                        <li key={`rec-${idx}`} className="flex items-center gap-2 text-sm">
-                          <div className="w-2 h-2 bg-success rounded-full" />
-                          {rec}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="font-semibold mb-3">Model Performance Metrics</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-info">
-                        {(prediction.modelMetrics.accuracy * 100).toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">Accuracy</div>
-                    </div>
-                    <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-success">
-                        {(prediction.modelMetrics.precision * 100).toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">Precision</div>
-                    </div>
-                    <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-primary">
-                        {(prediction.modelMetrics.recall * 100).toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">Recall</div>
-                    </div>
-                    <div className="text-center p-3 bg-muted rounded">
-                      <div className="text-lg font-bold text-warning">
-                        {(prediction.modelMetrics.f1Score * 100).toFixed(1)}%
-                      </div>
-                      <div className="text-xs text-muted-foreground">F1-Score</div>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        </TabsContent>
-
-        <TabsContent value="analytics" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">Average Stay</p>
-                    <p className="text-2xl font-bold">{metrics?.averageStay.toFixed(1)} days</p>
-                  </div>
-                  <Clock className="h-8 w-8 text-muted-foreground" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">Median Stay</p>
-                    <p className="text-2xl font-bold">{metrics?.medianStay.toFixed(1)} days</p>
-                  </div>
-                  <BarChart3 className="h-8 w-8 text-muted-foreground" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">Prediction Accuracy</p>
-                    <p className="text-2xl font-bold text-success">
-                      {metrics?.predictionAccuracy.toFixed(1)}%
-                    </p>
-                  </div>
-                  <Target className="h-8 w-8 text-muted-foreground" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-muted-foreground">Annual Savings</p>
-                    <p className="text-2xl font-bold text-info">
-                      ${metrics?.costSavings.toLocaleString()}
-                    </p>
-                  </div>
-                  <TrendingUp className="h-8 w-8 text-muted-foreground" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Length of Stay Distribution</CardTitle>
-              <CardDescription>Historical distribution of patient stay durations</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span>1-3 days</span>
-                  <span>45%</span>
-                </div>
-                <Progress value={45} className="h-2" />
-
-                <div className="flex items-center justify-between text-sm">
-                  <span>4-7 days</span>
-                  <span>35%</span>
-                </div>
-                <Progress value={35} className="h-2" />
-
-                <div className="flex items-center justify-between text-sm">
-                  <span>8-14 days</span>
-                  <span>15%</span>
-                </div>
-                <Progress value={15} className="h-2" />
-
-                <div className="flex items-center justify-between text-sm">
-                  <span>&gt;14 days</span>
-                  <span>5%</span>
-                </div>
-                <Progress value={5} className="h-2" />
+                <dt>{range}</dt>
+                <dd className="contents">
+                  <span aria-hidden="true" className="h-2 rounded-full bg-muted">
+                    <span
+                      className="block h-full rounded-full"
+                      style={{ width: `${share}%`, backgroundColor: 'hsl(var(--chart-1))' }}
+                    />
+                  </span>
+                  <span className="text-right tabular-nums">{share}%</span>
+                </dd>
               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
+            ))}
+          </dl>
+        </section>
+      </TabsContent>
 
-        <TabsContent value="optimization" className="space-y-6">
-          <Alert>
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Resource Optimization</AlertTitle>
-            <AlertDescription>
-              Based on current predictions, optimize bed allocation and staffing for the next 7
-              days.
-            </AlertDescription>
-          </Alert>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="h-5 w-5" />
-                  Bed Utilization Forecast
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Current Occupancy</span>
-                    <span className="font-semibold">78%</span>
-                  </div>
-                  <Progress value={78} />
-
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Predicted Peak (Day 3)</span>
-                    <span className="font-semibold text-warning">92%</span>
-                  </div>
-                  <Progress value={92} className="bg-warning-subtle" />
-
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Recommended Buffer</span>
-                    <span className="font-semibold text-success">15 beds</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Activity className="h-5 w-5" />
-                  Staffing Recommendations
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <div className="flex justify-between">
-                    <span className="text-sm">Nurses (Days)</span>
-                    <span className="font-semibold">+2 additional</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-sm">Nurses (Nights)</span>
-                    <span className="font-semibold">+1 additional</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-sm">Physicians</span>
-                    <span className="font-semibold">No change</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-sm">Support Staff</span>
-                    <span className="font-semibold">+3 additional</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-      </Tabs>
-    </div>
+      <TabsContent value="optimization" className="space-y-6">
+        <SampleDataNotice>
+          These forecasts are samples. Do not plan beds or shifts with them.
+        </SampleDataNotice>
+        <div className="grid gap-6 md:grid-cols-2">
+          <section aria-labelledby="los-beds" className="surface p-5">
+            <h2 id="los-beds" className="text-base font-semibold">
+              Bed use, next 7 days (sample)
+            </h2>
+            <FigureList
+              rows={[
+                ['Current occupancy', '78%'],
+                ['Predicted peak, day 3', '92%'],
+                ['Recommended buffer', '15 beds'],
+              ]}
+            />
+          </section>
+          <section aria-labelledby="los-staffing" className="surface p-5">
+            <h2 id="los-staffing" className="text-base font-semibold">
+              Staffing suggestions (sample)
+            </h2>
+            <FigureList
+              rows={[
+                ['Nurses, days', '2 more'],
+                ['Nurses, nights', '1 more'],
+                ['Physicians', 'No change'],
+                ['Support staff', '3 more'],
+              ]}
+            />
+          </section>
+        </div>
+      </TabsContent>
+    </Tabs>
   );
 };

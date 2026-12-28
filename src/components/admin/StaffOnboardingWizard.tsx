@@ -216,7 +216,7 @@ export function StaffOnboardingWizard({ onComplete }: StaffOnboardingWizardProps
           Invite staff member
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Invite staff member</DialogTitle>
           <DialogDescription>

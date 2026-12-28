@@ -69,10 +69,14 @@ describe('Combobox', () => {
         value=""
         onValueChange={onValueChange}
         placeholder="Choose a patient"
+        aria-label="Patient"
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a patient' }));
-    return { input: screen.getByRole('combobox'), onValueChange };
+    fireEvent.click(screen.getByRole('combobox', { name: 'Patient' }));
+    return {
+      input: screen.getByRole('combobox', { expanded: true, name: 'Type to filter' }),
+      onValueChange,
+    };
   };
 
   it('tells similar names apart by their second line', () => {

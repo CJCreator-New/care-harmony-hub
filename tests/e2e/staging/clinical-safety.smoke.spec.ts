@@ -80,6 +80,9 @@ const skipUnless = (needs: Parameters<typeof missingVars>[1]) => {
 
 const safetyPanel = (page: Page) =>
   page.getByRole('region', { name: 'Medication safety checks' }).first();
+/** The open step. The stepper writes "Step 4 of 5" only on narrow screens. */
+const treatmentStep = (page: Page) =>
+  page.getByRole('region', { name: 'Treatment Plan', exact: true });
 const blockToast = (page: Page) =>
   page.locator('[data-sonner-toast]').filter({ hasText: /Cannot continue:/ });
 
@@ -93,16 +96,15 @@ async function openTreatmentPlan(page: Page, e: StagingEnv): Promise<void> {
     'E2E_STAGING_CONSULTATION_ID must be an in-progress (not completed) consultation'
   ).toHaveCount(0);
 
-  if (!(await page.getByText('Step 4 of 5').isVisible())) {
-    const column = page.locator('span', { hasText: /^Treatment Plan$/ }).locator('xpath=..');
-    const stepButton = column.locator('button').first();
+  if (!(await treatmentStep(page).isVisible())) {
+    const stepButton = page.getByRole('button', { name: /^Treatment Plan/ });
     await expect(
       stepButton,
       'E2E_STAGING_CONSULTATION_ID must have reached step 4 (Treatment Plan) or later'
     ).toBeEnabled();
     await stepButton.click();
   }
-  await expect(page.getByText('Step 4 of 5')).toBeVisible();
+  await expect(treatmentStep(page)).toBeVisible();
   await expect(page.getByText('Define prescriptions, lab orders, and referrals')).toBeVisible();
 
   // Next is gated on a non-empty plan before the safety gate runs.
@@ -188,7 +190,7 @@ test.describe('S0-07 prescriber safety gate @staging @clinical @s0-07', () => {
       const before = sendAttempts(s);
       await page.getByRole('button', { name: /^Next$/ }).click();
       await expect(blockToast(page)).toContainText(/document a clinical override/i);
-      await expect(page.getByText('Step 4 of 5')).toBeVisible();
+      await expect(treatmentStep(page)).toBeVisible();
       await page.waitForTimeout(1_500);
       expect(sendAttempts(s), 'consultation must not be sent while the allergy is unresolved').toBe(
         before

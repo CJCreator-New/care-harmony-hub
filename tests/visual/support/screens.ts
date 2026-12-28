@@ -6,6 +6,8 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['landing', null, '/hospital'],
   ['login', null, '/hospital/login'],
   ['patient-login', null, '/patient-login'],
+  ['signup', null, '/hospital/signup'],
+  ['patient-register', null, '/patient-register'],
   ['design-system', null, '/design-system'],
   ['dashboard-doctor', 'doctor', '/dashboard'],
   ['dashboard-nurse', 'nurse', '/dashboard'],
@@ -18,6 +20,8 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['patient-appointments', 'patient', '/patient/appointments'],
   ['patient-prescriptions', 'patient', '/patient/prescriptions'],
   ['patient-results', 'patient', '/patient/lab-results'],
+  ['patient-history', 'patient', '/patient/medical-history'],
+  ['patient-messages', 'patient', '/patient/messages'],
   ['queue', 'nurse', '/queue'],
   ['patients', 'receptionist', '/patients'],
   ['appointments', 'receptionist', '/appointments'],
@@ -28,14 +32,27 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['telemedicine', 'doctor', '/telemedicine'],
   ['messages', 'doctor', '/messages'],
   ['differential-diagnosis', 'doctor', '/differential-diagnosis'],
+  ['treatment-recommendations', 'doctor', '/treatment-recommendations'],
+  ['predictive-analytics', 'admin', '/predictive-analytics'],
+  ['voice-notes', 'doctor', '/voice-clinical-notes'],
+  ['radiology', 'doctor', '/radiology'],
   ['care-protocols', 'nurse', '/nurse/protocols'],
+  ['medications', 'nurse', '/hospital/nurse/medications'],
+  ['discharge', 'nurse', '/workflow/discharge'],
+  ['workflow-optimization', 'admin', '/workflow/optimization'],
+  ['scheduling', 'receptionist', '/scheduling'],
+  ['smart-scheduler', 'receptionist', '/receptionist/smart-scheduler'],
+  ['documents', 'receptionist', '/documents'],
   ['kiosk', 'receptionist', '/kiosk'],
   ['laboratory', 'lab_technician', '/laboratory'],
   ['pharmacy', 'pharmacist', '/pharmacy'],
   ['clinical-pharmacy', 'pharmacist', '/pharmacy/clinical'],
   ['lab-automation', 'lab_technician', '/laboratory/automation'],
   ['inventory', 'pharmacist', '/inventory'],
+  ['suppliers', 'pharmacist', '/suppliers'],
   ['staff', 'admin', '/settings/staff'],
+  ['staff-performance', 'admin', '/settings/performance'],
+  ['system-health', 'admin', '/settings/health'],
   ['settings', 'admin', '/settings'],
   ['reports', 'admin', '/reports'],
   ['audit-logs', 'admin', '/settings/audit-logs'],
@@ -43,3 +60,14 @@ export const PAGES: [name: string, role: Role | null, path: string][] = [
   ['notifications', 'nurse', '/notifications'],
   ['profile', 'doctor', '/profile'],
 ];
+
+/** Pages that read nothing from the server, so they have no loading or failed state. */
+export const NO_READS = new Set([
+  'kiosk', // practice data only
+  'profile', // comes from the sign-in
+  // Forms that ask nothing until they are filled in.
+  'differential-diagnosis',
+  'treatment-recommendations',
+  'predictive-analytics',
+  'voice-notes',
+]);

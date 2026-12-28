@@ -1,10 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { format } from 'date-fns';
+import { ChevronRight, Info, Siren, TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
+import { DataError } from '@/components/common/DataStatus';
+import { formatDate } from '@/components/patient/patientFormat';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -12,131 +24,87 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import {
-  AlertTriangle,
-  Plus,
-  Search,
-  Clock,
-  Activity,
-  Heart,
-  Thermometer,
-  Weight,
-  Droplets,
-  Moon,
-  Flame,
-} from 'lucide-react';
-import { useSymptomAnalysis } from '@/hooks/useSymptomAnalysis';
-import { Symptom, SymptomAnalysis, PossibleCondition } from '@/hooks/useSymptomAnalysis';
-import { toast } from 'sonner';
+  useSymptomAnalysis,
+  type PossibleCondition,
+  type Symptom,
+  type SymptomAnalysis,
+} from '@/hooks/useSymptomAnalysis';
 
 const SYMPTOM_CATEGORIES = [
-  { id: 'general', name: 'General', icon: Activity },
-  { id: 'cardiovascular', name: 'Heart & Blood', icon: Heart },
-  { id: 'respiratory', name: 'Breathing', icon: Activity },
-  { id: 'neurological', name: 'Brain & Nerves', icon: Activity },
-  { id: 'gastrointestinal', name: 'Digestive', icon: Activity },
-  { id: 'musculoskeletal', name: 'Bones & Muscles', icon: Activity },
-  { id: 'skin', name: 'Skin', icon: Activity },
-  { id: 'mental', name: 'Mental Health', icon: Activity },
+  { id: 'general', name: 'General' },
+  { id: 'cardiovascular', name: 'Heart and blood' },
+  { id: 'respiratory', name: 'Breathing' },
+  { id: 'neurological', name: 'Brain and nerves' },
+  { id: 'gastrointestinal', name: 'Digestion' },
+  { id: 'musculoskeletal', name: 'Bones and muscles' },
+  { id: 'skin', name: 'Skin' },
+  { id: 'mental', name: 'Mental health' },
 ];
 
-const COMMON_SYMPTOMS = {
-  general: [
-    'Fatigue',
-    'Fever',
-    'Chills',
-    'Sweating',
-    'Weight loss',
-    'Weight gain',
-    'Loss of appetite',
-    'Nausea',
-    'Vomiting',
-    'Dizziness',
-    'Headache',
-  ],
-  cardiovascular: [
-    'Chest pain',
-    'Palpitations',
-    'Shortness of breath',
-    'Swelling in legs',
-    'High blood pressure',
-    'Irregular heartbeat',
-    'Fainting',
-  ],
-  respiratory: [
-    'Cough',
-    'Sore throat',
-    'Runny nose',
-    'Congestion',
-    'Wheezing',
-    'Difficulty breathing',
-    'Chest tightness',
-  ],
-  neurological: [
-    'Headache',
-    'Dizziness',
-    'Confusion',
-    'Memory problems',
-    'Seizures',
-    'Numbness',
-    'Tingling',
-    'Weakness',
-    'Vision changes',
-  ],
-  gastrointestinal: [
-    'Abdominal pain',
-    'Diarrhea',
-    'Constipation',
-    'Heartburn',
-    'Nausea',
-    'Vomiting',
-    'Blood in stool',
-    'Difficulty swallowing',
-  ],
-  musculoskeletal: [
-    'Joint pain',
-    'Muscle pain',
-    'Back pain',
-    'Neck pain',
-    'Stiffness',
-    'Swelling',
-    'Limited mobility',
-    'Muscle weakness',
-  ],
-  skin: [
-    'Rash',
-    'Itching',
-    'Redness',
-    'Swelling',
-    'Bruising',
-    'Ulcers',
-    'Hair loss',
-    'Nail changes',
-  ],
-  mental: [
-    'Anxiety',
-    'Depression',
-    'Insomnia',
-    'Mood changes',
-    'Confusion',
-    'Memory loss',
-    'Hallucinations',
-    'Suicidal thoughts',
-  ],
+const SEVERITIES = [
+  { value: 'mild', label: 'Mild' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'severe', label: 'Severe' },
+];
+
+const DURATIONS = [
+  { value: 'hours', label: 'Hours' },
+  { value: '1-3 days', label: '1-3 days' },
+  { value: '1 week', label: '1 week' },
+  { value: '2-4 weeks', label: '2-4 weeks' },
+  { value: 'months', label: 'Months' },
+  { value: 'years', label: 'Years' },
+];
+
+const URGENCY: Record<
+  SymptomAnalysis['urgency_level'],
+  {
+    label: string;
+    badge: BadgeProps['variant'];
+    alert: 'destructive' | 'warning' | 'default';
+  }
+> = {
+  emergency: { label: 'Emergency', badge: 'destructive', alert: 'destructive' },
+  high: { label: 'High priority', badge: 'warning', alert: 'warning' },
+  medium: { label: 'Medium priority', badge: 'warning', alert: 'warning' },
+  low: { label: 'Low priority', badge: 'secondary', alert: 'default' },
 };
+const urgencyOf = (level: SymptomAnalysis['urgency_level']) =>
+  URGENCY[level] ?? { label: level, badge: 'warning' as const, alert: 'warning' as const };
+
+const EMERGENCY_TEXT =
+  'EMERGENCY: Your symptoms suggest a medical emergency. Call 112 (or 108 for an ambulance) or go to the nearest emergency room immediately!';
+
+function Conditions({ conditions }: { conditions: PossibleCondition[] }) {
+  return (
+    <ul className="divide-y rounded-lg border">
+      {conditions.map((condition) => (
+        <li key={condition.condition} className="space-y-1 p-3">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <span className="min-w-0 break-words font-medium">{condition.condition}</span>
+            <span className="text-sm tabular-nums text-muted-foreground">
+              {Math.round(condition.probability * 100)}% probability
+            </span>
+          </p>
+          <p className="text-muted-foreground">{condition.description}</p>
+          {condition.recommended_action && <p>Recommended: {condition.recommended_action}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Recommendations({ items }: { items: string[] }) {
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
 
 export function SymptomChecker() {
   const [selectedSymptoms, setSelectedSymptoms] = useState<Symptom[]>([]);
@@ -144,10 +112,10 @@ export function SymptomChecker() {
   const [searchTerm, setSearchTerm] = useState('');
   const [customSymptom, setCustomSymptom] = useState('');
   const [selectedAnalysis, setSelectedAnalysis] = useState<SymptomAnalysis | null>(null);
+  const [emergencyShown, setEmergencyShown] = useState(false);
 
   const {
     symptomHistory,
-    isLoading,
     analyzeSymptoms,
     getSymptomsByCategoryQuery,
     getTriageRecommendation,
@@ -156,7 +124,11 @@ export function SymptomChecker() {
     lastAnalysis,
   } = useSymptomAnalysis();
 
-  const { data: categorySymptoms } = useQuery(getSymptomsByCategoryQuery(currentCategory));
+  const {
+    data: categorySymptoms,
+    isError: symptomsFailed,
+    refetch: refetchSymptoms,
+  } = useQuery(getSymptomsByCategoryQuery(currentCategory));
 
   const handleSymptomSelect = (symptomName: string) => {
     if (selectedSymptoms.find((s) => s.name === symptomName)) {
@@ -190,7 +162,7 @@ export function SymptomChecker() {
     }
   };
 
-  const handleSymptomUpdate = (id: string, field: keyof Symptom, value: any) => {
+  const handleSymptomUpdate = (id: string, field: 'severity' | 'duration', value: string) => {
     setSelectedSymptoms((prev) => prev.map((s) => (s.id === id ? { ...s, [field]: value } : s)));
   };
 
@@ -203,41 +175,12 @@ export function SymptomChecker() {
 
     // Check for emergency symptoms
     if (checkForEmergency(selectedSymptoms)) {
-      alert(
-        'EMERGENCY: Your symptoms suggest a medical emergency. Call 112 (or 108 for an ambulance) or go to the nearest emergency room immediately!'
-      );
+      setEmergencyShown(true);
+      alert(EMERGENCY_TEXT);
       return;
     }
 
     analyzeSymptoms(selectedSymptoms);
-  };
-
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case 'mild':
-        return 'bg-success-subtle text-success';
-      case 'moderate':
-        return 'bg-warning-subtle text-warning';
-      case 'severe':
-        return 'bg-destructive-subtle text-destructive';
-      default:
-        return 'bg-muted text-foreground';
-    }
-  };
-
-  const getUrgencyColor = (urgency: string) => {
-    switch (urgency) {
-      case 'emergency':
-        return 'bg-destructive-subtle text-destructive border-destructive-border';
-      case 'high':
-        return 'bg-warning-subtle text-warning border-warning-border';
-      case 'medium':
-        return 'bg-warning-subtle text-warning border-warning-border';
-      case 'low':
-        return 'bg-success-subtle text-success border-success-border';
-      default:
-        return 'bg-muted text-foreground border-border';
-    }
   };
 
   const filteredSymptoms =
@@ -245,319 +188,269 @@ export function SymptomChecker() {
       symptom.name.toLowerCase().includes(searchTerm.toLowerCase())
     ) || [];
 
+  const symptomChoice = (
+    symptom: Symptom,
+    field: 'severity' | 'duration',
+    label: string,
+    options: typeof SEVERITIES
+  ) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`${field}-${symptom.id}`}>
+        {label}
+        <span className="sr-only"> of {symptom.name}</span>
+      </Label>
+      <Select
+        value={symptom[field]}
+        onValueChange={(value) => handleSymptomUpdate(symptom.id, field, value)}
+      >
+        <SelectTrigger id={`${field}-${symptom.id}`}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Activity className="h-5 w-5" />
-            Symptom Checker
-          </CardTitle>
-          <CardDescription>
-            Describe your symptoms to get AI-powered analysis and triage recommendations. This tool
-            is for informational purposes only and does not replace professional medical advice.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Tabs value={currentCategory} onValueChange={setCurrentCategory}>
-            {/* stopPropagation prevents inner tab arrow-key presses from bubbling to the parent Tabs (PAT-007) */}
-            <TabsList
-              className="grid w-full grid-cols-4 lg:grid-cols-8"
-              onKeyDown={(e) => e.stopPropagation()}
-              onPointerDownCapture={(e) => e.stopPropagation()}
-              onClickCapture={(e) => e.stopPropagation()}
-            >
-              {SYMPTOM_CATEGORIES.map((category) => (
-                <TabsTrigger
-                  key={category.id}
-                  value={category.id}
-                  className="text-xs"
-                  onPointerDownCapture={(e) => e.stopPropagation()}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {category.name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-
-            <div className="mt-6 space-y-4">
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <Input
-                    placeholder="Search symptoms..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Add custom symptom..."
-                    value={customSymptom}
-                    onChange={(e) => setCustomSymptom(e.target.value)}
-                    onKeyPress={(e) => e.key === 'Enter' && handleCustomSymptomAdd()}
-                  />
-                  <Button onClick={handleCustomSymptomAdd} size="sm" aria-label="Add symptom">
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              <TabsContent value={currentCategory} className="mt-4">
-                {filteredSymptoms.length === 0 ? (
-                  <div className="rounded-lg border p-4 text-sm text-muted-foreground">
-                    No symptoms match "{searchTerm}" in this category.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                    {filteredSymptoms.map((symptom) => (
-                      <Button
-                        key={symptom.id}
-                        variant={
-                          selectedSymptoms.find((s) => s.name === symptom.name)
-                            ? 'default'
-                            : 'outline'
-                        }
-                        size="sm"
-                        onClick={() => handleSymptomSelect(symptom.name)}
-                        className="text-left justify-start h-auto py-2 px-3"
-                      >
-                        {symptom.name}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </TabsContent>
+      <section className="surface">
+        <div className="border-b px-4 py-3">
+          <h2 className="text-base font-semibold">Symptom checker</h2>
+          <p className="max-w-measure text-muted-foreground">
+            Choose your symptoms to get an AI analysis and advice on what to do next. This tool is
+            for informational purposes only and does not replace professional medical advice.
+          </p>
+        </div>
+        <div className="space-y-4 p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="symptom-area">Type of symptom</Label>
+              <Select value={currentCategory} onValueChange={setCurrentCategory}>
+                <SelectTrigger id="symptom-area">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SYMPTOM_CATEGORIES.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </Tabs>
-        </CardContent>
-      </Card>
+            <div className="space-y-1.5">
+              <Label htmlFor="symptom-search">Search this list</Label>
+              <Input
+                id="symptom-search"
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {symptomsFailed ? (
+            <DataError resource="the list of symptoms" onRetry={() => void refetchSymptoms()} />
+          ) : !categorySymptoms ? (
+            <div role="status" aria-label="Loading the list of symptoms" className="flex gap-2">
+              <Skeleton className="h-9 w-24" />
+              <Skeleton className="h-9 w-32" />
+              <Skeleton className="h-9 w-20" />
+            </div>
+          ) : filteredSymptoms.length === 0 ? (
+            <p className="text-muted-foreground">
+              {searchTerm
+                ? `No symptoms match "${searchTerm}" here. You can add it in your own words below.`
+                : 'No symptoms are listed here. You can add yours in your own words below.'}
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Symptoms">
+              {filteredSymptoms.map((symptom) => {
+                const isSelected = selectedSymptoms.some((s) => s.name === symptom.name);
+                return (
+                  <Button
+                    key={symptom.id}
+                    variant={isSelected ? 'default' : 'outline'}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSymptomSelect(symptom.name)}
+                    className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left"
+                  >
+                    {symptom.name}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Label htmlFor="symptom-custom">Another symptom, in your own words</Label>
+              <Input
+                id="symptom-custom"
+                value={customSymptom}
+                onChange={(e) => setCustomSymptom(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleCustomSymptomAdd()}
+              />
+            </div>
+            <Button variant="outline" onClick={handleCustomSymptomAdd}>
+              Add symptom
+            </Button>
+          </div>
+        </div>
+      </section>
 
       {selectedSymptoms.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Selected Symptoms ({selectedSymptoms.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {selectedSymptoms.map((symptom) => (
-                <div key={symptom.id} className="flex items-center gap-4 p-4 border rounded-lg">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="font-medium">{symptom.name}</span>
-                      <Badge className={getSeverityColor(symptom.severity)}>
-                        {symptom.severity}
-                      </Badge>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 text-sm">
-                      <div>
-                        <Label>Severity</Label>
-                        <Select
-                          value={symptom.severity}
-                          onValueChange={(value) =>
-                            handleSymptomUpdate(symptom.id, 'severity', value)
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="mild">Mild</SelectItem>
-                            <SelectItem value="moderate">Moderate</SelectItem>
-                            <SelectItem value="severe">Severe</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label>Duration</Label>
-                        <Select
-                          value={symptom.duration}
-                          onValueChange={(value) =>
-                            handleSymptomUpdate(symptom.id, 'duration', value)
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="hours">Hours</SelectItem>
-                            <SelectItem value="1-3 days">1-3 days</SelectItem>
-                            <SelectItem value="1 week">1 week</SelectItem>
-                            <SelectItem value="2-4 weeks">2-4 weeks</SelectItem>
-                            <SelectItem value="months">Months</SelectItem>
-                            <SelectItem value="years">Years</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  </div>
+        <section className="surface">
+          <h2 className="border-b px-4 py-3 text-base font-semibold">
+            Your symptoms ({selectedSymptoms.length})
+          </h2>
+          <ul className="divide-y">
+            {selectedSymptoms.map((symptom) => (
+              <li key={symptom.id} className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <p className="min-w-0 break-words font-semibold">{symptom.name}</p>
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleRemoveSymptom(symptom.id)}
+                    aria-label={`Remove ${symptom.name}`}
                   >
                     Remove
                   </Button>
                 </div>
-              ))}
-
-              <div className="flex justify-end">
-                <Button onClick={handleAnalyze} disabled={isAnalyzing} className="min-w-32">
-                  {isAnalyzing ? 'Analyzing...' : 'Analyze Symptoms'}
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {symptomChoice(symptom, 'severity', 'How bad it is', SEVERITIES)}
+                  {symptomChoice(symptom, 'duration', 'How long you have had it', DURATIONS)}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="space-y-4 border-t p-4">
+            {/* Stays on the page after the dialog is closed, for as long as the symptom is listed. */}
+            {emergencyShown && checkForEmergency(selectedSymptoms) && (
+              <Alert variant="destructive" className="text-base">
+                <Siren aria-hidden="true" />
+                <AlertDescription className="text-base font-medium">
+                  {EMERGENCY_TEXT}
+                </AlertDescription>
+              </Alert>
+            )}
+            <Button onClick={handleAnalyze} loading={isAnalyzing} className="w-full sm:w-auto">
+              Analyse symptoms
+            </Button>
+          </div>
+        </section>
       )}
 
       {lastAnalysis && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5" />
-              Analysis Results
-            </CardTitle>
-            <CardDescription>AI-powered analysis based on your reported symptoms</CardDescription>
-          </CardHeader>
-          <CardContent>
+        <section className="surface">
+          <div className="border-b px-4 py-3">
+            <h2 className="text-base font-semibold">Your latest analysis</h2>
+            <p className="text-muted-foreground">
+              From {format(new Date(lastAnalysis.analyzed_at), 'd MMM yyyy, HH:mm')}, for{' '}
+              {lastAnalysis.symptoms.map((symptom) => symptom.name).join(', ')}
+            </p>
+          </div>
+          <div className="space-y-6 p-4">
+            <Alert variant={urgencyOf(lastAnalysis.urgency_level).alert} className="text-base">
+              <TriangleAlert aria-hidden="true" />
+              <p className="font-semibold">{urgencyOf(lastAnalysis.urgency_level).label}</p>
+              <AlertDescription className="text-base">
+                {getTriageRecommendation(lastAnalysis).action}
+              </AlertDescription>
+            </Alert>
+
+            <div className="space-y-2">
+              <h3 className="text-base font-semibold">Possible conditions</h3>
+              <Conditions conditions={lastAnalysis.possible_conditions.slice(0, 3)} />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-base font-semibold">Recommendations</h3>
+              <Recommendations items={lastAnalysis.recommendations} />
+            </div>
+
+            <Alert role="note" className="text-base">
+              <Info aria-hidden="true" />
+              <p className="font-semibold">Important</p>
+              <AlertDescription className="text-base">{lastAnalysis.disclaimer}</AlertDescription>
+            </Alert>
+          </div>
+        </section>
+      )}
+
+      {symptomHistory && symptomHistory.length > 1 && (
+        <section className="surface">
+          <h2 className="border-b px-4 py-3 text-base font-semibold">Earlier analyses</h2>
+          <ul className="divide-y">
+            {symptomHistory.slice(1).map((analysis) => (
+              <li key={analysis.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-muted focus-visible:-outline-offset-2"
+                  onClick={() => setSelectedAnalysis(analysis)}
+                >
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-medium">{formatDate(analysis.analyzed_at)}</span>
+                      <Badge variant={urgencyOf(analysis.urgency_level).badge}>
+                        {urgencyOf(analysis.urgency_level).label}
+                      </Badge>
+                    </span>
+                    <span className="block break-words text-muted-foreground">
+                      {analysis.symptoms.map((symptom) => symptom.name).join(', ')}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <Dialog open={!!selectedAnalysis} onOpenChange={() => setSelectedAnalysis(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Earlier analysis</DialogTitle>
+            <DialogDescription>
+              {selectedAnalysis &&
+                `From ${format(new Date(selectedAnalysis.analyzed_at), 'd MMM yyyy, HH:mm')}`}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedAnalysis && (
             <div className="space-y-6">
-              <Alert className={getUrgencyColor(lastAnalysis.urgency_level)}>
-                <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>{lastAnalysis.urgency_level.toUpperCase()} PRIORITY</AlertTitle>
-                <AlertDescription>{getTriageRecommendation(lastAnalysis).action}</AlertDescription>
-              </Alert>
-
-              <div>
-                <h4 className="font-semibold mb-3">Possible Conditions</h4>
-                <div className="space-y-3">
-                  {lastAnalysis.possible_conditions.slice(0, 3).map((condition) => (
-                    <div key={condition.condition} className="p-4 border rounded-lg">
-                      <div className="flex justify-between items-start mb-2">
-                        <h5 className="font-medium">{condition.condition}</h5>
-                        <Badge variant="outline">
-                          {Math.round(condition.probability * 100)}% probability
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground mb-2">{condition.description}</p>
-                      <p className="text-sm font-medium text-info">
-                        Recommended: {condition.recommended_action}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="font-semibold mb-3">Recommendations</h4>
-                <ul className="space-y-2">
-                  {lastAnalysis.recommendations.map((rec) => (
-                    <li key={rec} className="flex items-start gap-2">
-                      <div className="w-2 h-2 bg-info rounded-full mt-2 flex-shrink-0" />
-                      <span className="text-sm">{rec}</span>
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold">Symptoms you reported</h3>
+                <ul className="list-disc pl-5">
+                  {selectedAnalysis.symptoms.map((symptom) => (
+                    <li key={symptom.name}>
+                      {symptom.name} ({symptom.severity})
                     </li>
                   ))}
                 </ul>
               </div>
-
-              <Alert>
-                <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>Important Disclaimer</AlertTitle>
-                <AlertDescription>{lastAnalysis.disclaimer}</AlertDescription>
-              </Alert>
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold">Possible conditions</h3>
+                <Conditions conditions={selectedAnalysis.possible_conditions} />
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold">Recommendations</h3>
+                <Recommendations items={selectedAnalysis.recommendations} />
+              </div>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {symptomHistory && symptomHistory.length > 1 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Analysis History</CardTitle>
-            <CardDescription>Your previous symptom analyses</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ScrollArea className="h-64">
-              <div className="space-y-4">
-                {symptomHistory.slice(1).map((analysis) => (
-                  <div
-                    key={analysis.id}
-                    className="p-4 border rounded-lg cursor-pointer hover:bg-muted/50"
-                    onClick={() => setSelectedAnalysis(analysis)}
-                  >
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="font-medium">
-                        {new Date(analysis.analyzed_at).toLocaleDateString()}
-                      </span>
-                      <Badge className={getUrgencyColor(analysis.urgency_level)}>
-                        {analysis.urgency_level}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {analysis.symptoms.length} symptoms analyzed
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </ScrollArea>
-          </CardContent>
-        </Card>
-      )}
-
-      {selectedAnalysis && (
-        <Dialog open={!!selectedAnalysis} onOpenChange={() => setSelectedAnalysis(null)}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Analysis Details</DialogTitle>
-              <DialogDescription>
-                Analysis from {new Date(selectedAnalysis.analyzed_at).toLocaleString()}
-              </DialogDescription>
-            </DialogHeader>
-            <ScrollArea className="max-h-96">
-              <div className="space-y-4">
-                <div>
-                  <h4 className="font-semibold mb-2">Symptoms Reported</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedAnalysis.symptoms.map((symptom) => (
-                      <Badge key={symptom.name} variant="outline">
-                        {symptom.name} ({symptom.severity})
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="font-semibold mb-2">Possible Conditions</h4>
-                  <div className="space-y-2">
-                    {selectedAnalysis.possible_conditions.map((condition) => (
-                      <div key={condition.condition} className="p-3 border rounded">
-                        <div className="flex justify-between">
-                          <span className="font-medium">{condition.condition}</span>
-                          <span className="text-sm text-muted-foreground">
-                            {Math.round(condition.probability * 100)}%
-                          </span>
-                        </div>
-                        <p className="text-sm mt-1">{condition.description}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="font-semibold mb-2">Recommendations</h4>
-                  <ul className="space-y-1">
-                    {selectedAnalysis.recommendations.map((rec) => (
-                      <li key={rec} className="text-sm">
-                        • {rec}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </ScrollArea>
-          </DialogContent>
-        </Dialog>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

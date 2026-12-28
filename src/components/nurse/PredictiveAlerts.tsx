@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { OctagonAlert, TriangleAlert } from 'lucide-react';
-import { Alert as AlertBox, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert as AlertBox, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 
 interface Vitals {
@@ -137,10 +137,10 @@ export function PredictiveAlerts({ vitals, patientId }: Props) {
             role={isCritical ? 'alert' : 'status'}
           >
             <Icon />
-            <AlertTitle className="flex flex-wrap items-center gap-2">
+            <AlertDescription className="mb-0.5 flex font-semibold flex-wrap items-center gap-2">
               {alert.title}
               <Badge variant="outline">Risk: {alert.riskScore}%</Badge>
-            </AlertTitle>
+            </AlertDescription>
             <AlertDescription>{alert.description}</AlertDescription>
           </AlertBox>
         );

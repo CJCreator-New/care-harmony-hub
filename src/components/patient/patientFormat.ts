@@ -51,7 +51,8 @@ const LAB_STATUS: Record<string, StatusLabel> = {
   collected: { label: 'Sample taken', variant: 'info' },
   sample_collected: { label: 'Sample taken', variant: 'info' },
   in_progress: { label: 'Being tested', variant: 'info' },
-  completed: { label: 'Result ready', variant: 'success' },
+  // Not green: a result can be ready and outside its range.
+  completed: { label: 'Result ready', variant: 'secondary' },
   cancelled: { label: 'Cancelled', variant: 'outline' },
 };
 
@@ -66,6 +67,10 @@ const STATUS = {
 export function patientStatus(kind: keyof typeof STATUS, status: string): StatusLabel {
   return STATUS[kind][status] ?? { label: sentence(status), variant: 'secondary' };
 }
+
+/** True for the error the `usePatientPortal` hooks give a sign-in that has no patient record. */
+export const isUnlinked = (error: string | null | undefined) =>
+  error === 'Failed to find patient record';
 
 const OVER = new Set(['completed', 'cancelled', 'no_show']);
 

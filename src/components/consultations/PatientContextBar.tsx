@@ -51,7 +51,7 @@ export function PatientContextBar({ patient, vitals, evaluation }: PatientContex
             <span>Allergies: {patient.allergies.join(', ')}</span>
           </p>
         ) : (
-          <p className="text-muted-foreground">No known allergies</p>
+          <p className="text-muted-foreground">No allergies recorded</p>
         )}
         {readings.length > 0 ? (
           <dl className="flex flex-wrap gap-x-3 gap-y-1 sm:gap-x-4">

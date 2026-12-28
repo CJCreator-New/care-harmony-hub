@@ -69,7 +69,8 @@ surfaces have a border and no shadow (`.surface`); a shadow means the thing floa
 </DashboardLayout>
 ```
 
-- One `h1` per page, from `PageHeader`. It names the place. No greeting.
+- One `h1` per page, from `PageHeader`. It names the place. No greeting. When the description needs
+  loaded data, pass `descriptionPending` so the page does not jump when it arrives.
 - One `default` button per view. Its neighbours are `outline`; repeated row actions are `ghost` or
   `outline` size `sm`. More than two header actions go into an overflow menu.
 - Critical results and connection trouble live in the status dock (`StatusDock`), never in the page.
@@ -81,7 +82,7 @@ surfaces have a border and no shadow (`.surface`); a shadow means the thing floa
 | Title and actions                           | `PageHeader`                                                                    |
 | Figures                                     | `StatGroup` with `Stat`; `StatsCard` for a single figure                        |
 | Switch panels / filter in place / long list | `Tabs` / `SegmentedControl` / `Select`, and `Combobox` from about 12 options    |
-| Priority                                    | `Badge` `emergency`, `urgent`, `normal`, `low`: shape and word, not just colour |
+| Priority                                    | `PriorityBadge`: shape and word, not just colour. An unknown value is shown raw |
 | Rows on a wide screen, cards on a phone     | `Table` with `TableCardList`                                                    |
 | Loading / failed / empty                    | `DataStatus` and `Skeleton` / `DataError` / `EmptyState`                        |
 | Steps                                       | `Stepper`                                                                       |
@@ -94,16 +95,16 @@ surfaces have a border and no shadow (`.surface`); a shadow means the thing floa
 
 Every list and form has all of these. None is blank.
 
-| State                 | Shows                                                                |
-| --------------------- | -------------------------------------------------------------------- |
-| Loading               | Skeleton with the size of the final content. No spinner for a region |
-| Empty, nothing exists | What will appear here, and the action that creates it                |
-| Empty, filtered       | What was searched, and a way to clear it                             |
-| Failed                | What did not load, and "Retry". Never "0" and never an empty list    |
-| Partial               | The parts that loaded, plus the failed part in place                 |
-| Saving                | `Button loading`. The label stays, the width does not change         |
-| Saved                 | A toast that says what happened, or the changed row itself           |
-| Overflow              | Names wrap or truncate with a `title`; numbers never truncate        |
+| State                 | Shows                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| Loading               | Skeleton with the size of the final content. A field says "Loading patients" and is `aria-busy` |
+| Empty, nothing exists | What will appear here, and the action that creates it                                           |
+| Empty, filtered       | What was searched, and a way to clear it                                                        |
+| Failed                | What did not load, and "Retry". Never "0" and never an empty list                               |
+| Partial               | The parts that loaded, plus the failed part in place                                            |
+| Saving                | `Button loading`. The label stays, the width does not change                                    |
+| Saved                 | A toast that says what happened, or the changed row itself                                      |
+| Overflow              | Names wrap or truncate with a `title`; numbers never truncate                                   |
 
 ## Words
 
@@ -120,7 +121,13 @@ exclamation marks.
 - Fixed chrome publishes its height (`--header-height`, `--dock-height`, `--tabbar-height`) and
   `scroll-padding` keeps a focused control clear of it. On short viewports the
   header and tabs scroll away and only the dock stays, because an alert must not push the page down.
-- Sizes and breakpoints are in `rem`; nothing with text has a fixed height. Pages work at 320px and 400% zoom.
+- Sizes and breakpoints are in `rem`; nothing with text has a fixed height. Pages work at 320px and
+  400% zoom.
+- A row of columns inside a panel uses a container query: `cq` on the parent, `cq-md:` on the child.
+  It reacts to the space the panel has and to enlarged text, which `md:` does not.
+- Blocks stacked under a list that loads go in a `load-in-order` container (`max-lg:load-in-order`
+  when they stack only on a phone). They wait for the list, so an empty result cannot move them.
+  An error message goes below the figures it explains, for the same reason.
 - Shortcuts always use a modifier: `Ctrl/⌘ K` search, `Ctrl/⌘ B` sidebar, `Alt T` notifications.
 
 ## Trade-offs
@@ -135,17 +142,18 @@ exclamation marks.
 
 `/design-system` (development builds only) shows every component in every state. Look there first.
 
-`npm run test:visual` builds the app, stubs the backend, pins the clock and runs six suites from
+`npm run test:visual` builds the app, stubs the backend, pins the clock and runs seven suites from
 `tests/visual`. Run one with `npm run test:visual -- focus`.
 
-| Suite           | Fails when                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------- |
-| `screens`       | the state gallery or a key page looks different from its stored screenshot                |
-| `layout-shift`  | loading moves the page by 0.05 or more, also on slow 4G, a slow CPU, zoom and a revisit   |
-| `focus`         | a Tab stop has no ring, a ring under 3:1, or sits behind something; also forced colours   |
-| `reflow`        | zoom, large text or 40% longer words cause sideways scrolling or cut-off text             |
-| `states`        | a page is blank, crashes, or never leaves loading with data, no data, an error or a delay |
-| `accessibility` | axe finds a WCAG 2.2 AA problem, or two rows have buttons with the same name              |
+| Suite           | Fails when                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------- |
+| `screens`       | the state gallery or a key page looks different from its stored screenshot                  |
+| `layout-shift`  | loading moves the page by 0.05 or more (0.1 when empty or failed), also when slow or zoomed |
+| `focus`         | a Tab stop has no ring, a ring under 3:1, or sits behind something; also forced colours     |
+| `reflow`        | zoom, large text or 40% longer words cause sideways scrolling or cut-off text               |
+| `states`        | a page is blank, crashes, stays loading, hides a failed read, or reports one that worked    |
+| `accessibility` | axe finds a WCAG 2.2 AA problem, or two rows have buttons with the same name                |
+| `overlays`      | a dialog, menu, drawer or the palette lets focus out, or loses it on closing                |
 
 Set `VISUAL_CHROMIUM_PATH` to use a browser that is already installed.
 

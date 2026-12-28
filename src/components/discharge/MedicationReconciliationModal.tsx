@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -235,7 +235,9 @@ export function MedicationReconciliationModal({
             <>
               <Alert variant="warning">
                 <TriangleAlert />
-                <AlertTitle>These lists are examples, not this patient's record</AlertTitle>
+                <AlertDescription className="mb-0.5 font-semibold">
+                  These lists are examples, not this patient's record
+                </AlertDescription>
                 <AlertDescription>
                   The medications and orders below are the same for every patient. Check the
                   patient's chart before you approve.

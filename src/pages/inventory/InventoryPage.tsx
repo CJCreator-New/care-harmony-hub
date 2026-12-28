@@ -101,7 +101,7 @@ export default function InventoryPage() {
                 { value: 'expiring', label: 'Expiring', count: count('expiring') },
               ]}
             />
-            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
+            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"

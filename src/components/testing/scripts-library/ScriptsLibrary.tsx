@@ -1,8 +1,18 @@
-import React, { useState, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { Code, Download, Pencil, Play, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -10,36 +20,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
-  Search,
-  Filter,
-  Code,
-  Play,
-  Download,
-  Edit,
-  Trash2,
-  Calendar,
-  Clock,
-  CheckCircle,
-  XCircle,
-  FileText,
-  Tag,
-} from 'lucide-react';
-import { AutomationScript, TestCategoryType, TestExecutionResult } from '../../../types/testing';
-import { useTesting } from '../../../contexts/TestingContext';
-import TestRunner from '../test-execution/TestRunner';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { TestStatusBadge } from '@/components/testing/TestStatusBadge';
+import type { AutomationScript, TestCategoryType } from '@/types/testing';
+
+/** Stored scripts come back from the browser store with their dates as text. */
+const day = (value: Date | string) => format(new Date(value), 'd MMM yyyy');
 
 interface ScriptsLibraryProps {
   scripts: AutomationScript[];
-  onScriptSelect?: (script: AutomationScript) => void;
   onScriptEdit?: (script: AutomationScript) => void;
   onScriptDelete?: (scriptId: string) => void;
   onScriptRun?: (script: AutomationScript) => void;
@@ -65,7 +54,6 @@ const categoryOptions: { value: TestCategoryType; label: string }[] = [
 
 export default function ScriptsLibrary({
   scripts,
-  onScriptSelect,
   onScriptEdit,
   onScriptDelete,
   onScriptRun,
@@ -73,10 +61,9 @@ export default function ScriptsLibrary({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<TestCategoryType | 'all'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'category' | 'lastRun' | 'created'>('created');
-  const [selectedScript, setSelectedScript] = useState<AutomationScript | null>(null);
 
   const filteredAndSortedScripts = useMemo(() => {
-    let filtered = scripts.filter((script) => {
+    const filtered = scripts.filter((script) => {
       const matchesSearch =
         script.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         script.category.toLowerCase().includes(searchTerm.toLowerCase());
@@ -105,22 +92,6 @@ export default function ScriptsLibrary({
     return filtered;
   }, [scripts, searchTerm, selectedCategory, sortBy]);
 
-  const getLastRunStatus = (script: AutomationScript) => {
-    if (!script.lastStatus) return null;
-
-    return script.lastStatus === 'Passed' ? (
-      <Badge className="bg-success-subtle text-success">
-        <CheckCircle className="h-3 w-3" />
-        Passed
-      </Badge>
-    ) : (
-      <Badge className="bg-destructive-subtle text-destructive">
-        <XCircle className="h-3 w-3" />
-        Failed
-      </Badge>
-    );
-  };
-
   const handleDownload = (script: AutomationScript) => {
     const blob = new Blob([script.code], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -133,194 +104,182 @@ export default function ScriptsLibrary({
     URL.revokeObjectURL(url);
   };
 
+  const facts = (script: AutomationScript) =>
+    [
+      script.category,
+      script.createdAt && `Created ${day(script.createdAt)}`,
+      script.lastRun ? `Last run ${day(script.lastRun)}` : 'Never run',
+      script.version && `Version ${script.version}`,
+    ]
+      .filter(Boolean)
+      .join(', ');
+
   return (
-    <div className="space-y-4">
-      {/* Filters and Search */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search scripts..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-            <Select
-              value={selectedCategory}
-              onValueChange={(value: TestCategoryType | 'all') => setSelectedCategory(value)}
+    <div className="space-y-6">
+      <StatGroup className="grid-cols-2 lg:grid-cols-4">
+        <Stat label="Scripts" value={scripts.length} />
+        <Stat label="Passing" value={scripts.filter((s) => s.lastStatus === 'Passed').length} />
+        <Stat
+          label="Failing"
+          value={scripts.filter((s) => s.lastStatus === 'Failed').length}
+          tone={scripts.some((s) => s.lastStatus === 'Failed') ? 'critical' : 'neutral'}
+        />
+        <Stat label="Categories" value={new Set(scripts.map((s) => s.category)).size} />
+      </StatGroup>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="script-search">Search</Label>
+          <Input
+            id="script-search"
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="script-category">Category</Label>
+          <Select
+            value={selectedCategory}
+            onValueChange={(value: TestCategoryType | 'all') => setSelectedCategory(value)}
+          >
+            <SelectTrigger id="script-category">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All categories</SelectItem>
+              {categoryOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="script-sort">Order</Label>
+          <Select
+            value={sortBy}
+            onValueChange={(value: 'name' | 'category' | 'lastRun' | 'created') => setSortBy(value)}
+          >
+            <SelectTrigger id="script-sort">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="created">Newest first</SelectItem>
+              <SelectItem value="name">Name</SelectItem>
+              <SelectItem value="category">Category</SelectItem>
+              <SelectItem value="lastRun">Last run</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {filteredAndSortedScripts.length === 0 ? (
+        <EmptyState
+          icon={Code}
+          className="surface"
+          title={scripts.length === 0 ? 'No scripts yet' : 'No scripts match these choices'}
+          description={scripts.length === 0 ? 'Scripts you generate appear here.' : undefined}
+          action={
+            scripts.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedCategory('all');
+                }}
+              >
+                Clear search and category
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <ul className="surface divide-y">
+          {filteredAndSortedScripts.map((script) => (
+            <li
+              key={script.id}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3"
             >
-              <SelectTrigger className="w-full sm:w-64">
-                <SelectValue placeholder="Filter by category" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Categories</SelectItem>
-                {categoryOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={sortBy}
-              onValueChange={(value: 'name' | 'category' | 'lastRun' | 'created') =>
-                setSortBy(value)
-              }
-            >
-              <SelectTrigger className="w-full sm:w-48">
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="created">Created Date</SelectItem>
-                <SelectItem value="name">Name</SelectItem>
-                <SelectItem value="category">Category</SelectItem>
-                <SelectItem value="lastRun">Last Run</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Scripts Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredAndSortedScripts.map((script) => (
-          <Card key={script.id} className="hover:shadow-md transition-shadow">
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <CardTitle className="text-lg line-clamp-2">{script.name}</CardTitle>
-                  <Badge variant="outline" className="mt-1">
-                    <Tag className="h-3 w-3" />
-                    {script.category}
-                  </Badge>
-                </div>
-                <div className="flex gap-1">{getLastRunStatus(script)}</div>
+              <div className="min-w-0 flex-1 basis-64">
+                <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  <span className="min-w-0 break-words">{script.name}</span>
+                  {script.lastStatus && <TestStatusBadge status={script.lastStatus} />}
+                </h3>
+                <p className="text-sm text-muted-foreground">{facts(script)}</p>
               </div>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                <div className="text-sm text-muted-foreground space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="h-3 w-3" />
-                    <span>Created {script.createdAt.toLocaleDateString()}</span>
-                  </div>
-                  {script.lastRun && (
-                    <div className="flex items-center gap-2">
-                      <Clock className="h-3 w-3" />
-                      <span>Last run {script.lastRun.toLocaleDateString()}</span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-3 w-3" />
-                    <span>v{script.version}</span>
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <Dialog>
-                    <DialogTrigger asChild>
-                      <Button variant="outline" size="sm" onClick={() => setSelectedScript(script)}>
-                        <Code className="h-4 w-4" />
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-4xl max-h-[80vh]">
-                      <DialogHeader>
-                        <DialogTitle>{script.name}</DialogTitle>
-                      </DialogHeader>
-                      <ScrollArea className="h-96">
-                        <pre className="text-sm font-mono bg-muted p-4 rounded-lg overflow-x-auto">
-                          <code>{script.code}</code>
-                        </pre>
-                      </ScrollArea>
-                    </DialogContent>
-                  </Dialog>
-
-                  <Button variant="outline" size="sm" onClick={() => handleDownload(script)}>
-                    <Download className="h-4 w-4" />
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onScriptRun && onScriptRun(script)}
-                    className="bg-info-subtle hover:bg-info-subtle border-info-border"
-                  >
-                    <Play className="h-4 w-4" />
-                  </Button>
-
-                  {onScriptEdit && (
-                    <Button variant="outline" size="sm" onClick={() => onScriptEdit(script)}>
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  )}
-
-                  {onScriptDelete && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onScriptRun?.(script)}
+                  aria-label={`Run ${script.name}`}
+                >
+                  <Play aria-hidden="true" />
+                  Run
+                </Button>
+                <Dialog>
+                  <DialogTrigger asChild>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => onScriptDelete(script.id)}
-                      className="text-destructive hover:text-destructive"
+                      aria-label={`Show the code of ${script.name}`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Code aria-hidden="true" />
+                      Code
                     </Button>
-                  )}
-                </div>
+                  </DialogTrigger>
+                  <DialogContent className="sm:max-w-4xl">
+                    <DialogHeader>
+                      <DialogTitle>{script.name}</DialogTitle>
+                      <DialogDescription>{facts(script)}</DialogDescription>
+                    </DialogHeader>
+                    <pre
+                      tabIndex={0}
+                      className="max-h-96 overflow-auto rounded-lg bg-muted p-4 font-mono text-sm"
+                    >
+                      <code>{script.code}</code>
+                    </pre>
+                  </DialogContent>
+                </Dialog>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleDownload(script)}
+                  aria-label={`Download ${script.name}`}
+                >
+                  <Download aria-hidden="true" />
+                  Download
+                </Button>
+                {onScriptEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onScriptEdit(script)}
+                    aria-label={`Edit ${script.name}`}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Edit
+                  </Button>
+                )}
+                {onScriptDelete && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onScriptDelete(script.id)}
+                    className="text-destructive hover:text-destructive"
+                    aria-label={`Delete ${script.name}`}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Delete
+                  </Button>
+                )}
               </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {filteredAndSortedScripts.length === 0 && (
-        <Card>
-          <CardContent className="py-12">
-            <div className="text-center text-muted-foreground">
-              <Code className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <h3 className="text-lg font-medium mb-2">No scripts found</h3>
-              <p>
-                {scripts.length === 0
-                  ? 'No automation scripts have been generated yet.'
-                  : 'Try adjusting your search or filter criteria.'}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+            </li>
+          ))}
+        </ul>
       )}
-
-      {/* Stats */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-            <div>
-              <div className="text-2xl font-bold">{scripts.length}</div>
-              <div className="text-sm text-muted-foreground">Total Scripts</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold">
-                {scripts.filter((s) => s.lastStatus === 'Passed').length}
-              </div>
-              <div className="text-sm text-muted-foreground">Passing</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold">
-                {scripts.filter((s) => s.lastStatus === 'Failed').length}
-              </div>
-              <div className="text-sm text-muted-foreground">Failing</div>
-            </div>
-            <div>
-              <div className="text-2xl font-bold">
-                {new Set(scripts.map((s) => s.category)).size}
-              </div>
-              <div className="text-sm text-muted-foreground">Categories</div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
-import { Mic, FileText, Save, Download } from 'lucide-react';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { format } from 'date-fns';
+import { Download } from 'lucide-react';
+import { AIToolPage } from '@/components/ai/AIToolLayout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { VoiceInput } from '@/components/ui/VoiceInput';
 import { useToast } from '@/hooks/use-toast';
 
@@ -20,6 +27,14 @@ interface ClinicalNote {
   confidence?: number;
   provider?: string;
 }
+
+const NOTE_TYPES: { value: ClinicalNote['type']; label: string }[] = [
+  { value: 'progress', label: 'Progress' },
+  { value: 'admission', label: 'Admission' },
+  { value: 'consultation', label: 'Consultation' },
+  { value: 'procedure', label: 'Procedure' },
+  { value: 'discharge', label: 'Discharge' },
+];
 
 /**
  * Voice-to-Text Clinical Documentation Page
@@ -51,7 +66,7 @@ const VoiceClinicalNotesPage: React.FC = () => {
     }));
 
     toast({
-      title: 'Transcription Complete',
+      title: 'Transcription complete',
       description: 'Voice input has been transcribed to text',
     });
   };
@@ -60,8 +75,8 @@ const VoiceClinicalNotesPage: React.FC = () => {
   const handleSaveNote = () => {
     if (!currentNote.content?.trim()) {
       toast({
-        title: 'Cannot Save Empty Note',
-        description: 'Please add content to the clinical note',
+        title: 'The note is empty',
+        description: 'Dictate or type the note first.',
         variant: 'destructive',
       });
       return;
@@ -89,8 +104,8 @@ const VoiceClinicalNotesPage: React.FC = () => {
     });
 
     toast({
-      title: 'Clinical Note Saved',
-      description: "The note has been securely saved to the patient's record",
+      title: 'Note kept on this page',
+      description: 'It is not in a patient record. Export it before you leave this page.',
     });
   };
 
@@ -117,248 +132,141 @@ const VoiceClinicalNotesPage: React.FC = () => {
     URL.revokeObjectURL(url);
 
     toast({
-      title: 'Notes Exported',
-      description: 'Clinical notes have been exported successfully',
+      title: 'Notes exported',
+      description: 'The file is in your downloads.',
     });
   };
 
   return (
-    <DashboardLayout>
-      <div className="container mx-auto py-8 space-y-8">
-        {/* Header */}
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold flex items-center justify-center gap-3">
-            <Mic className="h-10 w-10 text-info" />
-            Voice Clinical Documentation
-          </h1>
-          <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
-            Speech-to-text workspace for clinical documentation
+    <AIToolPage
+      title="Voice clinical notes"
+      description="Dictate a note, then check and correct the text."
+      notice={{
+        title: 'Notes here are not saved to a patient record',
+        variant: 'warning',
+        body: (
+          <p>
+            They stay on this page until you leave it. An exported file names the sample patient
+            John Doe, not a real one. To document a visit, write the note in the consultation.
+          </p>
+        ),
+      }}
+      about={[
+        {
+          title: 'How dictation works',
+          items: [
+            'Browser speech recognition when available',
+            'Manual note editing remains available',
+          ],
+        },
+        {
+          title: 'Clinical safeguards',
+          items: ['Clinician review before saving', 'Clear idle state before recording starts'],
+        },
+      ]}
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] items-start gap-6">
+        <div className="min-w-0 space-y-3">
+          <VoiceInput
+            onTranscriptChange={handleTranscriptChange}
+            onFinalTranscript={handleFinalTranscript}
+            placeholder="What you dictate appears here."
+            config={{
+              medicalMode: true,
+              continuous: true,
+            }}
+          />
+          <p className="max-w-measure text-sm text-muted-foreground">
+            Recording starts only when a clinician begins a session. Idle or disconnected status
+            means no active voice session is running.
           </p>
         </div>
 
-        {/* Security Notice */}
-        <Card className="border-info-border bg-info-subtle">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-info-subtle rounded-full">
-                <FileText className="h-5 w-5 text-info" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-info">Secure Clinical Dictation</h3>
-                <p className="text-sm text-info">
-                  Recording starts only when a clinician begins a session. Idle or disconnected
-                  status means no active voice session is running.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Voice Input Section */}
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Mic className="h-5 w-5" />
-                  Voice Input
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <VoiceInput
-                  onTranscriptChange={handleTranscriptChange}
-                  onFinalTranscript={handleFinalTranscript}
-                  placeholder="Start speaking to dictate clinical notes..."
-                  config={{
-                    medicalMode: true,
-                    continuous: true,
-                  }}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Note Type Selection */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Note Type</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Tabs
-                  value={currentNote.type}
-                  onValueChange={(value) =>
-                    setCurrentNote((prev) => ({ ...prev, type: value as any }))
-                  }
-                >
-                  <TabsList className="grid w-full grid-cols-3">
-                    <TabsTrigger value="progress">Progress</TabsTrigger>
-                    <TabsTrigger value="admission">Admission</TabsTrigger>
-                    <TabsTrigger value="consultation">Consultation</TabsTrigger>
-                  </TabsList>
-                  <TabsList className="grid w-full grid-cols-2 mt-2">
-                    <TabsTrigger value="procedure">Procedure</TabsTrigger>
-                    <TabsTrigger value="discharge">Discharge</TabsTrigger>
-                  </TabsList>
-                </Tabs>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Clinical Note Editor */}
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="flex items-center gap-2">
-                    <FileText className="h-5 w-5" />
-                    Clinical Note Editor
-                  </CardTitle>
-                  <Badge variant="outline">
-                    {(currentNote.type || 'progress').charAt(0).toUpperCase() +
-                      (currentNote.type || 'progress').slice(1)}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <Textarea
-                  value={currentNote.content}
-                  onChange={(e) => setCurrentNote((prev) => ({ ...prev, content: e.target.value }))}
-                  placeholder="Edit the transcribed text or write additional notes..."
-                  className="min-h-[300px] resize-none"
-                />
-
-                {/* Action Buttons */}
-                <div className="flex items-center gap-2">
-                  <Button onClick={handleSaveNote} className="flex items-center gap-2">
-                    <Save className="h-4 w-4" />
-                    Save Note
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setCurrentNote({ type: 'progress', content: '', voiceTranscript: '' })
-                    }
-                  >
-                    Clear
-                  </Button>
-
-                  {notes.length > 0 && (
-                    <Button
-                      variant="outline"
-                      onClick={handleExportNotes}
-                      className="flex items-center gap-2"
-                    >
-                      <Download className="h-4 w-4" />
-                      Export Notes
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Voice Input Stats */}
-            {currentNote.voiceTranscript && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Voice Input Statistics</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span>Provider:</span>
-                    <span className="font-medium">{currentNote.provider || 'Web API'}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span>Confidence:</span>
-                    <span
-                      className={`font-medium ${
-                        (currentNote.confidence || 0) > 0.8
-                          ? 'text-success'
-                          : (currentNote.confidence || 0) > 0.6
-                            ? 'text-warning'
-                            : 'text-destructive'
-                      }`}
-                    >
-                      {currentNote.confidence ? Math.round(currentNote.confidence * 100) : 0}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span>Transcript Length:</span>
-                    <span className="font-medium">{currentNote.voiceTranscript.length} chars</span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        </div>
-
-        {/* Saved Notes History */}
-        {notes.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                Saved Clinical Notes ({notes.length})
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {notes.map((note) => (
-                  <div key={note.id} className="border rounded-lg p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">
-                          {note.type.charAt(0).toUpperCase() + note.type.slice(1)}
-                        </Badge>
-                        <span className="text-sm text-muted-foreground">
-                          {note.date.toLocaleDateString()} {note.date.toLocaleTimeString()}
-                        </span>
-                      </div>
-                      {note.confidence && (
-                        <Badge variant={note.confidence > 0.8 ? 'default' : 'secondary'}>
-                          {Math.round(note.confidence * 100)}% confidence
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-sm whitespace-pre-wrap">{note.content}</p>
-                    {note.voiceTranscript && note.voiceTranscript !== note.content && (
-                      <details className="text-xs text-muted-foreground">
-                        <summary>Original Voice Transcript</summary>
-                        <p className="mt-1 whitespace-pre-wrap">{note.voiceTranscript}</p>
-                      </details>
-                    )}
-                  </div>
+        <section aria-labelledby="note-heading" className="surface min-w-0 space-y-5 p-5">
+          <h2 id="note-heading" className="text-base font-semibold">
+            Note
+          </h2>
+          <div className="space-y-1.5">
+            <Label htmlFor="note-type">Note type</Label>
+            <Select
+              value={currentNote.type}
+              onValueChange={(value) =>
+                setCurrentNote((prev) => ({ ...prev, type: value as ClinicalNote['type'] }))
+              }
+            >
+              <SelectTrigger id="note-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {NOTE_TYPES.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
                 ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Service Information */}
-        <Card className="border-muted">
-          <CardHeader>
-            <CardTitle className="text-lg">Voice Service Status</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <div>
-                <h4 className="font-semibold mb-2">Current Mode:</h4>
-                <ul className="space-y-1 text-muted-foreground">
-                  <li>Browser speech recognition when available</li>
-                  <li>Manual note editing remains available</li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-semibold mb-2">Clinical Safeguards:</h4>
-                <ul className="space-y-1 text-muted-foreground">
-                  <li>Clinician review before saving</li>
-                  <li>Clear idle state before recording starts</li>
-                </ul>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="note-content">Text of the note</Label>
+            <Textarea
+              id="note-content"
+              className="min-h-[min(16rem,40dvh)]"
+              aria-describedby="note-content-hint"
+              value={currentNote.content}
+              onChange={(e) => setCurrentNote((prev) => ({ ...prev, content: e.target.value }))}
+            />
+            <p id="note-content-hint" className="text-xs text-muted-foreground">
+              A live transcript replaces what you type here. To correct the text, stop recording and
+              clear the transcript first.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={handleSaveNote}>Keep note</Button>
+            <Button
+              variant="outline"
+              onClick={() => setCurrentNote({ type: 'progress', content: '', voiceTranscript: '' })}
+            >
+              Clear
+            </Button>
+          </div>
+        </section>
       </div>
-    </DashboardLayout>
+
+      {notes.length > 0 && (
+        <section aria-labelledby="kept-notes-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="kept-notes-heading" className="text-base font-semibold">
+              Notes on this page ({notes.length})
+            </h2>
+            <Button variant="outline" size="sm" onClick={handleExportNotes}>
+              <Download aria-hidden="true" />
+              Export notes
+            </Button>
+          </div>
+          <ul className="surface divide-y text-sm">
+            {notes.map((note) => (
+              <li key={note.id} className="space-y-2 px-5 py-4">
+                <p className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="capitalize">
+                    {note.type}
+                  </Badge>
+                  <time className="text-muted-foreground">
+                    {format(note.date, 'd MMM yyyy, HH:mm')}
+                  </time>
+                </p>
+                <p className="max-w-measure whitespace-pre-wrap break-words">{note.content}</p>
+                {note.voiceTranscript && note.voiceTranscript !== note.content && (
+                  <details className="text-muted-foreground">
+                    <summary className="cursor-pointer">Original voice transcript</summary>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{note.voiceTranscript}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </AIToolPage>
   );
 };
 

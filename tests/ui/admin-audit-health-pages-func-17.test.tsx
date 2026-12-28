@@ -79,10 +79,8 @@ describe('Admin audit-log and system-health pages (FUNC-17)', () => {
     mockUseAuth.mockReturnValue(authAs(['admin']));
     render(<SystemHealthDashboardPage />);
     expect(screen.getByTestId('dashboard-layout')).toBeInTheDocument();
-    expect(screen.getByText('System Health Dashboard')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(mockInvoke).toHaveBeenCalledWith('health-check', expect.anything())
-    );
+    expect(screen.getByRole('heading', { level: 1, name: /System health/ })).toBeInTheDocument();
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('health-check', expect.anything()));
     expect(await screen.findByText('HEALTHY')).toBeInTheDocument();
   });
 

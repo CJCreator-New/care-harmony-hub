@@ -228,6 +228,14 @@ export function DicomViewerModal({ open, onOpenChange, order }: DicomViewerModal
           </div>
         </div>
 
+        {/* The viewport below is drawn, not loaded. Without this line it could pass for the scan. */}
+        <p
+          role="note"
+          className="border-b border-warning-border bg-warning-subtle px-4 py-2 text-sm font-medium text-warning"
+        >
+          Sample drawing, not this patient's scan. The age, settings and measurement are made up.
+        </p>
+
         {/* Viewport Display Area */}
         <div className="relative flex-1 bg-black flex items-center justify-center overflow-hidden select-none">
           {/* HUD Overlay - Top Left */}

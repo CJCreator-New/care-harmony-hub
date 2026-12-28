@@ -60,7 +60,7 @@ import { StructuredResultEntryModal } from '@/components/lab/StructuredResultEnt
 import { SpecimenRejectionModal } from '@/components/lab/SpecimenRejectionModal';
 import { CriticalLabAlertBanner } from '@/components/lab/CriticalLabAlertBanner';
 import { CriticalAlertAcknowledgmentModal } from '@/components/lab/CriticalAlertAcknowledgmentModal';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { AuditTimeline } from '@/components/audit/AuditTimeline';
 import { ForensicTimeline } from '@/components/audit/ForensicTimeline';
 import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';

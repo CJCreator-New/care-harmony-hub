@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
@@ -323,12 +324,7 @@ export function PatientPrepChecklistCard({
             <CardTitle as="h3" className="min-w-0 break-words">
               {patientName}
             </CardTitle>
-            {isUrgent && (
-              <Badge variant={priority === 'emergency' ? 'emergency' : 'urgent'}>
-                {priority === 'emergency' ? 'Emergency' : 'Urgent'}
-              </Badge>
-            )}
-            {priority === 'high' && <Badge variant="outline">High priority</Badge>}
+            {(isUrgent || priority === 'high') && <PriorityBadge priority={priority} />}
             {esiLevel && <Badge variant="outline">ESI {esiLevel}</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
@@ -340,9 +336,9 @@ export function PatientPrepChecklistCard({
           {isUrgent && (
             <Alert variant="destructive">
               <OctagonAlert />
-              <AlertTitle>
+              <AlertDescription className="mb-0.5 font-semibold">
                 {priority === 'emergency' ? 'EMERGENCY PRIORITY' : 'URGENT PRIORITY'}
-              </AlertTitle>
+              </AlertDescription>
               <AlertDescription>
                 Complete preparation immediately. Patient requires expedited care.
               </AlertDescription>

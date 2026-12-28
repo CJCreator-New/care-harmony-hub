@@ -1,12 +1,21 @@
 import { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import { AIWorkspace, ListField, SampleDataNotice } from './AIToolLayout';
+import { describeConfidence } from './confidence';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useAI, useAIProviders, useAIAudit } from '@/hooks/useAI';
-import { Loader2, Brain, Shield, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface DemoPatientData {
@@ -40,7 +49,6 @@ export default function AIDemoComponent() {
   });
 
   const [customContext, setCustomContext] = useState('');
-  const [activeTab, setActiveTab] = useState('diagnosis');
 
   const {
     diagnosePatient,
@@ -93,65 +101,19 @@ export default function AIDemoComponent() {
     }
   };
 
-  const getComplianceBadgeVariant = (status: string) => {
-    switch (status) {
-      case 'compliant':
-        return 'default';
-      case 'warning':
-        return 'secondary';
-      case 'violation':
-        return 'destructive';
-      default:
-        return 'outline';
-    }
-  };
-
-  const getComplianceIcon = (status: string) => {
-    switch (status) {
-      case 'compliant':
-        return <CheckCircle className="h-4 w-4" />;
-      case 'warning':
-        return <AlertTriangle className="h-4 w-4" />;
-      case 'violation':
-        return <AlertTriangle className="h-4 w-4" />;
-      default:
-        return <Clock className="h-4 w-4" />;
-    }
-  };
+  const { temperature, bloodPressure, heartRate } = patientData.vitalSigns;
+  const vitals = `${temperature}°F, ${bloodPressure} mmHg, ${heartRate} bpm`;
+  const complianceVariant = (status: string) =>
+    status === 'violation' ? 'destructive' : status === 'warning' ? 'warning' : 'outline';
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Brain className="h-8 w-8 text-info" />
-            AI Clinical Assistant
-          </h1>
-          <p className="text-muted-foreground">
-            HIPAA-compliant AI assistance for clinical decision support
-          </p>
-        </div>
-
-        {/* Compliance Status — only shown after user interaction */}
-        {hasAttemptedOperation && complianceStatus && (
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-success" />
-            <Badge variant={getComplianceBadgeVariant(complianceStatus.status)}>
-              {getComplianceIcon(complianceStatus.status)}
-              <span className="ml-1 capitalize">{complianceStatus.status}</span>
-            </Badge>
-          </div>
-        )}
-      </div>
-
-      {/* Compliance Warnings */}
       {hasAttemptedOperation && complianceStatus?.issues && complianceStatus.issues.length > 0 && (
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Compliance Issues</AlertTitle>
+        <Alert variant={complianceStatus.status === 'violation' ? 'destructive' : 'warning'}>
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>Compliance issues</AlertTitle>
           <AlertDescription>
-            <ul className="list-disc list-inside">
+            <ul className="list-disc pl-5">
               {complianceStatus.issues.map((issue) => (
                 <li key={issue}>{issue}</li>
               ))}
@@ -160,270 +122,159 @@ export default function AIDemoComponent() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Patient Data Input */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Patient Information</CardTitle>
-            <CardDescription>
-              Enter patient data for AI analysis (automatically sanitized for HIPAA compliance)
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium">Age</label>
-                <input
+      <AIWorkspace
+        inputTitle="Patient Information"
+        inputDescription="Automatically sanitized for HIPAA compliance before AI processing."
+        input={
+          <>
+            <SampleDataNotice>
+              The form starts with a made-up patient. Vital signs ({vitals}), history (
+              {patientData.medicalHistory.join(', ')}) and medications (
+              {patientData.currentMedications.join(', ')}) are sent too, and cannot be changed here.
+            </SampleDataNotice>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="demo-age">Age (years)</Label>
+                <Input
+                  id="demo-age"
                   type="number"
-                  value={patientData.age}
+                  inputMode="numeric"
+                  min={0}
+                  value={Number.isNaN(patientData.age) ? '' : patientData.age}
                   onChange={(e) =>
                     setPatientData((prev) => ({ ...prev, age: parseInt(e.target.value) }))
                   }
-                  className="w-full mt-1 px-3 py-2 border rounded-md"
                 />
               </div>
-              <div>
-                <label className="text-sm font-medium">Gender</label>
-                <select
+              <div className="space-y-1.5">
+                <Label htmlFor="demo-gender">Gender</Label>
+                <Select
                   value={patientData.gender}
-                  onChange={(e) => setPatientData((prev) => ({ ...prev, gender: e.target.value }))}
-                  className="w-full mt-1 px-3 py-2 border rounded-md"
+                  onValueChange={(gender) => setPatientData((prev) => ({ ...prev, gender }))}
                 >
-                  <option>Male</option>
-                  <option>Female</option>
-                  <option>Other</option>
-                </select>
+                  <SelectTrigger id="demo-gender">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Male">Male</SelectItem>
+                    <SelectItem value="Female">Female</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
-
-            <div>
-              <label className="text-sm font-medium">Chief Complaint</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="demo-complaint">Chief Complaint</Label>
               <Textarea
+                id="demo-complaint"
                 value={patientData.chiefComplaint}
                 onChange={(e) =>
                   setPatientData((prev) => ({ ...prev, chiefComplaint: e.target.value }))
                 }
-                placeholder="Describe the patient's main complaint..."
-                className="mt-1"
               />
             </div>
-
-            <div>
-              <label className="text-sm font-medium">Symptoms</label>
+            <ListField
+              id="demo-symptoms"
+              label="Symptoms"
+              separator=","
+              initial={patientData.symptoms}
+              onChange={(symptoms) => setPatientData((prev) => ({ ...prev, symptoms }))}
+            />
+            <div className="space-y-1.5">
+              <Label htmlFor="demo-context">Additional context (optional)</Label>
               <Textarea
-                value={patientData.symptoms.join(', ')}
-                onChange={(e) =>
-                  setPatientData((prev) => ({
-                    ...prev,
-                    symptoms: e.target.value
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter((s) => s),
-                  }))
-                }
-                placeholder="Enter symptoms separated by commas..."
-                className="mt-1"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium">Additional Context (Optional)</label>
-              <Textarea
+                id="demo-context"
                 value={customContext}
                 onChange={(e) => setCustomContext(e.target.value)}
-                placeholder="Any additional clinical context..."
-                className="mt-1"
               />
             </div>
-          </CardContent>
-        </Card>
-
-        {/* AI Operations */}
-        <Card>
-          <CardHeader>
-            <CardTitle>AI Analysis</CardTitle>
-            <CardDescription>Select the type of AI assistance needed</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="diagnosis">Diagnosis</TabsTrigger>
-                <TabsTrigger value="treatment">Treatment</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="diagnosis" className="space-y-4">
-                <div className="space-y-2">
-                  <Button onClick={handleAIDiagnosis} disabled={isLoading} className="w-full">
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <Brain className="h-4 w-4" />
-                        Generate Differential Diagnosis
-                      </>
-                    )}
-                  </Button>
-
-                  <Button
-                    onClick={handleClinicalSummary}
-                    disabled={isLoading}
-                    variant="outline"
-                    className="w-full"
-                  >
-                    <CheckCircle className="h-4 w-4" />
-                    Clinical Summary
-                  </Button>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="treatment" className="space-y-4">
-                <div className="space-y-2">
-                  <Button onClick={handleTreatmentPlan} disabled={isLoading} className="w-full">
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle className="h-4 w-4" />
-                        Create Treatment Plan
-                      </>
-                    )}
-                  </Button>
-
-                  <Button
-                    onClick={handleMedicationReview}
-                    disabled={isLoading}
-                    variant="outline"
-                    className="w-full"
-                  >
-                    <Shield className="h-4 w-4" />
-                    Review Medications
-                  </Button>
-                </div>
-              </TabsContent>
-            </Tabs>
-
-            {/* Available Providers */}
-            <div className="mt-4">
-              <p className="text-sm font-medium mb-2">Available AI Providers:</p>
-              <div className="flex flex-wrap gap-2">
-                {(providers.length > 0
-                  ? providers
-                  : [{ name: 'Demo Provider', model: 'Simulated' }]
-                ).map((provider) => (
-                  <Badge key={provider.name} variant="outline">
-                    {provider.name} ({provider.model})
-                  </Badge>
-                ))}
-              </div>
-              {providers.length === 0 && (
-                <p className="text-xs text-muted-foreground mt-2">
-                  No live providers configured for this hospital. Demo mode will use simulated
-                  responses.
-                </p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={handleAIDiagnosis} disabled={isLoading}>
+                Generate Differential Diagnosis
+              </Button>
+              <Button variant="outline" onClick={handleTreatmentPlan} disabled={isLoading}>
+                Create Treatment Plan
+              </Button>
+              <Button variant="outline" onClick={handleMedicationReview} disabled={isLoading}>
+                Review Medications
+              </Button>
+              <Button variant="outline" onClick={handleClinicalSummary} disabled={isLoading}>
+                Clinical Summary
+              </Button>
+            </div>
+          </>
+        }
+        resultTitle="AI Analysis"
+        emptyDescription="Choose what the AI should do. Its answer appears here."
+        isLoading={isLoading}
+        error={error}
+        onDismissError={clearError}
+        result={
+          lastResponse && (
+            <div className="space-y-4 text-sm">
+              {lastResponse.warnings && lastResponse.warnings.length > 0 && (
+                <Alert variant="warning">
+                  <TriangleAlert aria-hidden="true" />
+                  <AlertTitle>Warnings</AlertTitle>
+                  <AlertDescription>
+                    <ul className="list-disc pl-5">
+                      {lastResponse.warnings.map((warning: string) => (
+                        <li key={warning}>{warning}</li>
+                      ))}
+                    </ul>
+                  </AlertDescription>
+                </Alert>
               )}
+              <p className="whitespace-pre-wrap break-words">{lastResponse.response}</p>
+              <p className="text-muted-foreground">
+                {describeConfidence(lastResponse.confidence)}. Generated using{' '}
+                {lastResponse.metadata.provider} ({lastResponse.metadata.model}),{' '}
+                {lastResponse.metadata.tokensUsed} tokens, {lastResponse.metadata.processingTime}{' '}
+                ms, US${lastResponse.metadata.cost.toFixed(4)}.
+              </p>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          )
+        }
+        disclaimer={
+          <p>
+            AI providers:{' '}
+            {providers.length > 0
+              ? providers.map((provider) => `${provider.name} (${provider.model})`).join(', ')
+              : 'none configured for this hospital. Demo mode will use simulated responses.'}
+          </p>
+        }
+      />
 
-      {/* AI Response */}
-      {lastResponse && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5" />
-              AI Response
-              <Badge variant="outline" className="ml-auto">
-                {Math.round(lastResponse.confidence * 100)}% confidence
-              </Badge>
-            </CardTitle>
-            <CardDescription>
-              Generated using {lastResponse.metadata.provider} ({lastResponse.metadata.model})
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="prose prose-sm max-w-none">
-              <p className="whitespace-pre-wrap">{lastResponse.response}</p>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-              <span>Tokens used: {lastResponse.metadata.tokensUsed}</span>
-              <span>Processing time: {lastResponse.metadata.processingTime}ms</span>
-              <span>Cost: ${lastResponse.metadata.cost.toFixed(4)}</span>
-            </div>
-
-            {lastResponse.warnings && lastResponse.warnings.length > 0 && (
-              <Alert className="mt-4">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertTitle>Warnings</AlertTitle>
-                <AlertDescription>
-                  <ul className="list-disc list-inside">
-                    {lastResponse.warnings.map((warning: string) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Error Display */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>AI Operation Failed</AlertTitle>
-          <AlertDescription className="flex items-center justify-between">
-            <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={clearError}>
-              Dismiss
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Audit History */}
       {auditHistory.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent AI Operations</CardTitle>
-            <CardDescription>
-              Audit trail of AI operations (last {auditHistory.length} entries)
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {auditHistory.slice(0, 5).map((entry: any) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center justify-between p-3 border rounded-lg"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <Badge variant={getComplianceBadgeVariant(entry.compliance_status)}>
-                        {entry.operation}
-                      </Badge>
-                      <span className="text-sm text-muted-foreground">
-                        {entry.user?.first_name} {entry.user?.last_name}
-                      </span>
-                    </div>
-                    <p className="text-sm mt-1">{entry.result_summary}</p>
-                  </div>
-                  <div className="text-right text-sm text-muted-foreground">
-                    {format(new Date(entry.timestamp), 'MMM dd, HH:mm')}
-                  </div>
+        <section aria-labelledby="ai-audit-heading" className="surface p-5">
+          <h2 id="ai-audit-heading" className="text-base font-semibold">
+            Recent AI operations
+          </h2>
+          <ul className="mt-3 divide-y border-t text-sm">
+            {auditHistory.slice(0, 5).map((entry: any) => (
+              <li
+                key={entry.id}
+                className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {entry.operation}
+                    <Badge variant={complianceVariant(entry.compliance_status)}>
+                      {entry.compliance_status}
+                    </Badge>
+                  </p>
+                  <p>{entry.result_summary}</p>
+                  <p className="text-muted-foreground">
+                    {entry.user?.first_name} {entry.user?.last_name}
+                  </p>
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+                <time className="text-muted-foreground">
+                  {format(new Date(entry.timestamp), 'd MMM yyyy, HH:mm')}
+                </time>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

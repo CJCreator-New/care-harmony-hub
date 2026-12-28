@@ -18,6 +18,7 @@ export const PatientCombobox = ({ patients, disabled, ...props }: PatientCombobo
     <Combobox
       {...props}
       disabled={disabled || !patients.data}
+      aria-busy={!patients.data && !patients.isError}
       placeholder={patients.data || patients.isError ? 'Choose a patient' : 'Loading patients'}
       searchPlaceholder="Type a name or MRN"
       emptyMessage="No patient matches. Check the spelling or the MRN."

@@ -1,249 +1,160 @@
 /**
- * AIMetricsChart - Component to display AI usage metrics and trends
- * Tier 3.2: AI Gateway usage visualization in System Health Dashboard
+ * AIMetricsChart - AI usage and cost for today, in the System Health Dashboard (Tier 3.2)
  */
 
 import { useMemo } from 'react';
+import { format } from 'date-fns';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { useAIMetrics } from '@/hooks/useAIMetrics';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { AlertTriangle, TrendingUp, Zap, DollarSign, RefreshCw } from 'lucide-react';
+import { StatValue } from '@/components/common/DataStatus';
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-} from 'recharts';
+  axisProps,
+  CHART_COLOR,
+  ChartPanel,
+  gridProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
 
 interface AIMetricsChartProps {
   hospitalId?: string;
   enabled?: boolean;
 }
 
-/**
- * AI Metrics Chart Component
- * Displays:
- * - AI calls over time (line chart)
- * - Token usage (line chart)
- * - Cost trend (bar chart)
- * - Cost alert if threshold exceeded
- */
+/** The cost is an estimate in dollars, as the AI service bills it. It is not in rupees. */
+const dollars = (value: number, digits = 2) => `$${value.toFixed(digits)}`;
+
+/** Calls, tokens and cost have different units, so each has its own chart and axis. */
+const CHARTS = [
+  { key: 'calls', title: 'Calls', color: CHART_COLOR.consultations, text: String },
+  {
+    key: 'tokens',
+    title: 'Tokens',
+    color: CHART_COLOR.prescriptions,
+    text: (value: number) => value.toLocaleString('en-IN'),
+  },
+  {
+    key: 'cost',
+    title: 'Estimated cost',
+    color: CHART_COLOR.revenue,
+    text: (value: number) => dollars(value),
+  },
+] as const;
+
 export function AIMetricsChart({ enabled = true }: AIMetricsChartProps) {
   const { metrics, stats, isLoading, error, refetch } = useAIMetrics(enabled);
 
-  // Transform metrics for charting
-  const chartData = useMemo(() => {
-    return metrics
-      .map((m) => ({
-        timestamp: new Date(m.measured_at).toLocaleTimeString(),
-        calls: m.ai_calls_count,
-        tokens: Math.floor(m.ai_tokens_used / 100), // Scale for visibility
-        cost: parseFloat(m.ai_cost_estimate.toFixed(2)),
-        responseTime: m.response_time_ms,
-      }))
-      .reverse(); // Chronological order
-  }, [metrics]);
-
-  // Calculate summary statistics
-  const summary = useMemo(() => {
-    if (!stats) return null;
-    return {
-      avgCostPerCall:
-        stats.total_calls_today > 0
-          ? (stats.total_cost_today / stats.total_calls_today).toFixed(4)
-          : '0.0000',
-      avgCostPerToken:
-        stats.total_tokens_today > 0
-          ? (stats.total_cost_today / stats.total_tokens_today).toFixed(6)
-          : '0.000000',
-      percentOfBudget: ((stats.total_cost_today / stats.cost_alert_threshold) * 100).toFixed(1),
-    };
-  }, [stats]);
+  const chartData = useMemo(
+    () =>
+      metrics
+        .map((m) => ({
+          time: format(new Date(m.measured_at), 'HH:mm'),
+          calls: m.ai_calls_count ?? 0,
+          tokens: m.ai_tokens_used ?? 0,
+          cost: m.ai_cost_estimate ?? 0,
+        }))
+        .reverse(), // Oldest first
+    [metrics]
+  );
 
   if (!enabled) return null;
 
+  const failed = Boolean(error);
+  const figure = (value: string | number) => (
+    <StatValue
+      isLoading={isLoading && !stats}
+      isError={failed}
+      value={value}
+      resource="the AI usage"
+    />
+  );
+  const calls = stats?.total_calls_today ?? 0;
+  const tokens = stats?.total_tokens_today ?? 0;
+  const cost = stats?.total_cost_today ?? 0;
+  const known = !!stats && !failed;
+
   return (
     <div className="space-y-4">
-      {/* Cost Alert */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">AI usage today</h2>
+        <Button variant="outline" size="sm" onClick={() => void refetch()} loading={isLoading}>
+          <RefreshCw aria-hidden="true" />
+          Refresh AI usage
+        </Button>
+      </div>
+
       {stats?.cost_alert && (
         <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
+          <TriangleAlert aria-hidden="true" />
           <AlertDescription>
-            ⚠️ AI usage cost alert: ${stats.total_cost_today.toFixed(2)} exceeds threshold of $
-            {stats.cost_alert_threshold.toFixed(2)}
+            AI cost today is {dollars(cost)}, above the limit of{' '}
+            {dollars(stats.cost_alert_threshold)}.
           </AlertDescription>
         </Alert>
       )}
 
-      {/* Metrics Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Calls Card */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Calls Today
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.total_calls_today || 0}</div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Avg: ${summary?.avgCostPerCall} per call
-            </p>
-          </CardContent>
-        </Card>
+      <StatGroup className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label="Calls"
+          value={figure(calls)}
+          hint={known && calls > 0 && `${dollars(cost / calls, 4)} per call`}
+        />
+        <Stat
+          label="Tokens"
+          value={figure(tokens.toLocaleString('en-IN'))}
+          hint={known && tokens > 0 && `${dollars(cost / tokens, 6)} per token`}
+        />
+        <Stat
+          label="Estimated cost"
+          value={figure(dollars(cost))}
+          tone={stats?.cost_alert && !failed ? 'critical' : 'neutral'}
+          hint={
+            known &&
+            `${((cost / stats.cost_alert_threshold) * 100).toFixed(1)}% of the ${dollars(stats.cost_alert_threshold)} limit`
+          }
+        />
+        <Stat
+          label="Average response time"
+          value={figure(stats ? `${stats.average_response_time_ms} ms` : '0 ms')}
+        />
+      </StatGroup>
 
-        {/* Total Tokens Card */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Tokens Used</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {stats?.total_tokens_today.toLocaleString() || 0}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Avg: ${summary?.avgCostPerToken} per token
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Total Cost Card */}
-        <Card
-          className={stats?.cost_alert ? 'border-destructive-border bg-destructive-subtle' : ''}
-        >
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Cost</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold flex items-center gap-2">
-              <DollarSign className="h-5 w-5" />
-              {stats?.total_cost_today.toFixed(2) || '0.00'}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {summary?.percentOfBudget}% of budget
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Response Time Card */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Avg Response Time
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.average_response_time_ms || 0}ms</div>
-            <p className="text-xs text-muted-foreground mt-1">Performance metric</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {CHARTS.map(({ key, title, color, text }) => (
+          <ChartPanel
+            key={key}
+            title={title}
+            resource={`AI ${title.toLowerCase()} today`}
+            isLoading={isLoading && metrics.length === 0}
+            isError={failed}
+            onRetry={() => void refetch()}
+            isEmpty={chartData.length === 0}
+            empty="No AI use recorded today"
+            table={{
+              columns: ['Time', title],
+              rows: chartData.map((row) => [row.time, text(row[key])]),
+            }}
+            height={200}
+          >
+            {(R) => (
+              <R.BarChart data={chartData}>
+                <R.CartesianGrid {...gridProps} />
+                <R.XAxis dataKey="time" {...axisProps} />
+                <R.YAxis width={56} tickFormatter={text} {...axisProps} />
+                <R.Tooltip {...tooltipProps} formatter={(value: number) => text(value)} />
+                <R.Bar dataKey={key} name={title} fill={color} radius={[4, 4, 0, 0]} />
+              </R.BarChart>
+            )}
+          </ChartPanel>
+        ))}
       </div>
 
-      {/* Charts */}
-      {chartData.length > 0 ? (
-        <div className="space-y-4">
-          {/* Calls and Tokens Line Chart */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4" />
-                AI Usage Trend
-              </CardTitle>
-              <CardDescription>Calls and tokens used over time</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="timestamp" />
-                  <YAxis yAxisId="left" />
-                  <YAxis yAxisId="right" orientation="right" />
-                  <Tooltip />
-                  <Legend />
-                  <Line
-                    yAxisId="left"
-                    type="monotone"
-                    dataKey="calls"
-                    stroke="#3b82f6"
-                    name="API Calls"
-                    dot={false}
-                  />
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="tokens"
-                    stroke="#10b981"
-                    name="Tokens (÷100)"
-                    dot={false}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          {/* Cost Bar Chart */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Zap className="h-4 w-4" />
-                Usage Cost
-              </CardTitle>
-              <CardDescription>Estimated cost per measurement</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="timestamp" />
-                  <YAxis />
-                  <Tooltip />
-                  <Bar dataKey="cost" fill="#ef4444" name="Cost ($)" />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </div>
-      ) : isLoading ? (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-muted-foreground">Loading AI metrics...</div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center text-muted-foreground">No AI usage data available yet</div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Error Display */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>Error loading metrics: {error.message}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Refresh Button */}
-      <Button onClick={refetch} disabled={isLoading} variant="outline" size="sm" className="w-full">
-        <RefreshCw className="h-4 w-4" />
-        {isLoading ? 'Refreshing...' : 'Refresh Metrics'}
-      </Button>
-
-      {/* Configuration Notice */}
-      <div className="text-xs text-muted-foreground p-3 bg-muted rounded">
-        📊 AI metrics are tracked automatically when AI features are used. Cost threshold can be
-        configured via environment variable: VITE_AI_COST_ALERT_THRESHOLD
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Recorded each time an AI feature is used. The cost limit is set with{' '}
+        <code className="[overflow-wrap:anywhere]">VITE_AI_COST_ALERT_THRESHOLD</code>.
+      </p>
     </div>
   );
 }

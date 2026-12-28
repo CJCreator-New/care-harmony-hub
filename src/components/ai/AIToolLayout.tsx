@@ -14,15 +14,33 @@ interface AIToolPageProps {
   title: string;
   /** What the tool does, in one sentence. */
   description: string;
-  /** The disclaimer. It stays above the form on every visit. */
-  notice: { title: string; variant?: 'info' | 'warning'; body: ReactNode };
+  /** The disclaimer. It stays above the form on every visit. Defaults to `NOT_CONNECTED`. */
+  notice?: { title: string; variant?: 'info' | 'warning'; body: ReactNode };
   /** Background on the tool, folded away under the form. */
   about: { title: string; items: ReactNode[] }[];
   children: ReactNode;
 }
 
+/** `useAI` refuses every request until a server-side AI service exists. Say so before any work is done. */
+const NOT_CONNECTED: NonNullable<AIToolPageProps['notice']> = {
+  title: 'AI is not connected yet',
+  variant: 'warning',
+  body: (
+    <p>
+      This installation has no AI service, so the tool cannot analyse a patient. Figures marked as
+      sample data are made up. Once it is connected, treat every answer as a suggestion to check.
+    </p>
+  ),
+};
+
 /** The shape every AI tool page shares: disclaimer, then the tool, then how it works. */
-export function AIToolPage({ title, description, notice, about, children }: AIToolPageProps) {
+export function AIToolPage({
+  title,
+  description,
+  notice = NOT_CONNECTED,
+  about,
+  children,
+}: AIToolPageProps) {
   return (
     <DashboardLayout>
       <div className="space-y-6">
@@ -72,7 +90,7 @@ interface AIWorkspaceProps {
   disclaimer?: ReactNode;
 }
 
-/** Input on the left, result beside it; on a narrow screen the result follows the form. */
+/** Input on the left, result beside it. Without room for both, the result follows the form. */
 export function AIWorkspace({
   inputTitle,
   inputDescription,
@@ -86,7 +104,7 @@ export function AIWorkspace({
   disclaimer,
 }: AIWorkspaceProps) {
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] items-start gap-6">
       <section aria-labelledby="ai-input-heading" className="surface min-w-0 space-y-5 p-5">
         <div>
           <h2 id="ai-input-heading" className="text-base font-semibold">
@@ -144,7 +162,9 @@ export function AIWorkspace({
         )}
 
         {disclaimer && (
-          <p className="max-w-measure border-t pt-4 text-sm text-muted-foreground">{disclaimer}</p>
+          <div className="max-w-measure border-t pt-4 text-sm text-muted-foreground">
+            {disclaimer}
+          </div>
         )}
       </section>
     </div>
@@ -156,7 +176,7 @@ export function AIList({ title, items }: { title: string; items: ReactNode[] }) 
   if (items.length === 0) return null;
   return (
     <div className="text-sm">
-      <h3 className="font-medium">{title}</h3>
+      <h3 className="text-sm font-medium">{title}</h3>
       <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
         {items.map((item, index) => (
           <li key={typeof item === 'string' ? item : index} className="break-words">
@@ -168,12 +188,26 @@ export function AIList({ title, items }: { title: string; items: ReactNode[] }) 
   );
 }
 
-/** Marks figures that are built into the page, so nobody plans with them. */
-export function ExampleDataNotice({ children }: { children: ReactNode }) {
+/** Label and value on one line, for figures inside a result. */
+export function FigureList({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="mt-2 divide-y border-y text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-4 py-2">
+          <dt className="min-w-0 text-muted-foreground">{label}</dt>
+          <dd className="shrink-0 font-medium tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Marks figures that are written into the code, so nobody acts on them as real ones. */
+export function SampleDataNotice({ children }: { children: ReactNode }) {
   return (
     <Alert role="note" variant="warning">
       <FlaskConical aria-hidden="true" />
-      <AlertTitle>Example data</AlertTitle>
+      <AlertTitle>Sample data</AlertTitle>
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );

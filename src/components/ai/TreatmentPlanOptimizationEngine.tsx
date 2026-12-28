@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
-import { formatCurrency as globalFormatCurrency } from '@/lib/currency';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState } from 'react';
+import { AIWorkspace, FigureList, ListField } from './AIToolLayout';
+import { describeConfidence } from './confidence';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -11,23 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Progress } from '@/components/ui/progress';
-import { Separator } from '@/components/ui/separator';
-import {
-  Target,
-  TrendingUp,
-  BarChart3,
-  Zap,
-  CheckCircle,
-  AlertTriangle,
-  Clock,
-  DollarSign,
-  Activity,
-  Shield,
-  Calculator,
-} from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { formatCurrency } from '@/lib/format';
 import { useAI, AIUnavailableError } from '@/hooks/useAI';
 import { useToast } from '@/hooks/use-toast';
 
@@ -75,8 +61,24 @@ interface PatientData {
   };
 }
 
+const CRITERIA = [
+  { key: 'prioritizeEfficacy', label: 'Prioritize efficacy' },
+  { key: 'prioritizeSafety', label: 'Prioritize safety' },
+  { key: 'prioritizeCost', label: 'Prioritize cost' },
+  { key: 'prioritizeAdherence', label: 'Prioritize adherence' },
+  { key: 'considerSocioeconomic', label: 'Consider socioeconomic factors' },
+] as const;
+
+const formatChange = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+
+/** The model returns plans as free text or as an object of any shape. */
+const planText = (plan: unknown) =>
+  typeof plan === 'string' ? plan : JSON.stringify(plan, null, 2);
+
 export default function TreatmentPlanOptimizationEngine() {
-  const { optimizeTreatmentPlan, isLoading } = useAI({ purpose: 'treatment_plan' });
+  const { optimizeTreatmentPlan, isLoading, error, clearError } = useAI({
+    purpose: 'treatment_plan',
+  });
   const { toast } = useToast();
 
   const [patientData, setPatientData] = useState<PatientData>({
@@ -116,7 +118,7 @@ export default function TreatmentPlanOptimizationEngine() {
     if (!currentTreatmentPlan.trim()) {
       toast({
         title: 'Missing Information',
-        description: 'Please enter the current treatment plan to optimize.',
+        description: 'Enter the current treatment plan to optimize.',
         variant: 'destructive',
       });
       return;
@@ -125,7 +127,7 @@ export default function TreatmentPlanOptimizationEngine() {
     if (!diagnoses.length) {
       toast({
         title: 'Missing Information',
-        description: 'Please enter at least one diagnosis.',
+        description: 'Enter at least one diagnosis.',
         variant: 'destructive',
       });
       return;
@@ -159,75 +161,66 @@ export default function TreatmentPlanOptimizationEngine() {
         description:
           error instanceof AIUnavailableError
             ? error.message
-            : 'Failed to optimize treatment plan. Please try again.',
+            : 'Failed to optimize treatment plan. Try again.',
         variant: 'destructive',
       });
     }
   };
 
-  const getImprovementColor = (value: number) => {
-    if (value > 15) return 'text-success';
-    if (value > 5) return 'text-info';
-    if (value > -5) return 'text-warning';
-    return 'text-destructive';
-  };
-
-  const getImprovementIcon = (value: number) => {
-    if (value > 10) return <TrendingUp className="h-4 w-4 text-success" />;
-    if (value > 0) return <BarChart3 className="h-4 w-4 text-info" />;
-    return <AlertTriangle className="h-4 w-4 text-destructive" />;
-  };
-
-  const formatCurrency = (amount: number) => {
-    return globalFormatCurrency(amount, 0);
-  };
-
-  const formatPercentage = (value: number) => {
-    return `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
-  };
+  const setSocioeconomic = (changes: Partial<PatientData['socioeconomicFactors']>) =>
+    setPatientData((prev) => ({
+      ...prev,
+      socioeconomicFactors: { ...prev.socioeconomicFactors, ...changes },
+    }));
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Target className="h-6 w-6 text-info" />
-            Treatment Plan Optimization Engine
-          </CardTitle>
-          <CardDescription>
-            AI-powered treatment plan optimization with outcome prediction and multi-criteria
-            decision analysis
-          </CardDescription>
-        </CardHeader>
-      </Card>
-
-      {/* Input Section */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Patient Information & Current Plan</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="text-sm font-medium">Age</label>
-              <input
+    <AIWorkspace
+      inputTitle="Patient information and current plan"
+      inputDescription="A diagnosis and the current plan are required."
+      input={
+        <>
+          <ListField
+            id="tp-diagnoses"
+            label="Diagnoses"
+            required
+            initial={diagnoses}
+            onChange={setDiagnoses}
+          />
+          <div className="space-y-1.5">
+            <Label htmlFor="tp-plan">Current treatment plan</Label>
+            <Textarea
+              id="tp-plan"
+              className="min-h-32"
+              required
+              aria-describedby="tp-plan-hint"
+              value={currentTreatmentPlan}
+              onChange={(e) => setCurrentTreatmentPlan(e.target.value)}
+            />
+            <p id="tp-plan-hint" className="text-xs text-muted-foreground">
+              Include medications, therapies and follow-up.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-age">Age (years)</Label>
+              <Input
+                id="tp-age"
                 type="number"
-                className="w-full mt-1 px-3 py-2 border rounded-md"
+                inputMode="numeric"
+                min={0}
                 value={patientData.age || ''}
                 onChange={(e) =>
                   setPatientData((prev) => ({ ...prev, age: parseInt(e.target.value) || 0 }))
                 }
-                placeholder="Enter age"
               />
             </div>
-            <div>
-              <label className="text-sm font-medium">Gender</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-gender">Gender</Label>
               <Select
                 value={patientData.gender}
-                onValueChange={(value) => setPatientData((prev) => ({ ...prev, gender: value }))}
+                onValueChange={(gender) => setPatientData((prev) => ({ ...prev, gender }))}
               >
-                <SelectTrigger>
+                <SelectTrigger id="tp-gender">
                   <SelectValue placeholder="Select gender" />
                 </SelectTrigger>
                 <SelectContent>
@@ -237,18 +230,13 @@ export default function TreatmentPlanOptimizationEngine() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <label className="text-sm font-medium">Insurance Type</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-insurance">Insurance type</Label>
               <Select
                 value={patientData.socioeconomicFactors.insurance}
-                onValueChange={(value) =>
-                  setPatientData((prev) => ({
-                    ...prev,
-                    socioeconomicFactors: { ...prev.socioeconomicFactors, insurance: value },
-                  }))
-                }
+                onValueChange={(insurance) => setSocioeconomic({ insurance })}
               >
-                <SelectTrigger>
+                <SelectTrigger id="tp-insurance">
                   <SelectValue placeholder="Select insurance" />
                 </SelectTrigger>
                 <SelectContent>
@@ -259,18 +247,13 @@ export default function TreatmentPlanOptimizationEngine() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <label className="text-sm font-medium">Support System</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="tp-support">Support at home</Label>
               <Select
                 value={patientData.socioeconomicFactors.support}
-                onValueChange={(value) =>
-                  setPatientData((prev) => ({
-                    ...prev,
-                    socioeconomicFactors: { ...prev.socioeconomicFactors, support: value },
-                  }))
-                }
+                onValueChange={(support) => setSocioeconomic({ support })}
               >
-                <SelectTrigger>
+                <SelectTrigger id="tp-support">
                   <SelectValue placeholder="Select support" />
                 </SelectTrigger>
                 <SelectContent>
@@ -282,390 +265,142 @@ export default function TreatmentPlanOptimizationEngine() {
               </Select>
             </div>
           </div>
-
-          <div>
-            <label className="text-sm font-medium">Diagnoses (one per line)</label>
-            <Textarea
-              className="mt-1"
-              rows={3}
-              value={diagnoses.join('\n')}
-              onChange={(e) => setDiagnoses(e.target.value.split('\n').filter((d) => d.trim()))}
-              placeholder="Enter diagnosed conditions..."
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-medium">Current Treatment Plan</label>
-            <Textarea
-              className="mt-1"
-              rows={6}
-              value={currentTreatmentPlan}
-              onChange={(e) => setCurrentTreatmentPlan(e.target.value)}
-              placeholder="Enter the current treatment plan including medications, therapies, and follow-up..."
-            />
-          </div>
-
-          {/* Optimization Criteria */}
-          <div>
-            <h4 className="text-sm font-medium mb-3">Optimization Criteria</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              <label className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  checked={optimizationCriteria.prioritizeEfficacy}
-                  onChange={(e) =>
-                    setOptimizationCriteria((prev) => ({
-                      ...prev,
-                      prioritizeEfficacy: e.target.checked,
-                    }))
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">What matters most</legend>
+            {CRITERIA.map(({ key, label }) => (
+              <div key={key} className="flex items-center gap-3">
+                <Checkbox
+                  id={`tp-${key}`}
+                  checked={optimizationCriteria[key]}
+                  onCheckedChange={(checked) =>
+                    setOptimizationCriteria((prev) => ({ ...prev, [key]: checked === true }))
                   }
                 />
-                <span className="text-sm">Prioritize Efficacy</span>
-              </label>
-              <label className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  checked={optimizationCriteria.prioritizeSafety}
-                  onChange={(e) =>
-                    setOptimizationCriteria((prev) => ({
-                      ...prev,
-                      prioritizeSafety: e.target.checked,
-                    }))
-                  }
-                />
-                <span className="text-sm">Prioritize Safety</span>
-              </label>
-              <label className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  checked={optimizationCriteria.prioritizeCost}
-                  onChange={(e) =>
-                    setOptimizationCriteria((prev) => ({
-                      ...prev,
-                      prioritizeCost: e.target.checked,
-                    }))
-                  }
-                />
-                <span className="text-sm">Prioritize Cost</span>
-              </label>
-              <label className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  checked={optimizationCriteria.prioritizeAdherence}
-                  onChange={(e) =>
-                    setOptimizationCriteria((prev) => ({
-                      ...prev,
-                      prioritizeAdherence: e.target.checked,
-                    }))
-                  }
-                />
-                <span className="text-sm">Prioritize Adherence</span>
-              </label>
-              <label className="flex items-center space-x-2">
-                <input
-                  type="checkbox"
-                  checked={optimizationCriteria.considerSocioeconomic}
-                  onChange={(e) =>
-                    setOptimizationCriteria((prev) => ({
-                      ...prev,
-                      considerSocioeconomic: e.target.checked,
-                    }))
-                  }
-                />
-                <span className="text-sm">Consider Socioeconomic Factors</span>
-              </label>
-            </div>
-          </div>
-
+                <Label htmlFor={`tp-${key}`} className="font-normal">
+                  {label}
+                </Label>
+              </div>
+            ))}
+          </fieldset>
           <Button
             onClick={handleOptimizePlan}
-            disabled={isLoading || !currentTreatmentPlan.trim() || !diagnoses.length}
-            className="w-full"
+            loading={isLoading}
+            disabled={!currentTreatmentPlan.trim() || !diagnoses.length}
           >
-            {isLoading ? (
-              <>
-                <Calculator className="h-4 w-4 animate-spin" />
-                Optimizing Treatment Plan...
-              </>
-            ) : (
-              <>
-                <Zap className="h-4 w-4" />
-                Optimize Treatment Plan
-              </>
-            )}
+            Optimize Treatment Plan
           </Button>
-        </CardContent>
-      </Card>
-
-      {/* Results Section */}
-      {optimizationResults.length > 0 && (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-lg">Optimization Results</CardTitle>
-                <CardDescription>
-                  {optimizationResults.length} optimized treatment plans generated
-                </CardDescription>
-              </div>
-              <div className="flex gap-2">
+        </>
+      }
+      resultTitle="Suggested plan"
+      emptyDescription="A suggested plan next to the current one, with the predicted change, appears here."
+      isLoading={isLoading}
+      error={error}
+      onDismissError={clearError}
+      result={
+        selectedOptimization && (
+          <div className="space-y-5 text-sm">
+            {optimizationResults.length > 1 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="tp-result">Plan to view</Label>
                 <Select
-                  value={selectedOptimization?.id || ''}
-                  onValueChange={(value) => {
-                    const opt = optimizationResults.find((o) => o.id === value);
-                    setSelectedOptimization(opt || null);
-                  }}
+                  value={selectedOptimization.id}
+                  onValueChange={(value) =>
+                    setSelectedOptimization(
+                      optimizationResults.find((option) => option.id === value) ?? null
+                    )
+                  }
                 >
-                  <SelectTrigger className="w-64">
-                    <SelectValue placeholder="Select optimization plan" />
+                  <SelectTrigger id="tp-result">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {optimizationResults.map((opt) => (
-                      <SelectItem key={opt.id} value={opt.id}>
-                        Plan {opt.id} - {formatPercentage(opt.improvements.overall)} improvement
+                    {optimizationResults.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        Plan {option.id}, predicted change{' '}
+                        {formatChange(option.improvements.overall)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {selectedOptimization && (
-              <Tabs defaultValue="overview" className="w-full">
-                <TabsList className="grid w-full grid-cols-4">
-                  <TabsTrigger value="overview">Overview</TabsTrigger>
-                  <TabsTrigger value="improvements">Improvements</TabsTrigger>
-                  <TabsTrigger value="outcomes">Predicted Outcomes</TabsTrigger>
-                  <TabsTrigger value="alternatives">Alternatives</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="overview" className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-base">Original Plan</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <pre className="text-sm whitespace-pre-wrap text-muted-foreground">
-                          {JSON.stringify(selectedOptimization.originalPlan, null, 2)}
-                        </pre>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardHeader>
-                        <CardTitle className="text-base">Optimized Plan</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <pre className="text-sm whitespace-pre-wrap">
-                          {JSON.stringify(selectedOptimization.optimizedPlan, null, 2)}
-                        </pre>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-base">Optimization Rationale</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm text-muted-foreground">
-                        {selectedOptimization.rationale}
-                      </p>
-                      <div className="mt-3">
-                        <Badge variant="outline" className="text-xs">
-                          Confidence: {selectedOptimization.confidence}%
-                        </Badge>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-
-                <TabsContent value="improvements" className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="flex items-center gap-2">
-                          {getImprovementIcon(selectedOptimization.improvements.efficacy)}
-                          <div>
-                            <div
-                              className={`text-2xl font-bold ${getImprovementColor(selectedOptimization.improvements.efficacy)}`}
-                            >
-                              {formatPercentage(selectedOptimization.improvements.efficacy)}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Efficacy</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="flex items-center gap-2">
-                          {getImprovementIcon(selectedOptimization.improvements.safety)}
-                          <div>
-                            <div
-                              className={`text-2xl font-bold ${getImprovementColor(selectedOptimization.improvements.safety)}`}
-                            >
-                              {formatPercentage(selectedOptimization.improvements.safety)}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Safety</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="flex items-center gap-2">
-                          {getImprovementIcon(selectedOptimization.improvements.cost)}
-                          <div>
-                            <div
-                              className={`text-2xl font-bold ${getImprovementColor(selectedOptimization.improvements.cost)}`}
-                            >
-                              {formatPercentage(selectedOptimization.improvements.cost)}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Cost Reduction</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="flex items-center gap-2">
-                          {getImprovementIcon(selectedOptimization.improvements.adherence)}
-                          <div>
-                            <div
-                              className={`text-2xl font-bold ${getImprovementColor(selectedOptimization.improvements.adherence)}`}
-                            >
-                              {formatPercentage(selectedOptimization.improvements.adherence)}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Adherence</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-base flex items-center gap-2">
-                        <TrendingUp className="h-5 w-5" />
-                        Overall Improvement:{' '}
-                        {formatPercentage(selectedOptimization.improvements.overall)}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <Progress
-                        value={Math.max(0, selectedOptimization.improvements.overall + 50)}
-                        className="w-full"
-                      />
-                      <p className="text-sm text-muted-foreground mt-2">
-                        Overall treatment plan effectiveness improvement compared to original plan
-                      </p>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-
-                <TabsContent value="outcomes" className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-2xl font-bold text-success">
-                          {selectedOptimization.predictedOutcomes.successRate.toFixed(1)}%
-                        </div>
-                        <p className="text-xs text-muted-foreground">Predicted Success Rate</p>
-                        <Progress
-                          value={selectedOptimization.predictedOutcomes.successRate}
-                          className="mt-2"
-                        />
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-2xl font-bold text-destructive">
-                          {selectedOptimization.predictedOutcomes.complicationRate.toFixed(1)}%
-                        </div>
-                        <p className="text-xs text-muted-foreground">Predicted Complication Rate</p>
-                        <Progress
-                          value={selectedOptimization.predictedOutcomes.complicationRate}
-                          className="mt-2"
-                        />
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-2xl font-bold text-info">
-                          {selectedOptimization.predictedOutcomes.hospitalStay.toFixed(1)}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Predicted Hospital Stay (days)
-                        </p>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-2xl font-bold text-success">
-                          {formatCurrency(selectedOptimization.predictedOutcomes.costSavings)}
-                        </div>
-                        <p className="text-xs text-muted-foreground">Predicted Cost Savings</p>
-                      </CardContent>
-                    </Card>
-
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-2xl font-bold text-primary">
-                          {selectedOptimization.predictedOutcomes.qualityOfLife.toFixed(1)}/10
-                        </div>
-                        <p className="text-xs text-muted-foreground">Predicted Quality of Life</p>
-                        <Progress
-                          value={selectedOptimization.predictedOutcomes.qualityOfLife * 10}
-                          className="mt-2"
-                        />
-                      </CardContent>
-                    </Card>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="alternatives" className="space-y-4">
-                  {selectedOptimization.alternatives.map((alt, idx) => (
-                    <Card
-                      key={
-                        alt?.id ?? alt?.name ?? alt?.title ?? JSON.stringify(alt) ?? `alt-${idx}`
-                      }
-                    >
-                      <CardHeader>
-                        <CardTitle className="text-base">Alternative Plan {idx + 1}</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <pre className="text-sm whitespace-pre-wrap text-muted-foreground">
-                          {JSON.stringify(alt, null, 2)}
-                        </pre>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </TabsContent>
-              </Tabs>
             )}
-          </CardContent>
-        </Card>
-      )}
 
-      {/* Clinical Decision Support Notice */}
-      <Alert>
-        <Shield className="h-4 w-4" />
-        <AlertTitle>Advanced Clinical Decision Support</AlertTitle>
-        <AlertDescription>
-          Treatment plan optimization uses predictive analytics and multi-criteria decision
-          analysis. All recommendations should be reviewed by qualified healthcare professionals and
-          validated against current clinical evidence and patient-specific factors.
-        </AlertDescription>
-      </Alert>
+            <PlanBlock title="Suggested plan" plan={selectedOptimization.optimizedPlan} />
+            <PlanBlock title="Current plan" plan={selectedOptimization.originalPlan} />
+
+            <div>
+              <h3 className="text-sm font-medium">Why this plan</h3>
+              <p>{selectedOptimization.rationale}</p>
+              <p className="mt-1 text-muted-foreground">
+                {describeConfidence(selectedOptimization.confidence / 100)}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-medium">Predicted change against the current plan</h3>
+              <FigureList
+                rows={[
+                  ['Overall', formatChange(selectedOptimization.improvements.overall)],
+                  ['Efficacy', formatChange(selectedOptimization.improvements.efficacy)],
+                  ['Safety', formatChange(selectedOptimization.improvements.safety)],
+                  ['Cost reduction', formatChange(selectedOptimization.improvements.cost)],
+                  ['Adherence', formatChange(selectedOptimization.improvements.adherence)],
+                ]}
+              />
+            </div>
+
+            <div>
+              <h3 className="text-sm font-medium">Predicted outcomes</h3>
+              <FigureList
+                rows={[
+                  [
+                    'Complication rate',
+                    `${selectedOptimization.predictedOutcomes.complicationRate.toFixed(1)}%`,
+                  ],
+                  [
+                    'Success rate',
+                    `${selectedOptimization.predictedOutcomes.successRate.toFixed(1)}%`,
+                  ],
+                  [
+                    'Hospital stay',
+                    `${selectedOptimization.predictedOutcomes.hospitalStay.toFixed(1)} days`,
+                  ],
+                  [
+                    'Quality of life',
+                    `${selectedOptimization.predictedOutcomes.qualityOfLife.toFixed(1)} out of 10`,
+                  ],
+                  [
+                    'Cost savings',
+                    formatCurrency(selectedOptimization.predictedOutcomes.costSavings, {
+                      fractionDigits: 0,
+                    }),
+                  ],
+                ]}
+              />
+            </div>
+
+            {selectedOptimization.alternatives.map((alternative, index) => (
+              <PlanBlock
+                key={planText(alternative)}
+                title={`Alternative plan ${index + 1}`}
+                plan={alternative}
+              />
+            ))}
+          </div>
+        )
+      }
+      disclaimer="Treatment plan optimization uses predictive analytics and multi-criteria decision analysis. All recommendations should be reviewed by qualified healthcare professionals and validated against current clinical evidence and patient-specific factors."
+    />
+  );
+}
+
+function PlanBlock({ title, plan }: { title: string; plan: unknown }) {
+  return (
+    <div>
+      <h3 className="text-sm font-medium">{title}</h3>
+      <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-muted p-3">
+        {planText(plan)}
+      </p>
     </div>
   );
 }

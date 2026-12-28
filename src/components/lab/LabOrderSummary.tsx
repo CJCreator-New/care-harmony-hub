@@ -1,4 +1,4 @@
-import { PriorityBadge } from './PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 
 interface LabOrderSummaryProps {
   order: {

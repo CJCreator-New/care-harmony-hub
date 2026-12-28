@@ -47,7 +47,10 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
         description:
           typeof log.details === 'string'
             ? log.details
-            : log.details?.reason || log.details?.notes || log.entity_type || 'System action',
+            : log.details?.reason ||
+              log.details?.notes ||
+              log.entity_type?.replace(/_/g, ' ') ||
+              'System action',
         time: formatDistanceToNow(new Date(log.created_at), { addSuffix: true }),
         type:
           log.entity_type === 'patients'
@@ -95,8 +98,11 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
       ) : (
         <ul className="surface divide-y">
           {activities.map((activity) => (
-            <li key={activity.id} className="flex items-start gap-4 px-4 py-3 text-sm">
-              <div className="min-w-0 flex-1">
+            <li
+              key={activity.id}
+              className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-sm"
+            >
+              <div className="min-w-0 flex-[1_1_8rem]">
                 <p className="flex items-center gap-1.5 font-medium">
                   {activity.status === 'warning' && (
                     <>
@@ -112,7 +118,7 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
                   {activity.description}
                 </p>
               </div>
-              <p className="shrink-0 text-muted-foreground">{activity.time}</p>
+              <p className="text-muted-foreground">{activity.time}</p>
             </li>
           ))}
         </ul>

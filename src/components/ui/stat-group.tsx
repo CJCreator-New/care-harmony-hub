@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * Figures for one page, in one bordered strip instead of a card each. Columns follow the
- * container, not the viewport, so the strip works in a side panel as well as full width.
+ * container, not the viewport, so the strip works in a side panel as well as full width. Each cell
+ * outlines itself into the 1px gap, so an incomplete last row leaves plain surface, not a grey block.
  */
 export function StatGroup({
   className,
@@ -16,7 +17,8 @@ export function StatGroup({
   return (
     <dl
       className={cn(
-        'surface grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-px overflow-hidden bg-border [&>*]:bg-card',
+        'surface grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-px overflow-hidden [&>*]:outline [&>*]:outline-1 [&>*]:outline-border',
+        props.hidden && 'hidden',
         className
       )}
       {...props}

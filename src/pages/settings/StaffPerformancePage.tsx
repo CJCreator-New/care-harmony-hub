@@ -88,12 +88,12 @@ function StaffPerformancePageContent() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="load-in-order space-y-6">
         <PageHeader
           title="Staff performance"
           description={
             isOldDay
-              ? `No activity today. The figures are for ${referenceLabel}, the latest day with records.`
+              ? `No activity today. Showing ${referenceLabel}.`
               : 'This month, with today beside it'
           }
         />

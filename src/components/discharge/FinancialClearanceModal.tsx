@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -175,7 +175,9 @@ export function FinancialClearanceModal({
             <>
               <Alert variant="warning">
                 <TriangleAlert />
-                <AlertTitle>These amounts are examples, not this patient's bill</AlertTitle>
+                <AlertDescription className="mb-0.5 font-semibold">
+                  These amounts are examples, not this patient's bill
+                </AlertDescription>
                 <AlertDescription>
                   The charges, the insurance share and the receipt number below are the same for
                   every patient. Check the invoice before you clear the discharge.

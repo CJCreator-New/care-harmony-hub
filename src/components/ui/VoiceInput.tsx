@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Mic, MicOff, Square, RotateCcw, Settings, Zap, Wifi, WifiOff } from 'lucide-react';
+import { CircleAlert, Mic, MicOff, Square } from 'lucide-react';
+import { describeConfidence } from '@/components/ai/confidence';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { EmptyState } from '@/components/ui/empty-state';
 import {
   Select,
   SelectContent,
@@ -15,6 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useSpeechRecognition, UseSpeechRecognitionConfig } from '@/hooks/useSpeechRecognition';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 import { ICD10CodeSuggestions } from './ICD10CodeSuggestions';
 import { CPTCodeSuggestions } from './CPTCodeSuggestions';
 import { ICD10Suggestion } from '@/lib/medical/ICD10Service';
@@ -50,7 +52,7 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
   onLatencyUpdate,
   onICD10CodesSelected,
   onCPTCodesSelected,
-  placeholder = 'Click the microphone to start voice input...',
+  placeholder = 'What you dictate appears here.',
   className = '',
   config = {},
   disabled = false,
@@ -332,98 +334,95 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
 
   if (!isSupported) {
     return (
-      <Card className={`${className}`}>
-        <CardContent className="p-4">
-          <div className="text-center text-muted-foreground">
-            <MicOff className="mx-auto h-8 w-8 mb-2" />
-            <p>Speech recognition is not supported in this browser.</p>
-            <p className="text-sm">Please use Chrome, Edge, or Safari for voice input.</p>
-          </div>
-        </CardContent>
-      </Card>
+      <EmptyState
+        icon={MicOff}
+        title="Speech recognition is not supported in this browser."
+        description="Use Chrome, Edge, or Safari for voice input."
+        className={cn('surface', className)}
+      />
     );
   }
 
   return (
-    <Card className={`${className}`}>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Mic className="h-5 w-5" />
-            Real-Time Voice Input
-            {isListening && (
-              <Badge variant="destructive" className="motion-safe:animate-pulse">
-                Recording
-              </Badge>
-            )}
-          </CardTitle>
+    <section
+      aria-labelledby="voice-input-heading"
+      className={cn('surface min-w-0 space-y-5 p-5', className)}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2
+          id="voice-input-heading"
+          className="flex flex-wrap items-center gap-2 text-base font-semibold"
+        >
+          Voice input
+          {isListening && (
+            <Badge variant="destructive" className="motion-safe:animate-pulse">
+              Recording
+            </Badge>
+          )}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Status: <span className="font-medium text-foreground">{connectionStatus}</span>
+        </p>
+      </div>
 
-          <div className="flex items-center gap-3">
-            {/* Connection Status */}
-            <div className="flex items-center gap-1">
-              {connectionStatus === 'connected' ? (
-                <Wifi className="h-4 w-4 text-success" />
-              ) : connectionStatus === 'connecting' ? (
-                <Zap className="h-4 w-4 text-warning motion-safe:animate-pulse" />
-              ) : (
-                <WifiOff className="h-4 w-4 text-destructive" />
-              )}
-              <span className="text-xs text-muted-foreground">{connectionStatus}</span>
-            </div>
-
-            <Select
-              value={selectedProvider}
-              onValueChange={(value: any) => setSelectedProvider(value)}
-            >
-              <SelectTrigger className="w-24">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="web">Web API</SelectItem>
-                <SelectItem value="azure">Azure</SelectItem>
-                <SelectItem value="google">Google</SelectItem>
-                <SelectItem value="aws">AWS</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
-              <SelectTrigger className="w-20">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {supportedLanguages.map((lang) => (
-                  <SelectItem key={lang} value={lang}>
-                    {lang}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor="voice-service">Speech service</Label>
+          <Select
+            value={selectedProvider}
+            onValueChange={(value: any) => setSelectedProvider(value)}
+          >
+            <SelectTrigger id="voice-service">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="web">Web API</SelectItem>
+              <SelectItem value="azure">Azure</SelectItem>
+              <SelectItem value="google">Google</SelectItem>
+              <SelectItem value="aws">AWS</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-      </CardHeader>
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor="voice-language">Language</Label>
+          <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
+            <SelectTrigger id="voice-language">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {supportedLanguages.map((lang) => (
+                <SelectItem key={lang} value={lang}>
+                  {lang}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
-      <CardContent className="space-y-4">
-        {/* Control Buttons */}
-        <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
+        <Switch
+          id="continuous-mode"
+          checked={isContinuousMode}
+          onCheckedChange={setIsContinuousMode}
+          disabled={isListening}
+        />
+        <Label htmlFor="continuous-mode" className="min-w-0 font-normal">
+          Continuous mode (real-time transcription)
+        </Label>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!isListening ? (
-            <Button
-              onClick={handleStartListening}
-              disabled={disabled}
-              className="flex items-center gap-2"
-              variant="default"
-            >
-              <Mic className="h-4 w-4" />
-              Start Recording
+            <Button onClick={handleStartListening} disabled={disabled}>
+              <Mic aria-hidden="true" />
+              Start recording
             </Button>
           ) : (
-            <Button
-              onClick={handleStopListening}
-              disabled={disabled}
-              className="flex items-center gap-2"
-              variant="destructive"
-            >
-              <Square className="h-4 w-4" />
-              Stop Recording
+            <Button onClick={handleStopListening} disabled={disabled} variant="destructive">
+              <Square aria-hidden="true" />
+              Stop recording
             </Button>
           )}
 
@@ -432,7 +431,6 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
               onClick={handlePauseResume}
               disabled={disabled || (!isListening && !isPaused)}
               variant="outline"
-              size="sm"
             >
               {isListening ? 'Pause' : 'Resume'}
             </Button>
@@ -442,180 +440,102 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
             onClick={handleClearTranscript}
             disabled={disabled || !transcript}
             variant="outline"
-            size="sm"
-            aria-label="Clear transcript"
           >
-            <RotateCcw className="h-4 w-4" />
+            Clear transcript
           </Button>
         </div>
 
-        {/* Continuous Mode Toggle */}
-        <div className="flex items-center space-x-2">
-          <Switch
-            id="continuous-mode"
-            checked={isContinuousMode}
-            onCheckedChange={setIsContinuousMode}
-            disabled={isListening}
-          />
-          <Label htmlFor="continuous-mode" className="text-sm">
-            Continuous Mode (Real-time transcription)
-          </Label>
-        </div>
-
-        {/* Real-time Metrics — only shown when actively recording */}
-        {showLatency && isListening && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-3 bg-muted/50 rounded-lg">
-            <div className="text-center">
-              <div className="text-lg font-semibold text-info">{latency}ms</div>
-              <div className="text-xs text-muted-foreground">Latency</div>
-            </div>
-            <div className="text-center">
-              <div className="text-lg font-semibold text-success">{uptime.toFixed(1)}%</div>
-              <div className="text-xs text-muted-foreground">Uptime</div>
-            </div>
-            <div className="text-center">
-              <div className="text-lg font-semibold text-muted-foreground">
-                {confidence ? Math.round(confidence * 100) : 0}%
-              </div>
-              <div className="text-xs text-muted-foreground">Confidence</div>
-            </div>
-            <div className="text-center">
-              <div className="text-lg font-semibold text-warning">
-                {currentProvider || 'Web API'}
-              </div>
-              <div className="text-xs text-muted-foreground">Provider</div>
-            </div>
-          </div>
-        )}
-
-        {/* Status indicator when metrics are enabled but not yet recording */}
         {showLatency && !isListening && (
-          <div className="flex items-center gap-2 p-2 rounded-md bg-muted/30 text-sm text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-muted-foreground/40 inline-block" />
-            Idle and ready. Press <strong>Start Recording</strong> to begin transcription and
-            connect the microphone.
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Idle and ready. Start recording to begin transcription and connect the microphone.
+          </p>
         )}
-
         {connectionStatus === 'disconnected' && !isListening && (
-          <div className="text-xs text-muted-foreground rounded-md border border-border p-2">
+          <p className="text-sm text-muted-foreground">
             Voice input shows as disconnected while no recording session is active. This is expected
             until you start a session.
-          </div>
+          </p>
         )}
+      </div>
 
-        {/* Confidence Indicator */}
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>Voice input is not working</AlertTitle>
+          <AlertDescription className="break-words">{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="space-y-1.5 text-sm">
+        <h3 className="text-sm font-medium">Live transcript</h3>
+        <div className="min-h-32 space-y-2 rounded-lg bg-muted p-3">
+          {transcript ? (
+            <>
+              <p className="whitespace-pre-wrap break-words">{transcript}</p>
+              {interimTranscript && interimTranscript !== transcript && (
+                <p className="break-words border-t pt-2 text-muted-foreground">
+                  Interim: {interimTranscript}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-muted-foreground">{placeholder}</p>
+          )}
+        </div>
         {confidence > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span>Recognition Confidence:</span>
-              <span
-                className={`font-medium ${
-                  confidence > 0.8
-                    ? 'text-success'
-                    : confidence > 0.6
-                      ? 'text-warning'
-                      : 'text-destructive'
-                }`}
-              >
-                {Math.round(confidence * 100)}%
-              </span>
-            </div>
-            <Progress value={confidence * 100} className="h-2" />
-          </div>
+          <p className="text-muted-foreground">
+            Recognition: {describeConfidence(confidence).toLowerCase()}
+          </p>
         )}
+        {showLatency && isListening && (
+          <p className="tabular-nums text-muted-foreground">
+            Latency {latency} ms, uptime {uptime.toFixed(1)}%, provider{' '}
+            {currentProvider || 'Web API'}
+          </p>
+        )}
+      </div>
 
-        {/* Transcript Display */}
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Live Transcript:</label>
-          <div className="min-h-[120px] p-3 border rounded-md bg-muted/50">
-            {transcript ? (
-              <div className="space-y-2">
-                <div className="text-sm whitespace-pre-wrap">{transcript}</div>
-                {interimTranscript && interimTranscript !== transcript && (
-                  <div className="text-sm text-muted-foreground italic border-t pt-2">
-                    Interim: {interimTranscript}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground italic">{placeholder}</p>
-            )}
-          </div>
+      {corrections.length > 0 && (
+        <div className="text-sm">
+          <h3 className="text-sm font-medium">Medical term corrections</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {corrections.map((correction) => (
+              <li key={correction} className="break-words">
+                {correction}
+              </li>
+            ))}
+          </ul>
         </div>
+      )}
 
-        {/* Medical Terminology Corrections */}
-        {corrections.length > 0 && (
-          <div className="space-y-2">
-            <label className="text-sm font-medium flex items-center gap-2">
-              <Settings className="h-4 w-4" />
-              Medical Term Corrections:
-            </label>
-            <div className="max-h-[100px] overflow-y-auto p-2 border rounded-md bg-info/10">
-              {corrections.map((correction) => (
-                <div key={correction} className="text-xs text-info py-1">
-                  {correction}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+      {medicalTerms.length > 0 && (
+        <p className="text-sm">
+          <span className="font-medium">Medical terms found:</span> {medicalTerms.join(', ')}
+        </p>
+      )}
 
-        {/* Detected Medical Terms */}
-        {medicalTerms.length > 0 && (
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Detected Medical Terms:</label>
-            <div className="flex flex-wrap gap-1">
-              {medicalTerms.map((term) => (
-                <Badge key={term} variant="secondary" className="text-xs">
-                  {term}
-                </Badge>
-              ))}
-            </div>
-          </div>
-        )}
+      {showICD10Suggestions && transcript && (
+        <ICD10CodeSuggestions
+          clinicalText={transcript}
+          onCodeSelected={handleICD10CodeSelected}
+          onCodesConfirmed={handleICD10CodesConfirmed}
+          selectedCodes={selectedICD10Codes}
+        />
+      )}
 
-        {/* ICD-10 Code Suggestions */}
-        {showICD10Suggestions && transcript && (
-          <div className="space-y-2">
-            <ICD10CodeSuggestions
-              clinicalText={transcript}
-              onCodeSelected={handleICD10CodeSelected}
-              onCodesConfirmed={handleICD10CodesConfirmed}
-              selectedCodes={selectedICD10Codes}
-              className="mt-4"
-            />
-          </div>
-        )}
+      {showCPTSuggestions && transcript && (
+        <CPTCodeSuggestions
+          clinicalText={transcript}
+          onCodeSelected={handleCPTCodeSelected}
+          onCodesConfirmed={handleCPTCodesConfirmed}
+          selectedCodes={selectedCPTCodes}
+        />
+      )}
 
-        {/* CPT Code Suggestions */}
-        {showCPTSuggestions && transcript && (
-          <div className="space-y-2">
-            <CPTCodeSuggestions
-              clinicalText={transcript}
-              onCodeSelected={handleCPTCodeSelected}
-              onCodesConfirmed={handleCPTCodesConfirmed}
-              selectedCodes={selectedCPTCodes}
-              className="mt-4"
-            />
-          </div>
-        )}
-
-        {/* Status Information */}
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Language: {selectedLanguage}</span>
-          <span>Mode: {isContinuousMode ? 'Continuous' : 'Single'}</span>
-          <span>Auto-save: {autoSave ? 'On' : 'Off'}</span>
-        </div>
-
-        {/* Error Display */}
-        {error && (
-          <div className="p-2 bg-destructive/10 border border-destructive/20 rounded text-sm text-destructive">
-            {error}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      <p className="text-xs text-muted-foreground">
+        Mode: {isContinuousMode ? 'Continuous' : 'Single'}. Auto-save: {autoSave ? 'On' : 'Off'}.
+      </p>
+    </section>
   );
 };
 

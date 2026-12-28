@@ -1,167 +1,97 @@
-// @ts-nocheck
-import React, { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
+import { useState } from 'react';
+import { ChevronDown, Clock, Code } from 'lucide-react';
+import { DataError } from '@/components/common/DataStatus';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import ReportsDashboard from '@/components/testing/reports/ReportsDashboard';
+import ScriptGenerator from '@/components/testing/script-generator/ScriptGenerator';
+import ScriptsLibrary from '@/components/testing/scripts-library/ScriptsLibrary';
+import TestDetailsPanel from '@/components/testing/test-details/TestDetailsPanel';
+import TestExecutionTracker from '@/components/testing/test-execution/TestExecutionTracker';
+import TestRunner from '@/components/testing/test-execution/TestRunner';
+import { TestStatusBadge } from '@/components/testing/TestStatusBadge';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import {
-  CheckCircle,
-  Clock,
-  AlertTriangle,
-  XCircle,
-  Minus,
-  Plus,
-  BarChart3,
-  Code,
-  FileText,
-  Settings,
-  ChevronDown,
-  ChevronRight,
-} from 'lucide-react';
-import { useTesting } from '../../contexts/TestingContext';
-import { TestCategory, TestCase } from '../../types/testing';
-import { toast } from 'sonner';
-import TestDetailsPanel from '../../components/testing/test-details/TestDetailsPanel';
-import ScriptsLibrary from '../../components/testing/scripts-library/ScriptsLibrary';
-import TestExecutionTracker from '../../components/testing/test-execution/TestExecutionTracker';
-import ReportsDashboard from '../../components/testing/reports/ReportsDashboard';
-import TestRunner from '../../components/testing/test-execution/TestRunner';
-import ScriptGenerator from '../../components/testing/script-generator/ScriptGenerator';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTesting } from '@/contexts/TestingContext';
+import type { AutomationScript, TestCase, TestCategory, TestStatus } from '@/types/testing';
 
-const statusIcons = {
-  'Not Started': <Minus className="h-4 w-4 text-muted-foreground" />,
-  'In Progress': <Clock className="h-4 w-4 text-warning" />,
-  Passed: <CheckCircle className="h-4 w-4 text-success" />,
-  Failed: <XCircle className="h-4 w-4 text-destructive" />,
-  Blocked: <AlertTriangle className="h-4 w-4 text-warning" />,
-  'N/A': <Minus className="h-4 w-4 text-muted-foreground" />,
-};
-
-const statusColors = {
-  'Not Started': 'bg-muted text-foreground',
-  'In Progress': 'bg-warning-subtle text-warning',
-  Passed: 'bg-success-subtle text-success',
-  Failed: 'bg-destructive-subtle text-destructive',
-  Blocked: 'bg-warning-subtle text-warning',
-  'N/A': 'bg-muted text-muted-foreground',
-};
-
-function CategoryCard({
+function CategoryItem({
   category,
   onTestCaseClick,
 }: {
   category: TestCategory;
   onTestCaseClick: (testCase: TestCase) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const { total, completed, passed, failed, blocked } = category.progress;
-  const completionRate = total > 0 ? (completed / total) * 100 : 0;
-  const passRate = completed > 0 ? (passed / completed) * 100 : 0;
-
+  // Counted here: the stored `category.progress` is never updated and stays at 0.
+  const count = (...statuses: TestStatus[]) =>
+    category.testCases.filter((tc) => statuses.includes(tc.status)).length;
+  const total = category.testCases.length;
+  const completed = total - count('Not Started', 'N/A');
+  const blocked = count('Blocked');
   return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <Card className="hover:shadow-md transition-shadow">
-        <CollapsibleTrigger asChild>
-          <CardHeader className="pb-3 cursor-pointer">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                {isOpen ? (
-                  <ChevronDown className="h-4 w-4" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" />
-                )}
-                <CardTitle className="text-lg">{category.name}</CardTitle>
-              </div>
-              <Badge variant="outline">{total} tests</Badge>
-            </div>
-            <CardDescription>{category.description}</CardDescription>
-          </CardHeader>
+    <Collapsible className="surface min-w-0">
+      <h3 className="text-sm font-normal">
+        <CollapsibleTrigger className="group flex w-full items-start gap-3 rounded-xl px-4 py-3 text-left hover:bg-muted">
+          <ChevronDown
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-semibold">{category.name}</span>
+            <span className="block text-muted-foreground">{category.description}</span>
+            <span className="mt-1 block tabular-nums">
+              {completed} of {total} completed, {count('Passed')} passed, {count('Failed')} failed
+              {blocked > 0 && `, ${blocked} blocked`}
+            </span>
+          </span>
         </CollapsibleTrigger>
-        <CardContent>
-          <div className="space-y-3">
-            <div>
-              <div className="flex justify-between text-sm mb-1">
-                <span>Completion</span>
-                <span>
-                  {completed}/{total}
-                </span>
-              </div>
-              <Progress value={completionRate} className="h-2" />
-            </div>
-
-            <div className="flex gap-2 text-xs">
-              <Badge className={statusColors.Passed}>{passed} Passed</Badge>
-              <Badge className={statusColors.Failed}>{failed} Failed</Badge>
-              {blocked > 0 && <Badge className={statusColors.Blocked}>{blocked} Blocked</Badge>}
-            </div>
-
-            {passRate > 0 && (
-              <div className="text-xs text-muted-foreground">Pass Rate: {passRate.toFixed(1)}%</div>
-            )}
-          </div>
-        </CardContent>
-
-        <CollapsibleContent>
-          <CardContent className="pt-0">
-            <ScrollArea className="h-64">
-              <div className="space-y-2">
-                {category.testCases.map((testCase) => (
-                  <TestCaseItem
-                    key={testCase.id}
-                    testCase={testCase}
-                    onClick={() => onTestCaseClick(testCase)}
-                  />
-                ))}
-                {category.testCases.length === 0 && (
-                  <div className="text-center py-4 text-muted-foreground text-sm">
-                    No test cases defined yet. Click "Add Test Case" to get started.
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          </CardContent>
-        </CollapsibleContent>
-      </Card>
+      </h3>
+      <CollapsibleContent>
+        {category.testCases.length === 0 ? (
+          <p className="border-t px-4 py-3 text-sm text-muted-foreground">
+            No tests in this category
+          </p>
+        ) : (
+          <ul className="max-h-80 divide-y overflow-y-auto border-t text-sm">
+            {category.testCases.map((testCase) => (
+              <li key={testCase.id}>
+                <button
+                  type="button"
+                  className="flex w-full flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 text-left hover:bg-muted focus-visible:-outline-offset-2"
+                  onClick={() => onTestCaseClick(testCase)}
+                >
+                  <span className="min-w-0 flex-1 basis-48">
+                    <span className="block break-words font-medium">{testCase.name}</span>
+                    <span className="block break-words text-muted-foreground">
+                      {testCase.description}
+                    </span>
+                  </span>
+                  <span className="flex gap-2">
+                    <TestStatusBadge status={testCase.status} />
+                    <Badge variant="outline">{testCase.priority}</Badge>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function TestCaseItem({ testCase, onClick }: { testCase: any; onClick: () => void }) {
-  return (
-    <div
-      className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 cursor-pointer transition-colors"
-      onClick={onClick}
-    >
-      <div className="flex items-center gap-3">
-        {statusIcons[testCase.status]}
-        <div>
-          <div className="font-medium">{testCase.name}</div>
-          <div className="text-sm text-muted-foreground">{testCase.description}</div>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <Badge className={statusColors[testCase.status]}>{testCase.status}</Badge>
-        <Badge variant="outline" className="text-xs">
-          {testCase.priority}
-        </Badge>
-      </div>
-    </div>
-  );
-}
-
-export default function TestingDashboardPage() {
+function TestingDashboard() {
   const { state } = useTesting();
   const { categories, scripts, loading, error } = state;
   const [selectedTestCase, setSelectedTestCase] = useState<TestCase | null>(null);
   const [showScriptGenerator, setShowScriptGenerator] = useState(false);
-  const [scriptToRun, setScriptToRun] = useState<any>(null);
-
-  const handleTestCaseClick = (testCase: TestCase) => {
-    setSelectedTestCase(testCase);
-  };
+  const [scriptToRun, setScriptToRun] = useState<AutomationScript | null>(null);
+  const [tab, setTab] = useState('categories');
 
   // Calculate overall progress
   const totalTests = categories.reduce((sum, cat) => sum + cat.testCases.length, 0);
@@ -174,190 +104,108 @@ export default function TestingDashboardPage() {
     (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Passed').length,
     0
   );
-  const failedTests = categories.reduce(
-    (sum, cat) => sum + cat.testCases.filter((tc) => tc.status === 'Failed').length,
-    0
-  );
-
-  const overallCompletion = totalTests > 0 ? (completedTests / totalTests) * 100 : 0;
   const overallPassRate = completedTests > 0 ? (passedTests / completedTests) * 100 : 0;
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div role="status" aria-label="Loading testing data" className="text-center">
-          <div
-            className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"
-            aria-hidden="true"
-          ></div>
-          <p>Loading testing data...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center text-destructive">
-          <AlertTriangle className="h-8 w-8 mx-auto mb-2" />
-          <p>{error}</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Testing Management</h1>
-          <p className="text-muted-foreground">
-            Track pre-release testing progress and generate automation scripts
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => toast.info('Import Tests functionality coming soon')}
-          >
-            <FileText className="h-4 w-4" />
-            Import Tests
-          </Button>
+    <div className="space-y-6">
+      <PageHeader
+        title="Testing"
+        description="Test progress before a release"
+        actions={
           <Button variant="outline" onClick={() => setShowScriptGenerator(true)}>
-            <Code className="h-4 w-4" />
-            Generate Script
+            <Code aria-hidden="true" />
+            Generate script
           </Button>
-          <Button variant="outline" onClick={() => toast.info('Reports view coming soon')}>
-            <BarChart3 className="h-4 w-4" />
-            View Reports
-          </Button>
+        }
+      />
+
+      {error ? (
+        <DataError resource="the testing data" onRetry={() => window.location.reload()} />
+      ) : loading ? (
+        <div role="status" aria-label="Loading testing data" className="space-y-6">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-64 w-full" />
         </div>
-      </div>
+      ) : (
+        <>
+          <StatGroup className="grid-cols-2 lg:grid-cols-4">
+            <Stat label="Tests" value={totalTests} />
+            <Stat label="Completed" value={completedTests} />
+            <Stat label="Passed" value={passedTests} />
+            <Stat label="Pass rate" value={`${overallPassRate.toFixed(1)}%`} />
+          </StatGroup>
 
-      {/* Overall Progress Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Total Tests</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalTests}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Completed</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-info">{completedTests}</div>
-            <Progress value={overallCompletion} className="mt-2" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Passed</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-success">{passedTests}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Pass Rate</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-success">{overallPassRate.toFixed(1)}%</div>
-          </CardContent>
-        </Card>
-      </div>
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList>
+              <TabsTrigger value="categories">Categories</TabsTrigger>
+              <TabsTrigger value="scripts">Scripts ({scripts.length})</TabsTrigger>
+              <TabsTrigger value="execution">Runs</TabsTrigger>
+              <TabsTrigger value="reports">Reports</TabsTrigger>
+              <TabsTrigger value="recent">Recent activity</TabsTrigger>
+            </TabsList>
 
-      {/* Main Content Tabs */}
-      <Tabs defaultValue="categories" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="categories">Test Categories</TabsTrigger>
-          <TabsTrigger value="scripts">Automation Scripts ({scripts.length})</TabsTrigger>
-          <TabsTrigger value="execution">Test Execution</TabsTrigger>
-          <TabsTrigger value="reports">Reports & Analytics</TabsTrigger>
-          <TabsTrigger value="recent">Recent Activity</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="categories" className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {categories.map((category) => (
-              <CategoryCard
-                key={category.id}
-                category={category}
-                onTestCaseClick={handleTestCaseClick}
-              />
-            ))}
-          </div>
-        </TabsContent>
-
-        <TabsContent value="scripts" className="space-y-4">
-          <ScriptsLibrary
-            scripts={scripts}
-            onScriptSelect={(script) => {
-              setSelectedTestCase(script as any);
-            }}
-            onScriptEdit={(script) => {
-              setSelectedTestCase(script as any);
-            }}
-            onScriptDelete={(scriptId) => {
-              if (confirm('Are you sure you want to delete this script?')) {
-                // Delete logic handled by ScriptsLibrary component
-              }
-            }}
-            onScriptRun={(script) => {
-              setScriptToRun(script);
-            }}
-          />
-        </TabsContent>
-
-        <TabsContent value="execution" className="space-y-4">
-          {scriptToRun ? (
-            <TestRunner
-              script={scriptToRun}
-              onExecutionComplete={() => {
-                setScriptToRun(null);
-              }}
-            />
-          ) : (
-            <TestExecutionTracker />
-          )}
-        </TabsContent>
-
-        <TabsContent value="reports" className="space-y-4">
-          <ReportsDashboard />
-        </TabsContent>
-
-        <TabsContent value="recent" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Activity</CardTitle>
-              <CardDescription>Latest testing activities and updates</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8 text-muted-foreground">
-                <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>No recent activity</p>
-                <p className="text-sm">Activity will appear here as you work with tests</p>
+            <TabsContent value="categories" className="space-y-3">
+              <h2 className="sr-only">Test categories</h2>
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                {categories.map((category) => (
+                  <CategoryItem
+                    key={category.id}
+                    category={category}
+                    onTestCaseClick={setSelectedTestCase}
+                  />
+                ))}
               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+            </TabsContent>
 
-      {/* Test Details Panel */}
+            <TabsContent value="scripts" className="space-y-3">
+              <h2 className="sr-only">Automation scripts</h2>
+              <ScriptsLibrary
+                scripts={scripts}
+                onScriptRun={(script) => {
+                  setScriptToRun(script);
+                  setTab('execution');
+                }}
+              />
+            </TabsContent>
+
+            <TabsContent value="execution">
+              {scriptToRun ? (
+                <TestRunner script={scriptToRun} onExecutionComplete={() => setScriptToRun(null)} />
+              ) : (
+                <TestExecutionTracker />
+              )}
+            </TabsContent>
+
+            <TabsContent value="reports">
+              <ReportsDashboard />
+            </TabsContent>
+
+            <TabsContent value="recent">
+              <EmptyState
+                icon={Clock}
+                className="surface"
+                title="No recent activity"
+                description="Changes to tests appear here."
+              />
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
+
       <TestDetailsPanel
         testCase={selectedTestCase}
         isOpen={!!selectedTestCase}
         onClose={() => setSelectedTestCase(null)}
       />
-
-      {/* Script Generator */}
       <ScriptGenerator open={showScriptGenerator} onOpenChange={setShowScriptGenerator} />
     </div>
+  );
+}
+
+export default function TestingDashboardPage() {
+  return (
+    <DashboardLayout>
+      <TestingDashboard />
+    </DashboardLayout>
   );
 }

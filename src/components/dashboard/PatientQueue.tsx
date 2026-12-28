@@ -4,7 +4,7 @@ import { useActiveQueue, useClaimQueuePatient, useQueueRealtime } from '@/hooks/
 import { usePatientChecklists } from '@/hooks/useNurseWorkflow';
 import { useAuth } from '@/contexts/AuthContext';
 import { DATA_UNAVAILABLE, DataError } from '@/components/common/DataStatus';
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { formatWait, minutesWaited } from '@/components/queue/waitTime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

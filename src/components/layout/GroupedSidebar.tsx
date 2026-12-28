@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown } from 'lucide-react';
 
@@ -56,6 +56,16 @@ export function GroupedSidebar({ testRole, collapsed = false, className }: Group
     if (active)
       setExpanded((previous) => (previous[active] ? previous : { ...previous, [active]: true }));
   }, [pathname]);
+
+  // On a long menu the current page can sit below the fold. Moves the menu's own scroll only.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const link = navRef.current?.querySelector('[aria-current="page"]');
+    const scroller = navRef.current?.parentElement;
+    if (!link || !scroller) return;
+    const below = link.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+    if (below > 0) scroller.scrollTop += below + 12;
+  }, [pathname, flagsLoading]);
 
   // Same acting role as the route guard: test role, else primary role (see @/modules/rbac).
   const actingRole = resolveActingRole({ primaryRole, testRole: testRole ?? null });
@@ -138,7 +148,7 @@ export function GroupedSidebar({ testRole, collapsed = false, className }: Group
   }
 
   return (
-    <nav className={cn('space-y-4', className)} aria-label="Main navigation">
+    <nav ref={navRef} className={cn('space-y-4', className)} aria-label="Main navigation">
       {groups.map((group) => (
         <Collapsible
           key={group.label}

@@ -10,19 +10,15 @@ interface PrescriptionSafetyAlertsProps {
   className?: string;
 }
 
-const allergySeverityConfig = {
-  mild: { icon: Info, variant: 'default' as const, color: 'text-muted-foreground' },
-  moderate: { icon: AlertCircle, variant: 'default' as const, color: 'text-warning' },
-  severe: { icon: AlertTriangle, variant: 'destructive' as const, color: 'text-destructive' },
-  critical: { icon: XCircle, variant: 'destructive' as const, color: 'text-destructive' },
-};
-
-const interactionSeverityConfig = {
-  minor: { icon: Info, variant: 'default' as const, color: 'text-muted-foreground', label: 'Minor' },
-  moderate: { icon: AlertCircle, variant: 'default' as const, color: 'text-warning', label: 'Moderate' },
-  major: { icon: AlertTriangle, variant: 'destructive' as const, color: 'text-destructive', label: 'Major' },
-  contraindicated: { icon: XCircle, variant: 'destructive' as const, color: 'text-destructive', label: 'Contraindicated' },
-};
+const severityStyles = {
+  mild: { icon: Info, variant: 'default', label: 'Mild' },
+  minor: { icon: Info, variant: 'default', label: 'Minor' },
+  moderate: { icon: AlertCircle, variant: 'warning', label: 'Moderate' },
+  severe: { icon: AlertTriangle, variant: 'destructive', label: 'Severe' },
+  major: { icon: AlertTriangle, variant: 'destructive', label: 'Major' },
+  critical: { icon: XCircle, variant: 'destructive', label: 'Critical' },
+  contraindicated: { icon: XCircle, variant: 'destructive', label: 'Contraindicated' },
+} as const;
 
 export function PrescriptionSafetyAlerts({
   allergyAlerts,
@@ -35,49 +31,48 @@ export function PrescriptionSafetyAlerts({
 
   return (
     <div className={cn('space-y-3', className)}>
-      {/* Allergy Alerts */}
-      {allergyAlerts.map((alert, index) => {
-        const config = allergySeverityConfig[alert.severity];
-        const Icon = config.icon;
-
-        return (
-          <Alert key={`allergy-${index}`} variant={config.variant}>
-            <Icon className={cn('h-4 w-4', config.color)} />
-            <AlertTitle className="flex items-center gap-2">
-              Allergy Alert
-              <Badge variant={alert.severity === 'severe' || alert.severity === 'critical' ? 'destructive' : 'outline'}>
-                {alert.severity.toUpperCase()}
-              </Badge>
-            </AlertTitle>
-            <AlertDescription>
-              <p className="font-medium">{alert.allergen} → {alert.medication}</p>
-              <p className="text-sm mt-1">{alert.message}</p>
-            </AlertDescription>
-          </Alert>
-        );
-      })}
-
-      {/* Drug Interaction Alerts */}
-      {drugInteractions.map((interaction, index) => {
-        const config = interactionSeverityConfig[interaction.severity];
-        const Icon = config.icon;
-
-        return (
-          <Alert key={`interaction-${index}`} variant={config.variant}>
-            <Icon className={cn('h-4 w-4', config.color)} />
-            <AlertTitle className="flex items-center gap-2">
-              Drug Interaction
-              <Badge variant={interaction.severity === 'major' || interaction.severity === 'contraindicated' ? 'destructive' : 'outline'}>
-                {config.label}
-              </Badge>
-            </AlertTitle>
-            <AlertDescription>
-              <p className="font-medium">{interaction.drug1} + {interaction.drug2}</p>
-              <p className="text-sm mt-1">{interaction.message}</p>
-            </AlertDescription>
-          </Alert>
-        );
-      })}
+      {allergyAlerts.map((alert, index) => (
+        <SafetyAlert
+          key={`allergy-${index}`}
+          title="Allergy Alert"
+          severity={alert.severity}
+          subject={`${alert.allergen} → ${alert.medication}`}
+          message={alert.message}
+        />
+      ))}
+      {drugInteractions.map((interaction, index) => (
+        <SafetyAlert
+          key={`interaction-${index}`}
+          title="Drug Interaction"
+          severity={interaction.severity}
+          subject={`${interaction.drug1} + ${interaction.drug2}`}
+          message={interaction.message}
+        />
+      ))}
     </div>
+  );
+}
+
+interface SafetyAlertProps {
+  title: string;
+  severity: keyof typeof severityStyles;
+  subject: string;
+  message: string;
+}
+
+function SafetyAlert({ title, severity, subject, message }: SafetyAlertProps) {
+  const { icon: Icon, variant, label } = severityStyles[severity];
+  return (
+    <Alert variant={variant}>
+      <Icon aria-hidden="true" />
+      <AlertTitle className="flex flex-wrap items-center gap-2">
+        {title}
+        <Badge variant={variant === 'default' ? 'outline' : variant}>{label}</Badge>
+      </AlertTitle>
+      <AlertDescription>
+        <p className="font-medium">{subject}</p>
+        <p>{message}</p>
+      </AlertDescription>
+    </Alert>
   );
 }

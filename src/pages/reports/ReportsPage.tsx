@@ -273,9 +273,6 @@ export default function ReportsPage() {
           <TabsContent value="overview" className="space-y-6">
             <section className="space-y-2">
               <h2 className="text-base font-semibold">{dayLabel}</h2>
-              {statsError && (
-                <DataError resource="the report totals" onRetry={() => void refetchStats()} />
-              )}
               <StatGroup>
                 <Stat
                   label="Consultations"
@@ -298,6 +295,9 @@ export default function ReportsPage() {
                   hint={hint('patients')}
                 />
               </StatGroup>
+              {statsError && (
+                <DataError resource="the report totals" onRetry={() => void refetchStats()} />
+              )}
             </section>
 
             <div className="flex flex-wrap items-center gap-3">

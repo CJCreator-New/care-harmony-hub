@@ -143,6 +143,7 @@ export function CreateImagingOrderModal({
               placeholder={patientsLoading ? 'Loading patients' : 'Choose a patient'}
               searchPlaceholder="Name or MRN"
               aria-required
+              aria-busy={patientsLoading}
               aria-invalid={patientsError}
               aria-describedby={patientsError ? 'img-patient-error' : undefined}
             />

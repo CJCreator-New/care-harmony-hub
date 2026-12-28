@@ -153,12 +153,9 @@ export default function PatientMessagesPage() {
         <PageHeader
           title="Messages"
           description={
-            messagesLoading || messagesError
-              ? undefined
-              : unreadTotal > 0
-                ? `${unreadTotal} new`
-                : 'No new messages'
+            messagesError ? undefined : unreadTotal > 0 ? `${unreadTotal} new` : 'No new messages'
           }
+          descriptionPending={messagesLoading}
           actions={
             <Button onClick={() => setIsNewMessageDialogOpen(true)}>
               <Plus aria-hidden="true" />
@@ -360,6 +357,7 @@ export default function PatientMessagesPage() {
                   searchPlaceholder="Type a name"
                   emptyMessage="No one by that name."
                   disabled={contactsLoading || contactsError}
+                  aria-busy={contactsLoading}
                   aria-required
                 />
                 {contactsError && (

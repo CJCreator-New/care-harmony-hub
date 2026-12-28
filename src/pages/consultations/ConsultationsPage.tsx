@@ -143,11 +143,8 @@ export default function ConsultationsPage() {
     const label = step?.label ?? consultation.status.replace(/[_-]/g, ' ');
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
-        <Badge
-          variant={consultation.status === 'completed' ? 'success' : 'secondary'}
-          className="first-letter:uppercase"
-        >
-          {label}
+        <Badge variant={consultation.status === 'completed' ? 'success' : 'secondary'}>
+          {label.charAt(0).toUpperCase() + label.slice(1)}
         </Badge>
         {isStaleConsultation(consultation) && <Badge variant="warning">Overdue</Badge>}
       </span>
@@ -177,7 +174,7 @@ export default function ConsultationsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="load-in-order space-y-6">
         <PageHeader
           title="Consultations"
           description={

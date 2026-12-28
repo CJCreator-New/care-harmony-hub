@@ -33,6 +33,7 @@ import { SymptomChecker } from '@/components/patient/SymptomChecker';
 import { AllergyRecords } from '@/components/patient/AllergyRecords';
 import { ImmunizationRecords } from '@/components/patient/ImmunizationRecords';
 import { formatDate } from '@/components/patient/patientFormat';
+import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
 import {
   useHealthMonitoring,
   VitalSign,
@@ -538,6 +539,7 @@ export function EnhancedPortalPage() {
           }
         />
 
+        {patientRecordId === null && <UnlinkedSignIn />}
         {failed.alerts && <DataError resource="your health alerts" onRetry={retryHealthData} />}
         {healthAlerts && healthAlerts.length > 0 && (
           <div className="space-y-2">

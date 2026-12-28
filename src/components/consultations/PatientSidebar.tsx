@@ -163,7 +163,7 @@ export function PatientSidebar({ patient, vitals }: PatientSidebarProps) {
             ))}
           </div>
         ) : (
-          'No known allergies'
+          'No allergies recorded'
         )}
       </Detail>
 

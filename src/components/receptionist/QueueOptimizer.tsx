@@ -4,7 +4,7 @@ import { RefreshCw, Users } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DataError } from '@/components/common/DataStatus';
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { formatWait } from '@/components/queue/waitTime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

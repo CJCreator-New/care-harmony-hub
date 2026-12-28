@@ -269,7 +269,11 @@ export default function SchedulingPage() {
           <div className="max-w-sm space-y-2">
             <Label htmlFor="scheduling-doctor">Doctor</Label>
             <Select value={selectedDoctorId} onValueChange={setSelectedDoctorId}>
-              <SelectTrigger id="scheduling-doctor" disabled={!doctors?.length}>
+              <SelectTrigger
+                id="scheduling-doctor"
+                disabled={!doctors?.length}
+                aria-busy={!doctors && !doctorsQuery.isError}
+              >
                 <SelectValue
                   placeholder={
                     !doctors && !doctorsQuery.isError

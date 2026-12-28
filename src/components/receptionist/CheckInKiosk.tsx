@@ -121,7 +121,7 @@ export function CheckInKiosk({ onCheckIn, onNewRegistration }: CheckInKioskProps
       <h2
         ref={questionRef}
         tabIndex={-1}
-        className="text-2xl font-semibold tracking-tight focus-visible:outline-none sm:text-3xl"
+        className="text-2xl font-semibold tracking-tight sm:text-3xl"
       >
         {text}
       </h2>

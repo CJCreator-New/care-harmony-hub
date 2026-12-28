@@ -1,8 +1,6 @@
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 
-type Level = { label: string; variant: BadgeProps['variant'] };
-
-const LEVELS: Record<string, Level> = {
+const LEVELS: Record<string, { label: string; variant: BadgeProps['variant'] }> = {
   stat: { label: 'STAT', variant: 'emergency' },
   emergency: { label: 'Emergency', variant: 'emergency' },
   urgent: { label: 'Urgent', variant: 'urgent' },
@@ -12,7 +10,10 @@ const LEVELS: Record<string, Level> = {
   low: { label: 'Low', variant: 'low' },
 };
 
-/** Priority of an order, sample, scan or prescription: a shape and a word, never colour alone. */
+/**
+ * Priority of a patient, order, sample or prescription: a shape and a word, never colour alone.
+ * An unknown value is shown as it is. Reading it as "Normal" could hide an urgent case.
+ */
 export function PriorityBadge({ priority }: { priority: string | null | undefined }) {
   if (!priority) return <Badge variant="low">Not set</Badge>;
   const key = priority.toLowerCase();

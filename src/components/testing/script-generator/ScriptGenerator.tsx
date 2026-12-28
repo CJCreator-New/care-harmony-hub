@@ -2,36 +2,17 @@ import React, { useState } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Code,
-  Copy,
-  Download,
-  Play,
-  Settings,
-  Zap,
-  FileText,
-  Globe,
-  MousePointer,
-  CheckCircle,
-} from 'lucide-react';
-import { TestCase, TestCategoryType, ScriptTemplate } from '../../../types/testing';
+import { Code, Copy, Download, Play, FileText } from 'lucide-react';
+import { TestCase, ScriptTemplate } from '../../../types/testing';
 import { useTesting } from '../../../contexts/TestingContext';
 import { toast } from 'sonner';
 
@@ -303,67 +284,66 @@ export default function ScriptGenerator({
 
   return (
     <Dialog open={open !== undefined ? open : isOpen} onOpenChange={onOpenChange || setIsOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button>
-            <Code className="h-4 w-4" />
-            Generate Script
-          </Button>
-        )}
-      </DialogTrigger>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
+      {open === undefined && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button>
+              <Code className="h-4 w-4" />
+              Generate Script
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
+      <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Zap className="h-5 w-5" />
-            Playwright Script Generator
-          </DialogTitle>
+          <DialogTitle>Generate a Playwright script</DialogTitle>
+          <DialogDescription>
+            Choose a template, fill in its values, then copy the code.
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
           {/* Left Panel - Template Selection & Variables */}
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">Select Template</CardTitle>
+                <CardTitle className="text-lg">Template</CardTitle>
               </CardHeader>
               <CardContent>
-                <ScrollArea className="h-64">
+                <div className="max-h-64 overflow-y-auto p-1">
                   <div className="space-y-2">
                     {scriptTemplates.map((template) => (
-                      <div
+                      <button
+                        type="button"
                         key={template.id}
-                        className={`p-3 border rounded-lg cursor-pointer transition-colors ${
+                        aria-pressed={selectedTemplate?.id === template.id}
+                        className={`w-full rounded-lg border p-3 text-left transition-colors ${
                           selectedTemplate?.id === template.id
-                            ? 'border-primary bg-primary/5'
-                            : 'hover:bg-muted/50'
+                            ? 'border-primary bg-primary-subtle'
+                            : 'hover:bg-muted'
                         }`}
                         onClick={() => handleTemplateSelect(template)}
                       >
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <div className="font-medium">{template.name}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {template.description}
-                            </div>
-                          </div>
-                          <Badge variant="outline">{template.category}</Badge>
-                        </div>
-                      </div>
+                        <span className="block font-medium">{template.name}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {template.category}. {template.description}
+                        </span>
+                      </button>
                     ))}
                   </div>
-                </ScrollArea>
+                </div>
               </CardContent>
             </Card>
 
             {selectedTemplate && (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-lg">Configure Variables</CardTitle>
+                  <CardTitle className="text-lg">Values</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {selectedTemplate.variables.map((variable) => (
                     <div key={variable.name}>
-                      <label className="text-sm font-medium">
+                      <label className="text-sm font-medium" htmlFor={`variable-${variable.name}`}>
                         {variable.name}
                         {variable.defaultValue && (
                           <span className="text-muted-foreground ml-1">
@@ -372,6 +352,7 @@ export default function ScriptGenerator({
                         )}
                       </label>
                       <Textarea
+                        id={`variable-${variable.name}`}
                         value={variables[variable.name] || ''}
                         onChange={(e) =>
                           setVariables((prev) => ({
@@ -387,7 +368,7 @@ export default function ScriptGenerator({
                   ))}
                   <Button onClick={generateScript} className="w-full">
                     <Play className="h-4 w-4" />
-                    Generate Script
+                    Generate script
                   </Button>
                 </CardContent>
               </Card>
@@ -399,7 +380,7 @@ export default function ScriptGenerator({
             <Card className="h-full">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">Generated Script</CardTitle>
+                  <CardTitle className="text-lg">Code</CardTitle>
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -443,7 +424,7 @@ export default function ScriptGenerator({
                     <div className="flex items-center justify-center h-full text-muted-foreground">
                       <div className="text-center">
                         <Code className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <p>Select a template and configure variables to generate a script</p>
+                        <p>The code appears here</p>
                       </div>
                     </div>
                   )}

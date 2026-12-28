@@ -403,7 +403,7 @@ export const vital_signs: Row[] = [0, 2, 3].map((patientIndex, index) => ({
   recorded_by: staffRef(2).id,
   recorded_at: minutesAgo(20 + index * 7),
   created_at: minutesAgo(20 + index * 7),
-  temperature: 98.6,
+  temperature: 37,
   blood_pressure_systolic: 128 + index * 12,
   blood_pressure_diastolic: 82,
   heart_rate: 78 + index * 14,

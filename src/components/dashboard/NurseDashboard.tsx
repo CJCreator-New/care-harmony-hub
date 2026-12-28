@@ -145,7 +145,7 @@ export function NurseDashboard() {
         </TabsList>
 
         <TabsContent value="overview">
-          <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+          <div className="grid items-start gap-x-6 gap-y-8 max-lg:load-in-order lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
             <NursePatientQueue
               onRecordVitals={(patient) => {
                 setSelectedPatient(patient);

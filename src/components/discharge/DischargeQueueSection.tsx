@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Check, ClipboardCheck, Clock3, LockKeyhole, TriangleAlert } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -60,7 +60,7 @@ function Clearance({
 }
 
 /** Where the discharge is, who holds it, and what stops the patient from leaving. */
-function DischargeProgress({ workflow }: { workflow: DischargeWorkflow }) {
+function DischargeProgress({ workflow, label }: { workflow: DischargeWorkflow; label: string }) {
   const step = workflow.current_step;
   const locked = step === 'nurse' && isReleaseLocked(workflow);
   // A locked release still waits on an earlier stage, so that stage stays the current one.
@@ -73,7 +73,7 @@ function DischargeProgress({ workflow }: { workflow: DischargeWorkflow }) {
 
   return (
     <div className="space-y-3">
-      <Stepper label="Discharge progress" steps={STAGES} current={stage} className="max-w-3xl" />
+      <Stepper label={label} steps={STAGES} current={stage} className="max-w-3xl" />
       {step !== 'doctor' && (step !== 'nurse' || locked) && (
         <div className="space-y-2 text-sm">
           <ul className="flex flex-wrap gap-x-6 gap-y-1">
@@ -230,17 +230,20 @@ export function DischargeQueueSection({
                 {workflow.rejection_reason && (
                   <Alert variant="destructive">
                     <TriangleAlert />
-                    <AlertTitle className="flex flex-wrap items-center gap-2">
+                    <AlertDescription className="mb-0.5 flex font-semibold flex-wrap items-center gap-2">
                       Discipline return rationale
                       <Badge variant="destructive">Returned</Badge>
-                    </AlertTitle>
+                    </AlertDescription>
                     <AlertDescription className="break-words">
                       {workflow.rejection_reason}
                     </AlertDescription>
                   </Alert>
                 )}
 
-                <DischargeProgress workflow={workflow} />
+                <DischargeProgress
+                  workflow={workflow}
+                  label={`Discharge progress, patient ${index + 1} of ${sortedWorkflows.length}`}
+                />
               </li>
             );
           })}

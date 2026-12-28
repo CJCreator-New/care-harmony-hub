@@ -402,7 +402,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               <DropdownMenuItem asChild>
                 <Link to="/profile">
                   <UserRound aria-hidden="true" />
-                  Profile settings
+                  My profile
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />

@@ -1,61 +1,29 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { DataStatus, StatValue } from '@/components/common/DataStatus';
+import { AlertTriangle, MessageSquare } from 'lucide-react';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle,
-  Clock,
-  Users,
-  Workflow,
-  Zap,
-  MessageSquare,
-  TrendingUp,
-  Target,
-  BarChart3,
-  PieChart,
-  LineChart,
-  UserCheck,
-  Timer,
-  Settings,
-  Bell,
-  Send,
-  Eye,
-  EyeOff,
-} from 'lucide-react';
-import { WorkflowOrchestrator } from '@/components/integration/WorkflowOrchestrator';
+  TaskPriorityBadge,
+  WorkflowOrchestrator,
+} from '@/components/integration/WorkflowOrchestrator';
+import { TASK_STATUS, workflowTime } from '@/components/integration/workflowTask';
 import { useWorkflowAutomation } from '@/hooks/useWorkflowAutomation';
 import { useCrossRoleCommunication } from '@/hooks/useCrossRoleCommunication';
 import { WORKFLOW_EVENT_TYPES } from '@/hooks/useWorkflowOrchestrator';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { format, subDays, startOfDay, endOfDay } from 'date-fns';
+import { ROLE_INFO, type UserRole } from '@/types/rbac';
+import { subDays } from 'date-fns';
+import { toast } from 'sonner';
 
 type WorkflowActionFailureRecord = {
   id: string;
@@ -71,31 +39,76 @@ type WorkflowActionFailureRecord = {
 
 const WORKFLOW_EVENT_LIST = Object.values(WORKFLOW_EVENT_TYPES);
 
+const TIMEFRAMES = [
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: '90d', label: '90 days' },
+];
+
+/** Overdue tasks and messages shown before "Show all". */
+const FIRST_PAGE = 8;
+
+const TEAM_NOTICES = [
+  {
+    title: 'Emergency broadcast',
+    to: 'doctors and nurses',
+    roles: ['doctor', 'nurse'],
+    message: 'Urgent: All hands on deck for emergency case',
+  },
+  {
+    title: 'Pharmacy alert',
+    to: 'pharmacists',
+    roles: ['pharmacist'],
+    message: 'New medication order requires review',
+  },
+  {
+    title: 'Lab notification',
+    to: 'lab technicians',
+    roles: ['lab_technician'],
+    message: 'Priority lab results pending',
+  },
+  {
+    title: 'Front desk alert',
+    to: 'receptionists',
+    roles: ['receptionist'],
+    message: 'Patient check-in queue backup',
+  },
+];
+
+const roleLabel = (role: string | undefined) =>
+  ROLE_INFO[role as UserRole]?.label ?? role?.replace(/_/g, ' ') ?? 'Unassigned';
+
 export function WorkflowDashboard() {
   const { profile, hospital } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedTimeframe, setSelectedTimeframe] = useState('7d');
+  const [showAllOverdue, setShowAllOverdue] = useState(false);
+  const [showAllMessages, setShowAllMessages] = useState(false);
   const queryClient = useQueryClient();
 
-  const { myTasks, roleTasks, workflowRules, getWorkflowMetrics, getOverdueTasks } =
-    useWorkflowAutomation();
+  const {
+    myTasks,
+    isLoading: tasksLoading,
+    getWorkflowMetrics,
+    getOverdueTasks,
+  } = useWorkflowAutomation();
 
   const {
     messages,
+    isLoading: messagesLoading,
     unreadCount,
-    sendMessage,
     markAsRead,
-    updateNotificationSettings,
-    notificationSettings,
-    getMessagesByType,
     getUrgentMessages,
-    getUnreadMessages,
+    sendBulkNotification,
+    isSendingBulk,
   } = useCrossRoleCommunication();
 
-  const { data: metrics } = getWorkflowMetrics();
-  const { data: overdueTasks } = getOverdueTasks();
+  const metricsQuery = getWorkflowMetrics();
+  const metrics = metricsQuery.data;
+  const overdueQuery = getOverdueTasks();
+  const overdueTasks = overdueQuery.data ?? [];
 
-  const { data: actionFailures = [] } = useQuery({
+  const failuresQuery = useQuery({
     queryKey: ['workflow-action-failures', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return [];
@@ -138,7 +151,9 @@ export function WorkflowDashboard() {
     enabled: !!hospital?.id,
   });
 
-  const { data: queueDepth } = useQuery({
+  const actionFailures = failuresQuery.data ?? [];
+
+  const queueDepthQuery = useQuery({
     queryKey: ['workflow-queue-depth', hospital?.id],
     queryFn: async () => {
       if (!hospital?.id) return { prescriptionQueue: 0, labQueue: 0 };
@@ -154,6 +169,9 @@ export function WorkflowDashboard() {
           .eq('hospital_id', hospital.id),
       ]);
 
+      const failed = prescriptionQueueResult.error ?? labQueueResult.error;
+      if (failed) throw failed;
+
       return {
         prescriptionQueue: prescriptionQueueResult.count || 0,
         labQueue: labQueueResult.count || 0,
@@ -162,7 +180,9 @@ export function WorkflowDashboard() {
     enabled: !!hospital?.id,
   });
 
-  const { data: workflowAnalytics } = useQuery({
+  const queueDepth = queueDepthQuery.data;
+
+  const analyticsQuery = useQuery({
     queryKey: ['workflow-analytics', hospital?.id, selectedTimeframe],
     queryFn: async () => {
       if (!hospital?.id) {
@@ -262,16 +282,18 @@ export function WorkflowDashboard() {
 
     if (error) {
       console.error('Failed to resolve workflow action failure:', error);
+      toast.error('Failure not marked as resolved', { description: error.message });
       return;
     }
 
     queryClient.invalidateQueries({ queryKey: ['workflow-action-failures'] });
   };
 
-  const unreadMessages = getUnreadMessages();
   const urgentMessages = getUrgentMessages();
-  const queueDepthTotal = (queueDepth?.prescriptionQueue || 0) + (queueDepth?.labQueue || 0);
-  const analyticsSummary = workflowAnalytics ?? {
+  // These hooks return no error flag: loaded without data means the read failed.
+  const tasksFailed = !myTasks && !tasksLoading;
+  const messagesFailed = !messages && !messagesLoading;
+  const analyticsSummary = analyticsQuery.data ?? {
     ruleCoveragePercent: 0,
     coveredEvents: 0,
     missingEvents: [] as string[],
@@ -312,310 +334,169 @@ export function WorkflowDashboard() {
       completedTasks,
       totalTasks,
       completionRate: totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
-      avgCompletionTime: Math.round(avgCompletionTime * 10) / 10,
-      overdueTasks: overdueTasks?.length || 0,
+      avgCompletionTime: completedTasksWithTime.length
+        ? `${Math.round(avgCompletionTime * 10) / 10} h`
+        : 'No data',
     };
   };
 
   const dashboardMetrics = getDashboardMetrics();
 
-  // Get workflow efficiency data
-  const getWorkflowEfficiency = () => {
-    if (!metrics) return null;
+  const refetch = (key: string) => void queryClient.refetchQueries({ queryKey: [key] });
 
-    const efficiency = {
-      taskCompletion:
-        metrics.total_tasks > 0 ? (metrics.completed_tasks / metrics.total_tasks) * 100 : 0,
-      overdueRate:
-        metrics.total_tasks > 0 ? (metrics.overdue_tasks / metrics.total_tasks) * 100 : 0,
-      averageTime: metrics.average_completion_time,
-      activeRules: workflowRules?.filter((rule) => rule.active).length || 0,
-    };
-
-    return efficiency;
-  };
-
-  const efficiency = getWorkflowEfficiency();
+  const workWaiting = [
+    overdueQuery.data &&
+      `${overdueTasks.length} overdue ${overdueTasks.length === 1 ? 'task' : 'tasks'}`,
+    failuresQuery.data &&
+      `${actionFailures.length} failed ${actionFailures.length === 1 ? 'action' : 'actions'} to resolve`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">Workflow Dashboard</h1>
-            <p className="text-muted-foreground">
-              Comprehensive view of automated workflows and cross-role communication
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Select value={selectedTimeframe} onValueChange={setSelectedTimeframe}>
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7d">Last 7 days</SelectItem>
-                <SelectItem value="30d">Last 30 days</SelectItem>
-                <SelectItem value="90d">Last 90 days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        <PageHeader
+          title="Workflow Dashboard"
+          description={workWaiting ? `${workWaiting}.` : '\u00a0'}
+        />
 
-        {/* Key Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Task Completion</p>
-                  <p className="text-2xl font-bold">{dashboardMetrics.completionRate}%</p>
-                  <p className="text-xs text-muted-foreground">
-                    {dashboardMetrics.completedTasks}/{dashboardMetrics.totalTasks} tasks
-                  </p>
-                </div>
-                <CheckCircle className="h-8 w-8 text-success" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Avg. Completion Time</p>
-                  <p className="text-2xl font-bold">{dashboardMetrics.avgCompletionTime}h</p>
-                  <p className="text-xs text-muted-foreground">per task</p>
-                </div>
-                <Timer className="h-8 w-8 text-info" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Overdue Tasks</p>
-                  <p className="text-2xl font-bold text-destructive">
-                    {dashboardMetrics.overdueTasks}
-                  </p>
-                  <p className="text-xs text-muted-foreground">requiring attention</p>
-                </div>
-                <AlertTriangle className="h-8 w-8 text-destructive" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Unread Messages</p>
-                  <p className="text-2xl font-bold">{unreadCount}</p>
-                  <p className="text-xs text-muted-foreground">{urgentMessages.length} urgent</p>
-                </div>
-                <MessageSquare className="h-8 w-8 text-warning" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Queue Depth</p>
-                  <p className="text-2xl font-bold">{queueDepthTotal}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Rx {queueDepth?.prescriptionQueue || 0} · Lab {queueDepth?.labQueue || 0}
-                  </p>
-                </div>
-                <Workflow className="h-8 w-8 text-info" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Alerts */}
-        <div className="space-y-2">
-          {urgentMessages.length > 0 && (
-            <Alert className="border-destructive-border">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle className="text-destructive">Urgent Messages</AlertTitle>
-              <AlertDescription className="text-destructive">
-                You have {urgentMessages.length} urgent message
-                {urgentMessages.length !== 1 ? 's' : ''} requiring immediate attention.
+        {activeTab !== 'communication' && (
+          <DataStatus
+            isLoading={messagesLoading}
+            isError={messagesFailed}
+            resource="messages"
+            onRetry={() => refetch('communication-messages')}
+            loadingClassName="h-[4.125rem] touch:h-[4.875rem]"
+          >
+            <Alert
+              variant={urgentMessages.length > 0 ? 'destructive' : 'default'}
+              role={urgentMessages.length > 0 ? 'alert' : 'status'}
+              className="[&>svg]:top-1/2 [&>svg]:-translate-y-1/2"
+            >
+              {urgentMessages.length > 0 ? <AlertTriangle /> : <MessageSquare />}
+              <AlertDescription className="flex items-center justify-between gap-4">
+                {urgentMessages.length > 0 ? (
+                  <span className="font-semibold">
+                    {urgentMessages.length} urgent{' '}
+                    {urgentMessages.length === 1 ? 'message needs' : 'messages need'} immediate
+                    attention
+                  </span>
+                ) : (
+                  <span>
+                    {unreadCount
+                      ? `${unreadCount} unread ${unreadCount === 1 ? 'message' : 'messages'}, none urgent`
+                      : 'No unread messages'}
+                  </span>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  aria-label="Read messages"
+                  onClick={() => setActiveTab('communication')}
+                >
+                  Read
+                </Button>
               </AlertDescription>
             </Alert>
-          )}
-
-          {dashboardMetrics.overdueTasks > 0 && (
-            <Alert className="border-warning-border">
-              <Clock className="h-4 w-4" />
-              <AlertTitle className="text-warning">Overdue Tasks</AlertTitle>
-              <AlertDescription className="text-warning">
-                {dashboardMetrics.overdueTasks} task
-                {dashboardMetrics.overdueTasks !== 1 ? 's are' : ' is'} overdue. Please review your
-                task list.
-              </AlertDescription>
-            </Alert>
-          )}
-        </div>
+          </DataStatus>
+        )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="orchestrator">Orchestrator</TabsTrigger>
-            <TabsTrigger value="communication">Communication</TabsTrigger>
+            <TabsTrigger value="orchestrator">My tasks</TabsTrigger>
+            <TabsTrigger value="communication">Messages</TabsTrigger>
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-6">
-            {/* Workflow Efficiency */}
-            {efficiency && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Workflow Efficiency</CardTitle>
-                  <CardDescription>
-                    Overall system performance and automation metrics
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Task Completion</span>
-                        <span>{Math.round(efficiency.taskCompletion)}%</span>
-                      </div>
-                      <Progress value={efficiency.taskCompletion} className="h-2" />
-                    </div>
+          <TabsContent value="overview" className="load-in-order space-y-8">
+            <div className="grid items-start gap-8 max-lg:load-in-order lg:grid-cols-2 lg:gap-6">
+              <section aria-labelledby="overdue-title" className="min-w-0">
+                <h2 id="overdue-title" className="mb-3 text-base font-semibold">
+                  Overdue tasks
+                </h2>
+                <DataStatus
+                  isLoading={overdueQuery.isLoading}
+                  isError={overdueQuery.isError}
+                  resource="overdue tasks"
+                  onRetry={() => void overdueQuery.refetch()}
+                  loadingClassName="h-32"
+                >
+                  {overdueTasks.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No tasks are overdue.</p>
+                  ) : (
+                    <>
+                      <ul className="surface divide-y">
+                        {overdueTasks
+                          .slice(0, showAllOverdue ? undefined : FIRST_PAGE)
+                          .map((task) => (
+                            <li key={task.id} className="space-y-1 p-4">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="min-w-0 break-words text-sm font-semibold">
+                                  {task.title}
+                                </h3>
+                                <TaskPriorityBadge priority={task.priority} />
+                              </div>
+                              <p className="text-sm text-muted-foreground">
+                                {roleLabel(task.assigned_role)},{' '}
+                                <span className="text-destructive">
+                                  overdue since {workflowTime(task.due_date)}
+                                </span>
+                              </p>
+                            </li>
+                          ))}
+                      </ul>
+                      {!showAllOverdue && overdueTasks.length > FIRST_PAGE && (
+                        <Button
+                          variant="ghost"
+                          className="mt-2"
+                          onClick={() => setShowAllOverdue(true)}
+                        >
+                          Show all {overdueTasks.length}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </DataStatus>
+              </section>
 
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Overdue Rate</span>
-                        <span>{Math.round(efficiency.overdueRate)}%</span>
-                      </div>
-                      <Progress value={Math.max(0, 100 - efficiency.overdueRate)} className="h-2" />
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Avg. Completion Time</span>
-                        <span>{Math.round(efficiency.averageTime)}h</span>
-                      </div>
-                      <Progress
-                        value={Math.min(100, 100 - (efficiency.averageTime / 24) * 100)}
-                        className="h-2"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-sm">
-                        <span>Active Rules</span>
-                        <span>{efficiency.activeRules}</span>
-                      </div>
-                      <Progress value={(efficiency.activeRules / 10) * 100} className="h-2" />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Recent Activity */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Recent Activity</CardTitle>
-                <CardDescription>Latest workflow events and communications</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-64">
-                  <div className="space-y-4">
-                    {/* Recent Tasks */}
-                    {myTasks?.slice(0, 5).map((task) => (
-                      <div key={task.id} className="flex items-center gap-3 p-3 border rounded-lg">
-                        <div
-                          className={`w-2 h-2 rounded-full ${
-                            task.status === 'completed'
-                              ? 'bg-success'
-                              : task.status === 'in_progress'
-                                ? 'bg-info'
-                                : task.status === 'pending'
-                                  ? 'bg-warning'
-                                  : 'bg-destructive'
-                          }`}
-                        />
-                        <div className="flex-1">
-                          <p className="font-medium">{task.title}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {task.workflow_type} •{' '}
-                            {format(new Date(task.updated_at), 'MMM d, h:mm a')}
-                          </p>
-                        </div>
-                        <Badge variant="outline">{task.status.replace('_', ' ')}</Badge>
-                      </div>
-                    ))}
-
-                    {/* Recent Messages */}
-                    {messages?.slice(0, 3).map((message) => (
-                      <div
-                        key={message.id}
-                        className="flex items-center gap-3 p-3 border rounded-lg"
-                      >
-                        <MessageSquare className="h-4 w-4 text-info" />
-                        <div className="flex-1">
-                          <p className="font-medium">{message.subject}</p>
-                          <p className="text-sm text-muted-foreground">
-                            From {message.sender_name} •{' '}
-                            {format(new Date(message.created_at), 'MMM d, h:mm a')}
-                          </p>
-                        </div>
-                        {!message.read && (
-                          <Badge className="bg-[hsl(var(--accent-vivid))] text-[hsl(220_35%_8%)] border-none hover:bg-[hsl(var(--accent-vivid)/0.9)]">
-                            New
-                          </Badge>
-                        )}
-                      </div>
-                    ))}
-
-                    {!myTasks?.length && !messages?.length && (
-                      <div className="text-center py-8 text-muted-foreground">
-                        <Activity className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <p>No recent activity.</p>
-                      </div>
-                    )}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Unresolved Action Failures</CardTitle>
-                <CardDescription>
-                  Workflow actions that failed after retries and still need manual review
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {actionFailures.length === 0 ? (
-                  <div className="text-sm text-muted-foreground">
-                    No unresolved workflow action failures.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {actionFailures.map((failure: WorkflowActionFailureRecord) => (
-                      <div key={failure.id} className="rounded-lg border p-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <Badge variant="destructive">{failure.action_type}</Badge>
-                              <span className="text-sm font-medium">
+              <section aria-labelledby="failures-title" className="min-w-0">
+                <h2 id="failures-title" className="mb-3 text-base font-semibold">
+                  Failed actions to resolve
+                </h2>
+                <DataStatus
+                  isLoading={failuresQuery.isLoading}
+                  isError={failuresQuery.isError}
+                  resource="failed workflow actions"
+                  onRetry={() => void failuresQuery.refetch()}
+                  loadingClassName="h-32"
+                >
+                  {actionFailures.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No unresolved workflow action failures.
+                    </p>
+                  ) : (
+                    <ul className="surface divide-y">
+                      {actionFailures.map((failure) => (
+                        <li
+                          key={failure.id}
+                          className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4"
+                        >
+                          <div className="min-w-0 flex-1 basis-56 space-y-1">
+                            <p className="break-words text-sm font-medium">
+                              {failure.error_message}
+                            </p>
+                            <p className="break-words text-sm text-muted-foreground">
+                              <code className="font-mono">{failure.action_type}</code>
+                              {' on '}
+                              <code className="font-mono">
                                 {failure.event_type || failure.workflow_event_id}
-                              </span>
-                            </div>
-                            <p className="text-sm text-muted-foreground">{failure.error_message}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Retries: {failure.retry_attempts} ·{' '}
-                              {format(new Date(failure.created_at), 'MMM d, h:mm a')}
+                              </code>
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {workflowTime(failure.created_at)}. Retries: {failure.retry_attempts}
                             </p>
                           </div>
                           <Button
@@ -623,369 +504,404 @@ export function WorkflowDashboard() {
                             variant="outline"
                             onClick={() => void markFailureResolved(failure.id)}
                           >
-                            Mark Resolved
+                            Mark resolved
                           </Button>
-                        </div>
-                      </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </DataStatus>
+              </section>
+            </div>
+
+            <section aria-labelledby="activity-title">
+              <h2 id="activity-title" className="mb-3 text-base font-semibold">
+                Your recent activity
+              </h2>
+              <DataStatus
+                isLoading={tasksLoading || messagesLoading}
+                isError={tasksFailed || messagesFailed}
+                resource="recent activity"
+                onRetry={() => {
+                  refetch('workflow-tasks');
+                  refetch('communication-messages');
+                }}
+                loadingClassName="h-32"
+              >
+                {!myTasks?.length && !messages?.length ? (
+                  <p className="text-sm text-muted-foreground">No recent activity.</p>
+                ) : (
+                  <ul className="surface divide-y">
+                    {myTasks?.slice(0, 5).map((task) => (
+                      <li
+                        key={task.id}
+                        className="flex flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm"
+                      >
+                        <span className="min-w-0 break-words">
+                          <span className="font-medium">{task.title}</span>
+                          <span className="text-muted-foreground">
+                            , {(TASK_STATUS[task.status] ?? task.status).toLowerCase()}
+                          </span>
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {workflowTime(task.updated_at)}
+                        </span>
+                      </li>
                     ))}
-                  </div>
+                    {messages?.slice(0, 3).map((message) => (
+                      <li
+                        key={message.id}
+                        className="flex flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm"
+                      >
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="min-w-0 break-words">
+                            <span className="font-medium">{message.subject}</span>
+                            <span className="text-muted-foreground">
+                              , message{message.sender_name && ` from ${message.sender_name}`}
+                            </span>
+                          </span>
+                          {!message.read && <Badge>New</Badge>}
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {workflowTime(message.created_at)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </CardContent>
-            </Card>
+              </DataStatus>
+            </section>
+
+            <StatGroup aria-label="Queues">
+              <Stat
+                label="Prescription queue"
+                value={
+                  <StatValue
+                    isLoading={queueDepthQuery.isLoading}
+                    isError={queueDepthQuery.isError}
+                    value={queueDepth?.prescriptionQueue}
+                    resource="Prescription queue"
+                  />
+                }
+                hint="All statuses"
+              />
+              <Stat
+                label="Lab orders"
+                value={
+                  <StatValue
+                    isLoading={queueDepthQuery.isLoading}
+                    isError={queueDepthQuery.isError}
+                    value={queueDepth?.labQueue}
+                    resource="Lab orders"
+                  />
+                }
+                hint="All statuses"
+              />
+            </StatGroup>
           </TabsContent>
 
           <TabsContent value="orchestrator">
             <WorkflowOrchestrator />
           </TabsContent>
 
-          <TabsContent value="communication" className="space-y-6">
-            {/* Communication Hub */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Communication Hub</CardTitle>
-                <CardDescription>Cross-role messaging and notifications</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Quick Actions */}
-                  <div className="space-y-4">
-                    <h3 className="font-semibold">Quick Actions</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button variant="outline" className="h-20 flex-col gap-2">
-                        <Bell className="h-5 w-5" />
-                        <span className="text-xs">Send Alert</span>
-                      </Button>
-                      <Button variant="outline" className="h-20 flex-col gap-2">
-                        <Send className="h-5 w-5" />
-                        <span className="text-xs">Broadcast</span>
-                      </Button>
-                      <Button variant="outline" className="h-20 flex-col gap-2">
-                        <Settings className="h-5 w-5" />
-                        <span className="text-xs">Settings</span>
-                      </Button>
-                      <Button variant="outline" className="h-20 flex-col gap-2">
-                        <BarChart3 className="h-5 w-5" />
-                        <span className="text-xs">Reports</span>
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Message Stats */}
-                  <div className="space-y-4">
-                    <h3 className="font-semibold">Message Statistics</h3>
-                    <div className="space-y-3">
-                      <div className="flex justify-between">
-                        <span className="text-sm">Total Messages</span>
-                        <span className="font-medium">{messages?.length || 0}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Unread</span>
-                        <span className="font-medium text-warning">{unreadCount}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Urgent</span>
-                        <span className="font-medium text-destructive">
-                          {urgentMessages.length}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">This Week</span>
-                        <span className="font-medium">
-                          {messages?.filter((m) => new Date(m.created_at) >= subDays(new Date(), 7))
-                            .length || 0}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Message List */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Recent Messages</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-96">
-                  <div className="space-y-4">
-                    {messages?.map((message) => (
-                      <div
-                        key={message.id}
-                        className={`p-4 border rounded-lg ${!message.read ? 'bg-info-subtle border-info-border' : ''}`}
-                      >
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex-1">
-                            <h4 className="font-medium">{message.subject}</h4>
-                            <p className="text-sm text-muted-foreground">
-                              From {message.sender_name} ({message.sender_role}) •{' '}
-                              {format(new Date(message.created_at), 'MMM d, h:mm a')}
-                            </p>
-                          </div>
-                          <div className="flex gap-2">
-                            <Badge
-                              variant={
-                                message.priority === 'urgent' || message.priority === 'high'
-                                  ? 'destructive'
-                                  : 'secondary'
-                              }
+          <TabsContent
+            value="communication"
+            className="grid items-start gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-6"
+          >
+            <section aria-labelledby="messages-title" className="min-w-0">
+              <h2 id="messages-title" className="text-base font-semibold">
+                Messages from other roles
+              </h2>
+              {!!messages?.length && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {unreadCount ?? 0} unread, {urgentMessages.length} urgent.
+                </p>
+              )}
+              <div className="mt-3">
+                <DataStatus
+                  isLoading={messagesLoading}
+                  isError={messagesFailed}
+                  resource="messages"
+                  onRetry={() => refetch('communication-messages')}
+                  loadingClassName="h-48"
+                >
+                  {!messages?.length ? (
+                    <EmptyState icon={MessageSquare} title="No messages yet" />
+                  ) : (
+                    <>
+                      <ul className="surface divide-y">
+                        {messages
+                          .slice(0, showAllMessages ? undefined : FIRST_PAGE)
+                          .map((message) => (
+                            <li
+                              key={message.id}
+                              className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4"
                             >
-                              {message.priority}
-                            </Badge>
-                            {!message.read && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => markAsRead(message.id)}
-                              >
-                                <Eye className="h-4 w-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                        <p className="text-sm">{message.content}</p>
-                      </div>
-                    ))}
+                              <div className="min-w-0 flex-1 basis-64 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="min-w-0 break-words text-sm font-semibold">
+                                    {message.subject}
+                                  </h3>
+                                  {!message.read && <Badge>New</Badge>}
+                                  {message.priority === 'urgent' && (
+                                    <Badge variant="emergency">Urgent</Badge>
+                                  )}
+                                  {message.priority === 'high' && (
+                                    <Badge variant="warning">High</Badge>
+                                  )}
+                                </div>
+                                <p className="max-w-measure break-words text-sm">
+                                  {message.content}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {[message.sender_name, roleLabel(message.sender_role)]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                                  , {workflowTime(message.created_at)}
+                                </p>
+                              </div>
+                              {!message.read && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  aria-label={`Mark ${message.subject} as read`}
+                                  onClick={() => markAsRead(message.id)}
+                                >
+                                  Mark as read
+                                </Button>
+                              )}
+                            </li>
+                          ))}
+                      </ul>
+                      {!showAllMessages && messages.length > FIRST_PAGE && (
+                        <Button
+                          variant="ghost"
+                          className="mt-2"
+                          onClick={() => setShowAllMessages(true)}
+                        >
+                          Show all {messages.length}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </DataStatus>
+              </div>
+            </section>
 
-                    {(!messages || messages.length === 0) && (
-                      <div className="text-center py-8 text-muted-foreground">
-                        <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                        <p>No messages yet.</p>
-                      </div>
-                    )}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="analytics" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Workflow Rule Coverage</CardTitle>
-                  <CardDescription>
-                    Active rule coverage across the current workflow dispatcher events
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Coverage</span>
-                    <span className="text-2xl font-semibold">
-                      {analyticsSummary.ruleCoveragePercent}%
-                    </span>
-                  </div>
-                  <Progress value={analyticsSummary.ruleCoveragePercent} />
-                  <div className="flex items-center justify-between text-sm">
-                    <span>{analyticsSummary.coveredEvents} covered</span>
-                    <span>
-                      {WORKFLOW_EVENT_LIST.length - analyticsSummary.coveredEvents} missing
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {analyticsSummary.missingEvents.length === 0 ? (
-                      <Badge className="bg-success-subtle text-success hover:bg-success-subtle">
-                        All current events covered
-                      </Badge>
-                    ) : (
-                      analyticsSummary.missingEvents.map((eventType) => (
-                        <Badge key={eventType} variant="outline">
-                          {eventType}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Workflow Failure Rate</CardTitle>
-                  <CardDescription>
-                    Retry-exhausted action failures relative to recorded workflow events
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-end justify-between">
-                    <div>
-                      <div className="text-3xl font-semibold">
-                        {analyticsSummary.failureRate.toFixed(1)}%
-                      </div>
+            <section aria-labelledby="notify-title" className="min-w-0">
+              <h2 id="notify-title" className="text-base font-semibold">
+                Notify a team
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The message goes to everyone in the role as soon as you press Send.
+              </p>
+              <ul className="surface mt-3 divide-y">
+                {TEAM_NOTICES.map((notice) => (
+                  <li key={notice.title} className="flex items-start justify-between gap-4 p-4">
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-semibold">{notice.title}</h3>
                       <p className="text-sm text-muted-foreground">
-                        failure rate in the selected window
+                        To {notice.to}: “{notice.message}”
                       </p>
                     </div>
-                    <AlertTriangle className="h-8 w-8 text-warning" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div className="rounded-lg border p-3">
-                      <div className="text-muted-foreground">Workflow events</div>
-                      <div className="text-xl font-semibold">{analyticsSummary.totalEvents}</div>
-                    </div>
-                    <div className="rounded-lg border p-3">
-                      <div className="text-muted-foreground">Failed actions</div>
-                      <div className="text-xl font-semibold">{analyticsSummary.totalFailures}</div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Send ${notice.title.toLowerCase()}`}
+                      disabled={isSendingBulk}
+                      onClick={() =>
+                        sendBulkNotification({
+                          recipientRoles: notice.roles,
+                          message: {
+                            message_type: 'workflow_notification',
+                            subject: 'Workflow Update',
+                            content: notice.message,
+                            priority: 'medium',
+                          },
+                        })
+                      }
+                    >
+                      Send
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </TabsContent>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Detailed Analytics</CardTitle>
-                <CardDescription>Comprehensive workflow and communication metrics</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="space-y-4">
-                    <h3 className="font-semibold">Workflow Metrics</h3>
-                    <div className="space-y-3">
-                      <div className="flex justify-between">
-                        <span className="text-sm">Total Tasks</span>
-                        <span className="font-medium">{metrics?.total_tasks || 0}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Completed</span>
-                        <span className="font-medium text-success">
-                          {metrics?.completed_tasks || 0}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Pending</span>
-                        <span className="font-medium text-warning">
-                          {metrics?.pending_tasks || 0}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Overdue</span>
-                        <span className="font-medium text-destructive">
-                          {metrics?.overdue_tasks || 0}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+          <TabsContent value="analytics" className="space-y-8">
+            <SegmentedControl
+              label="Time window"
+              value={selectedTimeframe}
+              onValueChange={setSelectedTimeframe}
+              options={TIMEFRAMES}
+            />
 
-                  <div className="space-y-4">
-                    <h3 className="font-semibold">Communication Metrics</h3>
-                    <div className="space-y-3">
-                      <div className="flex justify-between">
-                        <span className="text-sm">Total Messages</span>
-                        <span className="font-medium">{messages?.length || 0}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Unread</span>
-                        <span className="font-medium text-warning">{unreadCount}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Urgent</span>
-                        <span className="font-medium text-destructive">
-                          {urgentMessages.length}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Response Rate</span>
-                        <span className="font-medium">85%</span>
-                      </div>
-                    </div>
-                  </div>
+            <DataStatus
+              isLoading={analyticsQuery.isLoading}
+              isError={analyticsQuery.isError}
+              resource="workflow analytics"
+              onRetry={() => void analyticsQuery.refetch()}
+              loadingClassName="h-64"
+            >
+              <div className="grid items-start gap-6 lg:grid-cols-2">
+                <section aria-labelledby="failure-rate-title" className="surface min-w-0 p-5">
+                  <h2 id="failure-rate-title" className="text-sm font-semibold">
+                    Workflow failure rate
+                  </h2>
+                  <p className="mt-2 text-2xl font-semibold tabular-nums">
+                    {analyticsSummary.failureRate.toFixed(1)}%
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {analyticsSummary.totalFailures} failed actions, {analyticsSummary.totalEvents}{' '}
+                    workflow events.
+                  </p>
+                </section>
 
-                  <div className="space-y-4">
-                    <h3 className="font-semibold">Automation Metrics</h3>
-                    <div className="space-y-3">
-                      <div className="flex justify-between">
-                        <span className="text-sm">Active Rules</span>
-                        <span className="font-medium">
-                          {workflowRules?.filter((r) => r.active).length || 0}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Queue Depth</span>
-                        <span className="font-medium">{queueDepthTotal}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Rule Coverage</span>
-                        <span className="font-medium">{analyticsSummary.ruleCoveragePercent}%</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-sm">Failure Rate</span>
-                        <span className="font-medium">
-                          {analyticsSummary.failureRate.toFixed(1)}%
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                <section aria-labelledby="coverage-title" className="surface min-w-0 p-5">
+                  <h2 id="coverage-title" className="text-sm font-semibold">
+                    Workflow rule coverage
+                  </h2>
+                  <p className="mt-2 text-2xl font-semibold tabular-nums">
+                    {analyticsSummary.ruleCoveragePercent}%
+                  </p>
+                  <p className="mt-1 break-words text-sm text-muted-foreground">
+                    {analyticsSummary.missingEvents.length === 0
+                      ? 'All current events covered.'
+                      : `No active rule for ${analyticsSummary.missingEvents.length} events: ${analyticsSummary.missingEvents.join(', ')}.`}
+                  </p>
+                </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Top Workflow Events</CardTitle>
-                  <CardDescription>
-                    Highest-volume workflow events in the selected window
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {analyticsSummary.topEvents.length === 0 ? (
-                    <div className="text-sm text-muted-foreground">
-                      No workflow events recorded in this window.
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {analyticsSummary.topEvents.map((event) => (
-                        <div
-                          key={event.eventType}
-                          className="flex items-center justify-between rounded-lg border p-3"
-                        >
-                          <span className="text-sm">{event.eventType}</span>
-                          <Badge variant="secondary">{event.count}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Top Failure Sources</CardTitle>
-                  <CardDescription>
-                    Workflow actions with the highest retry-exhausted failure counts
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+                <section aria-labelledby="top-failures-title" className="min-w-0">
+                  <h2 id="top-failures-title" className="mb-3 text-base font-semibold">
+                    Actions that failed most
+                  </h2>
                   {analyticsSummary.topFailures.length === 0 ? (
-                    <div className="text-sm text-muted-foreground">
-                      No retry-exhausted failures in this window.
-                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      No action failed after its retries in this window.
+                    </p>
                   ) : (
-                    <div className="space-y-3">
+                    <ul className="surface divide-y text-sm">
                       {analyticsSummary.topFailures.map((failure) => (
-                        <div
+                        <li
                           key={`${failure.actionType}-${failure.eventType}`}
-                          className="rounded-lg border p-3"
+                          className="flex items-baseline justify-between gap-4 px-4 py-3"
                         >
-                          <div className="flex items-center justify-between gap-3">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <Badge variant="destructive">{failure.actionType}</Badge>
-                                <span className="text-sm font-medium">{failure.eventType}</span>
-                              </div>
-                              <p className="text-xs text-muted-foreground mt-1">
-                                Retry exhausted failure count
-                              </p>
-                            </div>
-                            <span className="text-lg font-semibold">{failure.count}</span>
-                          </div>
-                        </div>
+                          <span className="min-w-0 break-words">
+                            <code className="font-mono font-medium">{failure.actionType}</code>
+                            {' on '}
+                            <code className="font-mono">{failure.eventType}</code>
+                          </span>
+                          <span className="font-semibold tabular-nums">{failure.count}</span>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
-                </CardContent>
-              </Card>
-            </div>
+                </section>
+
+                <section aria-labelledby="top-events-title" className="min-w-0">
+                  <h2 id="top-events-title" className="mb-3 text-base font-semibold">
+                    Most frequent events
+                  </h2>
+                  {analyticsSummary.topEvents.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No workflow events recorded in this window.
+                    </p>
+                  ) : (
+                    <ul className="surface divide-y text-sm">
+                      {analyticsSummary.topEvents.map((event) => (
+                        <li
+                          key={event.eventType}
+                          className="flex items-baseline justify-between gap-4 px-4 py-3"
+                        >
+                          <code className="min-w-0 break-words font-mono">{event.eventType}</code>
+                          <span className="font-semibold tabular-nums">{event.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            </DataStatus>
+
+            <section aria-labelledby="your-tasks-title">
+              <h2 id="your-tasks-title" className="mb-3 text-base font-semibold">
+                Your tasks
+              </h2>
+              <DataStatus
+                isLoading={tasksLoading}
+                isError={tasksFailed}
+                resource="your workflow tasks"
+                onRetry={() => refetch('workflow-tasks')}
+              >
+                <StatGroup>
+                  <Stat
+                    label="Completed"
+                    value={`${dashboardMetrics.completionRate}%`}
+                    hint={`${dashboardMetrics.completedTasks} of ${dashboardMetrics.totalTasks} tasks`}
+                  />
+                  <Stat
+                    label="Average completion time"
+                    value={dashboardMetrics.avgCompletionTime}
+                    hint="Per task, all dates"
+                  />
+                </StatGroup>
+              </DataStatus>
+            </section>
+
+            <section aria-labelledby="hospital-tasks-title">
+              <h2 id="hospital-tasks-title" className="mb-3 text-base font-semibold">
+                All tasks in the hospital
+              </h2>
+              <DataStatus
+                isLoading={metricsQuery.isLoading}
+                isError={metricsQuery.isError}
+                resource="hospital task figures"
+                onRetry={() => void metricsQuery.refetch()}
+              >
+                {!metrics ? (
+                  <p className="text-sm text-muted-foreground">No task figures yet.</p>
+                ) : (
+                  <StatGroup>
+                    <Stat label="Total" value={metrics.total_tasks} />
+                    <Stat label="Completed" value={metrics.completed_tasks} />
+                    <Stat label="Pending" value={metrics.pending_tasks} />
+                    <Stat
+                      label="Overdue"
+                      value={metrics.overdue_tasks}
+                      tone={metrics.overdue_tasks > 0 ? 'critical' : 'neutral'}
+                    />
+                    <Stat
+                      label="Average completion time"
+                      value={`${Math.round(metrics.average_completion_time)} h`}
+                    />
+                  </StatGroup>
+                )}
+              </DataStatus>
+            </section>
+
+            {metrics?.role_performance && (
+              <section aria-labelledby="roles-title">
+                <h2 id="roles-title" className="mb-3 text-base font-semibold">
+                  Tasks completed by role
+                </h2>
+                <ul className="surface divide-y text-sm">
+                  {Object.entries(metrics.role_performance).map(([role, performance]) => (
+                    <li
+                      key={role}
+                      className="flex flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-3"
+                    >
+                      <span className="font-medium">{roleLabel(role)}</span>
+                      <span className="tabular-nums text-muted-foreground">
+                        {performance.tasks_completed} completed,{' '}
+                        {Math.round(performance.average_time / 60)} min on average, satisfaction{' '}
+                        {performance.satisfaction_score} of 5
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </TabsContent>
         </Tabs>
       </div>

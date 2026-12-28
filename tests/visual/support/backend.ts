@@ -5,7 +5,7 @@ import { FIXED_NOW, rpcResults, tables } from './fixtures';
  * In-browser stand-in for Supabase. No request leaves the machine.
  *
  * - `data`: synthetic rows
- * - `empty`: every table has zero rows
+ * - `empty`: every table has zero rows, except the hospital and the signed-in patient's own record
  * - `error`: every read fails with a 500
  * - `loading`: reads never settle
  */
@@ -22,6 +22,38 @@ const ROLE_EMAIL: Record<Role, string> = {
   pharmacist: 'pharmacy@testgeneral.com',
   lab_technician: 'lab@testgeneral.com',
   patient: 'patient@testgeneral.com',
+};
+
+/** The auth user that owns `patients[0]` in the fixtures. */
+const PATIENT_USER_ID = '00000000-0000-0000-0000-000000000016';
+
+/**
+ * Mock sign-in creates no Supabase session, but the patient pages find their own record through
+ * one. Without this they show "Could not load" however healthy the backend is. Not a real token.
+ */
+const patientSession = JSON.stringify({
+  access_token: 'stub.stub.stub',
+  refresh_token: 'stub',
+  token_type: 'bearer',
+  expires_in: 86_400,
+  expires_at: Math.floor(FIXED_NOW.getTime() / 1000) + 86_400,
+  user: { id: PATIENT_USER_ID, aud: 'authenticated', email: ROLE_EMAIL.patient },
+});
+
+/** The path each page was opened with, so `settle` can tell when a guard sent it somewhere else. */
+export const requestedPath = new WeakMap<Page, string>();
+
+/** Hidden behind feature flags that are off by default. The stub turns them on for these pages only. */
+const FLAGGED = /^\/(ai-demo|differential|treatment|predictive|length-of-stay|resource-util)/;
+const FLAGS = ['ai_demo', 'ai_clinical_tools', 'ai_analytics'];
+
+const HEALTH_REPORT = {
+  status: 'healthy',
+  timestamp: FIXED_NOW.toISOString(),
+  uptime: 86_400,
+  services: { database: 'healthy', auth: 'healthy', storage: 'healthy' },
+  external_apis: { lovable_ai: 'untested', email_service: 'healthy' },
+  metrics: { response_time_ms: 42, memory_usage_mb: 128 },
 };
 
 const CORS = {
@@ -72,6 +104,12 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
     const url = new URL(request.url());
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
 
+    if (url.pathname === '/rest/v1/feature_flags' && FLAGGED.test(requestedPath.get(page) ?? ''))
+      return json(
+        route,
+        200,
+        FLAGS.map((flag_name) => ({ flag_name, enabled: true }))
+      );
     if (scenario === 'loading' && request.method() !== 'POST') return; // left pending on purpose
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.split('/').pop() ?? '';
@@ -83,10 +121,11 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
       if (request.method() !== 'GET' && request.method() !== 'HEAD') return json(route, 201, []);
       if (scenario === 'error') return json(route, 500, { message: 'Stubbed failure' });
       const table = url.pathname.split('/').pop() ?? '';
-      const source = scenario === 'empty' ? [] : (tables[table] ?? []);
-      const filtered = applyFilters(source, url.searchParams);
       // The signed-in patient has exactly one record.
       const ownRecord = table === 'patients' && url.searchParams.has('user_id');
+      const kept = ownRecord || table === 'hospitals';
+      const source = scenario === 'empty' && !kept ? [] : (tables[table] ?? []);
+      const filtered = applyFilters(source, url.searchParams);
       const rows = ownRecord ? filtered.slice(0, 1) : filtered;
       const wantsObject = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       if (wantsObject) {
@@ -101,7 +140,11 @@ export async function stubBackend(page: Page, scenario: Scenario = 'data', laten
       const range = rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0';
       return json(route, 200, rows, { 'content-range': range });
     }
-    if (url.pathname.startsWith('/functions/v1/')) return json(route, 200, {});
+    if (url.pathname.startsWith('/functions/v1/')) {
+      if (scenario === 'loading') return;
+      if (scenario === 'error') return json(route, 500, { message: 'Stubbed failure' });
+      return json(route, 200, url.pathname.endsWith('/health-check') ? HEALTH_REPORT : {});
+    }
     return json(route, 200, {});
   });
 
@@ -138,15 +181,21 @@ export async function openAs(
   path: string,
   options: { scenario?: Scenario; theme?: 'light' | 'dark'; latencyMs?: number } = {}
 ) {
+  requestedPath.set(page, path.split('?')[0]);
   await page.clock.setFixedTime(FIXED_NOW);
   await stubBackend(page, options.scenario, options.latencyMs);
   await page.addInitScript(
-    ([email, theme]) => {
+    ([email, theme, session]) => {
       if (email) window.localStorage.setItem('e2e-mock-auth-user', email);
       else window.localStorage.removeItem('e2e-mock-auth-user');
-      window.localStorage.setItem('caresync-theme', theme ?? 'light');
+      window.localStorage.setItem('caresync-theme', theme);
+      if (session) window.sessionStorage.setItem('sb-stub-auth-token', session);
     },
-    [role ? ROLE_EMAIL[role] : null, options.theme ?? 'light'] as const
+    [
+      role ? ROLE_EMAIL[role] : null,
+      options.theme ?? 'light',
+      role === 'patient' ? patientSession : null,
+    ] as const
   );
   await page.goto(path);
 }

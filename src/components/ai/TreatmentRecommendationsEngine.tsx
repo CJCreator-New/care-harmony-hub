@@ -211,7 +211,7 @@ export default function TreatmentRecommendationsEngine() {
             loading={isLoading}
             disabled={!diagnoses.length}
           >
-            Generate Treatment Recommendations
+            Suggest treatments
           </Button>
         </>
       }

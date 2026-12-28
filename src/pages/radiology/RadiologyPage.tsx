@@ -8,7 +8,7 @@ import { format } from 'date-fns';
 import { OctagonAlert, PhoneCall, Plus, Scan, Search } from 'lucide-react';
 
 import { DataError } from '@/components/common/DataStatus';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { useQueryFailed } from '@/components/lab/useQueryFailed';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { CreateImagingOrderModal } from '@/components/radiology/CreateImagingOrderModal';
@@ -193,7 +193,11 @@ export default function RadiologyPage() {
                 : `${awaitingScanCount} awaiting safety check, ${inProgressCount} scanning, ${preliminaryCount} to finalise, ${finalizedCount} finalised`
           }
           actions={
-            <Button variant="outline" onClick={() => setIsCreateModalOpen(true)}>
+            <Button
+              variant="outline"
+              className="h-auto min-h-9 max-w-full whitespace-normal"
+              onClick={() => setIsCreateModalOpen(true)}
+            >
               <Plus aria-hidden="true" />
               Order imaging study
             </Button>
@@ -214,7 +218,7 @@ export default function RadiologyPage() {
                 { value: 'ultrasound', label: 'Ultrasound' },
               ]}
             />
-            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
+            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
@@ -259,12 +263,16 @@ export default function RadiologyPage() {
                         </p>
                         <p>Indication: {order.metadata?.clinicalIndication || 'not recorded'}</p>
                       </div>
-                      <Badge variant={sla.isBreached ? 'destructive' : 'warning'}>
+                      <Badge
+                        variant={sla.isBreached ? 'destructive' : 'warning'}
+                        className="whitespace-normal"
+                      >
                         {sla.statusLabel}
                       </Badge>
                       <Button
                         size="sm"
                         variant="destructive"
+                        className="h-auto min-h-8 max-w-full whitespace-normal"
                         onClick={() => setReportingModal({ open: true, order })}
                       >
                         <PhoneCall aria-hidden="true" />
@@ -351,7 +359,7 @@ export default function RadiologyPage() {
                           <Impression order={order} />
                         </TableCell>
                         <TableCell>
-                          <div className="flex flex-wrap justify-end gap-2 min-[1400px]:flex-nowrap">
+                          <div className="flex flex-wrap justify-end gap-2 min-[87.5rem]:flex-nowrap">
                             {renderActions(order)}
                           </div>
                         </TableCell>

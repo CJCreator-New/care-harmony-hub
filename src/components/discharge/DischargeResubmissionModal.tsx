@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TriangleAlert } from 'lucide-react';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
@@ -80,7 +80,7 @@ export function DischargeResubmissionModal({
 
           <Alert variant="destructive">
             <TriangleAlert />
-            <AlertTitle>Return rationale</AlertTitle>
+            <AlertDescription className="mb-0.5 font-semibold">Return rationale</AlertDescription>
             <AlertDescription className="break-words">
               {workflow.rejection_reason ||
                 'Workflow was returned for clinical or administrative review.'}

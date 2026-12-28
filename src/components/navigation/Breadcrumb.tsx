@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { flatRouteManifest } from '@/config/routeManifest';
+import { ROUTE_TITLES } from '@/hooks/usePageTitle';
 
 interface BreadcrumbItem {
   label: string;
@@ -17,51 +18,14 @@ interface BreadcrumbProps {
   customItems?: BreadcrumbItem[];
 }
 
-// Route to breadcrumb mapping
+/** Pages keep the name in their tab title. Only a few crumbs need a name that has no page. */
 const routeLabels: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/patients': 'Patients',
+  ...ROUTE_TITLES,
   '/patients/new': 'New patient',
   '/patients/profile': 'Patient profile',
-  '/appointments': 'Appointments',
   '/appointments/new': 'New appointment',
-  '/queue': 'Queue management',
-  '/consultations': 'Consultations',
-  '/telemedicine': 'Telemedicine',
-  '/pharmacy': 'Pharmacy',
-  '/pharmacy/clinical': 'Clinical pharmacy',
-  '/inventory': 'Inventory',
-  '/laboratory': 'Laboratory queue',
-  '/laboratory/automation': 'Lab automation',
   '/laboratory/analysis': 'Hematology analysis',
   '/laboratory/qc': 'Quality control',
-  '/reports': 'Reports',
-  '/billing': 'Billing',
-  '/settings': 'Settings',
-  '/settings/staff': 'Staff management',
-  '/settings/performance': 'Staff performance',
-  '/settings/activity': 'Activity logs',
-  '/settings/monitoring': 'System monitoring',
-  '/profile': 'Profile settings',
-  '/messages': 'Messages',
-  '/ai-demo': 'AI demo',
-  '/differential-diagnosis': 'Differential diagnosis',
-  '/treatment-recommendations': 'Treatment recommendations',
-  '/treatment-plan-optimization': 'Treatment plan optimization',
-  '/predictive-analytics': 'Predictive analytics',
-  '/length-of-stay-forecasting': 'Length of stay forecasting',
-  '/resource-utilization-optimization': 'Resource utilization',
-  '/voice-clinical-notes': 'Voice clinical notes',
-  '/nurse/protocols': 'Care protocols',
-  '/documents': 'Documents',
-  '/notifications': 'Notifications',
-  '/integration/workflow': 'Workflow dashboard',
-  // Patient portal routes
-  '/patient/portal': 'My health portal',
-  '/patient/appointments': 'My appointments',
-  '/patient/prescriptions': 'My prescriptions',
-  '/patient/lab-results': 'Lab results',
-  '/patient/medical-history': 'Medical history',
 };
 
 // Routes that belong to a logical parent group not represented by a URL segment

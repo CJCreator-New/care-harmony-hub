@@ -5,7 +5,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { DataError } from '@/components/common/DataStatus';
+import { DataError, DataStatus } from '@/components/common/DataStatus';
 import { Info } from 'lucide-react';
 import { usePatients } from '@/lib/hooks/patients';
 import { useActiveQueue } from '@/hooks/useQueue';
@@ -75,27 +75,36 @@ export default function NurseCareProtocolsPage() {
           description="Choose a patient and a protocol to see the steps"
         />
 
-        {patientsError && selectablePatients.length === 0 && (
-          <DataError resource="the patient list" onRetry={() => void refetchPatients()} />
-        )}
-
-        <div className="max-w-md space-y-2">
-          <Label htmlFor="protocol-patient">Patient</Label>
-          <Combobox
-            id="protocol-patient"
-            options={selectablePatients.map((patient) => ({
-              value: patient.id,
-              label: `${patient.first_name} ${patient.last_name}`,
-              detail: `MRN ${patient.mrn}`,
-            }))}
-            value={selectedPatient}
-            onValueChange={setSelectedPatient}
-            placeholder={patientsLoading ? 'Loading patients' : 'Choose a patient'}
-            searchPlaceholder="Name or MRN"
-            emptyMessage="No matching patients"
-            disabled={patientsLoading}
-          />
-        </div>
+        <DataStatus
+          isLoading={patientsLoading}
+          isError={patientsError && selectablePatients.length === 0}
+          resource="patients"
+          onRetry={() => void refetchPatients()}
+          loadingClassName="max-w-md"
+        >
+          {patientsError && (
+            <DataError
+              resource="all patients, so only patients in the queue are listed"
+              onRetry={() => void refetchPatients()}
+            />
+          )}
+          <div className="max-w-md space-y-2">
+            <Label htmlFor="protocol-patient">Patient</Label>
+            <Combobox
+              id="protocol-patient"
+              options={selectablePatients.map((patient) => ({
+                value: patient.id,
+                label: `${patient.first_name} ${patient.last_name}`,
+                detail: `MRN ${patient.mrn}`,
+              }))}
+              value={selectedPatient}
+              onValueChange={setSelectedPatient}
+              placeholder="Choose a patient"
+              searchPlaceholder="Name or MRN"
+              emptyMessage="No matching patients"
+            />
+          </div>
+        </DataStatus>
 
         <fieldset>
           <legend className="mb-2 text-base font-semibold">Protocol</legend>

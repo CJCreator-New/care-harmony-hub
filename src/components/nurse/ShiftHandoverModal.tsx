@@ -336,7 +336,6 @@ export function ShiftHandoverModal({ open, onOpenChange, mode }: ShiftHandoverMo
                 }}
                 placeholder="Choose a nurse"
                 emptyMessage="No nurse matches"
-                aria-required
                 aria-invalid={!!formErrors.incomingNurseId}
                 aria-describedby="handover-nurse-error"
               />

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { format } from 'date-fns';
 import { RefreshCw, WifiOff } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -64,7 +65,7 @@ export function ConnectionStatusBanner({
             <details className="mt-1 text-muted-foreground">
               <summary className="w-fit cursor-pointer rounded-md">Connection details</summary>
               {status.lastDisconnectedAt && (
-                <p>Lost at {status.lastDisconnectedAt.toLocaleTimeString('en-IN')}.</p>
+                <p>Lost at {format(status.lastDisconnectedAt, 'HH:mm:ss')}.</p>
               )}
               {status.error && <p>{status.error.message}</p>}
               <p>

@@ -37,7 +37,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { RecordVitalsModal } from '@/components/nurse/RecordVitalsModal';
 import { PatientPrepChecklistCard } from '@/components/nurse/PatientPrepChecklistCard';
 import { WalkInRegistrationModal } from '@/components/receptionist/WalkInRegistrationModal';
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { RoutePatientDialog } from '@/components/queue/RoutePatientDialog';
 import { formatWait, minutesWaited } from '@/components/queue/waitTime';
 import { DataError } from '@/components/common/DataStatus';
@@ -149,6 +149,7 @@ export default function QueueManagementPage() {
     `${waitingPatients.length} waiting`,
     waits.length > 0 && `longest ${formatWait(Math.max(...waits))}`,
     waits.length > 0 && `average ${formatWait(avgWaitTime)}`,
+    checklistsError && 'preparation status unknown',
   ]
     .filter(Boolean)
     .join(', ');
@@ -356,10 +357,6 @@ export default function QueueManagementPage() {
           }
         />
 
-        {checklistsError && (
-          <DataError resource="preparation status" onRetry={() => void refetchChecklists()} />
-        )}
-
         {selectedQueueEntryForPrep && (
           <section
             ref={prepRef}
@@ -385,7 +382,7 @@ export default function QueueManagementPage() {
         {queueError ? (
           <DataError resource="the patient queue" onRetry={() => void refetchQueue()} />
         ) : (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+          <div className="grid gap-6 max-xl:load-in-order xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
             <section aria-labelledby="queue-waiting" className="min-w-0 space-y-3">
               <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <h2 id="queue-waiting" className="text-base font-semibold">
@@ -499,9 +496,13 @@ export default function QueueManagementPage() {
                   </>
                 )}
               </div>
+              {/* Below the list, so a late failure cannot push the row someone is about to press. */}
+              {checklistsError && (
+                <DataError resource="preparation status" onRetry={() => void refetchChecklists()} />
+              )}
             </section>
 
-            <div className="surface min-w-0 divide-y">
+            <div className="load-in-order surface min-w-0 divide-y">
               {activeGroups.map((group) => (
                 <section key={group.title} aria-label={group.title} className="py-3">
                   <h2 className="flex items-baseline gap-2 px-4 text-base font-semibold">

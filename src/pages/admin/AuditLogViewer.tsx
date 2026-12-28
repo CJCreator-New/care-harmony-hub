@@ -224,6 +224,7 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
             ? `${data.total} ${data.total === 1 ? 'entry' : 'entries'}${isFiltered ? ' match' : ''}`
             : undefined
         }
+        descriptionPending={isLoading}
         actions={
           <>
             <Button variant="outline" onClick={handleRefresh} disabled={isLoading}>
@@ -346,7 +347,8 @@ export function AuditLogViewer({ pageSize = 50, showUserAgent = false }: AuditLo
                 Array.from({ length: 10 }).map((_, i) => (
                   <TableRow key={i}>
                     <TableCell colSpan={6}>
-                      <Skeleton className="h-5 w-full" />
+                      {/* The height of a loaded row, so nothing below moves when the entries arrive. */}
+                      <Skeleton className="h-32 w-full md:h-9" />
                     </TableCell>
                   </TableRow>
                 ))

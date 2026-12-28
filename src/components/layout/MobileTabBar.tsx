@@ -48,7 +48,7 @@ const TABS: Record<UserRole, Tab[]> = {
   ],
   lab_technician: [HOME, LAB, ['/laboratory/automation', 'Analysers', LineChart]],
   patient: [
-    ['/patient/portal', 'Home', Home],
+    HOME,
     ['/patient/appointments', 'Visits', Calendar],
     ['/patient/prescriptions', 'Medicines', Pill],
     ['/patient/lab-results', 'Results', FlaskConical],

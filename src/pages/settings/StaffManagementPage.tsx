@@ -401,6 +401,7 @@ function StaffManagementPageContent() {
         <PageHeader
           title="Staff management"
           description={summary.join(', ')}
+          descriptionPending={isLoadingStaff}
           actions={
             <Button onClick={() => setInviteModalOpen(true)}>
               <UserPlus aria-hidden="true" />

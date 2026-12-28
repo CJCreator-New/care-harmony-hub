@@ -2,10 +2,7 @@
 import { useState, useRef } from 'react';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { useToast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Download, Upload, RotateCcw, FileJson } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface ExportedData {
@@ -37,8 +34,8 @@ export function OfflineDataImportExport() {
           vitals: cache.vitals || [],
           medications: cache.medications || [],
           patients: cache.patientData || [],
-          offlineActions: cache.pendingActions || []
-        }
+          offlineActions: cache.pendingActions || [],
+        },
       };
 
       const dataStr = JSON.stringify(exportData, null, 2);
@@ -53,17 +50,17 @@ export function OfflineDataImportExport() {
       URL.revokeObjectURL(url);
 
       toast({
-        title: 'Export Successful',
-        description: `Exported ${exportData.data.vitals.length} vitals, ${exportData.data.medications.length} medications`,
-        duration: 3000
+        title: 'Offline data exported',
+        description: `${exportData.data.vitals.length} vitals, ${exportData.data.medications.length} medications`,
+        duration: 3000,
       });
     } catch (error) {
       console.error('Export failed:', error);
       toast({
-        title: 'Export Failed',
-        description: 'Could not export offline data. Check console for details.',
+        title: 'Export failed',
+        description: 'The file was not created. Try again.',
         variant: 'destructive',
-        duration: 3000
+        duration: 3000,
       });
     } finally {
       setIsExporting(false);
@@ -90,20 +87,11 @@ export function OfflineDataImportExport() {
       }
 
       // Merge with existing data
-      const mergedVitals = [
-        ...(cache.vitals || []),
-        ...importedData.data.vitals
-      ];
+      const mergedVitals = [...(cache.vitals || []), ...importedData.data.vitals];
 
-      const mergedMedications = [
-        ...(cache.medications || []),
-        ...importedData.data.medications
-      ];
+      const mergedMedications = [...(cache.medications || []), ...importedData.data.medications];
 
-      const mergedPatients = [
-        ...(cache.patients || []),
-        ...importedData.data.patients
-      ];
+      const mergedPatients = [...(cache.patients || []), ...importedData.data.patients];
 
       // Store merged data back to cache (simplified - actual implementation would use indexedDB)
       localStorage.setItem('offline_vitals_cache', JSON.stringify(mergedVitals));
@@ -111,9 +99,9 @@ export function OfflineDataImportExport() {
       localStorage.setItem('offline_patients_cache', JSON.stringify(mergedPatients));
 
       toast({
-        title: 'Import Successful',
-        description: `Imported ${importedData.data.vitals.length} vitals, ${importedData.data.medications.length} medications`,
-        duration: 3000
+        title: 'File imported',
+        description: `${importedData.data.vitals.length} vitals, ${importedData.data.medications.length} medications`,
+        duration: 3000,
       });
 
       // Reset file input
@@ -123,10 +111,10 @@ export function OfflineDataImportExport() {
     } catch (error) {
       console.error('Import failed:', error);
       toast({
-        title: 'Import Failed',
+        title: 'Import failed',
         description: error instanceof Error ? error.message : 'Could not import offline data',
         variant: 'destructive',
-        duration: 3000
+        duration: 3000,
       });
     } finally {
       setIsImporting(false);
@@ -143,114 +131,56 @@ export function OfflineDataImportExport() {
       localStorage.removeItem('offline_actions_queue');
 
       toast({
-        title: 'Data Reset',
-        description: 'All offline data has been cleared',
-        duration: 3000
+        title: 'Imported data cleared',
+        duration: 3000,
       });
     } catch (error) {
       console.error('Reset failed:', error);
       toast({
-        title: 'Reset Failed',
-        description: 'Could not reset offline data',
+        title: 'Imported data not cleared',
         variant: 'destructive',
-        duration: 3000
+        duration: 3000,
       });
     }
   };
 
-  const totalRecords = (cache.vitals?.length || 0) +
-    (cache.medications?.length || 0) +
-    (cache.patients?.length || 0);
+  const totalRecords =
+    (cache.vitals?.length || 0) + (cache.medications?.length || 0) + (cache.patients?.length || 0);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <FileJson className="h-5 w-5" />
-          Offline Data Management
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {/* Storage Summary */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="border rounded p-3">
-              <div className="text-sm text-muted-foreground">Vitals</div>
-              <div className="text-2xl font-bold">{cache.vitals?.length || 0}</div>
-            </div>
-            <div className="border rounded p-3">
-              <div className="text-sm text-muted-foreground">Medications</div>
-              <div className="text-2xl font-bold">{cache.medications?.length || 0}</div>
-            </div>
-            <div className="border rounded p-3">
-              <div className="text-sm text-muted-foreground">Patients</div>
-              <div className="text-2xl font-bold">{cache.patients?.length || 0}</div>
-            </div>
-            <div className="border rounded p-3">
-              <div className="text-sm text-muted-foreground">Total</div>
-              <div className="text-2xl font-bold">{totalRecords}</div>
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="border-t pt-4">
-            <div className="space-y-2">
-              <div className="text-sm font-medium">Data Operations</div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Button
-                  onClick={handleExport}
-                  disabled={isExporting || totalRecords === 0}
-                  className="gap-2"
-                  variant="outline"
-                >
-                  <Download className="h-4 w-4" />
-                  {isExporting ? 'Exporting...' : 'Export to JSON'}
-                </Button>
-
-                <Button
-                  onClick={handleImportClick}
-                  disabled={isImporting}
-                  className="gap-2"
-                  variant="outline"
-                >
-                  <Upload className="h-4 w-4" />
-                  {isImporting ? 'Importing...' : 'Import from JSON'}
-                </Button>
-
-                <Button
-                  onClick={handleRestore}
-                  disabled={totalRecords === 0}
-                  className="gap-2"
-                  variant="ghost"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Reset Data
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {/* Info */}
-          <div className="border-t pt-4">
-            <div className="text-xs text-muted-foreground space-y-2">
-              <p>• Export creates a JSON file with all offline vitals, medications, and patient data</p>
-              <p>• Import merges data from a previously exported JSON file</p>
-              <p>• Reset clears all offline data permanently (cannot be undone)</p>
-              <p>• Maximum storage: 50MB IndexedDB capacity</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Hidden file input */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json"
-          onChange={handleFileSelect}
-          className="hidden"
-          aria-hidden="true"
-        />
-      </CardContent>
-    </Card>
+    <section aria-labelledby="offline-files-title" className="max-w-prose space-y-3">
+      <h2 id="offline-files-title" className="text-base font-semibold">
+        Offline data files
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        {cache.vitals?.length || 0} vitals, {cache.medications?.length || 0} medications and{' '}
+        {cache.patients?.length || 0} patients on this device. An export is a JSON file that holds
+        patient data and is not encrypted.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          onClick={handleExport}
+          loading={isExporting}
+          disabled={totalRecords === 0}
+        >
+          Export to JSON
+        </Button>
+        <Button variant="outline" onClick={handleImportClick} loading={isImporting}>
+          Import from JSON
+        </Button>
+        <Button variant="ghost" onClick={handleRestore} disabled={totalRecords === 0}>
+          Clear imported data
+        </Button>
+      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        onChange={handleFileSelect}
+        className="hidden"
+        aria-hidden="true"
+      />
+    </section>
   );
 }

@@ -74,7 +74,7 @@ export default function DischargeWorkflowPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-8">
+      <div className="load-in-order space-y-8">
         <PageHeader
           title="Discharge workflow"
           description={
@@ -107,7 +107,7 @@ export default function DischargeWorkflowPage() {
           ref={historyRef}
           tabIndex={-1}
           aria-labelledby="discharge-history"
-          className="space-y-4 focus:outline-none"
+          className="space-y-4 rounded-xl"
         >
           <h2 id="discharge-history" className="text-lg font-semibold">
             Discharge history

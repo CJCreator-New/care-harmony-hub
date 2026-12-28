@@ -24,6 +24,7 @@ import { useAudit } from '@/hooks/useAudit';
 import { useDoctorStats } from '@/hooks/useDoctorStats';
 import { useUnreadMessagesCount } from '@/hooks/useSecureMessaging';
 import { usePatientsReadyForDoctor } from '@/lib/hooks/patients';
+import { cn } from '@/lib/utils';
 import { PatientQueue } from './PatientQueue';
 import { UpcomingAppointments } from './UpcomingAppointments';
 
@@ -164,7 +165,7 @@ export function DoctorDashboard() {
           <TabsTrigger value="performance">My performance</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-6">
+        <TabsContent value="overview" className="load-in-order space-y-6">
           <section aria-labelledby="ready-heading" className="space-y-3">
             <h2 id="ready-heading" className="text-base font-semibold">
               Ready for consultation
@@ -266,11 +267,12 @@ export function DoctorDashboard() {
             )}
           </section>
 
-          <div className="grid gap-6 xl:grid-cols-3">
-            <div className="min-w-0 space-y-6 xl:col-span-2">
+          {/* Side by side only while both have room, so larger text stacks them instead of clipping. */}
+          <div className="flex flex-wrap items-start gap-6 max-lg:load-in-order">
+            <div className="load-in-order min-w-0 flex-[3_1_28rem] space-y-6">
               {nextPatient ? [ownTasks, waitingQueue] : [waitingQueue, ownTasks]}
             </div>
-            <div className="min-w-0 space-y-6">
+            <div className="min-w-0 flex-[1_1_18rem] space-y-6">
               <StatGroup>
                 <Stat
                   label="Ready for Consult"
@@ -333,7 +335,7 @@ function PatientSummary({ entry, isNext = false }: { entry: ReadyPatient; isNext
   return (
     <div className="min-w-0 flex-1 basis-64 space-y-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p className={isNext ? 'text-xl font-semibold break-words' : 'font-medium break-words'}>
+        <p className={cn('min-w-0 break-words', isNext ? 'text-xl font-semibold' : 'font-medium')}>
           {patient.first_name} {patient.last_name}
         </p>
         {badge && (

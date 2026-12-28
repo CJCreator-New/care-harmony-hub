@@ -30,11 +30,11 @@ export function NavigationHeader() {
 
   return (
     <header className="sticky top-0 z-header border-b bg-background">
-      <div className="mx-auto flex h-16 max-w-page items-center gap-3 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-16 max-w-page flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
         <BrandLink />
 
         <nav aria-label="On this page" className="ml-6 hidden xl:block">
-          <ul className="flex items-center gap-1">
+          <ul className="flex flex-wrap items-center gap-1">
             {SECTIONS.map(({ href, label }) => (
               <li key={href}>
                 <Button asChild variant="ghost" size="sm">
@@ -45,7 +45,7 @@ export function NavigationHeader() {
           </ul>
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <ThemeToggle />
           {user ? (
             <Button asChild className="hidden sm:inline-flex">

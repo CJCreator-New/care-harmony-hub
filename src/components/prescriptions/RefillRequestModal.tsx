@@ -30,18 +30,19 @@ export function RefillRequestModal({ open, onOpenChange, prescription }: RefillR
   const [reason, setReason] = useState('');
   const createRefillRequest = useCreateRefillRequest();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    await (createRefillRequest as any).mutateAsync({
-      prescriptionId: prescription.id,
-      patientId: prescription.patient_id,
-      hospitalId: prescription.hospital_id,
-      reason: reason || undefined,
-    });
-
-    setReason('');
-    onOpenChange(false);
+    // The hook reports a failure. The form then stays open with the reason still in it.
+    createRefillRequest.mutate(
+      { prescription_id: prescription.id, reason: reason || undefined },
+      {
+        onSuccess: () => {
+          setReason('');
+          onOpenChange(false);
+        },
+      }
+    );
   };
 
   return (

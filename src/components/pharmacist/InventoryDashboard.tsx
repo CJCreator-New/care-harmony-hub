@@ -28,7 +28,7 @@ export function InventoryDashboard() {
   return (
     <section aria-label="Stock" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1">
+        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-md sm:flex-1 sm:basis-56">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -74,24 +74,27 @@ export function InventoryDashboard() {
         <MedicationStockList medications={filteredMeds} />
       )}
 
-      <StatGroup aria-label="Stock figures" hidden={isLoading}>
-        <Stat
-          label="Out of stock"
-          value={stat(stats?.outOfStock)}
-          tone={stats?.outOfStock ? 'critical' : 'neutral'}
-        />
-        <Stat
-          label="Low stock"
-          value={stat(stats?.lowStock)}
-          tone={stats?.lowStock ? 'warning' : 'neutral'}
-        />
-        <Stat
-          label="Expiring in 30 days"
-          value={stat(stats?.expiringSoon)}
-          tone={stats?.expiringSoon ? 'warning' : 'neutral'}
-        />
-        <Stat label="Items stocked" value={stat(stats?.total)} />
-      </StatGroup>
+      {/* Below a list of unknown length: shown once the list has its height. */}
+      {!isLoading && (
+        <StatGroup aria-label="Stock figures">
+          <Stat
+            label="Out of stock"
+            value={stat(stats?.outOfStock)}
+            tone={stats?.outOfStock ? 'critical' : 'neutral'}
+          />
+          <Stat
+            label="Low stock"
+            value={stat(stats?.lowStock)}
+            tone={stats?.lowStock ? 'warning' : 'neutral'}
+          />
+          <Stat
+            label="Expiring in 30 days"
+            value={stat(stats?.expiringSoon)}
+            tone={stats?.expiringSoon ? 'warning' : 'neutral'}
+          />
+          <Stat label="Items stocked" value={stat(stats?.total)} />
+        </StatGroup>
+      )}
     </section>
   );
 }

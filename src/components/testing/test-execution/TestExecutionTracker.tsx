@@ -1,33 +1,32 @@
-import React, { useState, useRef } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import React, { useState } from 'react';
+import { format } from 'date-fns';
+import { Download, FileText, Upload } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Upload,
-  Download,
-  Play,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  FileText,
-  Calendar,
-  BarChart3,
-} from 'lucide-react';
-import { TestExecutionResult, TestStatus } from '../../../types/testing';
-import { useTesting } from '../../../contexts/TestingContext';
-import { useFocusTrap } from '@/hooks/useFocusTrap';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { Textarea } from '@/components/ui/textarea';
+import { TestStatusBadge } from '@/components/testing/TestStatusBadge';
+import { useTesting } from '@/contexts/TestingContext';
+import type { TestExecutionResult } from '@/types/testing';
 
 interface TestExecutionTrackerProps {
   onExecutionComplete?: (results: TestExecutionResult[]) => void;
@@ -58,9 +57,8 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
   const { executionResults } = state;
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [importText, setImportText] = useState('');
+  const [importFailed, setImportFailed] = useState(false);
   const [importFormat, setImportFormat] = useState<'json' | 'junit' | 'manual'>('json');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const focusTrapRef = useFocusTrap(isImportDialogOpen);
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -70,6 +68,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
     reader.onload = (e) => {
       const content = e.target?.result as string;
       setImportText(content);
+      setImportFailed(false);
     };
     reader.readAsText(file);
   };
@@ -121,6 +120,12 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
     return results;
   };
 
+  const closeImport = () => {
+    setIsImportDialogOpen(false);
+    setImportText('');
+    setImportFailed(false);
+  };
+
   const importResults = () => {
     let results: TestExecutionResult[] = [];
 
@@ -136,6 +141,11 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
         break;
     }
 
+    if (results.length === 0) {
+      setImportFailed(true);
+      return;
+    }
+
     // Add results to context
     results.forEach((result) => addExecutionResult(result));
 
@@ -143,8 +153,7 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
       onExecutionComplete(results);
     }
 
-    setIsImportDialogOpen(false);
-    setImportText('');
+    closeImport();
   };
 
   const exportResults = () => {
@@ -171,32 +180,6 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
     URL.revokeObjectURL(url);
   };
 
-  const getStatusIcon = (status: TestStatus) => {
-    switch (status) {
-      case 'Passed':
-        return <CheckCircle className="h-4 w-4 text-success" />;
-      case 'Failed':
-        return <XCircle className="h-4 w-4 text-destructive" />;
-      case 'Blocked':
-        return <AlertTriangle className="h-4 w-4 text-warning" />;
-      default:
-        return <Clock className="h-4 w-4 text-muted-foreground" />;
-    }
-  };
-
-  const getStatusColor = (status: TestStatus) => {
-    switch (status) {
-      case 'Passed':
-        return 'bg-success-subtle text-success';
-      case 'Failed':
-        return 'bg-destructive-subtle text-destructive';
-      case 'Blocked':
-        return 'bg-warning-subtle text-warning';
-      default:
-        return 'bg-muted text-foreground';
-    }
-  };
-
   // Group executions by date
   const groupedExecutions = executionResults.reduce(
     (groups, execution) => {
@@ -210,221 +193,171 @@ export default function TestExecutionTracker({ onExecutionComplete }: TestExecut
     {} as Record<string, TestExecutionResult[]>
   );
 
+  const withStatus = (status: string) => executionResults.filter((r) => r.status === status).length;
+  const averageDuration =
+    executionResults.length > 0
+      ? Math.round(
+          executionResults.reduce((sum, r) => sum + (r.duration || 0), 0) / executionResults.length
+        )
+      : 0;
+
   return (
-    <div className="space-y-4">
-      {/* Header with Import/Export Actions */}
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold">Test Execution Tracking</h3>
-              <p className="text-sm text-muted-foreground">
-                Import automation results and track test execution history
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="outline">
-                    <Upload className="h-4 w-4" />
-                    Import Results
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-2xl" ref={focusTrapRef as any}>
-                  <DialogHeader>
-                    <DialogTitle>Import Test Results</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div>
-                      <Label htmlFor="format">Import Format</Label>
-                      <select
-                        id="format"
-                        value={importFormat}
-                        onChange={(e) =>
-                          setImportFormat(e.target.value as 'json' | 'junit' | 'manual')
-                        }
-                        className="w-full mt-1 p-2 border rounded"
-                      >
-                        <option value="json">Playwright JSON Report</option>
-                        <option value="junit">JUnit XML</option>
-                        <option value="manual">Manual Entry</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <Label htmlFor="file">Upload File</Label>
-                      <Input
-                        id="file"
-                        type="file"
-                        accept={
-                          importFormat === 'json'
-                            ? '.json'
-                            : importFormat === 'junit'
-                              ? '.xml'
-                              : '*'
-                        }
-                        onChange={handleFileUpload}
-                        ref={fileInputRef}
-                        className="mt-1"
-                      />
-                    </div>
-
-                    <div>
-                      <Label htmlFor="content">Or paste content directly</Label>
-                      <Textarea
-                        id="content"
-                        value={importText}
-                        onChange={(e) => setImportText(e.target.value)}
-                        placeholder={
-                          importFormat === 'json'
-                            ? 'Paste Playwright JSON report content...'
-                            : importFormat === 'junit'
-                              ? 'Paste JUnit XML content...'
-                              : 'Enter manual test results...'
-                        }
-                        rows={10}
-                        className="mt-1 font-mono text-sm"
-                      />
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                      <Button variant="outline" onClick={() => setIsImportDialogOpen(false)}>
-                        Cancel
-                      </Button>
-                      <Button onClick={importResults} disabled={!importText.trim()}>
-                        Import Results
-                      </Button>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
-
-              <Button
-                variant="outline"
-                onClick={exportResults}
-                disabled={executionResults.length === 0}
-              >
-                <Download className="h-4 w-4" />
-                Export Results
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Test runs</h2>
+        <div className="flex flex-wrap gap-2">
+          <Dialog
+            open={isImportDialogOpen}
+            onOpenChange={(open) => (open ? setIsImportDialogOpen(true) : closeImport())}
+          >
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Upload aria-hidden="true" />
+                Import results
               </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Execution Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-info" />
-              <div>
-                <div className="text-2xl font-bold">{executionResults.length}</div>
-                <div className="text-sm text-muted-foreground">Total Executions</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <CheckCircle className="h-5 w-5 text-success" />
-              <div>
-                <div className="text-2xl font-bold text-success">
-                  {executionResults.filter((r) => r.status === 'Passed').length}
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Import test results</DialogTitle>
+                <DialogDescription>
+                  Choose a report file, or paste its content. The results are kept until you reload
+                  the app.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-format">Format</Label>
+                  <Select
+                    value={importFormat}
+                    onValueChange={(value) => {
+                      setImportFormat(value as typeof importFormat);
+                      setImportFailed(false);
+                    }}
+                  >
+                    <SelectTrigger id="import-format">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="json">Playwright JSON report</SelectItem>
+                      <SelectItem value="junit">JUnit XML</SelectItem>
+                      <SelectItem value="manual">Manual entry</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-                <div className="text-sm text-muted-foreground">Passed</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-destructive" />
-              <div>
-                <div className="text-2xl font-bold text-destructive">
-                  {executionResults.filter((r) => r.status === 'Failed').length}
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-file">File</Label>
+                  <Input
+                    id="import-file"
+                    type="file"
+                    accept={
+                      importFormat === 'json' ? '.json' : importFormat === 'junit' ? '.xml' : '*'
+                    }
+                    onChange={handleFileUpload}
+                  />
                 </div>
-                <div className="text-sm text-muted-foreground">Failed</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-2">
-              <Clock className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <div className="text-2xl font-bold">
-                  {executionResults.length > 0
-                    ? Math.round(
-                        executionResults.reduce((sum, r) => sum + (r.duration || 0), 0) /
-                          executionResults.length
-                      )
-                    : 0}
-                  ms
+                <div className="space-y-1.5">
+                  <Label htmlFor="import-content">Report content</Label>
+                  <Textarea
+                    id="import-content"
+                    value={importText}
+                    onChange={(e) => {
+                      setImportText(e.target.value);
+                      setImportFailed(false);
+                    }}
+                    rows={10}
+                    className="font-mono"
+                    aria-invalid={importFailed}
+                    aria-describedby={importFailed ? 'import-error' : undefined}
+                  />
+                  {importFailed && (
+                    <p id="import-error" role="alert" className="text-sm text-destructive">
+                      {importFormat === 'manual'
+                        ? 'Manual entry cannot be imported yet. Choose another format.'
+                        : 'No results could be read. Check the format and the content.'}
+                    </p>
+                  )}
                 </div>
-                <div className="text-sm text-muted-foreground">Avg Duration</div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+              <DialogFooter>
+                <Button variant="outline" onClick={closeImport}>
+                  Cancel
+                </Button>
+                <Button onClick={importResults} disabled={!importText.trim()}>
+                  Import results
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Button
+            variant="outline"
+            onClick={exportResults}
+            disabled={executionResults.length === 0}
+          >
+            <Download aria-hidden="true" />
+            Export results
+          </Button>
+        </div>
       </div>
 
-      {/* Execution History */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Execution History</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {Object.keys(groupedExecutions).length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>No execution results yet</p>
-              <p className="text-sm">Import test results to see execution history</p>
-            </div>
-          ) : (
-            <ScrollArea className="h-96">
-              <div className="space-y-4">
-                {Object.entries(groupedExecutions)
-                  .sort(([a], [b]) => new Date(b).getTime() - new Date(a).getTime())
-                  .map(([date, executions]) => (
-                    <div key={date}>
-                      <div className="flex items-center gap-2 mb-2">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium">{date}</span>
-                        <Badge variant="outline">{executions.length} executions</Badge>
-                      </div>
-                      <div className="space-y-2 ml-6">
-                        {executions.map((execution) => (
-                          <div
-                            key={execution.id}
-                            className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50"
-                          >
-                            <div className="flex items-center gap-3">
-                              {getStatusIcon(execution.status)}
-                              <div>
-                                <div className="font-medium">{execution.testCaseId}</div>
-                                <div className="text-sm text-muted-foreground">
-                                  {execution.runAt.toLocaleTimeString()}
-                                  {execution.duration && ` • ${execution.duration}ms`}
-                                </div>
-                              </div>
-                            </div>
-                            <Badge className={getStatusColor(execution.status)}>
-                              {execution.status}
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
+      <Alert role="note">
+        <AlertDescription className="!pl-0">
+          Runs started on this page are simulated: no browser is opened. Import a report for real
+          results.
+        </AlertDescription>
+      </Alert>
+
+      <StatGroup className="grid-cols-2 lg:grid-cols-4">
+        <Stat label="All runs" value={executionResults.length} />
+        <Stat label="Passed" value={withStatus('Passed')} />
+        <Stat
+          label="Failed"
+          value={withStatus('Failed')}
+          tone={withStatus('Failed') > 0 ? 'critical' : 'neutral'}
+        />
+        <Stat label="Average duration" value={`${averageDuration} ms`} />
+      </StatGroup>
+
+      {executionResults.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          className="surface"
+          title="No test runs yet"
+          description="Import test results to see them here."
+        />
+      ) : (
+        Object.entries(groupedExecutions)
+          .sort(([a], [b]) => new Date(b).getTime() - new Date(a).getTime())
+          .map(([date, executions]) => (
+            <section key={date} className="surface">
+              <h3 className="flex items-center justify-between gap-4 border-b px-4 py-3 text-sm font-semibold">
+                {format(new Date(date), 'd MMM yyyy')}
+                <span className="font-normal text-muted-foreground">
+                  {executions.length} {executions.length === 1 ? 'run' : 'runs'}
+                </span>
+              </h3>
+              <ul className="divide-y text-sm">
+                {executions.map((execution) => (
+                  <li
+                    key={execution.id}
+                    className="flex items-start justify-between gap-4 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="break-words font-medium">{execution.testCaseId}</p>
+                      <p className="tabular-nums text-muted-foreground">
+                        {format(execution.runAt, 'HH:mm:ss')}
+                        {execution.duration ? `, ${execution.duration} ms` : ''}
+                      </p>
+                      {execution.errorMessage && (
+                        <p className="break-words text-destructive">{execution.errorMessage}</p>
+                      )}
                     </div>
-                  ))}
-              </div>
-            </ScrollArea>
-          )}
-        </CardContent>
-      </Card>
+                    <TestStatusBadge status={execution.status} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+      )}
     </div>
   );
 }

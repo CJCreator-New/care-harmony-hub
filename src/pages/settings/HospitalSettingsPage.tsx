@@ -269,7 +269,7 @@ function HospitalSettingsPageContent() {
                     {field('license_number', 'Licence number')}
                   </div>
                   {field('address', 'Street address', { autoComplete: 'street-address' })}
-                  <div className="grid gap-4 md:grid-cols-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
                     {field('city', 'City', { autoComplete: 'address-level2' })}
                     {field('state', 'State', { autoComplete: 'address-level1' })}
                     {field('zip', 'PIN code', {
@@ -316,7 +316,7 @@ function HospitalSettingsPageContent() {
 
               {section(
                 2,
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="start_time">Opens at</Label>
                     <Input

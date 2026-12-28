@@ -27,6 +27,8 @@ interface ComboboxProps {
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-required'?: boolean;
+  /** The options are still loading. */
+  'aria-busy'?: boolean;
 }
 
 /** Typeahead over a list that is too long for a Select. Matches every typed word, in any order. */
@@ -96,6 +98,7 @@ export function Combobox({
         <button
           id={id}
           type="button"
+          role="combobox"
           disabled={disabled}
           className={cn(
             'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm transition-colors duration-press hover:border-foreground/60 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:bg-destructive-subtle touch:h-11',

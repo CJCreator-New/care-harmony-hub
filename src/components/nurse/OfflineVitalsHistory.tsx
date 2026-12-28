@@ -131,7 +131,7 @@ export function OfflineVitalsHistory() {
     <section aria-labelledby="offline-vitals-title">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="offline-vitals-title" className="text-base font-semibold">
-          Vitals recorded offline
+          Offline vitals history
         </h2>
         {vitals.length > 0 && (
           <Button
@@ -197,15 +197,15 @@ export function OfflineVitalsHistory() {
             <EmptyState
               icon={CloudOff}
               size="sm"
-              title="No vitals recorded offline"
-              description="Vitals you record without a connection stay here until they sync."
+              title="No offline vitals history"
+              description="Vitals waiting to sync are counted above."
             />
           )}
         </div>
       ) : (
         <>
           <div className="hidden md:block">
-            <Table scrollLabel="Vitals recorded offline">
+            <Table scrollLabel="Offline vitals history">
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">Patient ID</TableHead>

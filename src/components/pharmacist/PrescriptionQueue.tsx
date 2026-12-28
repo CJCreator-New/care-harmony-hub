@@ -19,7 +19,7 @@ import {
   SafetyAlertBadges,
 } from '@/components/pharmacy/PrescriptionSummary';
 import { priorityOf, sortPrescriptionQueue } from '@/components/pharmacy/prescriptionOrder';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import {
   Table,
   TableBody,
@@ -195,7 +195,11 @@ export function PrescriptionQueue() {
 
   const statusBadge = (status: string) => {
     const { label, variant } = STATUS[status] ?? { label: status, variant: 'outline' };
-    return <Badge variant={variant}>{label}</Badge>;
+    return (
+      <Badge variant={variant} className="whitespace-normal md:whitespace-nowrap">
+        {label}
+      </Badge>
+    );
   };
   const patientName = (p: any) =>
     p.patient ? `${p.patient.first_name} ${p.patient.last_name}` : 'Patient not recorded';

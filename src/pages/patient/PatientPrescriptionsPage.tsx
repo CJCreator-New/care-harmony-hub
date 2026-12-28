@@ -17,7 +17,8 @@ import { ForensicTimeline } from '@/components/audit/ForensicTimeline';
 import { AuditTimeline } from '@/components/audit/AuditTimeline';
 import { useAmendmentAlerts } from '@/hooks/useAmendmentAlerts';
 import { MedicineDirections, PatientStatusBadge } from '@/components/patient/PatientRecordRows';
-import { formatDate } from '@/components/patient/patientFormat';
+import { formatDate, isUnlinked } from '@/components/patient/patientFormat';
+import { UnlinkedSignIn } from '@/components/patient/UnlinkedSignIn';
 
 export default function PatientPrescriptionsPage() {
   const { prescriptions = [], loading: isLoading, error, refetch } = usePatientPrescriptions();
@@ -48,11 +49,13 @@ export default function PatientPrescriptionsPage() {
       <div className="space-y-6 text-base">
         <PageHeader title="My prescriptions" description="Your medicines, and how to take them" />
 
-        {refillError && (
+        {refillError && !isUnlinked(error) && (
           <DataError resource="your refill requests" onRetry={() => void refetchRefills()} />
         )}
 
-        {error ? (
+        {isUnlinked(error) ? (
+          <UnlinkedSignIn />
+        ) : error ? (
           <DataError resource="your prescriptions" onRetry={() => void refetch()} />
         ) : isLoading ? (
           <div className="space-y-4" role="status" aria-label="Loading your prescriptions">

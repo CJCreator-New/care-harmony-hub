@@ -1,27 +1,41 @@
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState } from 'react';
+import { CircleCheck, RefreshCw, TriangleAlert } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { format, subDays, subHours } from 'date-fns';
+import { DataError, StatValue } from '@/components/common/DataStatus';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page-header';
 import {
-  Activity,
-  AlertTriangle,
-  Clock,
-  Database,
-  Server,
-  Users,
-  Zap,
-  TrendingUp,
-  RefreshCw,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-} from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
 import { useAuth } from '@/contexts/AuthContext';
-import { format, subHours, subDays } from 'date-fns';
+import { supabase } from '@/integrations/supabase/client';
+
+type TimeRange = '1h' | '24h' | '7d';
+
+const TIME_RANGES: Record<TimeRange, string> = {
+  '1h': 'Last hour',
+  '24h': 'Last 24 hours',
+  '7d': 'Last 7 days',
+};
+
+const REFRESH_INTERVAL_MS = 30000;
+
+const LEVELS: Record<string, { label: string; variant: 'destructive' | 'warning' | 'outline' }> = {
+  critical: { label: 'Critical', variant: 'destructive' },
+  warning: { label: 'Warning', variant: 'warning' },
+  info: { label: 'Information', variant: 'outline' },
+};
 
 interface SystemMetrics {
   uptime: number;
@@ -63,15 +77,10 @@ interface PerformanceMetrics {
 
 export default function MonitoringDashboard() {
   const { hospital } = useAuth();
-  const [refreshInterval, setRefreshInterval] = useState(30000); // 30 seconds
-  const [timeRange, setTimeRange] = useState<'1h' | '24h' | '7d'>('1h');
+  const [timeRange, setTimeRange] = useState<TimeRange>('1h');
 
   // System metrics query
-  const {
-    data: systemMetrics,
-    isLoading: metricsLoading,
-    refetch: refetchMetrics,
-  } = useQuery({
+  const { data: systemMetrics, refetch: refetchMetrics } = useQuery({
     queryKey: ['system-metrics', hospital?.id, timeRange],
     queryFn: async (): Promise<SystemMetrics> => {
       if (!hospital?.id) return {} as SystemMetrics;
@@ -88,13 +97,14 @@ export default function MonitoringDashboard() {
       };
     },
     enabled: !!hospital?.id,
-    refetchInterval: refreshInterval,
+    refetchInterval: REFRESH_INTERVAL_MS,
   });
 
   // Error summary query
   const {
     data: errorSummary,
-    isLoading: errorsLoading,
+    isError: errorsFailed,
+    isFetching: errorsFetching,
     refetch: refetchErrors,
   } = useQuery({
     queryKey: ['error-summary', hospital?.id, timeRange],
@@ -109,7 +119,7 @@ export default function MonitoringDashboard() {
             ? subDays(new Date(), 1)
             : subDays(new Date(), 7);
 
-      const { data: errors } = await supabase
+      const { data: errors, error } = await supabase
         .from('activity_logs')
         .select('*')
         .eq('hospital_id', hospital.id)
@@ -117,6 +127,9 @@ export default function MonitoringDashboard() {
         .gte('created_at', timeFilter.toISOString())
         .order('created_at', { ascending: false })
         .limit(10);
+
+      // Thrown, so that a failure is not shown as "no errors".
+      if (error) throw error;
 
       return {
         total: errors?.length || 0,
@@ -149,11 +162,11 @@ export default function MonitoringDashboard() {
       };
     },
     enabled: !!hospital?.id,
-    refetchInterval: refreshInterval,
+    refetchInterval: REFRESH_INTERVAL_MS,
   });
 
   // Performance metrics query
-  const { data: performanceMetrics, isLoading: performanceLoading } = useQuery({
+  const { data: performanceMetrics } = useQuery({
     queryKey: ['performance-metrics', hospital?.id, timeRange],
     queryFn: async (): Promise<PerformanceMetrics> => {
       if (!hospital?.id) return {} as PerformanceMetrics;
@@ -174,7 +187,7 @@ export default function MonitoringDashboard() {
       };
     },
     enabled: !!hospital?.id,
-    refetchInterval: refreshInterval,
+    refetchInterval: REFRESH_INTERVAL_MS,
   });
 
   const handleRefresh = () => {
@@ -182,377 +195,197 @@ export default function MonitoringDashboard() {
     refetchErrors();
   };
 
-  const getStatusColor = (value: number, thresholds: { good: number; warning: number }) => {
-    if (value <= thresholds.good) return 'text-success';
-    if (value <= thresholds.warning) return 'text-warning';
-    return 'text-destructive';
-  };
-
-  const getErrorBadgeVariant = (level: string) => {
-    switch (level) {
-      case 'critical':
-        return 'destructive';
-      case 'warning':
-        return 'secondary';
-      default:
-        return 'outline';
-    }
-  };
+  const count = (value: number | undefined) => (
+    <StatValue
+      isLoading={!errorSummary && !errorsFailed}
+      isError={errorsFailed}
+      value={value}
+      resource="the error count"
+    />
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      <PageHeader
+        title="System monitoring"
+        description={hospital?.name}
+        actions={
+          <>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="monitoring-range">Period</Label>
+              <Select value={timeRange} onValueChange={(value) => setTimeRange(value as TimeRange)}>
+                <SelectTrigger id="monitoring-range" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(TIME_RANGES).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button variant="outline" onClick={handleRefresh} loading={errorsFetching}>
+              <RefreshCw aria-hidden="true" />
+              Refresh
+            </Button>
+          </>
+        }
+      />
+
+      <section aria-labelledby="monitoring-errors" className="space-y-3">
         <div>
-          <h1 className="text-3xl font-bold">System Monitoring</h1>
-          <p className="text-muted-foreground">
-            Real-time performance and error monitoring for CareHarmony HIMS
+          <h2 id="monitoring-errors" className="text-base font-semibold">
+            Errors and events
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {TIME_RANGES[timeRange]}, the latest 10 at most
           </p>
         </div>
-        <div className="flex items-center gap-4">
-          <select
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value as '1h' | '24h' | '7d')}
-            className="px-3 py-2 border rounded-md"
+
+        <StatGroup className="grid-cols-2 lg:grid-cols-4">
+          <Stat
+            label="Critical"
+            value={count(errorSummary?.critical)}
+            tone={errorSummary?.critical ? 'critical' : 'neutral'}
+          />
+          <Stat
+            label="Warnings"
+            value={count(errorSummary?.warning)}
+            tone={errorSummary?.warning ? 'warning' : 'neutral'}
+          />
+          <Stat label="Information" value={count(errorSummary?.info)} />
+          <Stat label="All events" value={count(errorSummary?.total)} />
+        </StatGroup>
+
+        {errorsFailed ? (
+          <DataError resource="the errors and events" onRetry={() => void refetchErrors()} />
+        ) : !errorSummary ? (
+          <div
+            role="status"
+            aria-label="Loading the errors and events"
+            className="surface space-y-3 p-4"
           >
-            <option value="1h">Last Hour</option>
-            <option value="24h">Last 24 Hours</option>
-            <option value="7d">Last 7 Days</option>
-          </select>
-          <Button onClick={handleRefresh} variant="outline" size="sm">
-            <RefreshCw className="h-4 w-4" />
-            Refresh
-          </Button>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : !errorSummary.recentErrors?.length ? (
+          <EmptyState
+            icon={CircleCheck}
+            size="sm"
+            className="surface"
+            title="No errors reported in this period"
+          />
+        ) : (
+          <ul className="surface divide-y">
+            {errorSummary.recentErrors.map((error) => {
+              const level = LEVELS[error.level] ?? {
+                label: String(error.level),
+                variant: 'outline' as const,
+              };
+              return (
+                <li key={error.id} className="space-y-1 px-4 py-3 text-sm">
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Badge variant={level.variant}>{level.label}</Badge>
+                    <time className="tabular-nums text-muted-foreground">
+                      {format(new Date(error.timestamp), 'd MMM yyyy, HH:mm:ss')}
+                    </time>
+                  </p>
+                  <p className="break-words font-medium">{error.message}</p>
+                  {error.userId && (
+                    <p className="break-all text-muted-foreground">
+                      User <span className="identifier">{error.userId}</span>
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="monitoring-example" className="space-y-3">
+        <h2
+          id="monitoring-example"
+          className="flex flex-wrap items-center gap-2 text-base font-semibold"
+        >
+          Performance and resources
+          <Badge variant="warning">Example</Badge>
+        </h2>
+        <Alert variant="warning" role="note">
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription>
+            No monitoring service is connected. The figures in this section are samples and say
+            nothing about this system.
+          </AlertDescription>
+        </Alert>
+        <StatGroup className="grid-cols-2 lg:grid-cols-4">
+          <Stat label="Uptime" value={`${systemMetrics?.uptime ?? 0}%`} hint="Target: 99.9%" />
+          <Stat
+            label="Average response time"
+            value={`${systemMetrics?.responseTime ?? 0} ms`}
+            hint="Target: under 500 ms"
+          />
+          <Stat
+            label="Error rate"
+            value={`${(systemMetrics?.errorRate ?? 0).toFixed(2)}%`}
+            hint="Target: under 0.1%"
+          />
+          <Stat label="Active users" value={systemMetrics?.activeUsers ?? 0} />
+          <Stat label="Memory in use" value={`${systemMetrics?.memoryUsage ?? 0}%`} />
+          <Stat label="CPU in use" value={`${systemMetrics?.cpuUsage ?? 0}%`} />
+          <Stat
+            label="Database connections"
+            value={systemMetrics?.databaseConnections ?? 0}
+            className="col-span-2"
+          />
+        </StatGroup>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <TimingList
+            title="Slowest API addresses"
+            rows={(performanceMetrics?.slowestEndpoints ?? []).map((row) => ({
+              name: row.endpoint,
+              count: `${row.callCount} calls`,
+              averageTime: row.averageTime,
+            }))}
+          />
+          <TimingList
+            title="Slowest database queries"
+            rows={(performanceMetrics?.databaseQueryPerformance ?? []).map((row) => ({
+              name: row.query,
+              count: `${row.callCount} runs`,
+              averageTime: row.averageTime,
+            }))}
+          />
         </div>
-      </div>
-
-      {/* System Health Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">System Uptime</CardTitle>
-            <Server className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-success">{systemMetrics?.uptime || 0}%</div>
-            <p className="text-xs text-muted-foreground">99.9% target uptime</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg Response Time</CardTitle>
-            <Clock className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div
-              className={`text-2xl font-bold ${getStatusColor(systemMetrics?.responseTime || 0, { good: 500, warning: 1000 })}`}
-            >
-              {systemMetrics?.responseTime || 0}ms
-            </div>
-            <p className="text-xs text-muted-foreground">Target: &lt; 500ms</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Error Rate</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div
-              className={`text-2xl font-bold ${getStatusColor((systemMetrics?.errorRate || 0) * 100, { good: 0.1, warning: 1 })}`}
-            >
-              {(systemMetrics?.errorRate || 0).toFixed(2)}%
-            </div>
-            <p className="text-xs text-muted-foreground">Target: &lt; 0.1%</p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Users</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{systemMetrics?.activeUsers || 0}</div>
-            <p className="text-xs text-muted-foreground">Currently online</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Detailed Monitoring Tabs */}
-      <Tabs defaultValue="errors" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="errors">Error Monitoring</TabsTrigger>
-          <TabsTrigger value="performance">Performance</TabsTrigger>
-          <TabsTrigger value="system">System Resources</TabsTrigger>
-          <TabsTrigger value="database">Database</TabsTrigger>
-        </TabsList>
-
-        {/* Error Monitoring Tab */}
-        <TabsContent value="errors" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <XCircle className="h-4 w-4 text-destructive" />
-                  Critical Errors
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-destructive">
-                  {errorSummary?.critical || 0}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-warning" />
-                  Warnings
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-warning">{errorSummary?.warning || 0}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-info" />
-                  Info Messages
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-info">{errorSummary?.info || 0}</div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-success" />
-                  Total Events
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{errorSummary?.total || 0}</div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Recent Errors */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent Errors & Events</CardTitle>
-              <CardDescription>
-                Latest system events and errors from the last {timeRange}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {errorSummary?.recentErrors?.map((error) => (
-                  <div
-                    key={`error-${error.id}`}
-                    className="flex items-start justify-between p-4 border rounded-lg"
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge variant={getErrorBadgeVariant(error.level)}>
-                          {error.level.toUpperCase()}
-                        </Badge>
-                        <span className="text-sm text-muted-foreground">
-                          {format(new Date(error.timestamp), 'MMM dd, HH:mm:ss')}
-                        </span>
-                      </div>
-                      <p className="text-sm">{error.message}</p>
-                      {error.userId && (
-                        <p className="text-xs text-muted-foreground mt-1">User: {error.userId}</p>
-                      )}
-                    </div>
-                  </div>
-                )) || (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <CheckCircle className="h-12 w-12 mx-auto mb-4 text-success" />
-                    <p>No errors reported in the selected time range</p>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Performance Tab */}
-        <TabsContent value="performance" className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Slowest Endpoints */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5" />
-                  Slowest API Endpoints
-                </CardTitle>
-                <CardDescription>Endpoints with highest average response times</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {performanceMetrics?.slowestEndpoints?.map((endpoint, idx) => (
-                    <div
-                      key={`endpoint-${endpoint.endpoint}`}
-                      className="flex items-center justify-between"
-                    >
-                      <div className="flex-1">
-                        <p className="text-sm font-medium">{endpoint.endpoint}</p>
-                        <p className="text-xs text-muted-foreground">{endpoint.callCount} calls</p>
-                      </div>
-                      <div className="text-right">
-                        <p
-                          className={`text-sm font-medium ${
-                            endpoint.averageTime > 1000
-                              ? 'text-destructive'
-                              : endpoint.averageTime > 500
-                                ? 'text-warning'
-                                : 'text-success'
-                          }`}
-                        >
-                          {endpoint.averageTime}ms
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Database Performance */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Database className="h-5 w-5" />
-                  Database Query Performance
-                </CardTitle>
-                <CardDescription>Slowest database queries</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {performanceMetrics?.databaseQueryPerformance?.map((query, idx) => (
-                    <div key={`query-${query.query}`} className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <p className="text-sm font-medium truncate" title={query.query}>
-                          {query.query.length > 40
-                            ? `${query.query.substring(0, 40)}...`
-                            : query.query}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {query.callCount} executions
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p
-                          className={`text-sm font-medium ${
-                            query.averageTime > 100
-                              ? 'text-destructive'
-                              : query.averageTime > 50
-                                ? 'text-warning'
-                                : 'text-success'
-                          }`}
-                        >
-                          {query.averageTime}ms
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* System Resources Tab */}
-        <TabsContent value="system" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Memory Usage</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{systemMetrics?.memoryUsage || 0}%</div>
-                <div className="w-full bg-accent rounded-full h-2 mt-2">
-                  <div
-                    className="bg-info h-2 rounded-full"
-                    style={{ width: `${systemMetrics?.memoryUsage || 0}%` }}
-                  ></div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">CPU Usage</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{systemMetrics?.cpuUsage || 0}%</div>
-                <div className="w-full bg-accent rounded-full h-2 mt-2">
-                  <div
-                    className="bg-success h-2 rounded-full"
-                    style={{ width: `${systemMetrics?.cpuUsage || 0}%` }}
-                  ></div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Database Connections</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{systemMetrics?.databaseConnections || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">Active connections</p>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* Database Tab */}
-        <TabsContent value="database" className="space-y-4">
-          <Alert>
-            <Database className="h-4 w-4" />
-            <AlertTitle>Database Health</AlertTitle>
-            <AlertDescription>
-              Database monitoring and health metrics will be displayed here. Integration with
-              database monitoring tools (like pg_stat_statements) will provide detailed query
-              performance and connection metrics.
-            </AlertDescription>
-          </Alert>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Connection Pool Status</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">
-                  Real-time connection pool monitoring will be implemented here.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Query Performance</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">
-                  Detailed query performance metrics and slow query analysis.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-      </Tabs>
+      </section>
     </div>
+  );
+}
+
+interface TimingListProps {
+  title: string;
+  rows: { name: string; count: string; averageTime: number }[];
+}
+
+function TimingList({ title, rows }: TimingListProps) {
+  return (
+    <section className="surface min-w-0">
+      <h3 className="border-b px-4 py-3 text-sm font-semibold">{title}</h3>
+      <ul className="divide-y text-sm">
+        {rows.map((row) => (
+          <li key={row.name} className="flex items-start justify-between gap-4 px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-mono [overflow-wrap:anywhere]">{row.name}</p>
+              <p className="tabular-nums text-muted-foreground">{row.count}</p>
+            </div>
+            <p className="shrink-0 tabular-nums">{row.averageTime} ms</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

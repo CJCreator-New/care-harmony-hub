@@ -1,7 +1,7 @@
 import { Check, Circle, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from '@/lib/format';
 
@@ -109,15 +109,15 @@ const STEPS: { name: string; who: string; text: string; record: ReactNode }[] = 
 /** One made-up patient, seven steps, each with an example of what it records. */
 export function PatientJourney() {
   return (
-    <ol className="mt-10 border-b">
+    <ol className="cq mt-10 border-b">
       {STEPS.map((step, index) => (
         <li
           key={step.name}
-          className="grid gap-x-8 gap-y-3 border-t py-5 md:grid-cols-[2rem_11rem_minmax(0,1fr)] lg:grid-cols-[2rem_11rem_minmax(0,1fr)_21rem] lg:items-baseline"
+          className="grid gap-x-8 gap-y-3 border-t py-5 cq-md:grid-cols-[2rem_11rem_minmax(0,1fr)] cq-xl:grid-cols-[2rem_11rem_minmax(0,1fr)_21rem] cq-xl:items-baseline"
         >
           <span
             aria-hidden="true"
-            className="hidden text-sm tabular-nums text-muted-foreground md:block"
+            className="hidden text-sm tabular-nums text-muted-foreground cq-md:block"
           >
             {index + 1}
           </span>
@@ -126,7 +126,7 @@ export function PatientJourney() {
             <p className="text-sm text-muted-foreground">{step.who}</p>
           </div>
           <p className="max-w-measure">{step.text}</p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm md:col-start-3 lg:col-start-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm cq-md:col-start-3 cq-xl:col-start-4">
             {step.record}
           </div>
         </li>

@@ -173,9 +173,19 @@ export default {
   },
   plugins: [
     tailwindcssAnimate,
-    plugin(({ addVariant }) => {
+    plugin(({ addVariant, matchVariant, addUtilities }) => {
       addVariant('touch', '@media (pointer: coarse)');
       addVariant('fine', '@media (hover: hover) and (pointer: fine)');
+      // `cq` on a parent, `cq-md:` on a child: responds to the space it has, and to enlarged text.
+      addUtilities({
+        '.cq': { 'container-type': 'inline-size' },
+        // For a vertical stack of blocks that load. A block waits until the ones above it have their
+        // final height, so an empty or failed list cannot pull the rest of the page up.
+        '.load-in-order > :has([data-slot="skeleton"]) ~ *': { display: 'none' },
+      });
+      matchVariant('cq', (width) => `@container (min-width: ${width})`, {
+        values: { sm: '24rem', md: '36rem', lg: '48rem', xl: '64rem' },
+      });
     }),
   ],
 } satisfies Config;

@@ -1,8 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
+import { format } from 'date-fns';
+import { Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -12,13 +20,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Save, X, Plus, Trash2, Paperclip, MessageSquare, Play, Code, Clock } from 'lucide-react';
-import { TestCase, TestStatus, TestPriority, Note, Attachment } from '../../../types/testing';
-import { useTesting } from '../../../contexts/TestingContext';
+import { Textarea } from '@/components/ui/textarea';
+import { TestStatusBadge } from '@/components/testing/TestStatusBadge';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTesting } from '@/contexts/TestingContext';
+import type { Note, TestCase, TestPriority, TestStatus } from '@/types/testing';
+
+/** Stored test cases come back from the browser store with their dates as text. */
+const time = (value: Date | string) => format(new Date(value), 'd MMM yyyy, HH:mm');
 
 interface TestDetailsPanelProps {
   testCase: TestCase | null;
@@ -26,21 +35,8 @@ interface TestDetailsPanelProps {
   onClose: () => void;
 }
 
-const statusOptions: { value: TestStatus; label: string }[] = [
-  { value: 'Not Started', label: 'Not Started' },
-  { value: 'In Progress', label: 'In Progress' },
-  { value: 'Passed', label: 'Passed' },
-  { value: 'Failed', label: 'Failed' },
-  { value: 'Blocked', label: 'Blocked' },
-  { value: 'N/A', label: 'N/A' },
-];
-
-const priorityOptions: { value: TestPriority; label: string }[] = [
-  { value: 'Critical', label: 'Critical' },
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
-];
+const STATUSES: TestStatus[] = ['Not Started', 'In Progress', 'Passed', 'Failed', 'Blocked', 'N/A'];
+const PRIORITIES: TestPriority[] = ['Critical', 'High', 'Medium', 'Low'];
 
 export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDetailsPanelProps) {
   const { profile } = useAuth();
@@ -105,295 +101,166 @@ export default function TestDetailsPanel({ testCase, isOpen, onClose }: TestDeta
     }
   };
 
-  const getStatusColor = (status: TestStatus) => {
-    const colors = {
-      'Not Started': 'bg-muted text-foreground',
-      'In Progress': 'bg-warning-subtle text-warning',
-      Passed: 'bg-success-subtle text-success',
-      Failed: 'bg-destructive-subtle text-destructive',
-      Blocked: 'bg-warning-subtle text-warning',
-      'N/A': 'bg-muted text-muted-foreground',
+  const textField = (
+    field: 'name' | 'assignee' | 'description' | 'expectedResult' | 'actualResult',
+    label: string,
+    rows?: number
+  ) => {
+    const props = {
+      id: `test-${field}`,
+      value: editedTestCase[field] ?? '',
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+        handleFieldChange(field, e.target.value),
     };
-    return colors[status];
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={props.id}>{label}</Label>
+        {rows ? <Textarea {...props} rows={rows} /> : <Input {...props} />}
+      </div>
+    );
   };
+
+  const choice = (field: 'status' | 'priority', label: string, options: string[]) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`test-${field}`}>{label}</Label>
+      <Select
+        value={editedTestCase[field]}
+        onValueChange={(value) => handleFieldChange(field, value)}
+      >
+        <SelectTrigger id={`test-${field}`}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option} value={option}>
+              {option}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center justify-between">
-            <span>Test Case Details</span>
-            <div className="flex items-center gap-2">
-              <Badge className={getStatusColor(editedTestCase.status)}>
-                {editedTestCase.status}
-              </Badge>
-              <Badge variant="outline">{editedTestCase.priority}</Badge>
-            </div>
-          </DialogTitle>
+          <DialogTitle>{testCase?.name ?? editedTestCase.name}</DialogTitle>
+          <DialogDescription>Last updated {time(editedTestCase.lastUpdated)}</DialogDescription>
+          <div className="flex flex-wrap gap-2">
+            <TestStatusBadge status={editedTestCase.status} />
+            <Badge variant="outline">{editedTestCase.priority} priority</Badge>
+          </div>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 pr-4">
-          <div className="space-y-6">
-            {/* Basic Information */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Basic Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="name">Test Name</Label>
-                    <Input
-                      id="name"
-                      value={editedTestCase.name}
-                      onChange={(e) => handleFieldChange('name', e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="assignee">Assignee</Label>
-                    <Input
-                      id="assignee"
-                      value={editedTestCase.assignee || ''}
-                      onChange={(e) => handleFieldChange('assignee', e.target.value)}
-                    />
-                  </div>
-                </div>
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {textField('name', 'Test name')}
+            {textField('assignee', 'Assigned to (optional)')}
+            {choice('status', 'Status', STATUSES)}
+            {choice('priority', 'Priority', PRIORITIES)}
+          </div>
+          {textField('description', 'Description', 3)}
 
-                <div>
-                  <Label htmlFor="description">Description</Label>
-                  <Textarea
-                    id="description"
-                    value={editedTestCase.description}
-                    onChange={(e) => handleFieldChange('description', e.target.value)}
-                    rows={3}
-                  />
-                </div>
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">Steps</h3>
+            {editedTestCase.steps.map((step, index) => (
+              // The position is the only stable key: a key made from the text loses focus on typing.
+              <div key={index} className="flex items-center gap-2">
+                <span className="min-w-6 text-sm tabular-nums text-muted-foreground">
+                  {index + 1}.
+                </span>
+                <Input
+                  value={step}
+                  onChange={(e) => handleStepsChange(index, e.target.value)}
+                  aria-label={`Step ${index + 1}`}
+                />
+                <Button
+                  onClick={() => removeStep(index)}
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Remove step ${index + 1}`}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </div>
+            ))}
+            <Button onClick={addStep} size="sm" variant="outline">
+              <Plus aria-hidden="true" />
+              Add step
+            </Button>
+          </section>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Status</Label>
-                    <Select
-                      value={editedTestCase.status}
-                      onValueChange={(value: TestStatus) => handleFieldChange('status', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {statusOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label>Priority</Label>
-                    <Select
-                      value={editedTestCase.priority}
-                      onValueChange={(value: TestPriority) => handleFieldChange('priority', value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {priorityOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {textField('expectedResult', 'Expected result', 4)}
+            {textField('actualResult', 'Actual result', 4)}
+          </div>
 
-            {/* Test Steps */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center justify-between">
-                  Test Steps
-                  <Button onClick={addStep} size="sm" variant="outline">
-                    <Plus className="h-4 w-4" />
-                    Add Step
-                  </Button>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {editedTestCase.steps.map((step, index) => (
-                  <div key={`${step}-${index}`} className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-muted-foreground min-w-[24px]">
-                      {index + 1}.
-                    </span>
-                    <Input
-                      value={step}
-                      onChange={(e) => handleStepsChange(index, e.target.value)}
-                      placeholder={`Step ${index + 1}`}
-                      className="flex-1"
-                    />
-                    <Button
-                      onClick={() => removeStep(index)}
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+          <section className="space-y-3">
+            <h3 className="text-sm font-semibold">Notes</h3>
+            {editedTestCase.notes.length > 0 && (
+              <ul className="divide-y rounded-lg border text-sm">
+                {editedTestCase.notes.map((note) => (
+                  <li key={note.id} className="px-3 py-2">
+                    <p className="break-words">{note.content}</p>
+                    <p className="text-muted-foreground">
+                      {note.author}, {time(note.timestamp)}
+                    </p>
+                  </li>
                 ))}
-              </CardContent>
-            </Card>
-
-            {/* Expected vs Actual Results */}
-            <div className="grid grid-cols-2 gap-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Expected Result</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Textarea
-                    value={editedTestCase.expectedResult}
-                    onChange={(e) => handleFieldChange('expectedResult', e.target.value)}
-                    rows={4}
-                    placeholder="Describe the expected outcome..."
-                  />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Actual Result</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Textarea
-                    value={editedTestCase.actualResult}
-                    onChange={(e) => handleFieldChange('actualResult', e.target.value)}
-                    rows={4}
-                    placeholder="Describe what actually happened..."
-                  />
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Notes */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center justify-between">
-                  Notes & Comments
-                  <div className="flex gap-2">
-                    <Input
-                      value={newNote}
-                      onChange={(e) => setNewNote(e.target.value)}
-                      placeholder="Add a note..."
-                      onKeyPress={(e) => e.key === 'Enter' && addNote()}
-                    />
-                    <Button onClick={addNote} size="sm" aria-label="Add note">
-                      <MessageSquare className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-32">
-                  <div className="space-y-3">
-                    {editedTestCase.notes.map((note) => (
-                      <div key={note.id} className="border-l-2 border-muted pl-3">
-                        <div className="text-sm text-muted-foreground">
-                          {note.author} • {note.timestamp.toLocaleString()}
-                        </div>
-                        <div className="text-sm">{note.content}</div>
-                      </div>
-                    ))}
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
-
-            {/* Automation */}
-            {editedTestCase.automationEnabled && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Automation Script</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm">
-                        <Code className="h-4 w-4" />
-                        Generate Script
-                      </Button>
-                      <Button variant="outline" size="sm">
-                        <Play className="h-4 w-4" />
-                        Run Test
-                      </Button>
-                    </div>
-                    {editedTestCase.automationScript && (
-                      <Textarea
-                        value={editedTestCase.automationScript}
-                        readOnly
-                        rows={10}
-                        className="font-mono text-sm"
-                      />
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              </ul>
             )}
+            <div className="flex items-end gap-2">
+              <div className="flex-1 space-y-1.5">
+                <Label htmlFor="test-note">New note</Label>
+                <Input
+                  id="test-note"
+                  value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addNote()}
+                />
+              </div>
+              <Button variant="outline" onClick={addNote} disabled={!newNote.trim()}>
+                Add note
+              </Button>
+            </div>
+          </section>
 
-            {/* Attachments */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center justify-between">
-                  Attachments
-                  <Button variant="outline" size="sm">
-                    <Paperclip className="h-4 w-4" />
-                    Add Attachment
-                  </Button>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {editedTestCase.attachments.length === 0 ? (
-                  <div className="text-center py-4 text-muted-foreground">No attachments yet</div>
-                ) : (
-                  <div className="space-y-2">
-                    {editedTestCase.attachments.map((attachment) => (
-                      <div
-                        key={attachment.id}
-                        className="flex items-center justify-between p-2 border rounded"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Paperclip className="h-4 w-4" />
-                          <span className="text-sm">{attachment.name}</span>
-                        </div>
-                        <Button variant="ghost" size="sm" aria-label="Delete note">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </ScrollArea>
+          {editedTestCase.automationEnabled && editedTestCase.automationScript && (
+            <section className="space-y-1.5">
+              <Label htmlFor="test-script">Automation script</Label>
+              <Textarea
+                id="test-script"
+                value={editedTestCase.automationScript}
+                readOnly
+                rows={10}
+                className="font-mono"
+              />
+            </section>
+          )}
 
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-4 border-t">
-          <div className="text-sm text-muted-foreground">
-            Last updated: {editedTestCase.lastUpdated.toLocaleString()}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={handleSave} disabled={!isDirty}>
-              <Save className="h-4 w-4" />
-              Save Changes
-            </Button>
-          </div>
+          {editedTestCase.attachments.length > 0 && (
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">Attachments</h3>
+              <ul className="divide-y rounded-lg border text-sm">
+                {editedTestCase.attachments.map((attachment) => (
+                  <li key={attachment.id} className="break-words px-3 py-2">
+                    {attachment.name}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={!isDirty}>
+            Save changes
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -4,7 +4,7 @@ import { ListChecks, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { DataError } from '@/components/common/DataStatus';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { useQueryFailed } from '@/components/lab/useQueryFailed';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

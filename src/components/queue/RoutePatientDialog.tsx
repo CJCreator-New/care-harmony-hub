@@ -101,6 +101,7 @@ export function RoutePatientDialog({ entry, open, onOpenChange }: RoutePatientDi
                 value={doctorId}
                 onValueChange={setDoctorId}
                 disabled={isLoadingDoctors}
+                aria-busy={isLoadingDoctors}
                 aria-required
                 options={doctors.map((doctor) => ({
                   value: doctor.id,

@@ -433,6 +433,13 @@ export default function NurseMedicationsPage() {
   );
 
   /** Shared by the scheduled and as-needed tabs: loading, failed, filtered-empty and empty. */
+  const logError = (
+    <DataError
+      resource="the administration log, so doses already given are not marked. Check the chart before you give a dose"
+      onRetry={() => void refetchAdministrations()}
+    />
+  );
+
   const renderOrders = (count: number, emptyTitle: string, list: React.ReactNode) => {
     if (prescriptionsError) {
       return (
@@ -453,6 +460,14 @@ export default function NurseMedicationsPage() {
         </div>
       );
     }
+    // Arrives together with the orders, never before or after them.
+    if (administrationsError)
+      return (
+        <>
+          {logError}
+          {count > 0 && list}
+        </>
+      );
     if (count > 0) return list;
     return (
       <div className="surface">
@@ -560,7 +575,7 @@ export default function NurseMedicationsPage() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="load-in-order space-y-6">
         <PageHeader
           title="Medication administration"
           description={
@@ -571,13 +586,6 @@ export default function NurseMedicationsPage() {
                 : `${dueItems.length} scheduled ${dueItems.length === 1 ? 'dose' : 'doses'} to give, ${givenItems.length} given and not due yet`
           }
         />
-
-        {administrationsError && (
-          <DataError
-            resource="the administration log, so doses already given are not marked. Check the chart before you give a dose"
-            onRetry={() => void refetchAdministrations()}
-          />
-        )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList>
@@ -643,7 +651,9 @@ export default function NurseMedicationsPage() {
           </TabsContent>
 
           <TabsContent value="history">
-            {administrationsError ? null : isLoadingAdmins ? (
+            {administrationsError ? (
+              logError
+            ) : isLoadingAdmins ? (
               <Skeleton className="h-64 rounded-xl" />
             ) : historyRows.length === 0 ? (
               <div className="surface">

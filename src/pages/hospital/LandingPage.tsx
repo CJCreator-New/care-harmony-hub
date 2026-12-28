@@ -127,64 +127,66 @@ function AccountButtons({ signedIn }: { signedIn: boolean }) {
 
 function RoleMatrix() {
   return (
-    <table className="mt-10 block w-full border-b text-left md:table">
-      <caption className="sr-only">Areas of the app that each role can open</caption>
-      <thead className="hidden md:table-header-group">
-        <tr className="text-sm text-muted-foreground">
-          <th scope="col" className="py-3 pr-4 font-medium">
-            Role
-          </th>
-          {AREAS.map(({ label }) => (
-            <th key={label} scope="col" className="px-2 py-3 text-center font-medium">
-              {label}
+    <div className="cq mt-10">
+      <table className="block w-full border-b text-left cq-lg:table">
+        <caption className="sr-only">Areas of the app that each role can open</caption>
+        <thead className="hidden cq-lg:table-header-group">
+          <tr className="text-sm text-muted-foreground">
+            <th scope="col" className="py-3 pr-4 font-medium">
+              Role
             </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="block md:table-row-group">
-        {STAFF_ROLES.map(({ role, work }) => (
-          <tr key={role} className="block border-t py-4 md:table-row md:py-0">
-            <th scope="row" className="block font-normal md:table-cell md:py-4 md:pr-4">
-              <span className="block font-semibold">{getRoleLabel(role)}</span>
-              <span className="block text-sm text-muted-foreground">{work}</span>
-            </th>
-            {AREAS.map(({ label, path }) => {
-              const { allowed } = decideRouteAccess(path, role);
-              return (
-                <td
-                  key={path}
-                  className={cn(
-                    'md:table-cell md:px-2 md:text-center md:align-middle',
-                    allowed ? 'mr-4 mt-2 inline-flex items-center gap-1.5 text-sm' : 'hidden'
-                  )}
-                >
-                  {allowed ? (
-                    <Check className="size-4 text-success md:mx-auto" aria-hidden="true" />
-                  ) : (
-                    <Minus className="mx-auto size-4 text-muted-foreground" aria-hidden="true" />
-                  )}
-                  <span className="md:hidden">{label}</span>
-                  <span className="sr-only">{allowed ? 'Yes' : 'No'}</span>
-                </td>
-              );
-            })}
+            {AREAS.map(({ label }) => (
+              <th key={label} scope="col" className="px-2 py-3 text-center font-medium">
+                {label}
+              </th>
+            ))}
           </tr>
-        ))}
-        <tr className="block border-t py-4 md:table-row md:py-0">
-          <th scope="row" className="block font-normal md:table-cell md:py-4 md:pr-4">
-            <span className="block font-semibold">{getRoleLabel('patient')}</span>
-            <span className="block text-sm text-muted-foreground">Signs in separately</span>
-          </th>
-          <td
-            colSpan={AREAS.length}
-            className="mt-2 block text-sm text-muted-foreground md:table-cell md:px-2 md:align-middle"
-          >
-            The patient portal only: own appointments, prescriptions, lab results, medical history
-            and messages.
-          </td>
-        </tr>
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="block cq-lg:table-row-group">
+          {STAFF_ROLES.map(({ role, work }) => (
+            <tr key={role} className="block border-t py-4 cq-lg:table-row cq-lg:py-0">
+              <th scope="row" className="block font-normal cq-lg:table-cell cq-lg:py-4 cq-lg:pr-4">
+                <span className="block font-semibold">{getRoleLabel(role)}</span>
+                <span className="block text-sm text-muted-foreground">{work}</span>
+              </th>
+              {AREAS.map(({ label, path }) => {
+                const { allowed } = decideRouteAccess(path, role);
+                return (
+                  <td
+                    key={path}
+                    className={cn(
+                      'cq-lg:table-cell cq-lg:px-2 cq-lg:text-center cq-lg:align-middle',
+                      allowed ? 'mr-4 mt-2 inline-flex items-center gap-1.5 text-sm' : 'hidden'
+                    )}
+                  >
+                    {allowed ? (
+                      <Check className="size-4 text-success cq-lg:mx-auto" aria-hidden="true" />
+                    ) : (
+                      <Minus className="mx-auto size-4 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    <span className="cq-lg:hidden">{label}</span>
+                    <span className="sr-only">{allowed ? 'Yes' : 'No'}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          <tr className="block border-t py-4 cq-lg:table-row cq-lg:py-0">
+            <th scope="row" className="block font-normal cq-lg:table-cell cq-lg:py-4 cq-lg:pr-4">
+              <span className="block font-semibold">{getRoleLabel('patient')}</span>
+              <span className="block text-sm text-muted-foreground">Signs in separately</span>
+            </th>
+            <td
+              colSpan={AREAS.length}
+              className="mt-2 block text-sm text-muted-foreground cq-lg:table-cell cq-lg:px-2 cq-lg:align-middle"
+            >
+              The patient portal only: own appointments, prescriptions, lab results, medical history
+              and messages.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -338,16 +340,16 @@ export default function LandingPage() {
                 administrators can open the full log.
               </p>
               <figure className="mt-10">
-                <ol className="surface divide-y">
+                <ol className="cq surface divide-y">
                   {AUDIT_ENTRIES.map((entry) => (
                     <li
                       key={entry.time}
-                      className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 px-4 py-3 text-sm sm:grid-cols-[3.5rem_8rem_minmax(0,1fr)_auto]"
+                      className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-4 px-4 py-3 text-sm cq-md:grid-cols-[3.5rem_8rem_minmax(0,1fr)_auto]"
                     >
                       <span className="identifier text-muted-foreground">{entry.time}</span>
                       <span className="font-medium">{entry.who}</span>
-                      <span className="col-start-2 sm:col-start-auto">{entry.what}</span>
-                      <span className="identifier col-start-2 break-words text-muted-foreground sm:col-start-auto">
+                      <span className="col-start-2 cq-md:col-start-auto">{entry.what}</span>
+                      <span className="identifier col-start-2 break-words text-muted-foreground cq-md:col-start-auto">
                         {entry.where}
                       </span>
                     </li>

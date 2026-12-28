@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useClinicalCodingService, ClinicalCodeMapping } from '@/lib/medical/ClinicalCodingService';
 import { ICD10Suggestion } from '@/lib/medical/ICD10Service';
+import { describeConfidence } from '@/components/ai/confidence';
+import { DataError } from '@/components/common/DataStatus';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Badge, badgeVariants } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
-import { CheckCircle, AlertCircle, Search, Plus, X } from 'lucide-react';
+import { SkeletonList } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
 interface ICD10CodeSuggestionsProps {
@@ -80,239 +79,134 @@ export const ICD10CodeSuggestions: React.FC<ICD10CodeSuggestionsProps> = ({
     onCodesConfirmed?.(localSelectedCodes);
   };
 
-  const getConfidenceBadgeVariant = (confidence: number) => {
-    if (confidence >= 0.8) return 'default';
-    if (confidence >= 0.6) return 'secondary';
-    return 'destructive';
-  };
+  const isSelected = (code: ICD10Suggestion) =>
+    localSelectedCodes.some((selected) => selected.code === code.code);
 
-  if (loading) {
-    return (
-      <Card className={cn('w-full', className)}>
-        <CardContent className="p-6">
-          <div className="flex items-center justify-center space-x-2">
-            <div
-              role="status"
-              aria-label="Analyzing clinical text"
-              className="flex items-center space-x-2"
-            >
-              <div
-                className="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"
-                aria-hidden="true"
-              ></div>
-              <span className="text-sm text-muted-foreground">Analyzing clinical text...</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (error) {
-    return (
-      <Card className={cn('w-full', className)}>
-        <CardContent className="p-6">
-          <div className="flex items-center space-x-2 text-destructive">
-            <AlertCircle className="h-4 w-4" />
-            <span className="text-sm">{error}</span>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!analysis) {
-    return (
-      <Card className={cn('w-full', className)}>
-        <CardContent className="p-6">
-          <div className="flex items-center space-x-2 text-muted-foreground">
-            <Search className="h-4 w-4" />
-            <span className="text-sm">Enter clinical text to get ICD-10 code suggestions</span>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  const context = analysis?.clinicalContext;
+  const detected = [
+    { label: 'Symptoms', items: context?.symptoms ?? [] },
+    { label: 'Diagnoses', items: context?.diagnoses ?? [] },
+    { label: 'Procedures', items: context?.procedures ?? [] },
+  ].filter(({ items }) => items.length > 0);
 
   return (
-    <Card className={cn('w-full', className)}>
-      <CardHeader>
-        <CardTitle className="flex items-center space-x-2">
-          <CheckCircle className="h-5 w-5 text-success" />
-          <span>ICD-10 Code Suggestions</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Clinical Context Summary */}
+    <section
+      aria-labelledby="icd10-suggestions"
+      className={cn('space-y-3 border-t pt-4 text-sm', className)}
+    >
+      <h3 id="icd10-suggestions" className="text-base font-semibold">
+        ICD-10 Code Suggestions
+      </h3>
+
+      {loading ? (
+        <div role="status" aria-label="Analyzing clinical text">
+          <SkeletonList items={3} />
+        </div>
+      ) : error ? (
+        <DataError resource="ICD-10 code suggestions" onRetry={analyzeText} />
+      ) : !analysis ? (
+        <p className="text-muted-foreground">Enter clinical text to get ICD-10 code suggestions.</p>
+      ) : (
+        <>
+          {detected.length > 0 && (
+            <p className="text-muted-foreground">
+              Found in the text.{' '}
+              {detected.map(({ label, items }) => `${label}: ${items.join(', ')}.`).join(' ')}
+            </p>
+          )}
+          {(analysis.primaryCode || analysis.secondaryCodes.length > 0) && (
+            <ul className="max-h-96 divide-y overflow-y-auto border-y">
+              {analysis.primaryCode && (
+                <CodeSuggestionRow
+                  suggestion={analysis.primaryCode}
+                  system="ICD-10"
+                  tag="Best match"
+                  selected={isSelected(analysis.primaryCode)}
+                  onToggle={() => handleCodeToggle(analysis.primaryCode!)}
+                />
+              )}
+              {analysis.secondaryCodes.map((code) => (
+                <CodeSuggestionRow
+                  key={code.code}
+                  suggestion={code}
+                  system="ICD-10"
+                  selected={isSelected(code)}
+                  onToggle={() => handleCodeToggle(code)}
+                />
+              ))}
+            </ul>
+          )}
+          <p className="text-muted-foreground">{analysis.reasoning}</p>
+        </>
+      )}
+
+      {!loading && !error && analysis && localSelectedCodes.length > 0 && (
         <div className="space-y-2">
-          <h4 className="text-sm font-medium">Clinical Context Detected:</h4>
-          <div className="flex flex-wrap gap-1">
-            {analysis.clinicalContext.symptoms.length > 0 && (
-              <Badge variant="outline" className="text-xs">
-                Symptoms: {analysis.clinicalContext.symptoms.slice(0, 3).join(', ')}
-                {analysis.clinicalContext.symptoms.length > 3 && '...'}
-              </Badge>
-            )}
-            {analysis.clinicalContext.diagnoses.length > 0 && (
-              <Badge variant="outline" className="text-xs">
-                Diagnoses: {analysis.clinicalContext.diagnoses.slice(0, 2).join(', ')}
-                {analysis.clinicalContext.diagnoses.length > 2 && '...'}
-              </Badge>
-            )}
-            {analysis.clinicalContext.procedures.length > 0 && (
-              <Badge variant="outline" className="text-xs">
-                Procedures: {analysis.clinicalContext.procedures.slice(0, 2).join(', ')}
-                {analysis.clinicalContext.procedures.length > 2 && '...'}
-              </Badge>
-            )}
-          </div>
+          <p>
+            <span className="font-medium">Selected codes ({localSelectedCodes.length}):</span>{' '}
+            {localSelectedCodes.map((code) => code.code).join(', ')}
+          </p>
+          <Button onClick={handleConfirmCodes} size="sm">
+            Confirm Selected Codes
+          </Button>
         </div>
-
-        <Separator />
-
-        {/* Primary Code */}
-        {analysis.primaryCode && (
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium">Primary Code Recommendation:</h4>
-            <div className="border rounded-lg p-3 bg-success/10 ">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center space-x-2 mb-1">
-                    <span className="font-mono text-sm font-bold">{analysis.primaryCode.code}</span>
-                    <Badge
-                      variant={getConfidenceBadgeVariant(analysis.primaryCode.confidence)}
-                      className="text-xs"
-                    >
-                      {Math.round(analysis.primaryCode.confidence * 100)}% confidence
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {analysis.primaryCode.description}
-                  </p>
-                  {analysis.primaryCode.matchedKeywords.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-2">
-                      {analysis.primaryCode.matchedKeywords.map((keyword) => (
-                        <Badge key={keyword} variant="secondary" className="text-xs">
-                          {keyword}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <Button
-                  size="sm"
-                  variant={
-                    localSelectedCodes.some((c) => c.code === analysis.primaryCode!.code)
-                      ? 'secondary'
-                      : 'default'
-                  }
-                  onClick={() => handleCodeToggle(analysis.primaryCode!)}
-                  aria-label={`${localSelectedCodes.some((c) => c.code === analysis.primaryCode!.code) ? 'Remove' : 'Add'} primary ICD-10 code ${analysis.primaryCode!.code}`}
-                >
-                  {localSelectedCodes.some((c) => c.code === analysis.primaryCode!.code) ? (
-                    <X className="h-3 w-3" />
-                  ) : (
-                    <Plus className="h-3 w-3" />
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Secondary Codes */}
-        {analysis.secondaryCodes.length > 0 && (
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium">Additional Suggestions:</h4>
-            <ScrollArea className="h-48">
-              <div className="space-y-2">
-                {analysis.secondaryCodes.map((code, index) => (
-                  <div
-                    key={code.code}
-                    className="border rounded-lg p-3 hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2 mb-1">
-                          <span className="font-mono text-sm font-bold">{code.code}</span>
-                          <Badge
-                            variant={getConfidenceBadgeVariant(code.confidence)}
-                            className="text-xs"
-                          >
-                            {Math.round(code.confidence * 100)}%
-                          </Badge>
-                          <Badge variant="outline" className="text-xs capitalize">
-                            {code.category}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">{code.description}</p>
-                        {code.matchedKeywords.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-2">
-                            {code.matchedKeywords.slice(0, 3).map((keyword) => (
-                              <Badge key={keyword} variant="secondary" className="text-xs">
-                                {keyword}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={
-                          localSelectedCodes.some((c) => c.code === code.code)
-                            ? 'secondary'
-                            : 'outline'
-                        }
-                        onClick={() => handleCodeToggle(code)}
-                        aria-label={`${localSelectedCodes.some((c) => c.code === code.code) ? 'Remove' : 'Add'} ICD-10 code ${code.code}`}
-                      >
-                        {localSelectedCodes.some((c) => c.code === code.code) ? (
-                          <X className="h-3 w-3" />
-                        ) : (
-                          <Plus className="h-3 w-3" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </ScrollArea>
-          </div>
-        )}
-
-        {/* Selected Codes Summary */}
-        {localSelectedCodes.length > 0 && (
-          <>
-            <Separator />
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Selected Codes ({localSelectedCodes.length}):</h4>
-              <div className="flex flex-wrap gap-2">
-                {localSelectedCodes.map((code) => (
-                  // A11Y-08: a clickable badge is a real button, so it is keyboard-operable and named.
-                  <button
-                    key={code.code}
-                    type="button"
-                    aria-label={`Remove ICD-10 code ${code.code}`}
-                    className={cn(badgeVariants({ variant: 'default' }), 'cursor-pointer ')}
-                    onClick={() => handleCodeToggle(code)}
-                  >
-                    {code.code} - {code.description.slice(0, 30)}...
-                    <X className="h-3 w-3 ml-1" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-              <Button onClick={handleConfirmCodes} className="w-full" size="sm">
-                Confirm Selected Codes
-              </Button>
-            </div>
-          </>
-        )}
-
-        {/* Reasoning */}
-        <div className="text-xs text-muted-foreground bg-muted/50 p-3 rounded-lg">
-          <strong>AI Reasoning:</strong> {analysis.reasoning}
-        </div>
-      </CardContent>
-    </Card>
+      )}
+    </section>
   );
 };
+
+interface CodeSuggestionRowProps {
+  suggestion: {
+    code: string;
+    description: string;
+    category: string;
+    confidence: number;
+    matchedKeywords?: string[];
+    notes?: string;
+  };
+  /** The code system, for the button's name: "Add ICD-10 code I10". */
+  system: 'ICD-10' | 'CPT';
+  tag?: string;
+  selected: boolean;
+  onToggle: () => void;
+}
+
+/** One suggested code with its confidence and the button that adds or removes it. */
+export function CodeSuggestionRow({
+  suggestion,
+  system,
+  tag,
+  selected,
+  onToggle,
+}: CodeSuggestionRowProps) {
+  return (
+    <li className="flex items-start justify-between gap-3 py-3">
+      <div className="min-w-0 space-y-0.5">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="identifier font-medium">{suggestion.code}</span>
+          {tag && <Badge variant="secondary">{tag}</Badge>}
+          {selected && <Badge variant="outline">Selected</Badge>}
+        </p>
+        <p className="break-words">{suggestion.description}</p>
+        <p className="text-muted-foreground">
+          {[
+            describeConfidence(suggestion.confidence),
+            suggestion.category,
+            suggestion.matchedKeywords?.length &&
+              `matched ${suggestion.matchedKeywords.join(', ')}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {suggestion.notes && <p className="text-muted-foreground">{suggestion.notes}</p>}
+      </div>
+      <Button size="sm" variant="outline" onClick={onToggle}>
+        {selected ? 'Remove' : 'Add'}
+        <span className="sr-only">
+          {' '}
+          {system} code {suggestion.code}
+        </span>
+      </Button>
+    </li>
+  );
+}

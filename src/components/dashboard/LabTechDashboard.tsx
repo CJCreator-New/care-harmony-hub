@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import { DataError, displayStat } from '@/components/common/DataStatus';
 import { CriticalValueAlert } from '@/components/lab/CriticalValueAlert';
-import { PriorityBadge } from '@/components/lab/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { byUrgencyThenAge, urgencyRank } from '@/components/lab/priorityOrder';
 import { LabAutomationPanel } from '@/components/laboratory/LabAutomationPanel';
 import { Badge } from '@/components/ui/badge';

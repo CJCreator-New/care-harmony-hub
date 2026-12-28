@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { OctagonAlert } from 'lucide-react';
 import { DoseSummary } from './DoseSummary';
 import {
@@ -303,7 +303,9 @@ export function MedicationAdministrationModal({
             {isPreconditionBreached && (
               <Alert variant="destructive">
                 <OctagonAlert />
-                <AlertTitle>{preconditionRule.warningMessage}</AlertTitle>
+                <AlertDescription className="mb-0.5 font-semibold">
+                  {preconditionRule.warningMessage}
+                </AlertDescription>
                 <AlertDescription className="space-y-3">
                   <label
                     htmlFor="override-precondition"

@@ -1,322 +1,224 @@
-import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { TriangleAlert } from 'lucide-react';
+import { DataError, StatValue } from '@/components/common/DataStatus';
 import {
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Users,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Award,
-} from 'lucide-react';
-import { ChartSkeleton, useRecharts } from '@/components/ui/lazy-chart';
+  axisProps,
+  CHART_COLOR,
+  ChartPanel,
+  gridProps,
+  legendProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
 import { useDoctorStats } from '@/hooks/useDoctorStats';
-import { DataError } from '@/components/common/DataStatus';
 
-interface MetricData {
-  name: string;
-  value: number;
-  peerAverage: number;
-  unit: string;
-  trend: 'up' | 'down' | 'stable';
-}
+/*
+ * Everything in this block is a sample. Nothing in the app measures it yet, so it always carries
+ * the "Example" label on screen.
+ */
+const SAMPLE_FIGURES = (role: 'nurse' | 'admin') => [
+  { label: 'Patient Throughput', value: role === 'nurse' ? '18 daily' : '24 daily', peers: '15' },
+  { label: 'Completion Rate', value: '96%', peers: '92%' },
+  { label: 'Avg Turnaround', value: '14 min', peers: '18 min' },
+  { label: 'Patient Satisfaction', value: '4.8 of 5', peers: '4.3' },
+];
 
-interface PeerComparison {
-  metric: string;
-  personal: number;
-  peerAvg: number;
-  top10: number;
-}
+const SAMPLE_SKILLS = [
+  { skill: 'Accuracy', you: 98, others: 99 },
+  { skill: 'Speed', you: 85, others: 90 },
+  { skill: 'Documentation', you: 92, others: 95 },
+  { skill: 'Communication', you: 88, others: 92 },
+  { skill: 'Compliance', you: 100, others: 100 },
+];
+
+const SAMPLE_WEEK = [
+  { day: 'Mon', you: 12, others: 10 },
+  { day: 'Tue', you: 15, others: 11 },
+  { day: 'Wed', you: 14, others: 10 },
+  { day: 'Thu', you: 19, others: 12 },
+  { day: 'Fri', you: 16, others: 11 },
+];
+
+const SAMPLE_NOTES = [
+  {
+    title: 'Achievements',
+    items: [
+      { name: 'Patient care', text: 'Highest satisfaction rating in the ward for 2 weeks.' },
+      { name: 'On time', text: 'Zero discharge delays this week.' },
+    ],
+  },
+  {
+    title: 'Focus areas',
+    items: [
+      {
+        name: 'Documentation',
+        text: 'Average time to finalize notes is 15% slower than peers.',
+        link: { to: '/voice-clinical-notes', label: 'Open voice clinical notes' },
+      },
+      {
+        name: 'Continuing education',
+        text: '3 required modules are due next week.',
+        link: { to: '/consultations', label: 'Open consultations' },
+      },
+    ],
+  },
+];
+
+const staticPanel = {
+  isLoading: false,
+  isError: false,
+  onRetry: () => {},
+  isEmpty: false,
+  empty: '',
+};
 
 export function StaffPerformanceMetrics({ role }: { role: 'doctor' | 'nurse' | 'admin' }) {
-  const { components: Recharts, loading: rechartsLoading } = useRecharts();
-  const {
-    data: doctorStats,
-    isError: doctorStatsError,
-    refetch: refetchDoctorStats,
-  } = useDoctorStats();
-  // Doctor metrics come from a live query. When it fails they are replaced by an error, not 0.
-  const doctorMetricsUnavailable = role === 'doctor' && doctorStatsError;
-  const personalMetrics: MetricData[] = useMemo(() => {
-    if (role === 'doctor') {
-      return [
-        {
-          name: 'Patient Throughput',
-          value: doctorStats?.todaysPatients ?? 0,
-          peerAverage: 12,
-          unit: ' today',
-          trend: (doctorStats?.todaysPatients ?? 0) >= 12 ? 'up' : 'stable',
-        },
-        {
-          name: 'Consultations Completed',
-          value: doctorStats?.completedConsultations ?? 0,
-          peerAverage: 8,
-          unit: ' today',
-          trend: (doctorStats?.completedConsultations ?? 0) >= 8 ? 'up' : 'stable',
-        },
-        {
-          name: 'Avg Turnaround',
-          value: doctorStats?.avgConsultationDuration ?? 0,
-          peerAverage: 18,
-          unit: ' mins',
-          trend: 'down',
-        },
-        {
-          name: 'Pending Follow-ups',
-          value: doctorStats?.pendingFollowUps ?? 0,
-          peerAverage: 3,
-          unit: ' due',
-          trend: (doctorStats?.pendingFollowUps ?? 0) > 3 ? 'down' : 'stable',
-        },
-      ];
-    }
+  const { data: doctorStats, isError, refetch } = useDoctorStats();
 
-    return [
-      {
-        name: 'Patient Throughput',
-        value: role === 'nurse' ? 18 : 24,
-        peerAverage: 15,
-        unit: 'daily',
-        trend: 'up',
-      },
-      { name: 'Completion Rate', value: 96, peerAverage: 92, unit: '%', trend: 'stable' },
-      { name: 'Avg Turnaround', value: 14, peerAverage: 18, unit: 'mins', trend: 'down' },
-      { name: 'Patient Satisfaction', value: 4.8, peerAverage: 4.3, unit: '/ 5.0', trend: 'up' },
-    ];
-  }, [doctorStats, role]);
-
-  const radarData: PeerComparison[] = useMemo(
-    () => [
-      { metric: 'Accuracy', personal: 98, peerAvg: 94, top10: 99 },
-      { metric: 'Speed', personal: 85, peerAvg: 70, top10: 90 },
-      { metric: 'Documentation', personal: 92, peerAvg: 80, top10: 95 },
-      { metric: 'Communication', personal: 88, peerAvg: 85, top10: 92 },
-      { metric: 'Compliance', personal: 100, peerAvg: 96, top10: 100 },
-    ],
-    []
+  const doctorFigure = (value: number | undefined, unit: string) => (
+    <StatValue
+      isLoading={!doctorStats}
+      isError={false}
+      value={`${value ?? 0} ${unit}`}
+      resource="your performance metrics"
+    />
   );
-
-  const productivityTrend = [
-    { day: 'Mon', personal: 12, avg: 10 },
-    { day: 'Tue', personal: 15, avg: 11 },
-    { day: 'Wed', personal: 14, avg: 10 },
-    { day: 'Thu', personal: 19, avg: 12 },
-    { day: 'Fri', personal: 16, avg: 11 },
-  ];
-
-  const getTrendIcon = (trend: string, isLowerBetter: boolean = false) => {
-    if (trend === 'stable') return <Minus className="h-4 w-4 text-muted-foreground" />;
-
-    const isUp = trend === 'up';
-    const isGood = isLowerBetter ? !isUp : isUp;
-
-    if (isUp)
-      return <TrendingUp className={`h-4 w-4 ${isGood ? 'text-success' : 'text-destructive'}`} />;
-    return <TrendingDown className={`h-4 w-4 ${isGood ? 'text-success' : 'text-destructive'}`} />;
-  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Performance Analytics</h2>
-          <p className="text-muted-foreground">
-            Comparative benchmarking against department averages
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="gap-1 flex py-1">
-            <Award className="h-4 w-4 text-primary" />
-            Top 5% in Department
-          </Badge>
-          <Badge variant="secondary" className="py-1">
-            Last 30 Days
-          </Badge>
-        </div>
-      </div>
-
-      {doctorMetricsUnavailable && (
-        <DataError resource="your performance metrics" onRetry={() => void refetchDoctorStats()} />
+      {/* Doctor figures come from a live query. When it fails they are replaced by an error, not 0. */}
+      {role === 'doctor' && (
+        <section aria-labelledby="my-performance" className="space-y-3">
+          <h2 id="my-performance" className="text-base font-semibold">
+            Your figures
+          </h2>
+          {isError ? (
+            <DataError resource="your performance metrics" onRetry={() => void refetch()} />
+          ) : (
+            <StatGroup className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat
+                label="Patient Throughput"
+                value={doctorFigure(doctorStats?.todaysPatients, 'today')}
+              />
+              <Stat
+                label="Consultations Completed"
+                value={doctorFigure(doctorStats?.completedConsultations, 'today')}
+              />
+              <Stat
+                label="Avg Turnaround"
+                value={doctorFigure(doctorStats?.avgConsultationDuration, 'min')}
+              />
+              <Stat
+                label="Pending Follow-ups"
+                value={doctorFigure(doctorStats?.pendingFollowUps, 'due')}
+              />
+            </StatGroup>
+          )}
+        </section>
       )}
 
-      {!doctorMetricsUnavailable && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {personalMetrics.map((m) => (
-            <Card key={m.name}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">{m.name}</CardTitle>
-                {getTrendIcon(m.trend, m.name.includes('Turnaround'))}
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {m.value}
-                  {m.unit}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Peer average: {m.peerAverage}
-                  {m.unit}
-                  <span
-                    className={`ml-1 ${m.value > m.peerAverage ? 'text-success' : 'text-muted-foreground'}`}
-                  >
-                    ({Math.round(((m.value - m.peerAverage) / m.peerAverage) * 100)}%)
-                  </span>
-                </p>
-              </CardContent>
-            </Card>
+      <section aria-labelledby="peer-comparison" className="space-y-3">
+        <h2
+          id="peer-comparison"
+          className="flex flex-wrap items-center gap-2 text-base font-semibold"
+        >
+          Comparison with peers
+          <Badge variant="warning">Example</Badge>
+        </h2>
+        <Alert variant="warning" role="note">
+          <TriangleAlert aria-hidden="true" />
+          <AlertDescription>
+            Every figure and note in this section is a sample. None of it is measured, so do not use
+            it to judge anyone's work.
+          </AlertDescription>
+        </Alert>
+
+        {role !== 'doctor' && (
+          <StatGroup className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+            {SAMPLE_FIGURES(role).map((figure) => (
+              <Stat
+                key={figure.label}
+                label={figure.label}
+                value={figure.value}
+                hint={`Peers: ${figure.peers}`}
+              />
+            ))}
+          </StatGroup>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <ChartPanel
+            {...staticPanel}
+            title="Skills and compliance"
+            description="Example. Score out of 100"
+            resource="sample skill scores"
+            table={{
+              columns: ['Skill', 'You', 'Top 10%'],
+              rows: SAMPLE_SKILLS.map((row) => [row.skill, row.you, row.others]),
+            }}
+          >
+            {(R) => (
+              <R.BarChart data={SAMPLE_SKILLS} layout="vertical">
+                <R.CartesianGrid {...gridProps} horizontal={false} vertical />
+                <R.XAxis type="number" domain={[0, 100]} {...axisProps} />
+                <R.YAxis type="category" dataKey="skill" width={112} {...axisProps} />
+                <R.Tooltip {...tooltipProps} />
+                <R.Legend {...legendProps} />
+                <R.Bar dataKey="you" name="You" fill={CHART_COLOR.consultations} />
+                <R.Bar dataKey="others" name="Top 10%" fill={CHART_COLOR.prescriptions} />
+              </R.BarChart>
+            )}
+          </ChartPanel>
+
+          <ChartPanel
+            {...staticPanel}
+            title="Patients a day"
+            description="Example. This week"
+            resource="sample patients a day"
+            table={{
+              columns: ['Day', 'You', 'Peer average'],
+              rows: SAMPLE_WEEK.map((row) => [row.day, row.you, row.others]),
+            }}
+          >
+            {(R) => (
+              <R.BarChart data={SAMPLE_WEEK}>
+                <R.CartesianGrid {...gridProps} />
+                <R.XAxis dataKey="day" {...axisProps} />
+                <R.YAxis width={32} {...axisProps} />
+                <R.Tooltip {...tooltipProps} />
+                <R.Legend {...legendProps} />
+                <R.Bar dataKey="you" name="You" fill={CHART_COLOR.consultations} />
+                <R.Bar dataKey="others" name="Peer average" fill={CHART_COLOR.prescriptions} />
+              </R.BarChart>
+            )}
+          </ChartPanel>
+
+          {SAMPLE_NOTES.map(({ title, items }) => (
+            <section key={title} className="surface min-w-0">
+              <h3 className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-base font-semibold">
+                {title}
+                <Badge variant="warning">Example</Badge>
+              </h3>
+              <ul className="divide-y text-sm">
+                {items.map((item) => (
+                  <li key={item.name} className="px-4 py-3">
+                    <p className="font-medium">{item.name}</p>
+                    <p className="text-muted-foreground">{item.text}</p>
+                    {'link' in item && item.link && (
+                      <Button variant="link" className="h-auto px-0 py-1" asChild>
+                        <Link to={item.link.to}>{item.link.label}</Link>
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
-      )}
-
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4">
-          <CardHeader>
-            <CardTitle>Skill Proficiency & Compliance</CardTitle>
-            <CardDescription>Multi-dimensional performance vs top 10% benchmark</CardDescription>
-          </CardHeader>
-          <CardContent className="h-[300px]">
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height="100%">
-                <Recharts.RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}>
-                  <Recharts.PolarGrid />
-                  <Recharts.PolarAngleAxis dataKey="metric" />
-                  <Recharts.PolarRadiusAxis angle={30} domain={[0, 100]} />
-                  <Recharts.Radar
-                    name="You"
-                    dataKey="personal"
-                    stroke="hsl(var(--primary))"
-                    fill="hsl(var(--primary))"
-                    fillOpacity={0.6}
-                  />
-                  <Recharts.Radar
-                    name="Top 10%"
-                    dataKey="top10"
-                    stroke="hsl(var(--muted-foreground))"
-                    fill="hsl(var(--muted-foreground))"
-                    fillOpacity={0.1}
-                  />
-                  <Recharts.Legend />
-                </Recharts.RadarChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="col-span-3">
-          <CardHeader>
-            <CardTitle>Productivity Trend</CardTitle>
-            <CardDescription>Daily throughput vs average</CardDescription>
-          </CardHeader>
-          <CardContent className="h-[300px]">
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height="100%">
-                <Recharts.BarChart data={productivityTrend}>
-                  <Recharts.CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <Recharts.XAxis dataKey="day" axisLine={false} tickLine={false} />
-                  <Recharts.YAxis axisLine={false} tickLine={false} />
-                  <Recharts.Tooltip
-                    cursor={{ fill: 'transparent' }}
-                    contentStyle={{
-                      borderRadius: '8px',
-                      border: 'none',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                    }}
-                  />
-                  <Recharts.Bar
-                    dataKey="personal"
-                    name="Personal"
-                    fill="hsl(var(--primary))"
-                    radius={[4, 4, 0, 0]}
-                    barSize={30}
-                  />
-                  <Recharts.Bar
-                    dataKey="avg"
-                    name="Peer Average"
-                    fill="hsl(var(--muted))"
-                    radius={[4, 4, 0, 0]}
-                    barSize={30}
-                  />
-                  <Recharts.Legend />
-                </Recharts.BarChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-success" />
-              Achievements
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-4 p-3 rounded-lg border bg-accent/10">
-              <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
-                <Users className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="font-medium">Patient Champion</p>
-                <p className="text-sm text-muted-foreground">
-                  Highest satisfaction rating in the ward for 2 weeks.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4 p-3 rounded-lg border">
-              <div className="h-10 w-10 rounded-full bg-info-subtle flex items-center justify-center">
-                <Clock className="h-5 w-5 text-info" />
-              </div>
-              <div>
-                <p className="font-medium">Punctuality Award</p>
-                <p className="text-sm text-muted-foreground">Zero discharge delays this week.</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-warning" />
-              Focus Areas
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="p-3 rounded-lg border-l-4 border-warning bg-warning-subtle">
-              <p className="font-medium text-warning">Documentation Lag</p>
-              <p className="text-sm text-warning">
-                Average time to finalize notes is 15% slower than peers.
-              </p>
-              <Button
-                variant="link"
-                size="sm"
-                className="px-0 h-auto text-warning font-bold"
-                asChild
-              >
-                <Link to="/voice-clinical-notes">Improve Now →</Link>
-              </Button>
-            </div>
-            <div className="p-3 rounded-lg border-l-4 border-info bg-info-subtle">
-              <p className="font-medium text-info">CE Credits</p>
-              <p className="text-sm text-info">
-                3 required continuing education modules are due next week.
-              </p>
-              <Button variant="link" size="sm" className="px-0 h-auto text-info font-bold" asChild>
-                <Link to="/consultations">View Modules →</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      </section>
     </div>
   );
 }

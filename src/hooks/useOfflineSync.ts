@@ -89,32 +89,38 @@ const store = getOfflineSyncStore(replayAction);
 const notify = (event: OfflineEvent) => {
   switch (event.type) {
     case 'online':
-      toast({ title: 'Back online', description: 'Syncing pending actions...' });
+      toast({ title: 'Back online', description: 'Sending the changes that were waiting.' });
       break;
     case 'offline':
       toast({
-        title: 'Offline mode',
-        description: 'Changes will sync when online',
+        title: 'You are offline',
+        description: 'Some changes are kept on this device and sent when the connection returns.',
         variant: 'destructive',
       });
       break;
     case 'queued':
-      toast({ title: 'Action queued', description: 'Will sync when online' });
+      toast({
+        title: 'Kept on this device',
+        description: 'It is sent when the connection returns.',
+      });
       break;
     case 'action-too-large':
       toast({
-        title: 'Action too large',
-        description: 'Please try again when online',
+        title: 'Not saved: too large to keep offline',
+        description: 'Try again when the connection returns.',
         variant: 'destructive',
       });
       break;
     case 'synced':
-      toast({ title: 'Sync complete', description: `Successfully synced ${event.count} actions` });
+      toast({
+        title: 'Waiting changes sent',
+        description: event.count === 1 ? '1 change was sent.' : `${event.count} changes were sent.`,
+      });
       break;
     case 'action-failed':
       toast({
-        title: 'Sync failed',
-        description: `Failed to sync ${event.action.type} action after ${MAX_RETRY_ATTEMPTS} attempts`,
+        title: 'A waiting change was not sent',
+        description: `It failed ${MAX_RETRY_ATTEMPTS} times and is still kept on this device. Tell your administrator if it happens again.`,
         variant: 'destructive',
       });
       break;

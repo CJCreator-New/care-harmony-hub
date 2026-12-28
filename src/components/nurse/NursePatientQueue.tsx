@@ -33,7 +33,6 @@ export function NursePatientQueue({
   } = useQuery<any[]>({
     queryKey: ['nurse-queue', hospital?.id],
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.from('patient_queue') as any)
         .select(
           `
@@ -61,7 +60,6 @@ export function NursePatientQueue({
   } = useQuery<any[]>({
     queryKey: ['prep-statuses', hospital?.id],
     queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.from('patient_prep_checklists') as any)
         .select('*')
         .eq('hospital_id', hospital?.id)

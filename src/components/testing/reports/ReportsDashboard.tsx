@@ -1,34 +1,38 @@
-import React, { useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { useMemo } from 'react';
+import { format } from 'date-fns';
+import { Download } from 'lucide-react';
+import {
+  axisProps,
+  ChartPanel,
+  gridProps,
+  legendProps,
+  tooltipProps,
+} from '@/components/reports/ChartPanel';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Download,
-  TrendingUp,
-  TrendingDown,
-  Calendar,
-  BarChart3,
-  PieChart as PieChartIcon,
-  Activity,
-  Target,
-} from 'lucide-react';
-import { useTesting } from '../../../contexts/TestingContext';
-import { TestCategoryType } from '../../../types/testing';
-import { ChartSkeleton, useRecharts } from '@/components/ui/lazy-chart';
+import { Button } from '@/components/ui/button';
+import { Stat, StatGroup } from '@/components/ui/stat-group';
+import { useTesting } from '@/contexts/TestingContext';
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D'];
+/** One colour per result, the same in every chart. */
+const COLOR = {
+  all: 'hsl(var(--chart-1))',
+  failed: 'hsl(var(--chart-2))',
+  blocked: 'hsl(var(--chart-3))',
+  passed: 'hsl(var(--chart-6))',
+};
+
+const ready = { isLoading: false, isError: false, onRetry: () => {} };
+
+type Level = 'good' | 'close' | 'poor';
+const LEVELS = {
+  good: { label: 'On target', variant: 'success' },
+  close: { label: 'Close to target', variant: 'warning' },
+  poor: { label: 'Off target', variant: 'destructive' },
+} as const;
 
 export default function ReportsDashboard() {
   const { state } = useTesting();
   const { categories, executionResults } = state;
-  const { components: Recharts, loading: rechartsLoading } = useRecharts();
 
   // Calculate overall metrics
   const totalTests = categories.reduce((sum, cat) => sum + cat.testCases.length, 0);
@@ -64,15 +68,13 @@ export default function ReportsDashboard() {
     blocked: cat.testCases.filter((tc) => tc.status === 'Blocked').length,
   }));
 
-  // Status distribution for pie chart
   const statusData = [
-    { name: 'Passed', value: passedTests, color: '#00C49F' },
-    { name: 'Failed', value: failedTests, color: '#FF8042' },
-    { name: 'Blocked', value: blockedTests, color: '#FFBB28' },
-    { name: 'Not Started', value: totalTests - completedTests, color: '#8884D8' },
-  ].filter((item) => item.value > 0);
+    { name: 'Passed', count: passedTests },
+    { name: 'Failed', count: failedTests },
+    { name: 'Blocked', count: blockedTests },
+    { name: 'Not started', count: totalTests - completedTests },
+  ];
 
-  // Execution trend data (mock data for now - in real app, this would be calculated from execution history)
   const executionTrendData = useMemo(() => {
     const last30Days = Array.from({ length: 30 }, (_, i) => {
       const date = new Date();
@@ -86,7 +88,7 @@ export default function ReportsDashboard() {
       );
 
       return {
-        date: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: format(new Date(date), 'd MMM'),
         executions: executionsOnDate.length,
         passed: executionsOnDate.filter((e) => e.status === 'Passed').length,
         failed: executionsOnDate.filter((e) => e.status === 'Failed').length,
@@ -146,318 +148,172 @@ export default function ReportsDashboard() {
     URL.revokeObjectURL(url);
   };
 
+  const readiness: Array<{ label: string; value: string; level: Level }> = [
+    {
+      label: 'Tests completed',
+      value: `${completionRate.toFixed(1)}%`,
+      level: completionRate >= 90 ? 'good' : completionRate >= 70 ? 'close' : 'poor',
+    },
+    {
+      label: 'Tests passed',
+      value: `${passRate.toFixed(1)}%`,
+      level: passRate >= 95 ? 'good' : passRate >= 80 ? 'close' : 'poor',
+    },
+    {
+      label: 'Tests blocked',
+      value: String(blockedTests),
+      level: blockedTests === 0 ? 'good' : blockedTests <= 2 ? 'close' : 'poor',
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">Testing Reports & Analytics</h2>
-          <p className="text-muted-foreground">
-            Comprehensive insights into testing progress and performance
-          </p>
-        </div>
-        <Button onClick={exportReport}>
-          <Download className="h-4 w-4" />
-          Export Report
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Test reports</h2>
+        <Button variant="outline" onClick={exportReport}>
+          <Download aria-hidden="true" />
+          Export report
         </Button>
       </div>
 
-      {/* Key Metrics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Completion Rate</p>
-                <p className="text-2xl font-bold">{completionRate.toFixed(1)}%</p>
-              </div>
-              <Target className="h-8 w-8 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
+      <section className="surface">
+        <h3 className="border-b px-4 py-3 text-base font-semibold">Ready for release</h3>
+        <p className="px-4 pt-4 text-sm">
+          {completionRate >= 90 && passRate >= 95 && blockedTests === 0
+            ? 'The application is ready for release.'
+            : completionRate >= 80 && passRate >= 85
+              ? 'Minor issues remain but release is feasible.'
+              : 'More testing is required. Critical issues need attention before release.'}
+        </p>
+        <ul className="divide-y text-sm">
+          {readiness.map(({ label, value, level }) => (
+            <li key={label} className="flex items-center justify-between gap-4 px-4 py-3">
+              <span>{label}</span>
+              <span className="flex items-center gap-3 font-medium tabular-nums">
+                {value}
+                <Badge variant={LEVELS[level].variant}>{LEVELS[level].label}</Badge>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Pass Rate</p>
-                <p className="text-2xl font-bold text-success">{passRate.toFixed(1)}%</p>
-              </div>
-              <TrendingUp className="h-8 w-8 text-success" />
-            </div>
-          </CardContent>
-        </Card>
+      <StatGroup className="grid-cols-1 sm:grid-cols-3">
+        <Stat label="Tests" value={totalTests} />
+        <Stat label="Completed" value={completedTests} />
+        <Stat label="Runs" value={executionResults.length} />
+      </StatGroup>
 
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Tests</p>
-                <p className="text-2xl font-bold">{totalTests}</p>
-              </div>
-              <BarChart3 className="h-8 w-8 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ChartPanel
+          {...ready}
+          title="Tests by status"
+          resource="tests by status"
+          isEmpty={totalTests === 0}
+          empty="No tests yet"
+          table={{
+            columns: ['Status', 'Tests'],
+            rows: statusData.map((row) => [row.name, row.count]),
+          }}
+        >
+          {(R) => (
+            <R.BarChart data={statusData}>
+              <R.CartesianGrid {...gridProps} />
+              <R.XAxis dataKey="name" {...axisProps} />
+              <R.YAxis allowDecimals={false} width={32} {...axisProps} />
+              <R.Tooltip {...tooltipProps} />
+              <R.Bar dataKey="count" name="Tests" fill={COLOR.all} radius={[4, 4, 0, 0]} />
+            </R.BarChart>
+          )}
+        </ChartPanel>
 
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Executions</p>
-                <p className="text-2xl font-bold">{executionResults.length}</p>
-              </div>
-              <Activity className="h-8 w-8 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
+        <ChartPanel
+          {...ready}
+          title="Results by category"
+          resource="results by category"
+          isEmpty={completedTests === 0}
+          empty="No results yet"
+          table={{
+            columns: ['Category', 'Passed', 'Failed', 'Blocked', 'All tests'],
+            rows: categoryData.map((row) => [
+              row.name,
+              row.passed,
+              row.failed,
+              row.blocked,
+              row.total,
+            ]),
+          }}
+        >
+          {(R) => (
+            <R.BarChart data={categoryData} layout="vertical">
+              <R.CartesianGrid {...gridProps} horizontal={false} vertical />
+              <R.XAxis type="number" allowDecimals={false} {...axisProps} />
+              <R.YAxis type="category" dataKey="name" width={112} interval={0} {...axisProps} />
+              <R.Tooltip {...tooltipProps} />
+              <R.Legend {...legendProps} />
+              <R.Bar dataKey="passed" stackId="result" fill={COLOR.passed} name="Passed" />
+              <R.Bar dataKey="failed" stackId="result" fill={COLOR.failed} name="Failed" />
+              <R.Bar dataKey="blocked" stackId="result" fill={COLOR.blocked} name="Blocked" />
+            </R.BarChart>
+          )}
+        </ChartPanel>
+
+        <ChartPanel
+          {...ready}
+          title="Runs a day"
+          description="Last 30 days"
+          resource="test runs a day"
+          isEmpty={executionResults.length === 0}
+          empty="No test runs yet"
+          table={{
+            columns: ['Day', 'All runs', 'Passed', 'Failed'],
+            rows: executionTrendData.map((row) => [
+              row.date,
+              row.executions,
+              row.passed,
+              row.failed,
+            ]),
+          }}
+        >
+          {(R) => (
+            <R.LineChart data={executionTrendData}>
+              <R.CartesianGrid {...gridProps} />
+              <R.XAxis dataKey="date" {...axisProps} />
+              <R.YAxis allowDecimals={false} width={32} {...axisProps} />
+              <R.Tooltip {...tooltipProps} />
+              <R.Legend {...legendProps} />
+              <R.Line dataKey="executions" stroke={COLOR.all} strokeWidth={2} name="All runs" />
+              <R.Line dataKey="passed" stroke={COLOR.passed} strokeWidth={2} name="Passed" />
+            </R.LineChart>
+          )}
+        </ChartPanel>
+
+        <ChartPanel
+          {...ready}
+          title="Runs a week"
+          description="Last 5 weeks"
+          resource="test runs a week"
+          isEmpty={executionResults.length === 0}
+          empty="No test runs yet"
+          table={{
+            columns: ['Week', 'All runs', 'Passed', 'Failed'],
+            rows: velocityData.map((row) => [row.week, row.completed, row.passed, row.failed]),
+          }}
+        >
+          {(R) => (
+            <R.LineChart data={velocityData}>
+              <R.CartesianGrid {...gridProps} />
+              <R.XAxis dataKey="week" {...axisProps} />
+              <R.YAxis allowDecimals={false} width={32} {...axisProps} />
+              <R.Tooltip {...tooltipProps} />
+              <R.Legend {...legendProps} />
+              <R.Line dataKey="completed" stroke={COLOR.all} strokeWidth={2} name="All runs" />
+              <R.Line dataKey="passed" stroke={COLOR.passed} strokeWidth={2} name="Passed" />
+              <R.Line dataKey="failed" stroke={COLOR.failed} strokeWidth={2} name="Failed" />
+            </R.LineChart>
+          )}
+        </ChartPanel>
       </div>
-
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Status Distribution Pie Chart */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Test Status Distribution</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height={300}>
-                <Recharts.PieChart>
-                  <Recharts.Pie
-                    data={statusData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {statusData.map((entry, index) => (
-                      <Recharts.Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Recharts.Pie>
-                  <Recharts.Tooltip />
-                </Recharts.PieChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Category Progress Bar Chart */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Progress by Category</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height={300}>
-                <Recharts.BarChart data={categoryData}>
-                  <Recharts.CartesianGrid strokeDasharray="3 3" />
-                  <Recharts.XAxis dataKey="name" />
-                  <Recharts.YAxis />
-                  <Recharts.Tooltip />
-                  <Recharts.Legend />
-                  <Recharts.Bar dataKey="passed" stackId="a" fill="#00C49F" name="Passed" />
-                  <Recharts.Bar dataKey="failed" stackId="a" fill="#FF8042" name="Failed" />
-                  <Recharts.Bar dataKey="blocked" stackId="a" fill="#FFBB28" name="Blocked" />
-                  <Recharts.Bar dataKey="completed" stackId="b" fill="#8884D8" name="In Progress" />
-                </Recharts.BarChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Execution Trend Line Chart */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Execution Trend (Last 30 Days)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height={300}>
-                <Recharts.AreaChart data={executionTrendData}>
-                  <Recharts.CartesianGrid strokeDasharray="3 3" />
-                  <Recharts.XAxis dataKey="date" />
-                  <Recharts.YAxis />
-                  <Recharts.Tooltip />
-                  <Recharts.Legend />
-                  <Recharts.Area
-                    type="monotone"
-                    dataKey="executions"
-                    stackId="1"
-                    stroke="#8884d8"
-                    fill="#8884d8"
-                    name="Total Executions"
-                  />
-                  <Recharts.Area
-                    type="monotone"
-                    dataKey="passed"
-                    stackId="2"
-                    stroke="#00C49F"
-                    fill="#00C49F"
-                    name="Passed"
-                  />
-                </Recharts.AreaChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Velocity Chart */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Testing Velocity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {rechartsLoading || !Recharts ? (
-              <ChartSkeleton />
-            ) : (
-              <Recharts.ResponsiveContainer width="100%" height={300}>
-                <Recharts.LineChart data={velocityData}>
-                  <Recharts.CartesianGrid strokeDasharray="3 3" />
-                  <Recharts.XAxis dataKey="week" />
-                  <Recharts.YAxis />
-                  <Recharts.Tooltip />
-                  <Recharts.Legend />
-                  <Recharts.Line
-                    type="monotone"
-                    dataKey="completed"
-                    stroke="#8884d8"
-                    strokeWidth={2}
-                    name="Completed"
-                  />
-                  <Recharts.Line
-                    type="monotone"
-                    dataKey="passed"
-                    stroke="#00C49F"
-                    strokeWidth={2}
-                    name="Passed"
-                  />
-                  <Recharts.Line
-                    type="monotone"
-                    dataKey="failed"
-                    stroke="#FF8042"
-                    strokeWidth={2}
-                    name="Failed"
-                  />
-                </Recharts.LineChart>
-              </Recharts.ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Detailed Category Breakdown */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Detailed Category Analysis</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {categories.map((category) => {
-              const catData = categoryData.find((d) => d.name === category.name.split(' ')[0]);
-              if (!catData || catData.total === 0) return null;
-
-              const catCompletionRate = (catData.completed / catData.total) * 100;
-              const catPassRate =
-                catData.completed > 0 ? (catData.passed / catData.completed) * 100 : 0;
-
-              return (
-                <div
-                  key={category.id}
-                  className="flex items-center justify-between p-4 border rounded-lg"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <h4 className="font-medium">{category.name}</h4>
-                      <Badge variant="outline">{catData.total} tests</Badge>
-                    </div>
-                    <div className="flex gap-4 text-sm text-muted-foreground">
-                      <span>
-                        Completed: {catData.completed}/{catData.total} (
-                        {catCompletionRate.toFixed(1)}%)
-                      </span>
-                      <span>Pass Rate: {catPassRate.toFixed(1)}%</span>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <Badge className="bg-success-subtle text-success">
-                      {catData.passed} Passed
-                    </Badge>
-                    <Badge className="bg-destructive-subtle text-destructive">
-                      {catData.failed} Failed
-                    </Badge>
-                    {catData.blocked > 0 && (
-                      <Badge className="bg-warning-subtle text-warning">
-                        {catData.blocked} Blocked
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Release Readiness Assessment */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Release Readiness Assessment</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="text-center">
-                <div
-                  className={`text-3xl font-bold ${completionRate >= 90 ? 'text-success' : completionRate >= 70 ? 'text-warning' : 'text-destructive'}`}
-                >
-                  {completionRate >= 90 ? '🟢' : completionRate >= 70 ? '🟡' : '🔴'}
-                </div>
-                <div className="text-sm text-muted-foreground">Test Completion</div>
-                <div className="text-lg font-semibold">{completionRate.toFixed(1)}%</div>
-              </div>
-              <div className="text-center">
-                <div
-                  className={`text-3xl font-bold ${passRate >= 95 ? 'text-success' : passRate >= 80 ? 'text-warning' : 'text-destructive'}`}
-                >
-                  {passRate >= 95 ? '🟢' : passRate >= 80 ? '🟡' : '🔴'}
-                </div>
-                <div className="text-sm text-muted-foreground">Quality Score</div>
-                <div className="text-lg font-semibold">{passRate.toFixed(1)}%</div>
-              </div>
-              <div className="text-center">
-                <div
-                  className={`text-3xl font-bold ${blockedTests === 0 ? 'text-success' : blockedTests <= 2 ? 'text-warning' : 'text-destructive'}`}
-                >
-                  {blockedTests === 0 ? '🟢' : blockedTests <= 2 ? '🟡' : '🔴'}
-                </div>
-                <div className="text-sm text-muted-foreground">Blockers</div>
-                <div className="text-lg font-semibold">{blockedTests}</div>
-              </div>
-            </div>
-
-            <div className="mt-6 p-4 bg-muted rounded-lg">
-              <h4 className="font-medium mb-2">Assessment Summary</h4>
-              <p className="text-sm text-muted-foreground">
-                {completionRate >= 90 && passRate >= 95 && blockedTests === 0
-                  ? '🎉 Excellent! The application is ready for release with high confidence.'
-                  : completionRate >= 80 && passRate >= 85
-                    ? '✅ Good progress. Minor issues remain but release is feasible.'
-                    : '⚠️ Additional testing required. Critical issues need attention before release.'}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

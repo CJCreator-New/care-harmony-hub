@@ -202,7 +202,7 @@ export function PrescriptionApprovalModal({
                 ) : allergyUnknown ? (
                   <span className="font-semibold text-warning">Not recorded</span>
                 ) : (
-                  'No known allergies'
+                  'No allergies recorded'
                 )}
               </dd>
             </div>

@@ -16,7 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { ConfirmDestructiveAction } from '@/components/common/ConfirmDestructiveAction';
 import { DataError, StatValue } from '@/components/common/DataStatus';
 import { formatClock } from '@/components/patients/patientFormat';
-import { PriorityBadge } from '@/components/queue/PriorityBadge';
+import { PriorityBadge } from '@/components/common/PriorityBadge';
 import { formatWait } from '@/components/queue/waitTime';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -407,6 +407,9 @@ export function ReceptionistDashboard() {
         <PageHeader
           title="Front desk"
           description={summary.length > 0 ? summary.join(', ') : undefined}
+          descriptionPending={
+            arrivalsQuery.isPending && requestsQuery.isPending && queueQuery.isPending
+          }
           actions={
             <>
               <DropdownMenu>
@@ -461,9 +464,9 @@ export function ReceptionistDashboard() {
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-8">
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-              <div className="min-w-0 space-y-8">
+          <TabsContent value="overview" className="load-in-order space-y-8">
+            <div className="grid gap-8 max-lg:load-in-order lg:grid-cols-[minmax(0,1fr)_20rem]">
+              <div className="load-in-order min-w-0 space-y-8">
                 <section aria-labelledby="arrivals" className="space-y-3">
                   <h2 id="arrivals" className="text-base font-semibold">
                     Today&apos;s appointments
@@ -493,7 +496,7 @@ export function ReceptionistDashboard() {
                 <EnhancedCheckIn />
               </div>
 
-              <div className="min-w-0 space-y-8">
+              <div className="load-in-order min-w-0 space-y-8">
                 <section aria-labelledby="queue-status" className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 id="queue-status" className="text-base font-semibold">
@@ -529,9 +532,6 @@ export function ReceptionistDashboard() {
               <h2 id="day-figures" className="text-base font-semibold">
                 Today in figures
               </h2>
-              {statsQuery.isError && (
-                <DataError resource="today's figures" onRetry={() => void statsQuery.refetch()} />
-              )}
               <StatGroup>
                 {renderStat('Still scheduled', stats?.todayAppointments)}
                 {renderStat('Checked in', stats?.checkedIn)}
@@ -543,6 +543,9 @@ export function ReceptionistDashboard() {
                 )}
                 {renderStat('Pending invoices', stats?.pendingInvoices)}
               </StatGroup>
+              {statsQuery.isError && (
+                <DataError resource="today's figures" onRetry={() => void statsQuery.refetch()} />
+              )}
             </section>
           </TabsContent>
 
