@@ -51,7 +51,6 @@ const PatientAppointmentsPage = lazy(() => import('../pages/patient/PatientAppoi
 const PatientPrescriptionsPage = lazy(() => import('../pages/patient/PatientPrescriptionsPage'));
 const PatientLabResultsPage = lazy(() => import('../pages/patient/PatientLabResultsPage'));
 const PatientMedicalHistoryPage = lazy(() => import('../pages/patient/PatientMedicalHistoryPage'));
-const EnhancedPortalPage = lazy(() => import('../pages/patient/EnhancedPortalPage'));
 const SystemHealthDashboard = lazy(() => import('../pages/admin/SystemHealthDashboard'));
 const AuditLogViewer = lazy(() => import('../pages/admin/AuditLogViewer'));
 const PatientMessagesPage = lazy(() => import('../pages/patient/PatientMessagesPage'));
@@ -62,7 +61,6 @@ const SchedulingPage = lazy(() => import('../pages/scheduling/SchedulingPage'));
 const NotificationsPage = lazy(() => import('../pages/notifications/NotificationsPage'));
 const DocumentsPage = lazy(() => import('../pages/documents/DocumentsPage'));
 const NurseCareProtocolsPage = lazy(() => import('../pages/nurse/NurseCareProtocolsPage'));
-const ClinicalPharmacyPage = lazy(() => import('../pages/pharmacy/ClinicalPharmacyPage'));
 const WorkflowDashboard = lazy(() => import('../pages/integration/WorkflowDashboard'));
 const DischargeWorkflowPage = lazy(() => import('../pages/workflow/DischargeWorkflowPage'));
 const NotFound = lazy(() => import('../pages/NotFound'));
@@ -251,7 +249,9 @@ export const redirectRoutes: RouteDefinition[] = [
   { path: '/patient/dashboard', element: <Navigate to="/patient/portal" replace /> },
   { path: '/pharmacy/prescriptions', element: <Navigate to="/pharmacy" replace /> },
   { path: '/prescriptions', element: <Navigate to="/pharmacy" replace /> },
-  { path: '/clinical-pharmacy', element: <Navigate to="/pharmacy/clinical" replace /> },
+  { path: '/clinical-pharmacy', element: <Navigate to="/pharmacy" replace /> },
+  { path: '/pharmacy/clinical', element: <Navigate to="/pharmacy" replace /> },
+  { path: '/patient/portal', element: <Navigate to="/dashboard" replace /> },
   { path: '/lab/orders', element: <Navigate to="/laboratory" replace /> },
   { path: '/lab', element: <Navigate to="/laboratory" replace /> },
   { path: '/pharmacy/inventory', element: <Navigate to="/inventory" replace /> },
@@ -446,10 +446,6 @@ export const protectedRoutes: RouteDefinition[] = [
     element: withRoleAccess(<NurseMedicationsPage />),
   },
   {
-    path: '/pharmacy/clinical',
-    element: withRoleAccess(<ClinicalPharmacyPage />),
-  },
-  {
     path: '/queue',
     element: withRoleAccess(<QueueManagementPage />),
   },
@@ -485,10 +481,6 @@ export const protectedRoutes: RouteDefinition[] = [
   {
     path: '/patient/medical-history',
     element: withRoleAccess(<PatientMedicalHistoryPage />),
-  },
-  {
-    path: '/patient/portal',
-    element: withRoleAccess(<EnhancedPortalPage />),
   },
   { path: '/patient/messages', element: withRoleAccess(<PatientMessagesPage />) },
   {

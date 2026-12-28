@@ -77,7 +77,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
 
   // Pharmacy and inventory
   { path: '/pharmacy', roles: ADMIN_PHARMACIST, capability: C.PHARMACY_READ },
-  { path: '/pharmacy/clinical', roles: ADMIN_PHARMACIST },
   { path: '/inventory', roles: ADMIN_PHARMACIST, capability: C.INVENTORY_READ },
   { path: '/suppliers', roles: ADMIN_PHARMACIST },
 
@@ -97,7 +96,6 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
   { path: '/settings/audit-logs', roles: ADMIN_ONLY, capability: C.AUDIT_LOGS },
 
   // Patient portal
-  { path: '/patient/portal', roles: PATIENT, capability: C.PORTAL_ACCESS },
   { path: '/patient/messages', roles: PATIENT, capability: C.PORTAL_ACCESS },
   { path: '/patient/medical-history', roles: PATIENT, capability: C.PORTAL_ACCESS },
   { path: '/patient/appointments', roles: PATIENT, capability: C.APPOINTMENT_READ },

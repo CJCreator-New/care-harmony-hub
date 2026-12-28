@@ -34,7 +34,6 @@ const SCREENS: [name: string, role: Role | null, path: string, scenario?: Scenar
   ['dashboard-lab', 'lab_technician', '/dashboard'],
   ['dashboard-admin', 'admin', '/dashboard'],
   ['dashboard-patient', 'patient', '/dashboard'],
-  ['portal-patient', 'patient', '/patient/portal'],
   ['queue', 'nurse', '/queue'],
   ['queue-empty', 'nurse', '/queue', 'empty'],
   ['queue-error', 'nurse', '/queue', 'error'],

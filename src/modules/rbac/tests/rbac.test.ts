@@ -119,7 +119,6 @@ describe('matrix and policy parity', () => {
         '/integration/workflow',
         '/messages',
         '/nurse/protocols',
-        '/pharmacy/clinical',
         '/profile',
         '/suppliers',
         '/telemedicine',

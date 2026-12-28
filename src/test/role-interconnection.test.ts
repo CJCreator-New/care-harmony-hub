@@ -1,6 +1,6 @@
 /**
  * Role Interconnection Test Suite
- * 
+ *
  * Comprehensive tests for the role interconnection system in CareSync HIMS.
  * Tests cover role hierarchy, permissions, communication paths, workflows, and delegation.
  */
@@ -57,21 +57,21 @@ describe('Role Interconnection System', () => {
     });
 
     it('should have all roles defined in ROLE_HIERARCHY', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(ROLE_HIERARCHY[role]).toBeDefined();
         expect(typeof ROLE_HIERARCHY[role]).toBe('number');
       });
     });
 
     it('should have all roles defined in ROLE_PERMISSIONS', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(ROLE_PERMISSIONS[role]).toBeDefined();
         expect(Array.isArray(ROLE_PERMISSIONS[role])).toBe(true);
       });
     });
 
     it('should have all roles defined in ROLE_INFO', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(ROLE_INFO[role]).toBeDefined();
         expect(ROLE_INFO[role].label).toBeDefined();
         expect(ROLE_INFO[role].description).toBeDefined();
@@ -113,7 +113,7 @@ describe('Role Interconnection System', () => {
   describe('Permission System', () => {
     it('should have admin with most permissions', () => {
       const adminPerms = ROLE_PERMISSIONS.admin.length;
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         if (role !== 'admin') {
           expect(adminPerms).toBeGreaterThanOrEqual(ROLE_PERMISSIONS[role].length);
         }
@@ -122,7 +122,7 @@ describe('Role Interconnection System', () => {
 
     it('should have patient with fewest permissions', () => {
       const patientPerms = ROLE_PERMISSIONS.patient.length;
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         if (role !== 'patient') {
           expect(patientPerms).toBeLessThanOrEqual(ROLE_PERMISSIONS[role].length);
         }
@@ -134,32 +134,47 @@ describe('Role Interconnection System', () => {
     });
 
     it('hasAnyPermission should work correctly', () => {
-      expect(hasAnyPermission('doctor', [
-        PermissionCategory.CONSULTATION_START,
-        PermissionCategory.PHARMACY_DISPENSE,
-      ])).toBe(true);
+      expect(
+        hasAnyPermission('doctor', [
+          PermissionCategory.CONSULTATION_START,
+          PermissionCategory.PHARMACY_DISPENSE,
+        ])
+      ).toBe(true);
 
-      expect(hasAnyPermission('patient', [
-        PermissionCategory.STAFF_MANAGE,
-        PermissionCategory.SYSTEM_MAINTENANCE,
-      ])).toBe(false);
+      expect(
+        hasAnyPermission('patient', [
+          PermissionCategory.STAFF_MANAGE,
+          PermissionCategory.SYSTEM_MAINTENANCE,
+        ])
+      ).toBe(false);
     });
 
     it('hasAllPermissions should work correctly', () => {
-      expect(hasAllPermissions('doctor', [
-        PermissionCategory.PATIENT_READ,
-        PermissionCategory.CONSULTATION_READ,
-      ])).toBe(true);
+      expect(
+        hasAllPermissions('doctor', [
+          PermissionCategory.PATIENT_READ,
+          PermissionCategory.CONSULTATION_READ,
+        ])
+      ).toBe(true);
 
-      expect(hasAllPermissions('patient', [
-        PermissionCategory.PATIENT_READ,
-        PermissionCategory.PATIENT_WRITE,
-      ])).toBe(false);
+      expect(
+        hasAllPermissions('patient', [
+          PermissionCategory.PATIENT_READ,
+          PermissionCategory.PATIENT_WRITE,
+        ])
+      ).toBe(false);
     });
 
     it('should give all staff roles settings:read permission', () => {
-      const staffRoles: UserRole[] = ['admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'];
-      staffRoles.forEach(role => {
+      const staffRoles: UserRole[] = [
+        'admin',
+        'doctor',
+        'nurse',
+        'receptionist',
+        'pharmacist',
+        'lab_technician',
+      ];
+      staffRoles.forEach((role) => {
         expect(hasPermission(role, PermissionCategory.SETTINGS_READ)).toBe(true);
       });
     });
@@ -176,7 +191,7 @@ describe('Role Interconnection System', () => {
     });
 
     it('isValidRole should validate role strings', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(isValidRole(role)).toBe(true);
       });
       expect(isValidRole('invalid_role')).toBe(false);
@@ -191,15 +206,15 @@ describe('Role Interconnection System', () => {
 
   describe('Communication Matrix', () => {
     it('should have communication paths defined for all roles', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(ROLE_COMMUNICATION_MATRIX[role]).toBeDefined();
         expect(Array.isArray(ROLE_COMMUNICATION_MATRIX[role])).toBe(true);
       });
     });
 
     it('admin should be able to communicate with all other roles', () => {
-      const otherRoles = ALL_ROLES.filter(r => r !== 'admin');
-      otherRoles.forEach(role => {
+      const otherRoles = ALL_ROLES.filter((r) => r !== 'admin');
+      otherRoles.forEach((role) => {
         expect(ROLE_COMMUNICATION_MATRIX.admin).toContain(role);
       });
     });
@@ -235,7 +250,7 @@ describe('Role Interconnection System', () => {
 
   describe('Task Delegation Matrix', () => {
     it('should have delegation paths defined for all roles', () => {
-      ALL_ROLES.forEach(role => {
+      ALL_ROLES.forEach((role) => {
         expect(TASK_DELEGATION_MATRIX[role]).toBeDefined();
         expect(Array.isArray(TASK_DELEGATION_MATRIX[role])).toBe(true);
       });
@@ -244,7 +259,7 @@ describe('Role Interconnection System', () => {
     it('higher roles should be able to delegate to lower roles only', () => {
       Object.entries(TASK_DELEGATION_MATRIX).forEach(([fromRole, toRoles]) => {
         const fromLevel = ROLE_HIERARCHY[fromRole as UserRole];
-        toRoles.forEach(toRole => {
+        toRoles.forEach((toRole) => {
           const toLevel = ROLE_HIERARCHY[toRole];
           expect(fromLevel).toBeGreaterThan(toLevel);
         });
@@ -256,8 +271,14 @@ describe('Role Interconnection System', () => {
     });
 
     it('admin should be able to delegate to all staff roles', () => {
-      const staffRoles: UserRole[] = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'];
-      staffRoles.forEach(role => {
+      const staffRoles: UserRole[] = [
+        'doctor',
+        'nurse',
+        'receptionist',
+        'pharmacist',
+        'lab_technician',
+      ];
+      staffRoles.forEach((role) => {
         expect(TASK_DELEGATION_MATRIX.admin).toContain(role);
       });
     });
@@ -275,7 +296,7 @@ describe('Role Interconnection System', () => {
     it('validateAllWorkflows should return valid results for all workflows', () => {
       const results = validateAllWorkflows();
       expect(results).toHaveLength(5);
-      results.forEach(result => {
+      results.forEach((result) => {
         expect(result.workflowName).toBeDefined();
         expect(typeof result.valid).toBe('boolean');
         expect(Array.isArray(result.steps)).toBe(true);
@@ -285,9 +306,9 @@ describe('Role Interconnection System', () => {
     it('PATIENT_JOURNEY workflow should have all required steps', () => {
       const workflow = CROSS_ROLE_WORKFLOWS.PATIENT_JOURNEY;
       expect(workflow.steps.length).toBeGreaterThanOrEqual(5);
-      
+
       // Check key steps exist
-      const stepActions = workflow.steps.map(s => s.action);
+      const stepActions = workflow.steps.map((s) => s.action);
       expect(stepActions).toContain('patient_check_in');
       expect(stepActions).toContain('vitals_complete');
       expect(stepActions).toContain('prescription');
@@ -302,10 +323,15 @@ describe('Role Interconnection System', () => {
   });
 
   describe('Role Transition Validation', () => {
-
     it('admin should be able to transition to manageable roles', () => {
-      const manageableRoles: UserRole[] = ['doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'];
-      manageableRoles.forEach(role => {
+      const manageableRoles: UserRole[] = [
+        'doctor',
+        'nurse',
+        'receptionist',
+        'pharmacist',
+        'lab_technician',
+      ];
+      manageableRoles.forEach((role) => {
         const result = isValidRoleTransition('admin', role, ['admin', ...manageableRoles]);
         expect(result.valid).toBe(true);
       });
@@ -322,25 +348,25 @@ describe('Role Interconnection System', () => {
     it('should return relevant actions for receptionist', () => {
       const actions = getRecommendedActions('receptionist', {});
       expect(actions.length).toBeGreaterThan(0);
-      expect(actions.some(a => a.targetRole === 'nurse')).toBe(true);
+      expect(actions.some((a) => a.targetRole === 'nurse')).toBe(true);
     });
 
     it('should return relevant actions for nurse', () => {
       const actions = getRecommendedActions('nurse', {});
       expect(actions.length).toBeGreaterThan(0);
-      expect(actions.some(a => a.targetRole === 'doctor')).toBe(true);
+      expect(actions.some((a) => a.targetRole === 'doctor')).toBe(true);
     });
 
     it('should return relevant actions for doctor', () => {
       const actions = getRecommendedActions('doctor', {});
       expect(actions.length).toBeGreaterThan(0);
-      expect(actions.some(a => a.targetRole === 'pharmacist')).toBe(true);
-      expect(actions.some(a => a.targetRole === 'lab_technician')).toBe(true);
+      expect(actions.some((a) => a.targetRole === 'pharmacist')).toBe(true);
+      expect(actions.some((a) => a.targetRole === 'lab_technician')).toBe(true);
     });
 
     it('should include priority levels in recommendations', () => {
       const actions = getRecommendedActions('doctor', {});
-      actions.forEach(action => {
+      actions.forEach((action) => {
         expect(['low', 'medium', 'high', 'urgent']).toContain(action.priority);
       });
     });
@@ -373,7 +399,7 @@ describe('Role Interconnection System', () => {
     it('workflow completeness should be 100% when all workflows are valid', () => {
       const metrics = calculateInterconnectionMetrics();
       const workflows = validateAllWorkflows();
-      const allValid = workflows.every(w => w.valid);
+      const allValid = workflows.every((w) => w.valid);
       if (allValid) {
         expect(metrics.workflowCompleteness).toBe(100);
       }
@@ -395,7 +421,7 @@ describe('Role Interconnection System', () => {
     it('getAllRoleSummaries should return summaries for all roles', () => {
       const summaries = getAllRoleSummaries();
       expect(summaries).toHaveLength(7);
-      summaries.forEach(summary => {
+      summaries.forEach((summary) => {
         expect(ALL_ROLES).toContain(summary.role);
       });
     });
@@ -414,7 +440,7 @@ describe('Role Interconnection System', () => {
 
     it('validateRouteProtection should not flag patient-specific routes', () => {
       const routeConfig = [
-        { path: '/patient/portal', allowedRoles: ['patient'] as UserRole[] },
+        { path: '/patient/appointments', allowedRoles: ['patient'] as UserRole[] },
         { path: '/patient/appointments', allowedRoles: ['patient'] as UserRole[] },
       ];
 
@@ -423,9 +449,7 @@ describe('Role Interconnection System', () => {
     });
 
     it('validateRouteProtection should calculate correct score', () => {
-      const routeConfig = [
-        { path: '/dashboard', allowedRoles: ['admin', 'doctor'] as UserRole[] },
-      ];
+      const routeConfig = [{ path: '/dashboard', allowedRoles: ['admin', 'doctor'] as UserRole[] }];
 
       const result = validateRouteProtection(routeConfig);
       expect(result.score).toBe(100);
@@ -435,7 +459,7 @@ describe('Role Interconnection System', () => {
   describe('Report Generation', () => {
     it('generateJSONReport should return complete report structure', () => {
       const report = generateJSONReport() as any;
-      
+
       expect(report.generatedAt).toBeDefined();
       expect(report.version).toBeDefined();
       expect(report.summary).toBeDefined();
@@ -461,7 +485,7 @@ describe('Role Interconnection System', () => {
   describe('Overall System Validation', () => {
     it('validateRoleInterconnections should return comprehensive result', () => {
       const result = validateRoleInterconnections();
-      
+
       expect(typeof result.valid).toBe('boolean');
       expect(Array.isArray(result.errors)).toBe(true);
       expect(Array.isArray(result.warnings)).toBe(true);

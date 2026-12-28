@@ -139,7 +139,7 @@ describe('getAccessibleRoutes', () => {
 
   it('patient route set is limited to portal', () => {
     const routes = getAccessibleRoutes('patient');
-    expect(routes).toContain('/patient/portal');
+    expect(routes).toContain('/patient/appointments');
     expect(routes).not.toContain('/patients');
     expect(routes).not.toContain('/billing');
     expect(routes).not.toContain('/pharmacy');

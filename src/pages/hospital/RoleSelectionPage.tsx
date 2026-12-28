@@ -41,7 +41,7 @@ export default function RoleSelectionPage() {
     }
     toast.success(`Working as ${getRoleLabel(role)}`);
     // Patients go to their portal; all other roles go to the main dashboard.
-    navigate(role === 'patient' ? '/patient/portal' : '/dashboard', { replace: true });
+    navigate('/dashboard', { replace: true });
   };
 
   const handleSignOut = async () => {

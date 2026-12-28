@@ -163,13 +163,6 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Clinical pharmacy',
-        href: '/pharmacy/clinical',
-        icon: Stethoscope,
-        releaseTier: 'tier2',
-        testOwner: 'integration',
-      },
-      {
         label: 'Inventory',
         href: '/inventory',
         icon: Package,
@@ -265,7 +258,7 @@ const manifestSource: ManifestGroupSource[] = [
         testOwner: 'integration',
       },
       {
-        label: 'Workflow dashboard',
+        label: 'Hand-offs',
         href: '/integration/workflow',
         icon: Zap,
         releaseTier: 'tier1',
@@ -278,13 +271,6 @@ const manifestSource: ManifestGroupSource[] = [
     icon: Users,
     defaultExpanded: true,
     items: [
-      {
-        label: 'My health portal',
-        href: '/patient/portal',
-        icon: Activity,
-        releaseTier: 'tier2',
-        testOwner: 'e2e',
-      },
       {
         label: 'My appointments',
         href: '/patient/appointments',
