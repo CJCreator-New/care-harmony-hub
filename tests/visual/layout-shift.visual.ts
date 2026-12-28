@@ -41,6 +41,22 @@ for (const scenario of ['empty', 'error'] as const) {
   }
 }
 
+/** Answers never come back together. The first one must not move what still waits for the others. */
+const SLOW_TABLES = ['lab_orders', 'medications', 'staff_invitations', 'patient_queue'];
+for (const [name, role, path] of PAGES.filter(([name]) => name.startsWith('dashboard-'))) {
+  for (const slow of SLOW_TABLES) {
+    test(`${name} holds still when ${slow} fails last, phone`, async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await recordLayoutShifts(page);
+      await openAs(page, role, path, {
+        scenario: 'error',
+        latencyMs: (table) => (table === slow ? 700 : 0),
+      });
+      await expectStill(page, `${slow} last`, SHORTER_LIMIT);
+    });
+  }
+}
+
 /** Lighthouse's mobile profile: slow 4G, a CPU four times slower, and a backend that takes its time. */
 async function throttle(page: Page) {
   const client = await page.context().newCDPSession(page);
