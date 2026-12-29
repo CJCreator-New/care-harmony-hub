@@ -81,6 +81,19 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ExportAllDeclaration[source.value=/^\\.\\/.+\\//]',
+          message:
+            'This opens a private folder to everyone. Name what may be used: export { a, b } from … (src/modules/README.md).',
+        },
+      ],
+    },
+  },
+  {
     files: ['tests/**/*.{ts,tsx}', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
     rules: {
       'react-hooks/rules-of-hooks': 'off',

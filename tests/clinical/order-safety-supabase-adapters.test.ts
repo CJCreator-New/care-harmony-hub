@@ -42,8 +42,8 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: { from, functions: { invoke } },
 }));
 
-import { writeIntakeToPatientRecord } from '@/modules/order-safety/adapters/patientRecordLists';
-import { loadActivePrescriptionMedications } from '@/modules/order-safety/adapters/SupabaseAdapters';
+import { writeIntakeToPatientRecord } from '@/modules/order-safety';
+import { loadActivePrescriptionMedications } from '@/modules/order-safety';
 
 const enc = (ciphertext: string) => ({ encrypted: ciphertext, iv: 'iv', keyVersion: 'v1' });
 const rxRows = (...items: any[]) => ({

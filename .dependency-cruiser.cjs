@@ -9,6 +9,30 @@
 // points (index.ts, client.ts, server.ts, …); prefer that over one giant
 // barrel index.
 
+const fs = require('node:fs');
+
+/**
+ * Folders of people who may not see bills (ADR-0002). A name that is gone stops the check: the
+ * rule once guarded `src/components/doctor` for months after that folder was removed.
+ */
+const CLINICAL_FOLDERS = [
+  'src/components/consultations',
+  'src/components/lab',
+  'src/components/nurse',
+  'src/components/pharmacist',
+  'src/components/pharmacy',
+  'src/components/prescriptions',
+  'src/components/radiology',
+  'src/pages/consultations',
+  'src/pages/laboratory',
+  'src/pages/nurse',
+  'src/pages/pharmacy',
+  'src/pages/radiology',
+];
+for (const folder of CLINICAL_FOLDERS)
+  if (!fs.existsSync(folder))
+    throw new Error(`${folder} is gone. Put its new name in CLINICAL_FOLDERS (ADR-0002).`);
+
 /** Where packages live. One immediate child dir per package (flat, no nesting). */
 const PACKAGES_ROOT = 'src/modules';
 
@@ -66,17 +90,19 @@ module.exports = {
     {
       name: 'billing-boundary-clinical-isolation',
       comment:
-        'ADR-0002: Clinical roles and doctor/nurse components must never directly import billing or invoice services.',
+        'ADR-0002: clinical screens never import bills. Move the shared part out of billing, or show it to the front desk.',
       severity: 'error',
-      from: { path: '^src/components/(doctor|nurse)/' },
-      to: { path: '(billing|invoices)' },
+      from: { path: `^(${CLINICAL_FOLDERS.join('|')})/` },
+      to: {
+        path: '^src/.*([bB]illing|[iI]nvoice|useUnbilledCharges|usePaymentPlans|useInsuranceClaims)',
+      },
     },
     {
       name: 'no-circular',
       comment:
-        'No dependency cycles. Scope to `^${R}/` if you want to allow cycles outside packages.',
+        'No dependency cycles. Import from the file itself, not from an index that also exports you.',
       severity: 'error',
-      from: { path: `^${R}/` },
+      from: {},
       to: { circular: true },
     },
   ],

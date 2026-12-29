@@ -29,7 +29,7 @@ import {
   type OrderItemIntent,
   type IOrderSafetyEngine,
 } from '@/modules/order-safety';
-import { getDosesPerDay } from '@/modules/order-safety/core/pediatricEngine';
+import { getDosesPerDay } from '@/modules/order-safety';
 
 const mockUseAuth = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: mockUseAuth }));

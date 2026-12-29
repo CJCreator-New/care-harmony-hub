@@ -30,7 +30,7 @@ All are jobs in `ci-pipeline.yml`, except the last.
 | `Build`                                             | `npm run build`                                               | A build that fails                                                                                                                                                                        |
 | `gitleaks (new commits)`                            | `secret-scan.yml`                                             | A secret in the commits of a pull request                                                                                                                                                 |
 
-`npm run validate:all` runs lint, boundaries and unit tests before you push. The commit hook runs lint on changed files, the type check, boundaries and the contract tests.
+`npm run verify` runs the types, lint, boundaries, unit tests and journeys before you push. The commit hook runs lint on changed files, the type check, boundaries and the contract tests.
 
 ## 3. Not required
 

@@ -10,7 +10,7 @@ import {
   usualDoses,
 } from '@/components/prescriptions/medicine';
 import { plainDirections } from '@/lib/clinical/plainDirections';
-import { sameMedicine } from '@/modules/order-safety/core/drugNameMatch';
+import { sameMedicine } from '@/modules/order-safety';
 
 const stock = (over: object) => ({
   id: 'm',

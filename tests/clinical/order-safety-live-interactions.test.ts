@@ -36,7 +36,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import { HeadlessOrderSafetyEngine } from '@/modules/order-safety/OrderSafetyEngine';
-import { SupabaseLocalDdiAdapter } from '@/modules/order-safety/adapters/SupabaseAdapters';
+import { SupabaseLocalDdiAdapter } from '@/modules/order-safety';
 import type {
   ClinicalActor,
   OrderItemIntent,

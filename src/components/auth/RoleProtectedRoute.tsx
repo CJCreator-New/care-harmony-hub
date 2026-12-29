@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/page-header';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
-import { usePermissionAudit } from '@/lib/hooks';
+import { usePermissionAudit } from '@/lib/hooks/auth/usePermissionAudit';
 import { checkRouteAccess } from '@/middleware/routeGuard';
 import { resolveActingRole, findRoutePolicy } from '@/modules/rbac';
 

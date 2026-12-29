@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { decideRouteAccess, ROUTE_POLICIES } from '../../src/modules/rbac/lib/routePolicy';
+import { decideRouteAccess, ROUTE_POLICIES } from '../../src/modules/rbac';
 import { expect, PATIENTS, PEOPLE, test, type Role } from './support/test';
 
 const PATHS = ROUTE_POLICIES.map(({ path }) => path);

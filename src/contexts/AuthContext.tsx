@@ -13,7 +13,7 @@ import { UserRole } from '@/types/auth';
 import { sanitizeLogMessage } from '@/utils/sanitize';
 import { finishActivityBeforeSignOut, forgetWaitingActivity } from '@/utils/auditLogQueue';
 import { passwordProblems } from '@/utils/passwordPolicy';
-import { useSessionTimeout } from '@/lib/hooks/auth';
+import { useSessionTimeout } from '@/lib/hooks/auth/useSessionTimeout';
 import { setUser as setSentryUser, clearUser as clearSentryUser } from '@/lib/monitoring/sentry';
 import { getDevTestRole } from '@/utils/devRoleSwitch';
 import { sendUnsentWork } from '@/lib/session/unsentWork';

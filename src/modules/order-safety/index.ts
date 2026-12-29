@@ -44,6 +44,7 @@ export {
 export {
   SupabaseLocalDdiAdapter,
   SupabaseActivityLogAuditAdapter,
+  loadActivePrescriptionMedications,
   loadPatientClinicalRecord,
   type LoadedPatientRecord,
 } from './adapters/SupabaseAdapters';
@@ -94,5 +95,6 @@ export {
   evaluatePediatricDosing,
   getDosesPerDay,
 } from './core/pediatricEngine';
+export { sameMedicine } from './core/drugNameMatch';
 export { CRITICAL_PAIRS, type CriticalPairDefinition } from './core/ddiEngine';
 export { ROUTE_RESTRICTIONS, TERATOGENIC_DRUGS } from './core/clinicalInvariants';

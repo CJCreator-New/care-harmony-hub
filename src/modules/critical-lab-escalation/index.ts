@@ -6,7 +6,22 @@
  * `supabase/functions/critical-lab-check/`. Nothing in the browser starts or stops them, except a
  * read-back recorded through `acknowledgeCriticalLabAlert`.
  */
-export * from './core/labPanels';
+export {
+  type DemographicRange,
+  type LabPatientContext,
+  type LabParameterDefinition,
+  type LabPanelDefinition,
+  type ParameterEvaluationStatus,
+  type ParameterEvaluationResult,
+  type PanelEvaluationResult,
+  STANDARD_LAB_PANELS,
+  matchLabPanel,
+  ADULT_AGE,
+  labPatientContext,
+  resolveParameterForPatient,
+  evaluateNumericParameter,
+  evaluateLabPanel,
+} from './core/labPanels';
 
 export {
   CRITICAL_LAB_CHECK_FUNCTION,
