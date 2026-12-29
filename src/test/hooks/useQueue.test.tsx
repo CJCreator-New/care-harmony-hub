@@ -203,7 +203,7 @@ describe('claim and route (ADR-0012)', () => {
       payload: { status: 'in_service', assigned_to: mockProfile.id },
     });
     expect(update.filters).toContainEqual(['in', 'status', ['waiting', 'called']]);
-    expect(toast.error).toHaveBeenCalledWith('Another clinician just claimed this patient.');
+    expect(toast.error).toHaveBeenCalledWith('Somebody else just claimed this patient.');
     expect(fake.refusedWrites()).toEqual([]);
   });
 

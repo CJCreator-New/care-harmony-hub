@@ -152,7 +152,8 @@ export const AAP_DOSING_RULES: Record<string, AAPDosingRule> = {
  */
 export function getDosesPerDay(frequency: string, defaultDoses: number): number {
   const f = frequency.toLowerCase().replace(/\s+/g, '');
-  const interval = f.match(/^q(\d+)(?:-(\d+))?h(?:rs?)?$/) || f.match(/every(\d+)(?:-(\d+))?(?:hours?|hrs?|h)/);
+  const interval =
+    f.match(/^q(\d+)(?:-(\d+))?h(?:rs?)?$/) || f.match(/every(\d+)(?:-(\d+))?(?:hours?|hrs?|h)/);
   if (interval) {
     const shortest = Number(interval[1]);
     if (shortest > 0) return Math.max(1, Math.floor(24 / shortest));
@@ -334,8 +335,7 @@ export function evaluatePediatricDosing(
         drugName: item.drugName,
         title: `Patient Age Below AAP Minimum: ${item.drugName}`,
         detail: `Patient age (${ageMonths} months) is below AAP minimum recommendation (${rule.minAgeMonths} months) for ${rule.drugName}.`,
-        clinicalRecommendation:
-          'Verify age-appropriateness or document physician clinical justification.',
+        clinicalRecommendation: 'Verify age-appropriateness or write the clinical reason.',
         source: 'AAP',
       },
     };

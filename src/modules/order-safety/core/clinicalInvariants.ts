@@ -98,7 +98,7 @@ export function evaluateClinicalInvariants(
             title: `Pregnancy Warning (Category D/Late Risk): ${item.drugName}`,
             detail: `${item.drugName} carries documented fetal toxicity risk. Requires maternal-fetal risk-benefit evaluation.`,
             clinicalRecommendation:
-              'Document physician clinical justification detailing why benefit outweighs fetal risk.',
+              'Write the clinical reason, detailing why benefit outweighs fetal risk.',
             source: 'PHYSIOLOGICAL_RULES',
           });
         }

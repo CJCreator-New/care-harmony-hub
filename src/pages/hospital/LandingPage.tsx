@@ -49,7 +49,7 @@ const ESCALATION: { stage: SafeguardStage; after: number; label: string; seenBy:
   {
     stage: 'primary',
     after: 0,
-    label: 'Notify ordering clinician',
+    label: 'Notify the ordering doctor',
     seenBy: 'The doctor who ordered the test, the laboratory and administrators',
   },
   {
@@ -253,7 +253,7 @@ export default function LandingPage() {
         <Section
           id="critical-results"
           title="An unanswered critical result reaches more people"
-          lead="When the laboratory marks a result as critical, a bar appears at the bottom of the screen. A doctor or nurse who marks it as reviewed hides it only for themselves. It clears for everyone when the laboratory records that a clinician has read the result back. It covers the last 72 hours."
+          lead="When the laboratory marks a result as critical, a bar appears at the bottom of the screen. A doctor or nurse who marks it as reviewed hides it only for themselves. It clears for everyone when the laboratory records that a doctor or nurse has read the result back."
         >
           <ol className="mt-10 border-b">
             {ESCALATION.map(({ stage, after, label, seenBy }) => (
@@ -291,8 +291,8 @@ export default function LandingPage() {
           </ol>
           <p className="mt-6 max-w-measure">
             <strong className="font-semibold">The bar does not replace the phone.</strong> Only
-            people who are signed in see it, and paging is off until a hospital connects a provider.
-            The laboratory still calls.
+            people who are signed in see it, and paging is off until a hospital connects a paging
+            service. The laboratory still calls.
           </p>
         </Section>
 

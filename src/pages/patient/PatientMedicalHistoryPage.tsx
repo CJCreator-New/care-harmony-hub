@@ -230,7 +230,7 @@ export default function PatientMedicalHistoryPage() {
                 <div className="mt-2">
                   <Facts
                     items={[
-                      ['Provider', profile.insurance_provider],
+                      ['Insurer', profile.insurance_provider],
                       [
                         'Policy number',
                         profile.insurance_policy_number && (

@@ -90,8 +90,7 @@ export function getPreconditionsForMedication(
       unit: 'mmHg',
       minAllowed: 90,
       criticalThreshold: 80,
-      warningMessage:
-        'Hypotension Warning: SBP is < 90 mmHg. Withhold dose and alert attending physician.',
+      warningMessage: 'Hypotension Warning: SBP is < 90 mmHg. Withhold dose and tell the doctor.',
     };
   }
 

@@ -140,7 +140,7 @@ export class HeadlessOrderSafetyEngine implements IOrderSafetyEngine {
       summary =
         '⚠️ Incomplete Clinical Decision Support (Fail-Closed): External service unavailable. Explicit override required.';
     } else if (verdict === 'REQUIRES_OVERRIDE') {
-      summary = `⚠️ Clinical Safety Caution: ${allFindings.filter((f) => f.requiresPhysicianOverride).length} issue(s) require documented physician clinical override.`;
+      summary = `⚠️ Clinical Safety Caution: ${allFindings.filter((f) => f.requiresPhysicianOverride).length} issue(s) require documented clinical override.`;
     }
 
     return {
@@ -186,7 +186,7 @@ export class HeadlessOrderSafetyEngine implements IOrderSafetyEngine {
 
       if (!hasValidDegradationOverride) {
         throw new CDSUnavailableFailClosedError(
-          'Clinical Decision Support service degraded. Per Fail-Closed CDS policy, orders cannot be cleared without an explicit physician override rationale.',
+          'Clinical Decision Support service degraded. Per Fail-Closed CDS policy, orders cannot be cleared without a reason written by the doctor.',
           degradationFindings.map((d) => d.detail)
         );
       }

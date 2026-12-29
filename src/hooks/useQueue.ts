@@ -411,7 +411,7 @@ export const queueReason = (entry: { notes?: string | null }) =>
 function queueErrorMessage(error: unknown): string {
   const message = messageOf(error);
   if (message.includes('QUEUE_ENTRY_ALREADY_CLAIMED')) {
-    return 'Another clinician just claimed this patient.';
+    return 'Somebody else just claimed this patient.';
   }
   if (message.includes('QUEUE_ENTRY_NOT_CLAIMABLE')) {
     return 'This patient is no longer free to claim. Refresh the queue.';

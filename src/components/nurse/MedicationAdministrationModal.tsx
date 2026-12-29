@@ -500,7 +500,7 @@ function GiveDoseForm({
                     checked={isOverridden}
                     onCheckedChange={(checked) => typed(setIsOverridden)(checked === true)}
                   />
-                  Physician verbal override obtained to administer despite low parameter
+                  Doctor's verbal override obtained to administer despite low parameter
                 </label>
                 {isOverridden && (
                   <div className="space-y-2">

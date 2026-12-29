@@ -122,7 +122,7 @@ export function evaluateAllergyConflicts(
               ? `Prescribed medication "${item.drugName}" directly matches patient's documented allergy "${rawAllergy}".`
               : `Prescribed medication "${item.drugName}" cross-reacts with patient's documented ${cleanedAllergy} class allergy ("${rawAllergy}").`,
           clinicalRecommendation:
-            'Select an alternative therapeutic class or document an emergency physician clinical override rationale.',
+            'Select an alternative therapeutic class or write the reason for an emergency override.',
           source: 'LOCAL_FORMULARY',
         });
       }

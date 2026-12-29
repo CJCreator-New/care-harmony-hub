@@ -354,7 +354,7 @@ describe('giving a dose', () => {
     type(/Blood Glucose/, '60');
     expect(screen.getByText(/Hypoglycemia Warning/)).toBeInTheDocument();
     expect(save()).toBeDisabled();
-    tick(/Physician verbal override/);
+    tick(/Doctor's verbal override/);
     type(/Override rationale/, 'Dr Shah, on dextrose');
     fireEvent.click(save());
     await waitFor(() => expect(toast.success).toHaveBeenCalled());

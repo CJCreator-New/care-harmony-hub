@@ -1,19 +1,19 @@
-// Enhanced RBAC System for CareHarmony HIMS
-// Implements 9 roles with granular permissions and clear hierarchies
+import type { Database } from '@/integrations/supabase/types';
 
-export type UserRole =
-  'admin' | 'doctor' | 'nurse' | 'receptionist' | 'pharmacist' | 'lab_technician' | 'patient';
+/** The roles of the database (ADR-0002). A role that is not there does not compile. */
+export type UserRole = Database['public']['Enums']['app_role'];
 
-// The seven canonical roles (ADR-0002). Every role check in src/ must resolve to one of these.
-export const CANONICAL_ROLES: readonly UserRole[] = [
-  'admin',
-  'doctor',
-  'nurse',
-  'receptionist',
-  'pharmacist',
-  'lab_technician',
-  'patient',
-] as const;
+/** A record, so that a role added to the database does not compile until it is added here. */
+const ROLES: Record<UserRole, true> = {
+  admin: true,
+  doctor: true,
+  nurse: true,
+  receptionist: true,
+  pharmacist: true,
+  lab_technician: true,
+  patient: true,
+};
+export const CANONICAL_ROLES = Object.keys(ROLES) as readonly UserRole[];
 
 // Permission Categories
 export enum PermissionCategory {

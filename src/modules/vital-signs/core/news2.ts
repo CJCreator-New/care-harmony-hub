@@ -110,15 +110,15 @@ export function calculateNews2Score(params: {
   if (totalScore >= 7) {
     riskLevel = 'high';
     clinicalResponse =
-      'High clinical risk: Emergency bedside response required. Continuous monitoring; alert attending physician / medical emergency team immediately.';
+      'High clinical risk: Emergency bedside response required. Continuous monitoring; call the doctor and the medical emergency team immediately.';
   } else if (totalScore >= 5) {
     riskLevel = 'medium';
     clinicalResponse =
-      'Medium clinical risk: Key trigger threshold. Urgent clinical review by competent physician within 1 hour; escalate monitoring frequency to hourly.';
+      'Medium clinical risk: Key trigger threshold. Urgent clinical review by a doctor within 1 hour; escalate monitoring frequency to hourly.';
   } else if (hasRedFlag) {
     riskLevel = 'low_medium';
     clinicalResponse =
-      'Single parameter red score (3): Prompt review by registered nurse and attending physician; escalate monitoring to minimum 1 hourly.';
+      'Single parameter red score (3): Prompt review by registered nurse and doctor; escalate monitoring to minimum 1 hourly.';
   }
 
   return {
